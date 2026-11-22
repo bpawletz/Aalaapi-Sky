@@ -381,6 +381,52 @@ class AndroidPlatformAdapter extends BasePlatformAdapter {
     }
     return super.getFieldStitchStatus(missionUuid, mode, apiBase);
   }
+
+  // ─── 12. Direct NodeODM / WebODM REST Client (Issue #308) ───────────────────
+  async probeNodeOdmServer(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.probeNodeOdmServer === 'function') {
+      const raw = bridge.probeNodeOdmServer(JSON.stringify(options || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.probeNodeOdmServer(options, apiBase);
+  }
+
+  async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.saveNodeOdmConfig === 'function') {
+      const raw = bridge.saveNodeOdmConfig(JSON.stringify(payload || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.saveNodeOdmConfig(payload, apiBase);
+  }
+
+  async submitNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.submitNodeOdmTask === 'function') {
+      const raw = bridge.submitNodeOdmTask(JSON.stringify(payload || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.submitNodeOdmTask(payload, apiBase);
+  }
+
+  async getNodeOdmTaskStatus(missionUuid, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.getNodeOdmTaskStatus === 'function') {
+      const raw = bridge.getNodeOdmTaskStatus(String(missionUuid || ''));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.getNodeOdmTaskStatus(missionUuid, apiBase);
+  }
+
+  async cancelNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.cancelNodeOdmTask === 'function') {
+      const raw = bridge.cancelNodeOdmTask(JSON.stringify(payload || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.cancelNodeOdmTask(payload, apiBase);
+  }
 }
 
 if (typeof window !== 'undefined') {

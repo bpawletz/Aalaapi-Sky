@@ -13,9 +13,37 @@
 const { execFile, execFileSync, execSync } = require('node:child_process');
 const { BaseCompanionDriver } = require('./BaseCompanionDriver');
 
+const SENSITIVE_COMBO_ADAPTER_PATTERNS = [
+  { regex: /MT7921/i, label: 'MT7921 Guard' },
+  { regex: /MT7922/i, label: 'MT7922 Guard' },
+  { regex: /RZ608/i, label: 'RZ608 Guard' },
+  { regex: /RZ616/i, label: 'RZ616 Guard' }
+];
+
+function parseNetstatListeningPids(netstatOut, port, currentPid = process.pid) {
+  if (!netstatOut || !port) return [];
+  const portRegex = new RegExp(`:${String(port)}\\b`);
+  const pids = new Set();
+  const lines = String(netstatOut).split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.includes('LISTENING')) continue;
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < 5) continue;
+    const localAddr = parts[1] || '';
+    const pid = parts[parts.length - 1];
+    if (!portRegex.test(localAddr)) continue;
+    if (!pid || !/^\d+$/.test(pid)) continue;
+    if (pid === String(currentPid) || pid === '0' || pid === '4') continue;
+    pids.add(pid);
+  }
+  return Array.from(pids);
+}
+
 class Win32CompanionDriver extends BaseCompanionDriver {
   constructor() {
     super('win32');
+    this._wirelessAdapterCache = null;
+    this._wirelessAdapterCacheTime = 0;
   }
 
   supportsNativeBleScanner() {
@@ -24,6 +52,38 @@ class Win32CompanionDriver extends BaseCompanionDriver {
 
   supportsNativeWifiScanner() {
     return true;
+  }
+
+  detectSensitiveWirelessAdapters(ttlMs = 60000) {
+    const now = Date.now();
+    if (this._wirelessAdapterCache && (now - this._wirelessAdapterCacheTime) < ttlMs) {
+      return this._wirelessAdapterCache;
+    }
+    const result = { detected: false, adapters: [], guardLabel: null };
+    try {
+      const out = execFileSync('netsh.exe', ['wlan', 'show', 'interfaces'], {
+        encoding: 'utf8',
+        timeout: 2500,
+        stdio: ['ignore', 'pipe', 'ignore']
+      });
+      const lines = out.split(/\r?\n/);
+      for (const line of lines) {
+        const m = line.match(/^\s*Description\s*:\s*(.+)$/i);
+        if (!m) continue;
+        const desc = m[1].trim();
+        for (const pat of SENSITIVE_COMBO_ADAPTER_PATTERNS) {
+          if (pat.regex.test(desc)) {
+            result.detected = true;
+            result.adapters.push(desc);
+            if (!result.guardLabel) result.guardLabel = pat.label;
+            break;
+          }
+        }
+      }
+    } catch (_) {}
+    this._wirelessAdapterCache = result;
+    this._wirelessAdapterCacheTime = now;
+    return result;
   }
 
   runMtpScript(scriptContent, timeoutMs = 45000) {
@@ -146,19 +206,13 @@ class Win32CompanionDriver extends BaseCompanionDriver {
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'ignore']
         });
-        const lines = netstatOut.trim().split('\n');
-        for (const line of lines) {
-          if (line.includes('LISTENING')) {
-            const parts = line.trim().split(/\s+/);
-            const pid = parts[parts.length - 1];
-            if (pid && pid !== `${process.pid}` && pid !== '0') {
-              try {
-                execFileSync('taskkill.exe', ['/F', '/PID', pid], { stdio: 'ignore' });
-                setTimeout(resolve, 600);
-                return;
-              } catch (_) {}
-            }
-          }
+        const pids = parseNetstatListeningPids(netstatOut, port, process.pid);
+        for (const pid of pids) {
+          try {
+            execFileSync('taskkill.exe', ['/F', '/PID', pid], { stdio: 'ignore' });
+            setTimeout(resolve, 600);
+            return;
+          } catch (_) {}
         }
       } catch (_) {}
       resolve();
@@ -166,4 +220,4 @@ class Win32CompanionDriver extends BaseCompanionDriver {
   }
 }
 
-module.exports = { Win32CompanionDriver };
+module.exports = { Win32CompanionDriver, parseNetstatListeningPids, SENSITIVE_COMBO_ADAPTER_PATTERNS };

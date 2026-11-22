@@ -246,3 +246,59 @@ test('Top Dashboard - Unified SSE sub-channel breakdown and event throughput met
   assert.ok(unifiedOutput.includes('SSE 1 (status 0, unified 1, airspace 0)'), 'Should report unified client without rid suffix when 0');
   assert.ok(unifiedOutput.includes('EV') && unifiedOutput.includes('st 120 air 350 rid 45'), 'Should display high-volume sub-channel event broadcast counts');
 });
+
+test('Top Dashboard - RF Scanners row, badges, footer hints & help screen controls', (t) => {
+  const baseState = {
+    version: '1.251.6',
+    port: 8765,
+    startTime: Date.now(),
+    mode: 'top',
+    logBuffer: [],
+    process: { cpuPercent: 1, rssMb: 60, heapUsedMb: 25, heapTotalMb: 40, loopLagMs: 1, childProcs: 1 },
+    metrics: { totalRequests: 0, reqPerSec: 0, status2xx: 0, status3xx: 0, status4xx: 0, status5xx: 0, avgMs: 0, topEndpoints: [] },
+    devices: { rc2: { connected: false }, adsb: { connected: false }, remoteId: { activeCount: 0 }, rtmp: { listening: true, port: 1935 } },
+    tileCache: { totalFiles: 0, sizeMb: 0, maxMb: 2048, hitRatePercent: 0, evictions: 0, bypassCount: 0 },
+    clients: { sseTotal: 0, sseStatus: 0, sseUnified: 0, sseAirspace: 0, mcpCount: 0 }
+  };
+
+  // Passive ON + MT7921 Guard
+  const passiveOut = renderFrame({
+    ...baseState,
+    scanners: {
+      safeMode: false,
+      guardLabel: 'MT7921 Guard',
+      ble: { active: true, pending: false, mode: 'passive', extended: false, packets: 12 },
+      wifi: { active: true, pending: false, mode: 'passive', intervalMs: 15000, packets: 4 }
+    }
+  }, { cols: 110, rows: 26 });
+
+  assert.ok(passiveOut.includes('RF SCANNERS'));
+  assert.ok(passiveOut.includes('ON (Passive, 12 pkts)'));
+  assert.ok(passiveOut.includes('ON (Passive 15s, 4 pkts)'));
+  assert.ok(passiveOut.includes('[MT7921 Guard]'));
+  assert.ok(passiveOut.includes('[b]') && passiveOut.includes('[w]') && passiveOut.includes('[p]'));
+
+  // Safe Mode + Staggered / OFF
+  const safeOut = renderFrame({
+    ...baseState,
+    scanners: {
+      safeMode: true,
+      guardLabel: null,
+      ble: { active: false, pending: false, mode: 'passive', extended: false, packets: 0 },
+      wifi: { active: false, pending: true, mode: 'passive', intervalMs: 15000, packets: 0 }
+    }
+  }, { cols: 100, rows: 26 });
+
+  assert.ok(safeOut.includes('BLE:'));
+  assert.ok(safeOut.includes('OFF'));
+  assert.ok(safeOut.includes('STAGGERED'));
+  assert.ok(safeOut.includes('[SAFE MODE]'));
+
+  // Help screen includes scanner controls & endpoints
+  const helpOut = renderFrame({ ...baseState, mode: 'help' }, { cols: 100, rows: 30 });
+  assert.ok(helpOut.includes('Toggle BLE Remote ID scanner'));
+  assert.ok(helpOut.includes('Toggle Wi-Fi Remote ID scanner'));
+  assert.ok(helpOut.includes('Toggle Passive/Active RF mode'));
+  assert.ok(helpOut.includes('/api/scanners/status'));
+  assert.ok(helpOut.includes('/api/scanners/control'));
+});

@@ -12,14 +12,35 @@ namespace AalaapiSky
         static void Main(string[] args)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
+            bool activeMode = false;
+            bool allowExtended = false;
+
+            if (args != null)
+            {
+                foreach (var arg in args)
+                {
+                    if (string.Equals(arg, "--active", StringComparison.OrdinalIgnoreCase)) activeMode = true;
+                    else if (string.Equals(arg, "--passive", StringComparison.OrdinalIgnoreCase)) activeMode = false;
+                    else if (string.Equals(arg, "--extended", StringComparison.OrdinalIgnoreCase)) allowExtended = true;
+                    else if (string.Equals(arg, "--no-extended", StringComparison.OrdinalIgnoreCase)) allowExtended = false;
+                }
+            }
+
             var watcher = new BluetoothLEAdvertisementWatcher();
-            watcher.ScanningMode = BluetoothLEScanningMode.Active;
-            
+            watcher.ScanningMode = activeMode ? BluetoothLEScanningMode.Active : BluetoothLEScanningMode.Passive;
+
             try
             {
-                watcher.AllowExtendedAdvertisements = true;
+                watcher.AllowExtendedAdvertisements = allowExtended;
             }
             catch {}
+
+            var stopEvent = new ManualResetEventSlim(false);
+            Console.CancelKeyPress += (s, e) =>
+            {
+                e.Cancel = true;
+                stopEvent.Set();
+            };
 
             watcher.Received += (sender, eventArgs) =>
             {
@@ -102,21 +123,41 @@ namespace AalaapiSky
             };
 
             watcher.Start();
-            Console.WriteLine("[BLE_WATCHER_STARTED]");
+            Console.WriteLine(string.Format("[BLE_WATCHER_STARTED] mode={0} extended={1}",
+                activeMode ? "active" : "passive",
+                allowExtended ? "true" : "false"));
 
-            // Run until stdin closed or exit requested
-            while (true)
+            var stdinThread = new Thread(() =>
             {
-                var line = Console.ReadLine();
-                if (line == null || line == "exit" || line == "quit") break;
-                Thread.Sleep(100);
-            }
+                try
+                {
+                    while (!stopEvent.IsSet)
+                    {
+                        var line = Console.ReadLine();
+                        if (line == null || line == "exit" || line == "quit")
+                        {
+                            stopEvent.Set();
+                            break;
+                        }
+                    }
+                }
+                catch
+                {
+                    stopEvent.Set();
+                }
+            });
+            stdinThread.IsBackground = true;
+            stdinThread.Start();
+
+            // Wait until stdin closes, quit received, or Ctrl+C
+            stopEvent.Wait();
 
             try
             {
                 watcher.Stop();
             }
             catch {}
+            Console.WriteLine("[BLE_WATCHER_STOPPED]");
         }
     }
 }

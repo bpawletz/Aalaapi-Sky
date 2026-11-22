@@ -35,17 +35,54 @@ function latlonToWorld(lat, lon, originLat, originLon, zoom = 18) {
 }
 
 /**
+ * Resolves calibrated intrinsics scaled to (width, height) from a photo or telemetry object.
+ */
+function resolveScaledIntrinsics(source, width = 1920, height = 1080) {
+  if (!source || typeof source !== 'object') return null;
+  const raw = source.intrinsics || source.dewarpData || source.xmp?.intrinsics || source.xmp?.dewarpData || null;
+  if (!raw || typeof raw.fx !== 'number' || typeof raw.fy !== 'number' || raw.fx <= 0 || raw.fy <= 0) {
+    return null;
+  }
+  const calW = Number(raw.imageWidth || source.width || source.xmp?.imageWidth) || width;
+  const calH = Number(raw.imageHeight || source.height || source.xmp?.imageHeight) || height;
+  const sx = width / calW;
+  const sy = height / calH;
+  let cxSrc = typeof raw.cx === 'number' ? raw.cx : calW / 2.0;
+  let cySrc = typeof raw.cy === 'number' ? raw.cy : calH / 2.0;
+  if (raw.isRelativePrincipalPoint && Math.abs(cxSrc) < calW * 0.25 && Math.abs(cySrc) < calH * 0.25) {
+    cxSrc = calW / 2.0 + cxSrc;
+    cySrc = calH / 2.0 + cySrc;
+  }
+  return {
+    fx: raw.fx * sx,
+    fy: raw.fy * sy,
+    cx: cxSrc * sx,
+    cy: cySrc * sy,
+    source: raw.source || 'dji_xmp_dewarp'
+  };
+}
+
+/**
  * Projects 2D pixel to 3D unit ray in Three.js world space:
  * X = East (+X), Y = Up (+Y), Z = South (+Z, North is -Z).
+ * Uses factory-calibrated (fx, fy, cx, cy) when intrinsics are supplied; falls back to hfov/vfov.
  */
-function projectPixelToRay(u, v, width, height, hfovDeg = 73.7, vfovDeg = 53.1, camPos = { x: 0, y: 25, z: 0 }, yawDeg = 0, pitchDeg = -60, rollDeg = 0) {
-  const hfovRad = (hfovDeg * Math.PI) / 180.0;
-  const vfovRad = (vfovDeg * Math.PI) / 180.0;
+function projectPixelToRay(u, v, width, height, hfovDeg = 73.7, vfovDeg = 53.1, camPos = { x: 0, y: 25, z: 0 }, yawDeg = 0, pitchDeg = -60, rollDeg = 0, intrinsics = null) {
+  let fx, fy, cx, cy;
+  if (intrinsics && typeof intrinsics.fx === 'number' && typeof intrinsics.fy === 'number' && intrinsics.fx > 0 && intrinsics.fy > 0) {
+    fx = intrinsics.fx;
+    fy = intrinsics.fy;
+    cx = typeof intrinsics.cx === 'number' ? intrinsics.cx : width / 2.0;
+    cy = typeof intrinsics.cy === 'number' ? intrinsics.cy : height / 2.0;
+  } else {
+    const hfovRad = (hfovDeg * Math.PI) / 180.0;
+    const vfovRad = (vfovDeg * Math.PI) / 180.0;
 
-  const fx = (width / 2.0) / Math.tan(hfovRad / 2.0);
-  const fy = (height / 2.0) / Math.tan(vfovRad / 2.0);
-  const cx = width / 2.0;
-  const cy = height / 2.0;
+    fx = (width / 2.0) / Math.tan(hfovRad / 2.0);
+    fy = (height / 2.0) / Math.tan(vfovRad / 2.0);
+    cx = width / 2.0;
+    cy = height / 2.0;
+  }
 
   const xc = (u - cx) / fx;
   const yc = (v - cy) / fy;
@@ -339,15 +376,16 @@ function extractWireframeJsFallback(payload = {}) {
     const hfov = telem.hfov || 73.7;
     const vfov = telem.vfov || 53.1;
     const camPos = { x: wx, y: wy, z: wz };
+    const pmIntrinsics = resolveScaledIntrinsics(photo, 1920, 1080) || resolveScaledIntrinsics(telem, 1920, 1080);
 
     // Compute center-ray ground hit
-    const centerRay = projectPixelToRay(960, 540, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll);
+    const centerRay = projectPixelToRay(pmIntrinsics ? pmIntrinsics.cx : 960, pmIntrinsics ? pmIntrinsics.cy : 540, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll, pmIntrinsics);
     let gx = wx, gz = wz;
     if (Math.abs(centerRay[1]) > 1e-4) {
       const tC = (groundY - wy) / centerRay[1];
       if (tC > 0 && tC < 350) { gx = wx + centerRay[0] * tC; gz = wz + centerRay[2] * tC; }
     }
-    photoMeta.push({ photo, pid, lines2d, camPos, wx, wy, wz, yaw, pitch, roll, hfov, vfov, gx, gz,
+    photoMeta.push({ photo, pid, lines2d, camPos, wx, wy, wz, yaw, pitch, roll, hfov, vfov, intrinsics: pmIntrinsics, gx, gz,
                      altAgl: wy - groundY, lineCount: lines2d.length });
   });
 
@@ -402,15 +440,15 @@ function extractWireframeJsFallback(payload = {}) {
 
       const raysA = linesA.map(l => {
         const [u1, v1, u2, v2] = l;
-        const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, pmA.hfov, pmA.vfov, pmA.camPos, pmA.yaw, pmA.pitch, pmA.roll);
-        const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, pmA.hfov, pmA.vfov, pmA.camPos, pmA.yaw, pmA.pitch, pmA.roll);
+        const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, pmA.hfov, pmA.vfov, pmA.camPos, pmA.yaw, pmA.pitch, pmA.roll, pmA.intrinsics);
+        const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, pmA.hfov, pmA.vfov, pmA.camPos, pmA.yaw, pmA.pitch, pmA.roll, pmA.intrinsics);
         return { r1, r2, line: l };
       });
 
       const raysB = linesB.map(l => {
         const [u1, v1, u2, v2] = l;
-        const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, pmB.hfov, pmB.vfov, pmB.camPos, pmB.yaw, pmB.pitch, pmB.roll);
-        const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, pmB.hfov, pmB.vfov, pmB.camPos, pmB.yaw, pmB.pitch, pmB.roll);
+        const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, pmB.hfov, pmB.vfov, pmB.camPos, pmB.yaw, pmB.pitch, pmB.roll, pmB.intrinsics);
+        const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, pmB.hfov, pmB.vfov, pmB.camPos, pmB.yaw, pmB.pitch, pmB.roll, pmB.intrinsics);
         return { r1, r2, line: l };
       });
 
@@ -498,8 +536,8 @@ function extractWireframeJsFallback(payload = {}) {
           const dyPx = (v2 - v1) * 1080.0;
           if (Math.hypot(dxPx, dyPx) < 32.0) return;
 
-          const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll);
-          const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll);
+          const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll, pm.intrinsics);
+          const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll, pm.intrinsics);
           if (r1[1] >= -0.04 || r2[1] >= -0.04) return;
 
           const t1g = (groundY - wy) / r1[1];
@@ -1273,6 +1311,7 @@ function computeConvexHull2D(pts) {
 
 module.exports = {
   latlonToWorld,
+  resolveScaledIntrinsics,
   projectPixelToRay,
   intersectRayWithPlane,
   extractWireframe,

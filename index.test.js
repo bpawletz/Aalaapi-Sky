@@ -33707,8 +33707,14 @@ describe('v1.177.1 Dedicated ADS-B Working Connection File Persistence Suite', (
 
   test('saveAdsbConfig automatically writes to adsb_connection.json', () => {
     const companion = require('./tools/companion/server.js');
+    const os = require('node:os');
     const testFile = path.resolve(__dirname, 'adsb_connection.json');
-    const originalContent = fs.existsSync(testFile) ? fs.readFileSync(testFile, 'utf8') : null;
+    const scratchCfgFile = path.resolve(__dirname, 'scratch/companion_config.json');
+    const userCfgFile = path.join(os.homedir(), '.aalaapi', 'companion_config.json');
+    const snapshots = [testFile, scratchCfgFile, userCfgFile].map((f) => ({
+      file: f,
+      content: fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null
+    }));
     const prevUpdate = (companion.adsbTracker && typeof companion.adsbTracker.updateServerConfig === 'function')
       ? companion.adsbTracker.updateServerConfig
       : null;
@@ -33724,10 +33730,12 @@ describe('v1.177.1 Dedicated ADS-B Working Connection File Persistence Suite', (
       assert.ok(data.lastConnected, 'Timestamp must be recorded');
     } finally {
       if (companion.adsbTracker && prevUpdate) companion.adsbTracker.updateServerConfig = prevUpdate;
-      if (originalContent !== null) {
-        fs.writeFileSync(testFile, originalContent, 'utf8');
-      } else if (fs.existsSync(testFile)) {
-        fs.unlinkSync(testFile);
+      for (const snap of snapshots) {
+        if (snap.content !== null) {
+          fs.writeFileSync(snap.file, snap.content, 'utf8');
+        } else if (fs.existsSync(snap.file)) {
+          fs.unlinkSync(snap.file);
+        }
       }
     }
   });
@@ -46993,9 +47001,11 @@ describe('Android 14+ PendingIntent, Standalone Diagnostics & Screen Keep-Awake 
       const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
       assert.ok(changelog.includes('## [1.251.5] - 2026-11-18'), 'CHANGELOG.md must contain ## [1.251.5]');
       assert.ok(changelog.includes('Closes #319'), 'CHANGELOG.md must reference issue #319');
+      const pkgVer = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
       const gradle = fs.readFileSync(path.join(__dirname, 'android/app/build.gradle.kts'), 'utf8');
-      assert.ok(gradle.includes('versionName = "1.251.5"'), 'build.gradle.kts must contain versionName = "1.251.5"');
-      assert.ok(gradle.includes('versionCode = 1251050'), 'build.gradle.kts must contain versionCode = 1251050');
+      assert.ok(gradle.includes(`versionName = "${pkgVer}"`), `build.gradle.kts must contain versionName = "${pkgVer}"`);
+      const vcMatch = gradle.match(/versionCode\s*=\s*(\d+)/);
+      assert.ok(vcMatch && parseInt(vcMatch[1], 10) >= 1251050, 'build.gradle.kts versionCode must be >= 1251050');
     });
 
     test('Data Privacy Guardrail: No local machine paths or banned hardware serials in tracked files', () => {
@@ -47049,6 +47059,558 @@ describe('Android 14+ PendingIntent, Standalone Diagnostics & Screen Keep-Awake 
       }
 
       assert.deepStrictEqual(violations, [], `Source code must not contain residential coordinates: ${JSON.stringify(violations)}`);
+    });
+  });
+
+  describe('v1.251.6 Issue #320: Windows Bridge RF Scanner Hardening & Top Dashboard Controls', () => {
+    test('Version consistency: v1.251.6 across package.json, CHANGELOG.md, gradle, and templates', () => {
+      assertVersionConsistency('1.251.6');
+      const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
+      assert.ok(changelog.includes('## [1.251.6]'), 'CHANGELOG.md must contain ## [1.251.6]');
+      assert.ok(changelog.includes('Closes #320'), 'CHANGELOG.md must reference issue #320');
+      const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+      assert.ok(pkg.scripts['bridge:safe'] && pkg.scripts['bridge:safe'].includes('--safe-mode'), 'package.json must expose bridge:safe script');
+    });
+  });
+
+  describe('v1.252.0 Issue #304: OpenCV Image Quality, Motion Blur & Feature Density Triage Gate', () => {
+    const os = require('node:os');
+    const triageEngine = require('./tools/companion/triage_engine.js');
+    const { DiagnosticsDatabase } = require('./tools/companion/diagnostics_db.js');
+
+    test('Version consistency: v1.252.0 across package.json, CHANGELOG.md, gradle, and templates', () => {
+      assertVersionConsistency('1.252.0');
+      const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
+      assert.ok(changelog.includes('## [1.252.0]'), 'CHANGELOG.md must contain ## [1.252.0]');
+      assert.ok(changelog.includes('Closes #304'), 'CHANGELOG.md must reference issue #304');
+      const tmpl = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
+      assert.ok(tmpl.includes('id="diag-btn-triage-photos"'), 'index_template.html must contain #diag-btn-triage-photos');
+      assert.ok(tmpl.includes('id="diag-triage-results-bar"'), 'index_template.html must contain #diag-triage-results-bar');
+      assert.ok(tmpl.includes('id="ingest-triage-quality"'), 'index_template.html must contain #ingest-triage-quality');
+      assert.ok(tmpl.includes('id="photo-quarantine-toggle-btn"'), 'index_template.html must contain #photo-quarantine-toggle-btn');
+    });
+
+    test('triage_engine: evaluateMetricsWithThresholds flags motion blur, clipped exposure, and low-feature sky/water frames', () => {
+      const sharp = triageEngine.evaluateMetricsWithThresholds({
+        laplacianVar: 245.5,
+        featureCount: 820,
+        spatialCoveragePct: 91.7,
+        meanBrightness: 126,
+        highlightClipPct: 2.1,
+        shadowClipPct: 3.4
+      });
+      assert.strictEqual(sharp.status, 'pass');
+      assert.strictEqual(sharp.flags.length, 0);
+      assert.ok(sharp.qualityScore >= 85, `Expected high quality score, got ${sharp.qualityScore}`);
+
+      const blurred = triageEngine.evaluateMetricsWithThresholds({
+        laplacianVar: 38.2,
+        featureCount: 510,
+        spatialCoveragePct: 83.3,
+        meanBrightness: 128,
+        highlightClipPct: 1.5,
+        shadowClipPct: 2.0
+      });
+      assert.strictEqual(blurred.status, 'fail');
+      assert.ok(blurred.flags.includes('motion_blur'), 'Must flag motion_blur when Laplacian var < 100');
+
+      const skyFloater = triageEngine.evaluateMetricsWithThresholds({
+        laplacianVar: 185.0,
+        featureCount: 58,
+        spatialCoveragePct: 25.0,
+        meanBrightness: 155,
+        highlightClipPct: 4.0,
+        shadowClipPct: 0.5
+      });
+      assert.strictEqual(skyFloater.status, 'fail');
+      assert.ok(skyFloater.flags.includes('low_features'), 'Must flag low_features when ORB < 150');
+      assert.ok(skyFloater.flags.includes('floater_risk'), 'Must flag floater_risk when spatial coverage < 45%');
+
+      const overexposed = triageEngine.evaluateMetricsWithThresholds({
+        laplacianVar: 190.0,
+        featureCount: 620,
+        spatialCoveragePct: 75.0,
+        meanBrightness: 242,
+        highlightClipPct: 29.4,
+        shadowClipPct: 0.1
+      });
+      assert.strictEqual(overexposed.status, 'fail');
+      assert.ok(overexposed.flags.includes('overexposed'), 'Must flag overexposed when highlight clip > 15%');
+    });
+
+    test('triage_engine: runPhotoQualityTriage, setPhotoQuarantineState, and buildCleanExportManifest end-to-end', () => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-triage-test-'));
+      const missionUuid = 'mission_triage_unit_01';
+      const missionDir = path.join(tmpRoot, missionUuid);
+      fs.mkdirSync(missionDir, { recursive: true });
+
+      const initialManifest = {
+        missionUuid,
+        photos: [
+          { id: 'P1', photoId: 'P1', fileName: 'DJI_0001_sharp.JPG', filename: 'DJI_0001_sharp.JPG', lat: 41.3215, lng: -88.9950, alt: 35, gimbalPitch: -60 },
+          { id: 'P2', photoId: 'P2', fileName: 'DJI_0002_motion_blur.JPG', filename: 'DJI_0002_motion_blur.JPG', lat: 41.3216, lng: -88.9950, alt: 35, gimbalPitch: -60 },
+          { id: 'P3', photoId: 'P3', fileName: 'DJI_0003_sky_floater.JPG', filename: 'DJI_0003_sky_floater.JPG', lat: 41.3217, lng: -88.9950, alt: 35, gimbalPitch: 5 },
+          { id: 'P4', photoId: 'P4', fileName: 'DJI_0004_overexp.JPG', filename: 'DJI_0004_overexp.JPG', lat: 41.3218, lng: -88.9950, alt: 35, gimbalPitch: -60 }
+        ]
+      };
+      fs.writeFileSync(path.join(missionDir, 'inspection_manifest.json'), JSON.stringify(initialManifest, null, 2), 'utf8');
+
+      try {
+        const report = triageEngine.runPhotoQualityTriage({
+          archivesRootDir: tmpRoot,
+          missionUuid,
+          forceFallback: true
+        });
+        assert.strictEqual(report.ok, true);
+        assert.strictEqual(report.summary.total, 4);
+        assert.strictEqual(report.summary.pass, 1);
+        assert.strictEqual(report.summary.fail, 3);
+        assert.ok(fs.existsSync(path.join(missionDir, 'triage_manifest.json')), 'triage_manifest.json must be written');
+
+        // Quarantine all flagged photos
+        const qRes = triageEngine.setPhotoQuarantineState({
+          archivesRootDir: tmpRoot,
+          missionUuid,
+          action: 'quarantine_flagged'
+        });
+        assert.strictEqual(qRes.ok, true);
+        assert.strictEqual(qRes.quarantinedCount, 3);
+        assert.strictEqual(qRes.activeCount, 1);
+
+        // Build clean export manifest excluding quarantined photos
+        const cleanExport = triageEngine.buildCleanExportManifest({
+          missionUuid,
+          photos: qRes.photos,
+          triageSummary: report.summary
+        });
+        assert.strictEqual(cleanExport.counts.included, 1);
+        assert.strictEqual(cleanExport.counts.quarantined, 3);
+        assert.strictEqual(cleanExport.colmapImageListTxt, 'DJI_0001_sharp.JPG');
+
+        // Restore all photos
+        const restoreRes = triageEngine.setPhotoQuarantineState({
+          archivesRootDir: tmpRoot,
+          missionUuid,
+          action: 'restore_all'
+        });
+        assert.strictEqual(restoreRes.ok, true);
+        assert.strictEqual(restoreRes.quarantinedCount, 0);
+        assert.strictEqual(restoreRes.activeCount, 4);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    });
+
+    test('diagnostics_db: persists and hydrates triage_json and quarantined state on photo_records', () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-triage-db-'));
+      const dbPath = path.join(tmpDir, 'diag.sqlite');
+      try {
+        const db = new DiagnosticsDatabase(dbPath);
+        if (!db.db) return; // Skip gracefully if node:sqlite unavailable
+        const saveRes = db.savePhotoRecords('mission_db_triage', [
+          {
+            photoId: 'IMG_1',
+            filename: 'DJI_0001.JPG',
+            triage: { laplacianVar: 210.4, featureCount: 740, status: 'pass', qualityScore: 94 },
+            quarantined: false,
+            includedIn3d: true
+          },
+          {
+            photoId: 'IMG_2',
+            filename: 'DJI_0002_blur.JPG',
+            triage: { laplacianVar: 34.1, featureCount: 410, status: 'fail', flags: ['motion_blur'], qualityScore: 42 },
+            quarantined: true,
+            includedIn3d: false
+          }
+        ]);
+        assert.strictEqual(saveRes.success, true);
+        assert.strictEqual(saveRes.savedCount, 2);
+
+        const rows = db.getPhotosByMission('mission_db_triage');
+        assert.strictEqual(rows.length, 2);
+        const blurryRow = rows.find(r => r.photo_id === 'IMG_2');
+        assert.ok(blurryRow, 'IMG_2 row must exist');
+        assert.strictEqual(blurryRow.quarantined, true);
+        assert.strictEqual(blurryRow.includedIn3d, false);
+        assert.strictEqual(blurryRow.triage.status, 'fail');
+        assert.strictEqual(blurryRow.triage.laplacianVar, 34.1);
+        try { db.db.close(); } catch (_) {}
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    test('FlightDiagnostics: client fallback triage, quarantine, restore, and clean 3DGS export work deterministically', () => {
+      const samplePhotos = [
+        { photoId: 'P1', filename: 'DJI_0001_roof.JPG', actual: { lat: 41.3215, lon: -88.9950, altAgl: 30, gimbalPitch: -60 } },
+        { photoId: 'P2', filename: 'DJI_0002_blur.JPG', actual: { lat: 41.3216, lon: -88.9950, altAgl: 30, gimbalPitch: -60 } },
+        { photoId: 'P3', filename: 'DJI_0003_sky.JPG', actual: { lat: 41.3217, lon: -88.9950, altAgl: 30, gimbalPitch: 10 } }
+      ];
+      const report = FlightDiagnostics.buildClientFallbackTriage(samplePhotos, {
+        blurThreshold: 100,
+        minFeatureCount: 150,
+        highlightClipThreshold: 15,
+        shadowClipThreshold: 25,
+        minSpatialCoveragePct: 45
+      });
+      assert.strictEqual(report.ok, true);
+      assert.strictEqual(report.summary.total, 3);
+      assert.strictEqual(report.summary.pass, 1);
+      assert.strictEqual(report.summary.fail, 2);
+      assert.ok(report.photos[1].flags.includes('motion_blur'));
+      assert.ok(report.photos[2].flags.includes('low_features'));
+    });
+  });
+
+  describe('DJI XMP DewarpData Intrinsics & RTK Precision Metadata Parser (Issue #309)', () => {
+    const SAMPLE_DJI_XMP = [
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">',
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">',
+      '<rdf:Description xmlns:drone-dji="http://www.dji.com/drone-dji/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/"',
+      ' drone-dji:GpsLatitude="+41.321500"',
+      ' drone-dji:GpsLongitude="-88.995000"',
+      ' drone-dji:RelativeAltitude="+40.00"',
+      ' drone-dji:GimbalPitchDegree="-90.0"',
+      ' drone-dji:GimbalYawDegree="+15.0"',
+      ' drone-dji:GimbalRollDegree="+0.2"',
+      ' drone-dji:CalibratedFocalLength="2725.430000"',
+      ' drone-dji:CalibratedOpticalCenterX="2000.000000"',
+      ' drone-dji:CalibratedOpticalCenterY="1500.000000"',
+      ' drone-dji:DewarpFlag="0"',
+      ' drone-dji:DewarpData="2024-05-12;2725.43,2725.80,-3.45,2.15,-0.0145,0.0112,-0.00031,0.00018,-0.0098"',
+      ' drone-dji:RtkFlag="50"',
+      ' drone-dji:RtkStdLat="0.012"',
+      ' drone-dji:RtkStdLon="0.011"',
+      ' drone-dji:RtkStdHgt="0.024"',
+      ' exif:PixelXDimension="4000"',
+      ' exif:PixelYDimension="3000"/>',
+      '</rdf:RDF></x:xmpmeta>'
+    ].join('\n');
+
+    test('Photogrammetry.js extractDjiXmpMetadata parses DewarpData intrinsics & RTK precision tags', () => {
+      const meta = PhotoInspector.extractDjiXmpMetadata(SAMPLE_DJI_XMP);
+      assert.ok(meta, 'Should parse DJI XMP packet');
+      assert.strictEqual(meta.dewarpFlag, 0);
+      assert.ok(meta.dewarpData, 'Should include parsed dewarpData');
+      assert.strictEqual(meta.dewarpData.calibrationDate, '2024-05-12');
+      assert.ok(Math.abs(meta.dewarpData.fx - 2725.43) < 1e-6);
+      assert.ok(Math.abs(meta.dewarpData.fy - 2725.80) < 1e-6);
+      assert.ok(Math.abs(meta.dewarpData.cx - 1996.55) < 1e-6);
+      assert.ok(Math.abs(meta.dewarpData.cy - 1502.15) < 1e-6);
+      assert.ok(Math.abs(meta.dewarpData.k1 - (-0.0145)) < 1e-6);
+      assert.ok(Math.abs(meta.dewarpData.k2 - 0.0112) < 1e-6);
+      assert.ok(Math.abs(meta.dewarpData.p1 - (-0.00031)) < 1e-7);
+      assert.ok(Math.abs(meta.dewarpData.p2 - 0.00018) < 1e-7);
+      assert.ok(Math.abs(meta.dewarpData.k3 - (-0.0098)) < 1e-6);
+      assert.strictEqual(meta.dewarpData.hasDistortion, true);
+
+      assert.strictEqual(meta.rtkFlag, 50);
+      assert.strictEqual(meta.rtkStatus, 'RTK Fixed');
+      assert.strictEqual(meta.rtkStdLat, 0.012);
+      assert.strictEqual(meta.rtkStdLon, 0.011);
+      assert.strictEqual(meta.rtkStdHgt, 0.024);
+      assert.ok(meta.rtk && meta.rtk.isFixed === true);
+      assert.ok(Math.abs(meta.rtk.stdHorizontal - Math.hypot(0.012, 0.011)) < 1e-3);
+    });
+
+    test('parseDjiDewarpData handles absolute principal points and DewarpFlag=1 pre-dewarped mode', () => {
+      const absParsed = PhotoInspector.parseDjiDewarpData('2850.0,2850.0,2010.5,1495.2,-0.12,0.08,0.001,-0.002,-0.03', {
+        imageWidth: 4000,
+        imageHeight: 3000,
+        dewarpFlag: 1
+      });
+      assert.ok(absParsed);
+      assert.strictEqual(absParsed.cx, 2010.5);
+      assert.strictEqual(absParsed.cy, 1495.2);
+      assert.strictEqual(absParsed.isPreDewarped, true);
+      assert.strictEqual(absParsed.hasDistortion, false);
+    });
+
+    test('Companion server.js extractDjiXmpMetadata and log_decoder.js calibrated GSD & RTK propagation', () => {
+      const { extractDjiXmpMetadata: serverExtract } = require('./tools/companion/server.js');
+      const { correlatePhotosWithTelemetry } = require('./tools/companion/log_decoder.js');
+
+      const fakeJpegBuf = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x10]), Buffer.from(SAMPLE_DJI_XMP, 'utf8')]);
+      const xmp = serverExtract(fakeJpegBuf);
+      assert.ok(xmp && xmp.dewarpData && xmp.rtk);
+      assert.strictEqual(xmp.rtk.flag, 50);
+      assert.strictEqual(xmp.dewarpData.fx, 2725.43);
+
+      const correlated = correlatePhotosWithTelemetry([{
+        id: 'PHOTO_0001',
+        filename: 'DJI_RTK_0001.JPG',
+        lat: xmp.lat,
+        lon: xmp.lon,
+        altAgl: xmp.altAgl,
+        gimbalPitch: xmp.gimbalPitch,
+        heading: xmp.heading,
+        intrinsics: xmp.intrinsics,
+        dewarpData: xmp.dewarpData,
+        rtk: xmp.rtk,
+        xmp
+      }], [], []);
+
+      assert.strictEqual(correlated.length, 1);
+      assert.strictEqual(correlated[0].gsd.source, 'dji_xmp_calibrated');
+      // 40m / 2725.43px = 0.01467658 m/px = 1.47 cm/px
+      assert.ok(Math.abs(correlated[0].gsd.gsdCm - 1.47) < 0.02);
+      assert.strictEqual(correlated[0].rtk.flag, 50);
+      assert.strictEqual(correlated[0].intrinsics.fx, 2725.43);
+    });
+
+    test('wireframe_engine.js uses calibrated DewarpData intrinsics for 2D->3D ray projection', () => {
+      const wireframeEngine = require('./tools/companion/wireframe_engine.js');
+      const scaled = wireframeEngine.resolveScaledIntrinsics({
+        width: 4000,
+        height: 3000,
+        intrinsics: { fx: 3000, fy: 3000, cx: 2040, cy: 1470, imageWidth: 4000, imageHeight: 3000 }
+      }, 1920, 1080);
+      assert.ok(scaled);
+      assert.ok(Math.abs(scaled.fx - 1440) < 1e-6);
+      assert.ok(Math.abs(scaled.fy - 1080) < 1e-6);
+
+      // Ray at principal point (cx, cy) must point straight down (0, -1, 0) for nadir camera
+      const rayCenter = wireframeEngine.projectPixelToRay(scaled.cx, scaled.cy, 1920, 1080, 73.7, 53.1, { x: 0, y: 30, z: 0 }, 0, -90, 0, scaled);
+      assert.ok(Math.abs(rayCenter[0]) < 1e-6);
+      assert.ok(Math.abs(rayCenter[1] - (-1)) < 1e-6);
+      assert.ok(Math.abs(rayCenter[2]) < 1e-6);
+    });
+
+    test('wireframe_extractor.py parses DJI XMP DewarpData and applies cv2.undistort', () => {
+      const { spawnSync } = require('child_process');
+      const pythonBins = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'];
+      const pyCode = [
+        'import sys, json',
+        'sys.path.insert(0, "tools/companion")',
+        'import wireframe_extractor as we',
+        'xmp = """' + SAMPLE_DJI_XMP.replace(/\n/g, ' ') + '""".encode("utf-8")',
+        'parsed = we.parse_dji_xmp_from_bytes(b"\\xff\\xd8" + xmp, img_w=4000, img_h=3000)',
+        'out = {"hasOpencv": we.HAS_OPENCV, "parsed": parsed}',
+        'if we.HAS_OPENCV:',
+        '    import cv2, numpy as np, base64',
+        '    img = np.zeros((300, 400, 3), dtype=np.uint8)',
+        '    cv2.rectangle(img, (80, 60), (320, 240), (255, 255, 255), 3)',
+        '    ok, buf = cv2.imencode(".jpg", img)',
+        '    raw_jpg = buf.tobytes()',
+        '    # Inject XMP packet after SOI marker',
+        '    app1_payload = b"http://ns.adobe.com/xap/1.0/\\x00" + xmp',
+        '    app1_len = len(app1_payload) + 2',
+        '    jpg_with_xmp = raw_jpg[:2] + b"\\xff\\xe1" + app1_len.to_bytes(2, "big") + app1_payload + raw_jpg[2:]',
+        '    b64 = base64.b64encode(jpg_with_xmp).decode("ascii")',
+        '    res = we.extract_wireframe_from_image(None, telemetry={"alt": 30, "pitch": -90, "yaw": 0}, options={"undistort": True, "suppressVegetation": False}, image_data=b64)',
+        '    out["undistorted"] = res.get("undistorted")',
+        '    out["intrinsicsSource"] = res.get("intrinsics", {}).get("source")',
+        '    out["rtkFlag"] = (res.get("rtk") or {}).get("flag")',
+        'print(json.dumps(out))'
+      ].join('\n');
+
+      let ran = false;
+      for (const bin of pythonBins) {
+        const proc = spawnSync(bin, ['-c', pyCode], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+        if (proc && proc.status === 0 && proc.stdout && proc.stdout.trim().startsWith('{')) {
+          const data = JSON.parse(proc.stdout.trim());
+          assert.ok(data.parsed && data.parsed.dewarpData);
+          assert.ok(Math.abs(data.parsed.dewarpData.fx - 2725.43) < 1e-6);
+          assert.strictEqual(data.parsed.rtk.flag, 50);
+          if (data.hasOpencv) {
+            assert.strictEqual(data.undistorted, true, 'cv2.undistort should run when DewarpFlag=0 and non-zero distortion exists');
+            assert.strictEqual(data.intrinsicsSource, 'dji_xmp_dewarp');
+            assert.strictEqual(data.rtkFlag, 50);
+          }
+          ran = true;
+          break;
+        }
+      }
+      assert.ok(ran, 'Python wireframe_extractor.py test should execute successfully');
+    });
+
+    test('PhotoInspector.projectWorldPointToCamera uses calibrated DewarpData intrinsics when present', () => {
+      const prevPhoto = PhotoInspector.activePhoto;
+      try {
+        PhotoInspector.activePhoto = {
+          width: 4000,
+          height: 3000,
+          intrinsics: { fx: 2725.43, fy: 2725.80, cx: 1996.55, cy: 1502.15, imageWidth: 4000, imageHeight: 3000 }
+        };
+        // Point directly beneath nadir camera at (0, 0, 0) from (0, 40, 0) should land on calibrated principal point (cx/w, cy/h)
+        const proj = PhotoInspector.projectWorldPointToCamera(
+          { x: 0, y: 0, z: 0 },
+          { lat: 41.3215, lon: -88.9950, altAgl: 40, gimbalPitch: -90, heading: 0 }
+        );
+        assert.ok(proj && proj.isInsideFrame);
+        assert.ok(Math.abs(proj.u - (1996.55 / 4000)) < 1e-4, `Expected u near ${1996.55 / 4000}, got ${proj.u}`);
+        assert.ok(Math.abs(proj.v - (1502.15 / 3000)) < 1e-4, `Expected v near ${1502.15 / 3000}, got ${proj.v}`);
+      } finally {
+        PhotoInspector.activePhoto = prevPhoto;
+      }
+    });
+  });
+
+  describe('v1.254.0 OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt (Issue #303)', () => {
+    test('Version consistency: package.json, CHANGELOG.md, index_template.html, index.html, and Gradle match 1.254.0', () => {
+      assertVersionConsistency('1.254.0');
+    });
+
+    test('DOM Architecture: Flight Diagnostics GCP toolbar button, banner, filter tab, and export buttons exist', () => {
+      ['index_template.html', 'index.html'].forEach(filename => {
+        const html = fs.readFileSync(path.join(__dirname, filename), 'utf8');
+        assert.ok(html.includes('id="diag-btn-scan-gcps"'), `${filename} must contain #diag-btn-scan-gcps`);
+        assert.ok(html.includes('id="diag-gcp-results-bar"'), `${filename} must contain #diag-gcp-results-bar`);
+        assert.ok(html.includes('id="diag-btn-export-gcp-list"'), `${filename} must contain #diag-btn-export-gcp-list`);
+        assert.ok(html.includes('id="diag-btn-export-gcp-csv"'), `${filename} must contain #diag-btn-export-gcp-csv`);
+        assert.ok(html.includes('id="diag-btn-export-gcp-json"'), `${filename} must contain #diag-btn-export-gcp-json`);
+        assert.ok(html.includes('data-filter="gcp"'), `${filename} must contain data-filter="gcp"`);
+      });
+    });
+
+    test('FlightDiagnostics.buildClientWebOdmGcpListTxt generates valid EPSG:4326 WebODM gcp_list.txt excluding quarantined frames', () => {
+      const photos = [
+        {
+          filename: 'DJI_0001.JPG',
+          quarantined: false,
+          detectedTags: [
+            {
+              family: 'aruco_4x4',
+              id: 0,
+              center: { x: 2016.25, y: 1512.5 },
+              pnpPose: { reprojErrorPx: 0.34, reprojErrorCm: 0.31, slantDistanceM: 32.4 },
+              matchedGcp: { code: 'GCP-00', role: 'gcp', lat: 41.3215, lon: -88.9950, alt: 145.0 }
+            }
+          ]
+        },
+        {
+          filename: 'DJI_0002_BLUR.JPG',
+          quarantined: true,
+          detectedTags: [
+            {
+              family: 'aruco_4x4',
+              id: 1,
+              center: { x: 1800.0, y: 1200.0 },
+              matchedGcp: { code: 'GCP-01', role: 'gcp', lat: 41.3218, lon: -88.9945, alt: 145.2 }
+            }
+          ]
+        }
+      ];
+
+      const built = FlightDiagnostics.buildClientWebOdmGcpListTxt(photos);
+      assert.strictEqual(built.crs, 'EPSG:4326');
+      assert.strictEqual(built.observationCount, 1);
+      const lines = built.content.trim().split('\n');
+      assert.strictEqual(lines[0], 'EPSG:4326');
+      assert.strictEqual(lines.length, 2);
+      assert.ok(lines[1].includes('-88.99500000 41.32150000 145.000 2016.25 1512.50 DJI_0001.JPG GCP-00'));
+      assert.ok(!built.content.includes('DJI_0002_BLUR.JPG'));
+    });
+
+    test('Companion fiducial_engine.js exports required API and builds WebODM gcp_list.txt', () => {
+      const fiducialEngine = require('./tools/companion/fiducial_engine.js');
+      assert.strictEqual(typeof fiducialEngine.runFiducialDetection, 'function');
+      assert.strictEqual(typeof fiducialEngine.buildWebOdmGcpListTxt, 'function');
+      assert.strictEqual(typeof fiducialEngine.buildGcpObservationsCsv, 'function');
+      assert.strictEqual(typeof fiducialEngine.matchDetectedTagToGcp, 'function');
+      assert.strictEqual(typeof fiducialEngine.detectFiducialsInSinglePhoto, 'function');
+    });
+  });
+
+  describe('v1.255.0 Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Issue #308)', () => {
+    test('Version consistency: package.json, CHANGELOG.md, index_template.html, index.html, and Gradle match 1.255.0', () => {
+      assertVersionConsistency('1.255.0');
+    });
+
+    test('DOM Architecture, Token Gitignore Hygiene, Attribution & Documentation exist for NodeODM Client', () => {
+      ['index_template.html', 'index.html'].forEach(filename => {
+        const html = fs.readFileSync(path.join(__dirname, filename), 'utf8');
+        assert.ok(html.includes('id="diag-btn-nodeodm-panel"'), `${filename} must contain #diag-btn-nodeodm-panel`);
+        assert.ok(html.includes('id="diag-btn-submit-nodeodm"'), `${filename} must contain #diag-btn-submit-nodeodm`);
+        assert.ok(html.includes('id="diag-nodeodm-panel"'), `${filename} must contain #diag-nodeodm-panel`);
+        assert.ok(html.includes('id="diag-nodeodm-helper-drawer"'), `${filename} must contain #diag-nodeodm-helper-drawer`);
+        assert.ok(html.includes('id="diag-nodeodm-token-input" type="password"'), `${filename} token input must use type="password"`);
+        assert.ok(html.includes('id="diag-btn-nodeodm-submit"'), `${filename} must contain #diag-btn-nodeodm-submit`);
+        assert.ok(html.includes('id="diag-btn-nodeodm-import-ortho"'), `${filename} must contain #diag-btn-nodeodm-import-ortho`);
+        assert.ok(html.includes('id="diag-btn-nodeodm-import-dtm"'), `${filename} must contain #diag-btn-nodeodm-import-dtm`);
+        assert.ok(html.includes('id="diag-btn-nodeodm-import-dsm"'), `${filename} must contain #diag-btn-nodeodm-import-dsm`);
+        assert.ok(html.includes('OpenDroneMap, NodeODM &amp; WebODM'), `${filename} About modal must credit OpenDroneMap/NodeODM`);
+      });
+
+      const gitignore = fs.readFileSync(path.join(__dirname, '.gitignore'), 'utf8');
+      assert.ok(gitignore.includes('companion_config.json'), '.gitignore must exclude companion_config.json');
+      assert.ok(gitignore.includes('**/nodeodm_config.json'), '.gitignore must exclude nodeodm_config.json');
+      assert.ok(gitignore.includes('.env.*'), '.gitignore must exclude .env.*');
+
+      const credits = fs.readFileSync(path.join(__dirname, 'CREDITS.md'), 'utf8');
+      assert.ok(credits.includes('OpenDroneMap, NodeODM & WebODM'), 'CREDITS.md must attribute OpenDroneMap/NodeODM');
+      assert.ok(fs.existsSync(path.join(__dirname, 'docs', 'NODEODM_WEBODM_INTEGRATION_GUIDE.md')), 'Integration guide doc must exist');
+    });
+
+    test('ElevationService.importGeoTiffDemFromUrl parses NodeODM GeoTIFF buffer with georeferenced bounds', async () => {
+      const nodeodmClient = require('./tools/companion/nodeodm_client.js');
+      const tiffBuf = nodeodmClient.createSyntheticGeoTiffBuffer({
+        width: 16,
+        height: 16,
+        south: 41.3205,
+        west: -88.9965,
+        north: 41.3225,
+        east: -88.9935,
+        baseElevation: 192.0,
+        reliefMeters: 8.0,
+        kind: 'dtm'
+      });
+      const ab = tiffBuf.buffer.slice(tiffBuf.byteOffset, tiffBuf.byteOffset + tiffBuf.byteLength);
+      const prevDem = elevationServiceInstance.cachedDem;
+      try {
+        const dem = await elevationServiceInstance.importGeoTiffDemFromUrl(ab, {
+          demType: 'dtm',
+          filename: 'dtm.tif',
+          updateTerrainSource: false
+        });
+        assert.strictEqual(dem.width, 16);
+        assert.strictEqual(dem.height, 16);
+        assert.ok(dem.bounds, 'Parsed GeoTIFF DEM must populate dem.bounds');
+        assert.ok(Math.abs(dem.bounds.south - 41.3205) < 1e-5);
+        assert.ok(Math.abs(dem.bounds.north - 41.3225) < 1e-5);
+        const sampled = dem.sampleAt(41.3215, -88.9950);
+        assert.ok(Number.isFinite(sampled) && sampled >= 192.0 && sampled <= 205.0, `Sampled DTM elevation expected in [192, 205], got ${sampled}`);
+      } finally {
+        elevationServiceInstance.cachedDem = prevDem;
+      }
+    });
+
+    test('Dual-Platform Parity: Platform.probeNodeOdmServer & submitNodeOdmTask work in Desktop Browser and Android Native modes', async () => {
+      const origFetch = global.fetch;
+      let desktopFetchUrl = '';
+      global.fetch = async (url) => {
+        desktopFetchUrl = String(url);
+        return { ok: true, json: async () => ({ success: true, server: { online: true, engine: 'odm' } }) };
+      };
+
+      const prevAdapter = Platform.getAdapter();
+      try {
+        // Mode 1: Desktop Browser Mode
+        Platform.usePlatform('windows');
+        const desktopRes = await Platform.probeNodeOdmServer({ nodeodmUrl: 'http://127.0.0.1:3000' }, 'http://127.0.0.1:8765');
+        assert.strictEqual(desktopRes.success, true);
+        assert.ok(desktopFetchUrl.includes('/api/process/nodeodm/info'), 'Desktop mode must call Companion Bridge REST API');
+
+        // Mode 2: Android Native Mode
+        let nativeProbeArg = null;
+        let nativeSubmitArg = null;
+        const mockAndroid = new AndroidPlatformAdapter({
+          probeNodeOdmServer: (json) => { nativeProbeArg = JSON.parse(json); return JSON.stringify({ success: true, server: { online: true, mode: 'android-native' } }); },
+          submitNodeOdmTask: (json) => { nativeSubmitArg = JSON.parse(json); return JSON.stringify({ success: true, result: { taskUuid: 'android-odm-1' } }); }
+        });
+        Platform.setAdapter(mockAndroid);
+
+        const androidProbe = await Platform.probeNodeOdmServer({ nodeodmUrl: 'http://192.168.1.50:3000' });
+        assert.strictEqual(androidProbe.server.mode, 'android-native');
+        assert.strictEqual(nativeProbeArg.nodeodmUrl, 'http://192.168.1.50:3000');
+
+        const androidSubmit = await Platform.submitNodeOdmTask({ missionUuid: 'm-android-1' });
+        assert.strictEqual(androidSubmit.result.taskUuid, 'android-odm-1');
+        assert.strictEqual(nativeSubmitArg.missionUuid, 'm-android-1');
+      } finally {
+        Platform.setAdapter(prevAdapter);
+        global.fetch = origFetch;
+      }
     });
   });
 

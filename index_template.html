@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.251.5</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.256.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5140,6 +5140,47 @@
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(6, 182, 212, 0.09); border: 1px solid rgba(6, 182, 212, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #22d3ee; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🛰️</span>
+              Direct NodeODM / WebODM REST Client with SSE Progress &amp; Auto GeoTIFF Import (v1.255.0) (Closes #308)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Direct <code>/task/new</code> Submission &amp; Auto <code>gcp_list.txt</code>:</strong> Submit clean (non-quarantined) mission photos and auto-detected <code>EPSG:4326</code> <code>gcp_list.txt</code> directly to a local/LAN <code>opendronemap/nodeodm</code> server from Flight Diagnostics (<code>#diag-nodeodm-panel</code>), with host-isolated gitignored token storage and an in-app Docker Quick-Start Helper.</li>
+              <li><strong>SSE Progress &amp; Auto GeoTIFF Import:</strong> Streams real-time <code>nodeodm-progress</code> / <code>nodeodm-complete</code> events over <code>/api/stream</code> and automatically projects finished GeoTIFF Orthomosaics onto the 2D Map while loading DSM/DTM rasters directly into the Terrain Following DEM engine.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 12px;">
+            <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🎯</span>
+              OpenCV ArUco/AprilTag Fiducial &amp; GCP Auto-Detector + WebODM <code>gcp_list.txt</code> (v1.254.0) (Closes #303)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Sub-Pixel OpenCV Detection &amp; 6-DoF <code>solvePnP</code>:</strong> Batch-scans mission photos via <code>cv2.aruco.ArucoDetector</code>, refines vertices with <code>cv2.cornerSubPix</code>, and solves 3D camera pose residuals (<code>cv2.solvePnP</code>) using calibrated DJI XMP <code>DewarpData</code> intrinsics.</li>
+              <li><strong>One-Click WebODM <code>gcp_list.txt</code> &amp; Manifest Export (<code>#diag-gcp-results-bar</code>):</strong> Auto-matches detected tag IDs to <code>fiducial-markers</code> survey coordinates and exports ready-to-drop WebODM/OpenDroneMap <code>gcp_list.txt</code>, CSV, and JSON manifests (excluding quarantined frames).</li>
+            </ul>
+          </div>
+          <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 12px;">
+            <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🎯</span>
+              DJI XMP DewarpData Intrinsics &amp; RTK Precision Metadata Parser (v1.253.0) (Closes #309)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Factory-Calibrated Lens Intrinsics:</strong> Parses <code>@drone-dji:DewarpData</code> (fx, fy, cx, cy, k1, k2, p1, p2, k3) and <code>DewarpFlag</code> from ingested DJI JPEGs to drive OpenCV <code>cv2.undistort()</code>, 3D wireframe ray projection, COLMAP <code>cameras.txt</code>, and Nerfstudio <code>transforms.json</code> instead of generic FOV estimates.</li>
+              <li><strong>RTK GNSS Precision Tracking:</strong> Extracts <code>@drone-dji:RtkFlag</code> and <code>RtkStdLat/Lon/Hgt</code> uncertainty metrics into photo manifests, COLMAP/Nerfstudio exports, and the Photo Inspector HUD.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(251, 146, 60, 0.08); border: 1px solid rgba(251, 146, 60, 0.35); border-radius: 8px; padding: 12px;">
+            <strong style="color: #fb923c; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🔍</span>
+              OpenCV Image Quality, Motion Blur &amp; Feature Density Triage Gate (v1.252.0) (Closes #304)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Automated Pre-SfM / 3DGS Quality Gate:</strong> Evaluates ingested mission photos with <code>cv2.Laplacian</code> motion blur variance, <code>cv2.calcHist</code> highlight/shadow clipping, and <code>cv2.ORB_create</code> keypoint density &amp; 4×3 spatial grid coverage to flag featureless sky/water frames that cause 3DGS floaters.</li>
+              <li><strong>One-Click Quarantine &amp; Clean Dataset Export (<code>#diag-triage-results-bar</code>):</strong> Quarantine individual or all flagged frames in one tap, tune thresholds live, and export clean COLMAP/WebODM/3DGS manifests excluding quarantined shots.</li>
+              <li><strong>Downstream Pipeline Protection:</strong> Quarantined frames are automatically excluded from 3D Wireframe Extraction, AI 3D Mesh Reconstruction, Field Stitching, and archived inspection packages.</li>
+            </ul>
+          </div>
           <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>✨</span>
@@ -8123,7 +8164,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.251.5</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.256.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8275,8 +8316,12 @@
               <span style="color: var(--text-muted);">BSD 2-Clause &copy; Univ. of Michigan APRIL Lab &amp; Univ. of C&oacute;rdoba / OpenCV optical markers.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
-              <strong style="color: var(--text-main); display: block;">OpenCV, NumPy &amp; Nerfstudio</strong>
-              <span style="color: var(--text-muted);">Apache-2.0 / BSD-3 CV wireframe extraction, video ingest &amp; 3D Gaussian Splatting priors.</span>
+              <strong style="color: var(--text-main); display: block;">OpenCV, NumPy, COLMAP, GLOMAP &amp; Nerfstudio</strong>
+              <span style="color: var(--text-muted);">Apache-2.0 / BSD-3 CV wireframe extraction, video ingest, GLOMAP Global SfM &amp; 3D Gaussian Splatting (`splatfacto` / `gsplat`) priors.</span>
+            </div>
+            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
+              <strong style="color: var(--text-main); display: block;">OpenDroneMap, NodeODM &amp; WebODM</strong>
+              <span style="color: var(--text-muted);">BSD 3-Clause / AGPL-3.0 &copy; OpenDroneMap Contributors. Direct REST photogrammetry &amp; GeoTIFF orthomosaic/DEM pipeline.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
               <strong style="color: var(--text-main); display: block;">AndroidX, Kotlin &amp; Playwright</strong>
@@ -8314,6 +8359,60 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.256.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>GLOMAP Global SfM Solver in Node-RED Splat Pipeline (Closes #310):</strong> Added <code>GLOMAP</code> (<code>BSD-3-Clause</code>) global Structure-from-Motion solver mode, matcher/trainer selectors (<code>nerfstudio</code> / <code>gsplat</code>), and automated <code>glomap_pipeline.json</code> / <code>run_glomap_sfm.sh</code> generation to <code>aalaapi-splat-prep</code> and <code>auto-splat-pipeline.json</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.255.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Multi-Homed Windows mDNS Bonjour Discovery Fix (Closes #321):</strong> Updated <code>MdnsService.discover()</code> to query over dedicated per-interface IPv4 sockets with <code>setMulticastInterface()</code> so Bonjour Scan reliably discovers LAN <code>dump1090</code>/<code>readsb</code> receivers on Windows hosts with WSL, Hyper-V, or VPN virtual adapters.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.255.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>ADS-B Bonjour Phantom IP Fix &amp; Test Config Isolation (Closes #321):</strong> Prevented the local Companion Bridge from re-advertising remote or disconnected ADS-B targets over mDNS (<code>_sbs._tcp.local</code> / <code>_dump1090._tcp.local</code>), displayed resolved IPv4 addresses alongside <code>.local</code> hostnames in Bonjour Scan results, and isolated <code>saveAdsbConfig</code> unit tests so synthetic test IPs no longer leak into live companion config files.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.255.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Direct NodeODM / WebODM REST Client with SSE Progress &amp; Auto GeoTIFF Import (Closes #308):</strong> Added Companion Bridge NodeODM REST client (<code>tools/companion/nodeodm_client.js</code>) submitting non-quarantined mission photos + auto-detected <code>gcp_list.txt</code> via <code>POST /task/new</code>, streaming real-time <code>nodeodm-progress</code> / <code>nodeodm-complete</code> events over <code>/api/stream</code>, and downloading finished GeoTIFF Orthomosaics and DSM/DTM rasters with automatic 2D map overlay projection and Terrain Following DEM engine import. Includes host-isolated gitignored token storage, an in-app Docker/Token Setup Helper drawer, and <code>docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.254.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OpenCV ArUco/AprilTag Fiducial &amp; GCP Auto-Detector + WebODM <code>gcp_list.txt</code> Export (Closes #303):</strong> Added Python OpenCV fiducial worker (<code>fiducial_worker.py</code> / <code>fiducial_engine.js</code>) running <code>cv2.aruco.ArucoDetector</code>, <code>cv2.cornerSubPix</code> sub-pixel corner refinement, and <code>cv2.solvePnP</code> 6-DoF pose residual solving with calibrated DJI XMP <code>DewarpData</code> intrinsics. Added Flight Diagnostics <strong>Detect GCPs</strong> toolbar button, GCP &amp; <code>solvePnP</code> summary banner (<code>#diag-gcp-results-bar</code>), <code>🎯 GCPs</code> filter tab, Photo Inspector <code>solvePnP</code> HUD badges, and one-click WebODM <code>gcp_list.txt</code>, CSV, and JSON manifest exports.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.253.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>DJI XMP DewarpData Intrinsics &amp; RTK Precision Metadata Parser (Closes #309):</strong> Parsed factory-calibrated camera intrinsics (<code>fx, fy, cx, cy, k1, k2, p1, p2, k3</code>) from <code>@drone-dji:DewarpData</code> and RTK GNSS accuracy (<code>RtkFlag</code>, <code>RtkStdLat/Lon/Hgt</code>) across client/companion ingestion, feeding calibrated intrinsics into OpenCV <code>cv2.undistort()</code>, <code>wireframe_extractor.py</code>, COLMAP <code>cameras.txt</code>, Nerfstudio <code>transforms.json</code>, and the Photo Inspector HUD.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.252.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OpenCV Image Quality, Motion Blur &amp; Feature Density Triage Gate (Closes #304):</strong> Added fast OpenCV pre-processing triage pass (<code>cv2.Laplacian</code> blur variance, <code>cv2.calcHist</code> exposure clipping, <code>cv2.ORB_create</code> feature density &amp; spatial grid coverage) in Companion Bridge (<code>triage_worker.py</code> / <code>triage_engine.js</code>) with deterministic offline client fallback. Added Flight Diagnostics Triage Gate banner (<code>#diag-triage-results-bar</code>), interactive threshold controls, per-photo triage telemetry chips, one-click single/batch quarantine, clean COLMAP/WebODM/3DGS dataset export, and automatic exclusion of quarantined frames from 3D/SfM/Stitch pipelines.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.251.6):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Windows Companion Bridge RF Scanner Hardening &amp; Live Top Dashboard Controls (Closes #320):</strong> Defaulted Windows BLE/Wi-Fi Remote ID scanners to staggered passive modes (15s Wi-Fi cache poll, BLE passive without extended advertisements) to prevent combo Wi-Fi/BT driver resets (Kernel-Power 41). Added live <code>RF SCANNERS</code> status row and interactive <code>[b]</code>/<code>[w]</code>/<code>[p]</code> keyboard controls in the bridge <code>top</code> dashboard, <code>--safe-mode</code> (<code>npm run bridge:safe</code>), graceful scanner teardown, flushed startup breadcrumbs, and hardened port cleanup.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.251.5):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -13889,18 +13988,30 @@
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </div>
             
-            <!-- Severity Filter Buttons -->
-            <div id="diag-photos-filter-group" style="display: flex; gap: 4px;">
+            <!-- Severity & Triage Filter Buttons -->
+            <div id="diag-photos-filter-group" style="display: flex; gap: 4px; flex-wrap: wrap;">
               <button type="button" class="btn-tab active" data-filter="all" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px;">All</button>
               <button type="button" class="btn-tab" data-filter="clean" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #34d399;">✓ Clean</button>
               <button type="button" class="btn-tab" data-filter="warning" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #fbbf24;">⚠ Warnings</button>
               <button type="button" class="btn-tab" data-filter="critical" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #f87171;">🔴 Defects</button>
+              <button type="button" class="btn-tab" data-filter="flagged" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #fb923c;">🔍 Flagged</button>
+              <button type="button" class="btn-tab" data-filter="quarantined" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #f43f5e;">🚫 Quarantined</button>
+              <button type="button" class="btn-tab" data-filter="gcp" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #34d399;">🎯 GCPs</button>
             </div>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span id="diag-photos-summary-text" style="font-size: 0.72rem; color: var(--text-muted);">0 Photos</span>
             <span id="diag-stereo-pairs-badge" class="badge" style="display: none; font-size: 0.70rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); padding: 2px 7px; border-radius: 12px;" title="Detected stereo baseline pairs with epipolar overlap">0 Baselines</span>
+            <button id="diag-btn-scan-gcps" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(16, 185, 129, 0.45); color: #34d399; background: rgba(16, 185, 129, 0.12);" title="Scan mission photos with OpenCV ArucoDetector + cornerSubPix + solvePnP and export WebODM gcp_list.txt">
+              <span>🎯</span> Detect GCPs
+            </button>
+            <button id="diag-btn-nodeodm-panel" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(6, 182, 212, 0.48); color: #22d3ee; background: rgba(6, 182, 212, 0.14);" title="Direct NodeODM / WebODM REST Client — Submit photos + gcp_list.txt via /task/new, stream SSE progress, and auto-import GeoTIFF Orthomosaic &amp; DSM/DTM">
+              <span>🛰️</span> NodeODM
+            </button>
+            <button id="diag-btn-triage-photos" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(251, 146, 60, 0.45); color: #fb923c; background: rgba(251, 146, 60, 0.12);" title="Run OpenCV Image Quality, Motion Blur (Laplacian), Exposure Histogram &amp; ORB Feature Density Triage Gate">
+              <span>🔍</span> Quality Triage
+            </button>
             <button id="diag-btn-ai-mesh-gallery" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(192, 132, 252, 0.4); color: #c084fc; background: rgba(192, 132, 252, 0.1);" title="Run AI 3D Reconstruction from orthogonal photos">
               <span>🤖</span> AI 3D Assist
             </button>
@@ -13936,6 +14047,171 @@
         <!-- Stitched Previews Showcase Banner (v1.250.1, Issue #312) -->
         <div id="diag-stitched-results-bar" class="diag-stitched-results-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(56, 189, 248, 0.08)); border-bottom: 1px solid rgba(56, 189, 248, 0.25); display: flex; flex-direction: column; gap: 8px;">
           <!-- Dynamically populated by FlightDiagnostics.renderStitchedResultsBar() -->
+        </div>
+
+        <!-- OpenCV Image Quality, Motion Blur & Feature Density Triage Gate Banner (v1.252.0, Issue #304) -->
+        <div id="diag-triage-results-bar" class="diag-triage-results-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(251, 146, 60, 0.08), rgba(15, 23, 42, 0.92)); border-bottom: 1px solid rgba(251, 146, 60, 0.35); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #fb923c;">🔍 OpenCV Triage Gate (3DGS / COLMAP / WebODM)</strong>
+              <span id="diag-triage-engine-badge" class="badge" style="font-size: 0.66rem; padding: 2px 6px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">OpenCV</span>
+              <span id="diag-triage-pass-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">✅ 0 Pass</span>
+              <span id="diag-triage-warn-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.35);">⚠️ 0 Warn</span>
+              <span id="diag-triage-fail-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35);">❌ 0 Fail</span>
+              <span id="diag-triage-quarantined-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(244, 63, 94, 0.18); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4);">🚫 0 Quarantined</span>
+              <span id="diag-triage-avg-metrics" style="font-size: 0.68rem; color: var(--text-muted); font-family: monospace;">Avg Lap: -- • Avg ORB: --</span>
+            </div>
+            <button id="diag-triage-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide Triage Gate panel">&times;</button>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+              <label style="display: inline-flex; align-items: center; gap: 4px;">
+                <span>Min Blur (Lap):</span>
+                <input id="diag-triage-blur-threshold" type="number" min="10" max="1000" step="10" value="100" style="width: 56px; padding: 2px 5px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px;">
+                <span>Min ORB Pts:</span>
+                <input id="diag-triage-feature-threshold" type="number" min="20" max="1500" step="25" value="150" style="width: 58px; padding: 2px 5px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px;">
+                <span>Max Clip %:</span>
+                <input id="diag-triage-clip-threshold" type="number" min="2" max="80" step="1" value="15" style="width: 48px; padding: 2px 5px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-rerun-triage" type="button" class="btn-secondary" style="padding: 3px 8px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);">🔄 Re-Evaluate</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-quarantine-flagged" type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #fda4af; border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.14);" title="Exclude all flagged blurry, clipped, or low-feature sky/water frames from 3D/SfM pipelines">🚫 Quarantine Flagged</button>
+              <button id="diag-btn-restore-quarantined" type="button" class="btn-secondary" style="padding: 4px 9px; font-size: 0.72rem; color: #34d399; border-color: rgba(16, 185, 129, 0.35);">✅ Restore All</button>
+              <button id="diag-btn-export-clean-3d" type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12);" title="Export clean COLMAP / WebODM / 3DGS dataset manifest excluding quarantined frames">📦 Export Clean 3DGS / COLMAP</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt Banner (v1.254.0, Issue #303) -->
+        <div id="diag-gcp-results-bar" class="diag-gcp-results-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(15, 23, 42, 0.94)); border-bottom: 1px solid rgba(16, 185, 129, 0.35); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #34d399;">🎯 OpenCV ArUco/AprilTag GCP &amp; solvePnP Pipeline</strong>
+              <span id="diag-gcp-engine-badge" class="badge" style="font-size: 0.66rem; padding: 2px 6px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">OpenCV ArucoDetector + solvePnP</span>
+              <span id="diag-gcp-tags-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🏷️ 0 Tags</span>
+              <span id="diag-gcp-matched-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35);">🎯 0 GCP Obs</span>
+              <span id="diag-gcp-pnp-rms" style="font-size: 0.68rem; color: #38bdf8; font-family: monospace;">solvePnP RMS: --</span>
+              <span id="diag-gcp-webodm-badge" style="font-size: 0.68rem; font-weight: 700; color: #fbbf24;">⏳ Need 3 GCPs</span>
+            </div>
+            <button id="diag-gcp-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide GCP panel">&times;</button>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;">
+            <button id="diag-btn-submit-nodeodm" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #22d3ee; border-color: rgba(6, 182, 212, 0.5); background: rgba(6, 182, 212, 0.15);" title="Open NodeODM / WebODM Direct Client with detected gcp_list.txt pre-attached">🚀 Send to NodeODM</button>
+            <button id="diag-btn-export-gcp-list" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.14);" title="Download OpenDroneMap / WebODM compliant EPSG:4326 gcp_list.txt">📥 Export gcp_list.txt (WebODM)</button>
+            <button id="diag-btn-export-gcp-csv" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Download GCP observations &amp; solvePnP residuals CSV">📊 Export GCP CSV</button>
+            <button id="diag-btn-export-gcp-json" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35);" title="Download full GCP detection JSON manifest">📋 Export GCP JSON</button>
+          </div>
+        </div>
+
+        <!-- Direct NodeODM / WebODM REST Client & Auto GeoTIFF Import Banner (v1.255.0, Issue #308) -->
+        <div id="diag-nodeodm-panel" class="diag-nodeodm-panel hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(6, 182, 212, 0.11), rgba(15, 23, 42, 0.96)); border-bottom: 1px solid rgba(6, 182, 212, 0.4); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #22d3ee;">🛰️ Direct NodeODM / WebODM Photogrammetry Client</strong>
+              <span id="diag-nodeodm-status-badge" class="badge" style="font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);">⚪ Not Probed</span>
+              <span id="diag-nodeodm-token-badge" class="badge" style="display: none; font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 Token Saved (Host Only)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button id="diag-btn-nodeodm-help" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Show Docker launch commands, token security info, and NodeODM setup guide">? Setup &amp; Docker Guide</button>
+              <button id="diag-nodeodm-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide NodeODM panel">&times;</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Quick-Start Docker & Security Helper Drawer -->
+          <div id="diag-nodeodm-helper-drawer" class="hidden" style="padding: 8px 10px; border-radius: 6px; background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(56, 189, 248, 0.3); font-size: 0.70rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <strong style="color: #38bdf8;">🐳 Quick-Start Local / LAN NodeODM (OpenDroneMap — BSD-3-Clause)</strong>
+              <span style="color: #34d399; font-size: 0.66rem;">🔒 Tokens are stored exclusively on the Companion Host (gitignored) — never in browser localStorage or KMZ exports.</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px;">
+              <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 4px; padding: 6px 8px;">
+                <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">Standard CPU Docker Launch (Port 3000):</div>
+                <code style="color: #a5f3fc; font-size: 0.66rem; word-break: break-all;">docker run -ti -p 3000:3000 opendronemap/nodeodm</code>
+              </div>
+              <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 4px; padding: 6px 8px;">
+                <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">NVIDIA GPU + Auth Token Launch:</div>
+                <code style="color: #fde68a; font-size: 0.66rem; word-break: break-all;">docker run -ti -p 3000:3000 --gpus all opendronemap/nodeodm:gpu --token YOUR_SECRET</code>
+              </div>
+            </div>
+            <div style="font-size: 0.66rem; color: #94a3b8;">
+              💡 Tip: Run <strong>Quality Triage</strong> first to quarantine blurry frames and <strong>Detect GCPs</strong> to auto-attach <code>gcp_list.txt</code> (<code>EPSG:4326</code>). You can also set <code>NODEODM_URL</code> and <code>NODEODM_TOKEN</code> in your host environment or <code>.env</code> (gitignored). See <code>docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md</code>.
+            </div>
+          </div>
+
+          <!-- Server Connection & Options Row -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Endpoint:</span>
+                <input id="diag-nodeodm-url-input" type="text" value="http://127.0.0.1:3000" placeholder="http://127.0.0.1:3000" style="width: 170px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Token:</span>
+                <input id="diag-nodeodm-token-input" type="password" autocomplete="off" placeholder="(optional)" style="width: 110px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-nodeodm-probe" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #22d3ee; border-color: rgba(6, 182, 212, 0.4);">🔌 Probe</button>
+              <button id="diag-btn-nodeodm-save-cfg" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem;">💾 Save</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <select id="diag-nodeodm-preset-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;">
+                <option value="survey-dsm-dtm" selected>Survey Ortho + DSM + DTM (2cm)</option>
+                <option value="fast-ortho">Fast Orthomosaic + DSM (3cm)</option>
+                <option value="full-3d-survey">Full 3D Mesh + High-Res Ortho/DEM (1.5cm)</option>
+              </select>
+              <select id="diag-nodeodm-dem-type" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="Select which DEM raster to auto-import into the Terrain Following Engine">
+                <option value="dtm" selected>Auto-DEM: DTM (Bare Earth)</option>
+                <option value="dsm">Auto-DEM: DSM (Surface / Canopy)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Checkboxes & Submit Controls Row -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input id="diag-nodeodm-include-gcp" type="checkbox" checked />
+                <span>Attach <code>gcp_list.txt</code></span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input id="diag-nodeodm-auto-ortho" type="checkbox" checked />
+                <span>Auto-Import 2D Orthomosaic</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input id="diag-nodeodm-auto-dem" type="checkbox" checked />
+                <span>Auto-Import DEM to Terrain Engine</span>
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-nodeodm-submit" type="button" class="btn-secondary" style="width: auto; padding: 4px 12px; font-size: 0.72rem; font-weight: 700; color: #22d3ee; border-color: rgba(6, 182, 212, 0.55); background: rgba(6, 182, 212, 0.18);">🚀 Submit Job (/task/new)</button>
+              <button id="diag-btn-nodeodm-cancel" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #f87171; border-color: rgba(239, 68, 68, 0.45);">✕ Cancel</button>
+            </div>
+          </div>
+
+          <!-- Live SSE Progress Bar -->
+          <div id="diag-nodeodm-progress-wrap" class="hidden" style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.69rem;">
+              <span id="diag-nodeodm-stage-text" style="color: #38bdf8; font-weight: 600;">Queued...</span>
+              <span id="diag-nodeodm-progress-text" style="font-family: monospace; color: #22d3ee; font-weight: 700;">0%</span>
+            </div>
+            <div style="width: 100%; height: 6px; background: rgba(15, 23, 42, 0.9); border-radius: 999px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.25);">
+              <div id="diag-nodeodm-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #06b6d4, #10b981); transition: width 0.25s ease;"></div>
+            </div>
+          </div>
+
+          <!-- Finished GeoTIFF Deliverables Row -->
+          <div id="diag-nodeodm-outputs-row" class="hidden" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid rgba(56, 189, 248, 0.2);">
+            <span id="diag-nodeodm-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ GeoTIFF Deliverables Ready</span>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-nodeodm-import-ortho" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45);">🗺️ Project Orthomosaic on 2D Map</button>
+              <button id="diag-btn-nodeodm-import-dtm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45);">🌍 Load DTM to Terrain Engine</button>
+              <button id="diag-btn-nodeodm-import-dsm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #fbbf24; border-color: rgba(245, 158, 11, 0.45);">⛰️ Load DSM to Terrain Engine</button>
+            </div>
+          </div>
         </div>
 
         <!-- Photos Grid / Zero-State Container -->
@@ -14192,7 +14468,9 @@
           <button id="photo-inspector-next-btn" class="btn-secondary btn-sm photo-inspector-nav-btn" type="button" title="Next Photo (Right Arrow)" style="padding: 2px 8px; font-size: 0.72rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">Next ▶</button>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span id="photo-triage-pill" style="display: none; align-items: center; gap: 4px; font-size: 0.70rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(251, 146, 60, 0.45); background: rgba(251, 146, 60, 0.15); color: #fb923c;">🔍 Lap: -- • ORB: --</span>
+          <button id="photo-quarantine-toggle-btn" class="btn-secondary btn-sm" type="button" style="font-size: 0.72rem; padding: 3px 8px; color: #fda4af; border-color: rgba(244, 63, 94, 0.4);" title="Quarantine or Restore this photo in 3DGS / COLMAP / WebODM export">🚫 Quarantine</button>
           <span id="photo-detect-wireframe-pill" style="display: none; align-items: center; gap: 4px; font-size: 0.70rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.15); color: #38bdf8;">🏗️ 0 Lines</span>
           <button id="photo-detect-wireframe-btn" class="btn-secondary btn-sm" type="button" style="font-size: 0.72rem; padding: 3px 8px; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Extract Architectural House Lines (Roof Ridges, Eaves, Gutters, Siding &amp; Wall Edges) on current photo">🏗️ Detect House Lines</button>
           <span id="photo-detect-status-pill" style="display: none; align-items: center; gap: 4px; font-size: 0.70rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.15); color: #4ade80;">🏷️ 0 Tags</span>
@@ -14433,6 +14711,10 @@
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="ingest-scan-tags" checked />
             <span>Auto-scan photos for fiducial tags &amp; GCPs (AprilTag / ArUco)</span>
+          </label>
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" id="ingest-triage-quality" checked />
+            <span>🔍 Run OpenCV Image Quality, Motion Blur &amp; 3DGS Feature Density Triage</span>
           </label>
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="ingest-extract-wireframe" checked />

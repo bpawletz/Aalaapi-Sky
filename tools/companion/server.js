@@ -44,7 +44,7 @@ const cliKey = getCliArg('--ssl-key') || getCliArg('--key');
 const isNoHttps = process.argv.includes('--no-https') || process.env.AALAAPI_NO_HTTPS === '1';
 const isHttpsOnly = process.argv.includes('--https-only') || process.env.AALAAPI_HTTPS_ONLY === '1';
 const isNoMdns = process.argv.includes('--no-mdns') || process.env.AALAAPI_NO_MDNS === '1';
-const { MdnsService } = require('./mdns_service.js');
+const { MdnsService, isLocalAdsbHost } = require('./mdns_service.js');
 let mdnsService = null;
 
 const PORT = cliPort ? parseInt(cliPort, 10) : (process.env.AALAAPI_PORT ? parseInt(process.env.AALAAPI_PORT, 10) : 8765);
@@ -74,6 +74,9 @@ const TagDetector = require('../wasm/tag_detector.js');
 const wireframeEngine = require('./wireframe_engine.js');
 const aiMeshEngine = require('./ai_mesh_engine.js');
 const stitcherEngine = require('./stitcher_engine.js');
+const triageEngine = require('./triage_engine.js');
+const fiducialEngine = require('./fiducial_engine.js');
+const nodeodmClient = require('./nodeodm_client.js');
 const SolarEphemeris = require('./solar_ephemeris.js');
 const { TileCacheManager } = require('./tile_cache.js');
 const tileCache = new TileCacheManager();
@@ -192,14 +195,14 @@ function isPublicAuthEndpoint(pathname, method) {
   if (pathname === '/api/openapi.json' || pathname === '/api/mcp/openapi.json') return true;
   if (pathname.startsWith('/api/tools/')) return true;
   if (pathname.startsWith('/api/ai3d/')) return true;
-  if (pathname.startsWith('/api/stitch/') || pathname.startsWith('/api/process/stitch') || pathname.startsWith('/api/process/wireframe')) return true;
+  if (pathname.startsWith('/api/stitch/') || pathname.startsWith('/api/process/stitch') || pathname.startsWith('/api/process/wireframe') || pathname.startsWith('/api/process/triage') || pathname.startsWith('/api/triage/') || pathname.startsWith('/api/process/fiducials') || pathname.startsWith('/api/process/nodeodm')) return true;
   if (pathname === '/health' || pathname === '/favicon.ico') return true;
   if (pathname === '/api/discovery' || pathname === '/api/airspace/discover' || pathname === '/api/adsb/discover' || pathname === '/api/bridge/discover') return true;
 
   // Airspace, ADS-B & Remote ID public safety telemetry (FAA 1090/UAT broadcast feeds & mid-air collision avoidance)
   if ((pathname === '/api/airspace/status' || pathname === '/api/airspace/bounds' || pathname === '/api/airspace/traffic' || pathname === '/api/airspace/external' || pathname === '/api/airspace/probe' || pathname === '/api/adsb/status' || pathname === '/api/adsb/bounds') && method === 'GET') return true;
   if ((pathname === '/api/airspace/simulate' || pathname === '/api/adsb/simulate' || pathname === '/api/airspace/clear' || pathname === '/api/adsb/clear') && method === 'POST') return true;
-  if ((pathname === '/api/remote-id/drones' || pathname === '/api/remote-id/status' || pathname === '/api/drone/locate' || pathname === '/api/drones') && method === 'GET') return true;
+  if ((pathname === '/api/remote-id/drones' || pathname === '/api/remote-id/status' || pathname === '/api/scanners/status' || pathname === '/api/drone/locate' || pathname === '/api/drones') && method === 'GET') return true;
 
   // Public geospatial tile proxy & DEM elevation (needed for Leaflet DOM <img> rendering & terrain)
   if ((pathname === '/api/proxy/tile' || pathname === '/proxy' || pathname === '/api/proxy' || pathname === '/proxy/tile') && method === 'GET') return true;
@@ -349,7 +352,8 @@ function saveAdsbConfig(host, port) {
     adsbTracker.updateServerConfig({ tcpHost: cleanHost, tcpPort: cleanPort });
   }
   if (typeof mdnsService !== 'undefined' && mdnsService && typeof mdnsService.updateAdsbService === 'function') {
-    mdnsService.updateAdsbService({ port: cleanPort, host: cleanHost, enabled: true });
+    const advertiseLocal = Boolean(adsbTracker && adsbTracker.connected && isLocalAdsbHost(cleanHost));
+    mdnsService.updateAdsbService({ port: cleanPort, host: cleanHost, enabled: advertiseLocal });
   }
   return { adsbHost: cleanHost, adsbPort: cleanPort };
 }
@@ -553,6 +557,15 @@ const adsbTracker = new AdsbAirspaceTracker({
 
 adsbTracker.on('connected', ({ tcpHost, tcpPort, resolvedHost }) => {
   saveWorkingAdsbConnection(tcpHost, tcpPort, { driverType: 'dump1090-tcp', resolvedHost });
+  if (typeof mdnsService !== 'undefined' && mdnsService && typeof mdnsService.updateAdsbService === 'function') {
+    mdnsService.updateAdsbService({ port: tcpPort, host: tcpHost, enabled: isLocalAdsbHost(tcpHost) });
+  }
+});
+
+adsbTracker.on('disconnected', () => {
+  if (typeof mdnsService !== 'undefined' && mdnsService && typeof mdnsService.updateAdsbService === 'function') {
+    mdnsService.updateAdsbService({ enabled: false });
+  }
 });
 
 if (!isNoMdns) {
@@ -566,7 +579,7 @@ if (!isNoMdns) {
       rtmpPort: (typeof videoService !== 'undefined' && videoService.rtmpPort) ? videoService.rtmpPort : 1935,
       adsbHost: initialAdsbCfg.adsbHost,
       adsbPort: initialAdsbCfg.adsbPort,
-      adsbEnabled: true,
+      adsbEnabled: false,
       version: VERSION
     });
   } catch (err) {
@@ -783,6 +796,50 @@ function broadcastStitchComplete(stitchData) {
   }
 }
 
+function broadcastNodeOdmProgress(prog) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'nodeodm-progress',
+    timestamp: new Date().toISOString(),
+    ...prog
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: nodeodm-progress\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastNodeOdmComplete(odmResult) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'nodeodm-complete',
+    timestamp: new Date().toISOString(),
+    ...odmResult
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: nodeodm-complete\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
 function broadcastIngestComplete(ingestData) {
   if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0) return;
   sseBroadcastMetrics.progress++;
@@ -955,11 +1012,106 @@ function getSseClientsCount() {
 
 let bleScannerProc = null;
 let bleScannerActive = false;
+let bleScannerPending = false;
+let bleStaggerTimer = null;
 let totalBlePackets = 0;
 
 let wifiScannerProc = null;
 let wifiScannerActive = false;
+let wifiScannerPending = false;
+let wifiStaggerTimer = null;
 let totalWifiPackets = 0;
+
+const STARTUP_BREADCRUMB_LOG = path.resolve(__dirname, '../../scratch/bridge_startup.log');
+
+function resetStartupBreadcrumbLog(logPath = STARTUP_BREADCRUMB_LOG) {
+  try {
+    const dir = path.dirname(logPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const fd = fs.openSync(logPath, 'w');
+    const header = `[${new Date().toISOString()}] [BOOT] Aalaapi Sky Bridge v${VERSION} pid=${process.pid} platform=${process.platform}\n`;
+    fs.writeSync(fd, header);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+  } catch (_) {}
+}
+
+function logStartupBreadcrumb(phase, detail = '', logPath = STARTUP_BREADCRUMB_LOG) {
+  try {
+    const dir = path.dirname(logPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const line = `[${new Date().toISOString()}] [${phase}]${detail ? ' ' + detail : ''}\n`;
+    const fd = fs.openSync(logPath, 'a');
+    fs.writeSync(fd, line);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+  } catch (_) {}
+}
+
+function resolveScannerConfig(argv = process.argv, env = process.env, fileCfg = null) {
+  const args = Array.isArray(argv) ? argv : [];
+  const cfg = fileCfg || (typeof loadCompanionConfig === 'function' ? loadCompanionConfig() : {}) || {};
+
+  const safeMode = args.includes('--safe-mode') || env.AALAAPI_SAFE_MODE === '1' || env.AALAAPI_SAFE_MODE === 'true' || cfg.safeMode === true;
+  const noBle = safeMode || args.includes('--no-ble') || env.AALAAPI_DISABLE_BLE === '1' || env.AALAAPI_DISABLE_BLE === 'true' || cfg.enableBleScanner === false;
+  const noWifi = safeMode || args.includes('--no-wifi') || env.AALAAPI_DISABLE_WIFI === '1' || env.AALAAPI_DISABLE_WIFI === 'true' || cfg.enableWifiScanner === false;
+
+  const bleActive = !safeMode && (args.includes('--ble-active') || env.AALAAPI_BLE_ACTIVE === '1' || env.AALAAPI_BLE_ACTIVE === 'true' || cfg.bleScanMode === 'active');
+  const bleExtended = !safeMode && (args.includes('--ble-extended') || env.AALAAPI_BLE_EXTENDED === '1' || env.AALAAPI_BLE_EXTENDED === 'true' || cfg.bleAllowExtended === true);
+  const wifiActiveScan = !safeMode && (args.includes('--wifi-active-scan') || env.AALAAPI_WIFI_ACTIVE_SCAN === '1' || env.AALAAPI_WIFI_ACTIVE_SCAN === 'true' || cfg.wifiPassiveScan === false);
+
+  let wifiIntervalMs = 15000;
+  const intervalArg = args.find(a => typeof a === 'string' && a.startsWith('--wifi-interval='));
+  if (intervalArg) {
+    const parsed = parseInt(intervalArg.slice('--wifi-interval='.length), 10);
+    if (!isNaN(parsed)) wifiIntervalMs = parsed;
+  } else if (env.AALAAPI_WIFI_INTERVAL_MS) {
+    const parsed = parseInt(env.AALAAPI_WIFI_INTERVAL_MS, 10);
+    if (!isNaN(parsed)) wifiIntervalMs = parsed;
+  } else if (typeof cfg.wifiScanIntervalMs === 'number' && !isNaN(cfg.wifiScanIntervalMs)) {
+    wifiIntervalMs = cfg.wifiScanIntervalMs;
+  }
+  wifiIntervalMs = Math.max(3500, Math.min(300000, wifiIntervalMs));
+
+  return {
+    safeMode,
+    enableBle: !noBle,
+    enableWifi: !noWifi,
+    bleMode: bleActive ? 'active' : 'passive',
+    bleExtended,
+    wifiMode: wifiActiveScan ? 'active' : 'passive',
+    wifiIntervalMs
+  };
+}
+
+let scannerConfig = resolveScannerConfig();
+let wirelessAdapterGuard = { detected: false, adapters: [], guardLabel: null };
+
+function getScannerStatus() {
+  return {
+    safeMode: !!scannerConfig.safeMode,
+    guardLabel: wirelessAdapterGuard.guardLabel || null,
+    sensitiveAdapters: wirelessAdapterGuard.adapters || [],
+    ble: {
+      supported: companionDriver.supportsNativeBleScanner(),
+      enabled: !!scannerConfig.enableBle,
+      active: !!bleScannerActive,
+      pending: !!bleScannerPending,
+      mode: scannerConfig.bleMode,
+      extended: !!scannerConfig.bleExtended,
+      packets: totalBlePackets
+    },
+    wifi: {
+      supported: companionDriver.supportsNativeWifiScanner(),
+      enabled: !!scannerConfig.enableWifi,
+      active: !!wifiScannerActive,
+      pending: !!wifiScannerPending,
+      mode: scannerConfig.wifiMode,
+      intervalMs: scannerConfig.wifiIntervalMs,
+      packets: totalWifiPackets
+    }
+  };
+}
 
 // In-Memory Temporary Flight Restriction (TFR) NOTAM Cache
 const tfrCache = {
@@ -1041,9 +1193,16 @@ function startBleScanner() {
   }
 
   try {
-    // Kill any existing orphaned BleScanner process before spawning
-    try { execSync('taskkill /F /IM BleScanner.exe', { stdio: 'ignore' }); } catch (e) {}
-    bleScannerProc = spawn(exePath, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    if (bleScannerProc) {
+      stopBleScanner();
+    }
+    const bleArgs = [
+      scannerConfig.bleMode === 'active' ? '--active' : '--passive',
+      scannerConfig.bleExtended ? '--extended' : '--no-extended'
+    ];
+    logStartupBreadcrumb('BLE_SCANNER_SPAWN', `args=${bleArgs.join(' ')}`);
+    bleScannerPending = false;
+    bleScannerProc = spawn(exePath, bleArgs, { stdio: ['pipe', 'pipe', 'ignore'] });
     bleScannerActive = true;
 
     const rl = readline.createInterface({ input: bleScannerProc.stdout });
@@ -1136,8 +1295,16 @@ function startWifiScanner() {
   }
 
   try {
-    try { execSync('taskkill /F /IM WifiScanner.exe', { stdio: 'ignore' }); } catch (e) {}
-    wifiScannerProc = spawn(exePath, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    if (wifiScannerProc) {
+      stopWifiScanner();
+    }
+    const wifiArgs = [
+      scannerConfig.wifiMode === 'active' ? '--active-scan' : '--passive',
+      `--interval=${scannerConfig.wifiIntervalMs}`
+    ];
+    logStartupBreadcrumb('WIFI_SCANNER_SPAWN', `args=${wifiArgs.join(' ')}`);
+    wifiScannerPending = false;
+    wifiScannerProc = spawn(exePath, wifiArgs, { stdio: ['pipe', 'pipe', 'ignore'] });
     wifiScannerActive = true;
 
     const rl = readline.createInterface({ input: wifiScannerProc.stdout });
@@ -1183,24 +1350,113 @@ function startWifiScanner() {
   }
 }
 
-// Clean up child scanner processes
-function stopScanners() {
-  if (bleScannerProc) {
+function gracefulStopChild(proc, graceMs = 500) {
+  if (!proc) return;
+  try {
+    if (proc.stdin && !proc.stdin.destroyed) {
+      proc.stdin.write('quit\n');
+      proc.stdin.end();
+    }
+  } catch (e) {}
+  const timer = setTimeout(() => {
     try {
-      bleScannerProc.stdin.write('quit\n');
-      bleScannerProc.kill();
+      if (proc.exitCode === null && !proc.killed) {
+        proc.kill();
+      }
     } catch (e) {}
+  }, graceMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  proc.once('exit', () => clearTimeout(timer));
+}
+
+function stopBleScanner() {
+  if (bleStaggerTimer) {
+    clearTimeout(bleStaggerTimer);
+    bleStaggerTimer = null;
+  }
+  bleScannerPending = false;
+  if (bleScannerProc) {
+    const proc = bleScannerProc;
     bleScannerProc = null;
     bleScannerActive = false;
+    gracefulStopChild(proc, 500);
+  } else {
+    bleScannerActive = false;
   }
+}
+
+function stopWifiScanner() {
+  if (wifiStaggerTimer) {
+    clearTimeout(wifiStaggerTimer);
+    wifiStaggerTimer = null;
+  }
+  wifiScannerPending = false;
   if (wifiScannerProc) {
-    try {
-      wifiScannerProc.stdin.write('quit\n');
-      wifiScannerProc.kill();
-    } catch (e) {}
+    const proc = wifiScannerProc;
     wifiScannerProc = null;
     wifiScannerActive = false;
+    gracefulStopChild(proc, 500);
+  } else {
+    wifiScannerActive = false;
   }
+}
+
+function toggleBleScanner(forceState = null) {
+  const shouldEnable = typeof forceState === 'boolean' ? forceState : !(bleScannerActive || bleScannerPending);
+  scannerConfig.enableBle = shouldEnable;
+  if (shouldEnable) {
+    startBleScanner();
+    logSuccess('[RF SCANNER]', `BLE scanner ENABLED (${scannerConfig.bleMode}${scannerConfig.bleExtended ? '+ext' : ''})`);
+  } else {
+    stopBleScanner();
+    logWarn('[RF SCANNER]', 'BLE scanner DISABLED');
+  }
+  if (dashboardInstance) dashboardInstance.draw();
+  return getScannerStatus();
+}
+
+function toggleWifiScanner(forceState = null) {
+  const shouldEnable = typeof forceState === 'boolean' ? forceState : !(wifiScannerActive || wifiScannerPending);
+  scannerConfig.enableWifi = shouldEnable;
+  if (shouldEnable) {
+    startWifiScanner();
+    logSuccess('[RF SCANNER]', `Wi-Fi scanner ENABLED (${scannerConfig.wifiMode}, ${Math.round(scannerConfig.wifiIntervalMs / 1000)}s)`);
+  } else {
+    stopWifiScanner();
+    logWarn('[RF SCANNER]', 'Wi-Fi scanner DISABLED');
+  }
+  if (dashboardInstance) dashboardInstance.draw();
+  return getScannerStatus();
+}
+
+function toggleRfScanProfile(targetProfile = null) {
+  const nextMode = (targetProfile === 'active' || targetProfile === 'passive')
+    ? targetProfile
+    : (scannerConfig.bleMode === 'passive' && scannerConfig.wifiMode === 'passive' ? 'active' : 'passive');
+  scannerConfig.bleMode = nextMode;
+  scannerConfig.wifiMode = nextMode;
+  if (nextMode === 'passive') {
+    scannerConfig.bleExtended = false;
+  }
+  const bleWasRunning = bleScannerActive;
+  const wifiWasRunning = wifiScannerActive;
+  if (bleWasRunning) {
+    stopBleScanner();
+    setTimeout(() => { if (scannerConfig.enableBle) startBleScanner(); }, 600);
+  }
+  if (wifiWasRunning) {
+    stopWifiScanner();
+    setTimeout(() => { if (scannerConfig.enableWifi) startWifiScanner(); }, 800);
+  }
+  logWarn('[RF SCANNER]', `RF Scan Profile switched to ${nextMode.toUpperCase()}${nextMode === 'active' && wirelessAdapterGuard.detected ? ` (Warning: ${wirelessAdapterGuard.guardLabel} active)` : ''}`);
+  if (dashboardInstance) dashboardInstance.draw();
+  return getScannerStatus();
+}
+
+// Clean up child scanner processes
+function stopScanners() {
+  stopBleScanner();
+  stopWifiScanner();
   if (adsbTracker) {
     try { adsbTracker.destroy(); } catch (e) {}
   }
@@ -2343,24 +2599,148 @@ function extractExifThumbnail(buf) {
 }
 
 /**
- * Extracts embedded DJI XMP flight telemetry (GPS, altitude, gimbal pitch/yaw, aircraft model) from a JPEG buffer.
+ * Maps DJI XMP @drone-dji:RtkFlag integer codes to standardized precision tiers.
+ * 0 = None, 16 = Single GPS, 34 = RTK Float, 50 = RTK Fixed.
+ */
+function classifyDjiRtkFlag(flagVal) {
+  const code = parseInt(flagVal, 10);
+  if (code === 50) return { code: 50, status: 'RTK Fixed', tier: 'fixed', isRtkFixed: true };
+  if (code === 34) return { code: 34, status: 'RTK Float', tier: 'float', isRtkFixed: false };
+  if (code === 16) return { code: 16, status: 'Single GPS', tier: 'single', isRtkFixed: false };
+  return { code: isNaN(code) ? 0 : code, status: 'None', tier: 'none', isRtkFixed: false };
+}
+
+/**
+ * Parses DJI XMP @drone-dji:DewarpData strings into factory-calibrated camera intrinsics
+ * and Brown-Conrady distortion coefficients.
+ * Format: "[YYYY-MM-DD;]fx,fy,cx,cy,k1,k2,p1,p2,k3"
+ */
+function parseDjiDewarpData(dewarpStr, options = {}) {
+  if (!dewarpStr || typeof dewarpStr !== 'string') return null;
+  const trimmed = dewarpStr.trim();
+  if (!trimmed) return null;
+
+  let calibrationDate = null;
+  let numbersPart = trimmed;
+  if (trimmed.includes(';')) {
+    const parts = trimmed.split(';');
+    calibrationDate = parts[0].trim() || null;
+    numbersPart = parts.slice(1).join(';').trim();
+  }
+
+  const nums = numbersPart
+    .split(/[,\s]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(Number);
+
+  if (nums.length < 9 || nums.slice(0, 9).some(n => !Number.isFinite(n))) {
+    return null;
+  }
+
+  const [fx, fy, rawCx, rawCy, k1, k2, p1, p2, k3] = nums;
+  if (fx <= 0 || fy <= 0) return null;
+
+  const optW = Number(options.imageWidth);
+  const optH = Number(options.imageHeight);
+  const ocx = Number.isFinite(Number(options.calibratedOpticalCenterX)) && Number(options.calibratedOpticalCenterX) > 0
+    ? Number(options.calibratedOpticalCenterX)
+    : (Number.isFinite(optW) && optW > 0 ? optW / 2.0 : null);
+  const ocy = Number.isFinite(Number(options.calibratedOpticalCenterY)) && Number(options.calibratedOpticalCenterY) > 0
+    ? Number(options.calibratedOpticalCenterY)
+    : (Number.isFinite(optH) && optH > 0 ? optH / 2.0 : null);
+
+  let cx = rawCx;
+  let cy = rawCy;
+  let cxOffset = null;
+  let cyOffset = null;
+  let isRelativePrincipalPoint = false;
+
+  if (ocx !== null && ocy !== null) {
+    if (Math.abs(rawCx) < ocx * 0.25 && Math.abs(rawCy) < ocy * 0.25) {
+      isRelativePrincipalPoint = true;
+      cxOffset = rawCx;
+      cyOffset = rawCy;
+      cx = ocx + rawCx;
+      cy = ocy + rawCy;
+    } else {
+      cxOffset = rawCx - ocx;
+      cyOffset = rawCy - ocy;
+    }
+  } else if (Math.abs(rawCx) < 250 && Math.abs(rawCy) < 250) {
+    isRelativePrincipalPoint = true;
+    cxOffset = rawCx;
+    cyOffset = rawCy;
+  }
+
+  const dewarpFlag = options.dewarpFlag !== undefined && options.dewarpFlag !== null
+    ? parseInt(options.dewarpFlag, 10)
+    : null;
+  const isPreDewarped = dewarpFlag === 1;
+  const hasNonZeroDistortion = Math.abs(k1) > 1e-12 || Math.abs(k2) > 1e-12 || Math.abs(p1) > 1e-12 || Math.abs(p2) > 1e-12 || Math.abs(k3) > 1e-12;
+  const hasDistortion = !isPreDewarped && hasNonZeroDistortion;
+
+  return {
+    raw: trimmed,
+    calibrationDate,
+    fx,
+    fy,
+    cx,
+    cy,
+    rawCx,
+    rawCy,
+    cxOffset,
+    cyOffset,
+    isRelativePrincipalPoint,
+    k1,
+    k2,
+    p1,
+    p2,
+    k3,
+    distCoeffs: [k1, k2, p1, p2, k3],
+    dewarpFlag,
+    isPreDewarped,
+    hasDistortion,
+    imageWidth: Number.isFinite(optW) && optW > 0 ? optW : (ocx !== null ? Math.round(ocx * 2) : null),
+    imageHeight: Number.isFinite(optH) && optH > 0 ? optH : (ocy !== null ? Math.round(ocy * 2) : null)
+  };
+}
+
+/**
+ * Extracts embedded DJI XMP flight telemetry (GPS, altitude, gimbal pitch/yaw/roll,
+ * aircraft model, DewarpData camera intrinsics, and RTK GNSS precision tags) from a JPEG buffer.
  * @param {Buffer} buf
  * @returns {object|null}
  */
 function extractDjiXmpMetadata(buf) {
-  if (!buf || !Buffer.isBuffer(buf) || buf.length < 100) return null;
-  const searchLimit = Math.min(buf.length, 524288);
-  const startIdx = buf.indexOf('<x:xmpmeta', 0, 'utf8');
-  if (startIdx === -1 || startIdx > searchLimit) return null;
-  const endIdx = buf.indexOf('</x:xmpmeta>', startIdx, 'utf8');
-  if (endIdx === -1) return null;
+  if (!buf || (!Buffer.isBuffer(buf) && typeof buf !== 'string')) return null;
+  let xmpStr = '';
+  if (typeof buf === 'string') {
+    const s = buf.indexOf('<x:xmpmeta');
+    const e = buf.indexOf('</x:xmpmeta>', s);
+    if (s === -1 || e === -1) return null;
+    xmpStr = buf.substring(s, e + 12);
+  } else {
+    if (buf.length < 100) return null;
+    const searchLimit = Math.min(buf.length, 524288);
+    const startIdx = buf.indexOf('<x:xmpmeta', 0, 'utf8');
+    if (startIdx === -1 || startIdx > searchLimit) return null;
+    const endIdx = buf.indexOf('</x:xmpmeta>', startIdx, 'utf8');
+    if (endIdx === -1) return null;
+    xmpStr = buf.subarray(startIdx, endIdx + 12).toString('utf8');
+  }
 
-  const xmpStr = buf.subarray(startIdx, endIdx + 12).toString('utf8');
   const result = {};
 
   const getAttr = (name) => {
     const attrRegex = new RegExp(`drone-dji:${name}="([^"]+)"`, 'i');
     const elemRegex = new RegExp(`<drone-dji:${name}>([^<]+)</drone-dji:${name}>`, 'i');
+    const m = xmpStr.match(attrRegex) || xmpStr.match(elemRegex);
+    return m ? m[1].trim() : null;
+  };
+  const getNsAttr = (ns, name) => {
+    const attrRegex = new RegExp(`${ns}:${name}="([^"]+)"`, 'i');
+    const elemRegex = new RegExp(`<${ns}:${name}>([^<]+)</${ns}:${name}>`, 'i');
     const m = xmpStr.match(attrRegex) || xmpStr.match(elemRegex);
     return m ? m[1].trim() : null;
   };
@@ -2371,6 +2751,7 @@ function extractDjiXmpMetadata(buf) {
   const absAltStr = getAttr('AbsoluteAltitude');
   const gimbalPitchStr = getAttr('GimbalPitchDegree');
   const gimbalYawStr = getAttr('GimbalYawDegree');
+  const gimbalRollStr = getAttr('GimbalRollDegree');
   const flightPitchStr = getAttr('FlightPitchDegree');
   const flightYawStr = getAttr('FlightYawDegree');
   const flightRollStr = getAttr('FlightRollDegree');
@@ -2387,6 +2768,23 @@ function extractDjiXmpMetadata(buf) {
   const createDateMatch = xmpStr.match(/xmp:CreateDate="([^"]+)"/i) || xmpStr.match(/<xmp:CreateDate>([^<]+)<\/xmp:CreateDate>/i)
     || xmpStr.match(/xmp:ModifyDate="([^"]+)"/i) || xmpStr.match(/<xmp:ModifyDate>([^<]+)<\/xmp:ModifyDate>/i);
 
+  // Factory camera intrinsics & DewarpData (Issue #309)
+  const dewarpDataStr = getAttr('DewarpData');
+  const dewarpFlagStr = getAttr('DewarpFlag');
+  const calFocalStr = getAttr('CalibratedFocalLength');
+  const calOcxStr = getAttr('CalibratedOpticalCenterX');
+  const calOcyStr = getAttr('CalibratedOpticalCenterY');
+
+  // RTK GNSS precision tags (Issue #309)
+  const rtkFlagStr = getAttr('RtkFlag');
+  const rtkStdLatStr = getAttr('RtkStdLat');
+  const rtkStdLonStr = getAttr('RtkStdLon');
+  const rtkStdHgtStr = getAttr('RtkStdHgt');
+  const gpsStatusStr = getAttr('GpsStatus');
+
+  const xmpWidthStr = getNsAttr('exif', 'PixelXDimension') || getNsAttr('tiff', 'ImageWidth');
+  const xmpHeightStr = getNsAttr('exif', 'PixelYDimension') || getNsAttr('tiff', 'ImageLength');
+
   if (latStr !== null && !isNaN(parseFloat(latStr))) result.lat = parseFloat(latStr);
   if (lonStr !== null && !isNaN(parseFloat(lonStr))) result.lon = parseFloat(lonStr);
   if (relAltStr !== null && !isNaN(parseFloat(relAltStr))) {
@@ -2396,6 +2794,7 @@ function extractDjiXmpMetadata(buf) {
   if (absAltStr !== null && !isNaN(parseFloat(absAltStr))) result.altMsl = parseFloat(absAltStr);
   if (gimbalPitchStr !== null && !isNaN(parseFloat(gimbalPitchStr))) result.gimbalPitch = parseFloat(gimbalPitchStr);
   if (gimbalYawStr !== null && !isNaN(parseFloat(gimbalYawStr))) result.gimbalYaw = parseFloat(gimbalYawStr);
+  if (gimbalRollStr !== null && !isNaN(parseFloat(gimbalRollStr))) result.gimbalRoll = parseFloat(gimbalRollStr);
   if (flightPitchStr !== null && !isNaN(parseFloat(flightPitchStr))) result.flightPitch = parseFloat(flightPitchStr);
   if (flightYawStr !== null && !isNaN(parseFloat(flightYawStr))) {
     result.flightYaw = parseFloat(flightYawStr);
@@ -2406,6 +2805,82 @@ function extractDjiXmpMetadata(buf) {
   if (flightRollStr !== null && !isNaN(parseFloat(flightRollStr))) result.flightRoll = parseFloat(flightRollStr);
   if (modelStr) result.droneModel = modelStr;
   if (createDateMatch) result.createDate = createDateMatch[1].trim();
+
+  if (xmpWidthStr !== null && !isNaN(parseInt(xmpWidthStr, 10))) result.imageWidth = parseInt(xmpWidthStr, 10);
+  if (xmpHeightStr !== null && !isNaN(parseInt(xmpHeightStr, 10))) result.imageHeight = parseInt(xmpHeightStr, 10);
+
+  if (dewarpFlagStr !== null && !isNaN(parseInt(dewarpFlagStr, 10))) result.dewarpFlag = parseInt(dewarpFlagStr, 10);
+  if (calFocalStr !== null && !isNaN(parseFloat(calFocalStr))) result.calibratedFocalLength = parseFloat(calFocalStr);
+  if (calOcxStr !== null && !isNaN(parseFloat(calOcxStr))) result.calibratedOpticalCenterX = parseFloat(calOcxStr);
+  if (calOcyStr !== null && !isNaN(parseFloat(calOcyStr))) result.calibratedOpticalCenterY = parseFloat(calOcyStr);
+
+  if (dewarpDataStr) {
+    result.dewarpDataRaw = dewarpDataStr;
+    const parsedDewarp = parseDjiDewarpData(dewarpDataStr, {
+      imageWidth: result.imageWidth,
+      imageHeight: result.imageHeight,
+      calibratedOpticalCenterX: result.calibratedOpticalCenterX,
+      calibratedOpticalCenterY: result.calibratedOpticalCenterY,
+      dewarpFlag: result.dewarpFlag
+    });
+    if (parsedDewarp) {
+      result.dewarpData = parsedDewarp;
+      result.intrinsics = parsedDewarp;
+    }
+  } else if (result.calibratedFocalLength) {
+    const ocx = result.calibratedOpticalCenterX ?? (result.imageWidth ? result.imageWidth / 2 : null);
+    const ocy = result.calibratedOpticalCenterY ?? (result.imageHeight ? result.imageHeight / 2 : null);
+    result.intrinsics = {
+      fx: result.calibratedFocalLength,
+      fy: result.calibratedFocalLength,
+      cx: ocx,
+      cy: ocy,
+      k1: 0,
+      k2: 0,
+      p1: 0,
+      p2: 0,
+      k3: 0,
+      distCoeffs: [0, 0, 0, 0, 0],
+      dewarpFlag: result.dewarpFlag ?? null,
+      isPreDewarped: result.dewarpFlag === 1,
+      hasDistortion: false,
+      imageWidth: result.imageWidth || (ocx ? Math.round(ocx * 2) : null),
+      imageHeight: result.imageHeight || (ocy ? Math.round(ocy * 2) : null)
+    };
+  }
+
+  const hasRtkFields = rtkFlagStr !== null || rtkStdLatStr !== null || rtkStdLonStr !== null || rtkStdHgtStr !== null || gpsStatusStr !== null;
+  if (hasRtkFields) {
+    const rtkInfo = classifyDjiRtkFlag(rtkFlagStr);
+    if (rtkFlagStr !== null && !isNaN(parseInt(rtkFlagStr, 10))) {
+      result.rtkFlag = rtkInfo.code;
+      result.rtkStatus = rtkInfo.status;
+    }
+    if (gpsStatusStr) result.gpsStatus = gpsStatusStr;
+    if (rtkStdLatStr !== null && !isNaN(parseFloat(rtkStdLatStr))) result.rtkStdLat = parseFloat(rtkStdLatStr);
+    if (rtkStdLonStr !== null && !isNaN(parseFloat(rtkStdLonStr))) result.rtkStdLon = parseFloat(rtkStdLonStr);
+    if (rtkStdHgtStr !== null && !isNaN(parseFloat(rtkStdHgtStr))) result.rtkStdHgt = parseFloat(rtkStdHgtStr);
+
+    if (typeof result.rtkStdLat === 'number' && typeof result.rtkStdLon === 'number') {
+      result.rtkStdHorizontal = Math.round(Math.hypot(result.rtkStdLat, result.rtkStdLon) * 10000) / 10000;
+      if (typeof result.rtkStdHgt === 'number') {
+        result.rtkStd3d = Math.round(Math.hypot(result.rtkStdLat, result.rtkStdLon, result.rtkStdHgt) * 10000) / 10000;
+      }
+    }
+
+    result.rtk = {
+      flag: result.rtkFlag ?? rtkInfo.code,
+      status: result.rtkStatus || rtkInfo.status,
+      tier: rtkInfo.tier,
+      isFixed: rtkInfo.isRtkFixed,
+      gpsStatus: result.gpsStatus || null,
+      stdLat: result.rtkStdLat ?? null,
+      stdLon: result.rtkStdLon ?? null,
+      stdHgt: result.rtkStdHgt ?? null,
+      stdHorizontal: result.rtkStdHorizontal ?? null,
+      std3d: result.rtkStd3d ?? null
+    };
+  }
 
   return Object.keys(result).length > 0 ? result : null;
 }
@@ -2454,6 +2929,17 @@ function validateImageHeader(filePath) {
 
 function scanPhotoFiducials(filePath, options = {}) {
   if (!filePath || !fs.existsSync(filePath)) return [];
+  try {
+    // Primary path (Issue #303): OpenCV cv2.aruco.ArucoDetector + cv2.cornerSubPix + cv2.solvePnP
+    if (fiducialEngine && typeof fiducialEngine.detectFiducialsInSinglePhoto === 'function') {
+      const cvTags = fiducialEngine.detectFiducialsInSinglePhoto(filePath, options);
+      if (Array.isArray(cvTags) && (cvTags.length > 0 || fiducialEngine.detectPythonOpenCvAruco())) {
+        return cvTags;
+      }
+    }
+  } catch (cvErr) {
+    logWarn('[TAG DETECTOR]', `OpenCV fiducial worker fallback for ${path.basename(filePath)}: ${cvErr.message}`);
+  }
   const tmpBin = path.join(os.tmpdir ? os.tmpdir() : SCRATCH_DIR, `temp_scan_${Date.now()}_${Math.random().toString(36).slice(2)}.bin`);
   try {
     // 1. If scanning a 40MB+ raw photo, prefer the pre-generated web preview image in photos/previews
@@ -2981,11 +3467,22 @@ if ($copied.Count -eq 0 -and $thisPC) {
       alt: xmp?.alt,
       altMsl: xmp?.altMsl,
       gimbalPitch: xmp?.gimbalPitch,
+      gimbalYaw: xmp?.gimbalYaw,
+      gimbalRoll: xmp?.gimbalRoll,
       heading: xmp?.heading,
       flightPitch: xmp?.flightPitch,
       flightYaw: xmp?.flightYaw,
       flightRoll: xmp?.flightRoll,
       droneModel: xmp?.droneModel,
+      width: xmp?.imageWidth,
+      height: xmp?.imageHeight,
+      dewarpData: xmp?.dewarpData,
+      intrinsics: xmp?.intrinsics,
+      rtk: xmp?.rtk,
+      rtkFlag: xmp?.rtkFlag,
+      rtkStdLat: xmp?.rtkStdLat,
+      rtkStdLon: xmp?.rtkStdLon,
+      rtkStdHgt: xmp?.rtkStdHgt,
       xmp: xmp || undefined
     };
   });
@@ -3118,13 +3615,63 @@ if ($copied.Count -eq 0 -and $thisPC) {
     logError('[ARCHIVE MANIFEST WRITE]', `Failed to write initial manifest: ${mWriteErr.message}`);
   }
 
+  // OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304)
+  let triageReport = null;
+  if (options.triageQuality !== false && correlated.length > 0) {
+    try {
+      triageReport = triageEngine.runPhotoQualityTriage({
+        archivesRootDir: ARCHIVE_DIR,
+        missionUuid,
+        photos: correlated.map(p => ({
+          ...p,
+          id: p.photoId || p.id || p.filename,
+          fileName: p.filename,
+          path: (fs.existsSync(path.join(previewDir, p.filename)) ? path.join(previewDir, p.filename) : (p.rawPath || path.join(rawDir, p.filename)))
+        })),
+        thresholds: options.triageThresholds || {},
+        diagnosticsDb: diagDb
+      });
+      if (triageReport && Array.isArray(triageReport.photos)) {
+        const tByKey = new Map();
+        triageReport.photos.forEach(tp => {
+          if (tp.id) tByKey.set(String(tp.id), tp);
+          if (tp.fileName) tByKey.set(String(tp.fileName), tp);
+        });
+        correlated.forEach(p => {
+          const tMetrics = tByKey.get(String(p.photoId || p.id || p.filename)) || tByKey.get(String(p.filename));
+          if (tMetrics) {
+            p.triage = tMetrics;
+            if (typeof tMetrics.quarantined === 'boolean') {
+              p.quarantined = tMetrics.quarantined;
+              p.includedIn3d = !tMetrics.quarantined;
+            } else if (p.includedIn3d === undefined) {
+              p.quarantined = false;
+              p.includedIn3d = true;
+            }
+          }
+        });
+        manifest.photos = correlated;
+        manifest.triageSummary = {
+          ...triageReport.summary,
+          engine: triageReport.engine,
+          thresholds: triageReport.thresholds,
+          generatedAt: triageReport.generatedAt
+        };
+        fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+        logSuccess('[TRIAGE]', `Evaluated ${triageReport.summary.total} photos (${triageReport.summary.pass} pass, ${triageReport.summary.warning} warn, ${triageReport.summary.fail} fail) via ${triageReport.engine}`);
+      }
+    } catch (tErr) {
+      logWarn('[TRIAGE]', `Image quality triage note: ${tErr.message}`);
+    }
+  }
+
   // Optional 3D Architectural Wireframe Edge Extraction (Issue #95)
   let wireframeData = null;
   if (options.extractWireframe !== false && correlated.length > 0) {
     try {
       const wireframePayload = {
         missionUuid,
-        photos: correlated.map(p => {
+        photos: correlated.filter(p => !p.quarantined && p.includedIn3d !== false).map(p => {
           const rawP = p.rawPath || path.join(rawDir, p.filename);
           const prevP = path.join(previewDir, p.filename);
           return {
@@ -3166,7 +3713,7 @@ if ($copied.Count -eq 0 -and $thisPC) {
     try {
       stitchData = await stitcherEngine.runStitchJob({
         missionUuid,
-        photos: correlated.map(p => ({
+        photos: correlated.filter(p => !p.quarantined && p.includedIn3d !== false).map(p => ({
           ...p,
           filePath: p.rawPath && fs.existsSync(p.rawPath) ? p.rawPath : (path.join(previewDir, p.filename))
         })),
@@ -3281,6 +3828,23 @@ function packageInspectionArchive(missionUuid) {
       }
     } catch (_) {}
   }
+
+  // Write clean 3DGS / COLMAP image list excluding quarantined frames (Issue #304)
+  try {
+    const manifestPathForTriage = path.join(targetDir, 'inspection_manifest.json');
+    if (fs.existsSync(manifestPathForTriage)) {
+      const mObj = JSON.parse(fs.readFileSync(manifestPathForTriage, 'utf8'));
+      if (mObj && Array.isArray(mObj.photos) && mObj.photos.length > 0) {
+        const cleanManifest = triageEngine.buildCleanExportManifest({
+          missionUuid,
+          photos: mObj.photos,
+          triageSummary: mObj.triageSummary || null
+        });
+        fs.writeFileSync(path.join(targetDir, 'clean_3d_dataset_manifest.json'), JSON.stringify(cleanManifest, null, 2), 'utf8');
+        fs.writeFileSync(path.join(targetDir, 'clean_image_list.txt'), cleanManifest.colmapImageListTxt + '\n', 'utf8');
+      }
+    }
+  } catch (_) {}
 
   const zipFile = path.join(ARCHIVE_DIR, `${missionUuid}_inspection_archive.zip`);
   if (!IS_WINDOWS) {
@@ -5479,7 +6043,7 @@ const handleHttpRequest = async (req, res) => {
               : (Array.isArray(manifest?.photos) ? manifest.photos : []);
 
             payload.photos = sourcePhotos
-              .filter(p => p && p.includedIn3d !== false)
+              .filter(p => p && p.includedIn3d !== false && !p.quarantined)
               .map((p, idx) => {
                 const fname = p.filename || p.photoId || p.id || `photo_${idx}.jpg`;
                 const rawP = path.join(mDir, 'photos', 'raw', fname);
@@ -5717,7 +6281,9 @@ const handleHttpRequest = async (req, res) => {
           const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
           const rawDir = path.join(mDir, 'photos', 'raw');
           const prevDir = path.join(mDir, 'photos', 'previews');
-          const resolvedPhotos = photos.map((p, idx) => {
+          const resolvedPhotos = photos
+            .filter(p => !p || (p.includedIn3d !== false && !p.quarantined))
+            .map((p, idx) => {
             if (typeof p === 'string') {
               const fn = path.basename(p);
               let fp = p;
@@ -5850,6 +6416,326 @@ const handleHttpRequest = async (req, res) => {
       }
     }
 
+    // OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304)
+    if (pathname === '/api/process/triage' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const missionUuid = payload.missionUuid || payload.uuid || null;
+          const report = triageEngine.runPhotoQualityTriage({
+            archivesRootDir: ARCHIVE_DIR,
+            missionUuid,
+            photos: Array.isArray(payload.photos) ? payload.photos : undefined,
+            thresholds: payload.thresholds || payload,
+            forceFallback: Boolean(payload.forceFallback),
+            diagnosticsDb: diagDb
+          });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, ...report }));
+        } catch (err) {
+          logError('[TRIAGE API ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/triage' && req.method === 'GET') {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      if (!missionUuid) {
+        res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: 'missionUuid parameter required' }));
+        return;
+      }
+      const cached = triageEngine.getMissionTriageManifest({ archivesRootDir: ARCHIVE_DIR, missionUuid });
+      if (cached) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: true, found: true, ...cached }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ success: false, found: false, error: 'No triage manifest found for mission' }));
+      return;
+    }
+
+    if (pathname === '/api/process/triage/quarantine' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const missionUuid = payload.missionUuid || payload.uuid;
+          const result = triageEngine.setPhotoQuarantineState({
+            archivesRootDir: ARCHIVE_DIR,
+            missionUuid,
+            action: payload.action || null,
+            updates: Array.isArray(payload.updates)
+              ? payload.updates
+              : (payload.photoId ? [{ photoId: payload.photoId, quarantined: payload.quarantined, includedIn3d: payload.includedIn3d }] : []),
+            diagnosticsDb: diagDb
+          });
+          res.writeHead(result.ok ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: result.ok, ...result }));
+        } catch (err) {
+          logError('[TRIAGE QUARANTINE API ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    // OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt Export (Issue #303)
+    if (pathname === '/api/process/fiducials' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const missionUuid = payload.missionUuid || payload.uuid || null;
+          broadcastMediaProgress({
+            active: true,
+            stage: 'fiducial-detect',
+            percent: 20,
+            status: 'Scanning photos with OpenCV ArucoDetector + cornerSubPix + solvePnP...'
+          });
+          const report = fiducialEngine.runFiducialDetection({
+            archivesRootDir: ARCHIVE_DIR,
+            missionUuid,
+            photos: Array.isArray(payload.photos) ? payload.photos : undefined,
+            plannedGcps: Array.isArray(payload.plannedGcps) ? payload.plannedGcps : [],
+            families: Array.isArray(payload.families) ? payload.families : undefined,
+            defaultPhysicalSizeMeters: payload.defaultPhysicalSizeMeters,
+            crs: payload.crs || 'EPSG:4326',
+            includeCheckpoints: Boolean(payload.includeCheckpoints),
+            excludeQuarantined: payload.excludeQuarantined !== false,
+            forceFallback: Boolean(payload.forceFallback),
+            diagnosticsDb: diagDb
+          });
+          broadcastMediaProgress({
+            active: false,
+            stage: 'fiducial-complete',
+            percent: 100,
+            status: `Detected ${report.summary?.totalTagsDetected || 0} tag(s), ${report.summary?.totalGcpObservations || 0} GCP observation(s).`
+          });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, ...report }));
+        } catch (err) {
+          logError('[FIDUCIAL API ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/fiducials' && req.method === 'GET') {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      if (!missionUuid) {
+        res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: 'missionUuid parameter required' }));
+        return;
+      }
+      const cached = fiducialEngine.loadCachedFiducialReport(missionUuid, ARCHIVE_DIR);
+      if (cached) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: true, found: true, ...cached }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ success: false, found: false, error: 'No fiducial detection manifest found for mission' }));
+      return;
+    }
+
+    if (pathname === '/api/process/fiducials/gcp_list.txt' && req.method === 'GET') {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      if (!missionUuid) {
+        res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end('missionUuid parameter required\n');
+        return;
+      }
+      const cached = fiducialEngine.loadCachedFiducialReport(missionUuid, ARCHIVE_DIR);
+      const txt = (cached && cached.webodmGcpListTxt) ? cached.webodmGcpListTxt : 'EPSG:4326\n';
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': `attachment; filename="gcp_list_${String(missionUuid).replace(/[^a-zA-Z0-9._-]/g, '_')}.txt"`,
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.end(txt);
+      return;
+    }
+
+    // Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Issue #308)
+    if (pathname === '/api/process/nodeodm/info' && req.method === 'GET') {
+      (async () => {
+        try {
+          const overrideUrl = url.searchParams.get('url') || undefined;
+          const safeCfg = nodeodmClient.getClientSafeNodeOdmConfig();
+          const probe = await nodeodmClient.probeNodeOdmServer({ nodeodmUrl: overrideUrl });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            success: true,
+            config: safeCfg,
+            server: probe,
+            activeJob: nodeodmClient.getActiveNodeOdmJob(),
+            presets: nodeodmClient.NODEODM_PRESETS
+          }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/config' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const safeCfg = nodeodmClient.saveNodeOdmConfig(payload);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, config: safeCfg }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/task' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const result = await nodeodmClient.submitNodeOdmTask(
+            {
+              ...payload,
+              archivesRootDir: ARCHIVE_DIR,
+              hostBase
+            },
+            (prog) => {
+              broadcastNodeOdmProgress(prog);
+            }
+          );
+
+          if (result && result.success) {
+            broadcastNodeOdmComplete(result);
+          }
+
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: Boolean(result && result.success), result }));
+        } catch (err) {
+          logError('[NODEODM TASK ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/task' && req.method === 'GET') {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      const manifest = missionUuid ? nodeodmClient.getMissionNodeOdmManifest(missionUuid, ARCHIVE_DIR) : null;
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({
+        success: true,
+        found: Boolean(manifest),
+        manifest,
+        activeJob: nodeodmClient.getActiveNodeOdmJob()
+      }));
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/cancel' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const cancelRes = await nodeodmClient.cancelNodeOdmTask(payload.taskUuid || payload.uuid, payload);
+          broadcastNodeOdmProgress({
+            status: 'canceled',
+            statusCode: nodeodmClient.NODEODM_STATUS.CANCELED,
+            taskUuid: cancelRes.taskUuid,
+            stage: 'NodeODM task canceled'
+          });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(cancelRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/asset' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      const asset = url.searchParams.get('asset') || 'orthophoto_preview.png';
+      const filePath = nodeodmClient.resolveNodeOdmAssetPath(missionUuid, asset, ARCHIVE_DIR);
+      if (!filePath) {
+        res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: 'NodeODM asset not found' }));
+        return;
+      }
+      const lower = path.basename(filePath).toLowerCase();
+      const contentType = lower.endsWith('.tif') ? 'image/tiff'
+        : (lower.endsWith('.png') ? 'image/png'
+        : (lower.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8'));
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true',
+        'Cache-Control': 'no-cache'
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+
     // Bridge-Hosted AI 3D Reconstruction Architecture (Issue #96)
     if (pathname === '/api/ai3d/generate' && req.method === 'POST') {
       let body = '';
@@ -5874,7 +6760,7 @@ const handleHttpRequest = async (req, res) => {
               : (Array.isArray(manifest?.photos) ? manifest.photos : []);
 
             payload.photos = sourcePhotos
-              .filter(p => p && p.includedIn3d !== false)
+              .filter(p => p && p.includedIn3d !== false && !p.quarantined)
               .map((p, idx) => {
                 const fname = p.filename || p.photoId || p.id || `photo_${idx}.jpg`;
                 const rawP = path.join(mDir, 'photos', 'raw', fname);
@@ -7279,10 +8165,49 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
+    // 10c. RF Scanners Status & Live Control (BLE / Wi-Fi / Safe Mode)
+    if (pathname === '/api/scanners/status' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ success: true, scanners: getScannerStatus() }));
+      return;
+    }
+
+    if (pathname === '/api/scanners/control' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          if (typeof payload.ble === 'boolean') toggleBleScanner(payload.ble);
+          else if (payload.toggleBle) toggleBleScanner();
+          if (typeof payload.wifi === 'boolean') toggleWifiScanner(payload.wifi);
+          else if (payload.toggleWifi) toggleWifiScanner();
+          if (payload.profile === 'passive' || payload.profile === 'active') {
+            toggleRfScanProfile(payload.profile);
+          } else if (payload.toggleProfile) {
+            toggleRfScanProfile();
+          }
+          if (typeof payload.wifiIntervalMs === 'number' && !isNaN(payload.wifiIntervalMs)) {
+            scannerConfig.wifiIntervalMs = Math.max(3500, Math.min(300000, Math.round(payload.wifiIntervalMs)));
+            if (wifiScannerActive) {
+              stopWifiScanner();
+              setTimeout(() => { if (scannerConfig.enableWifi) startWifiScanner(); }, 600);
+            }
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: true, scanners: getScannerStatus() }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
     // 11. Heartbeat / Health Check
     if (pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'running', service: 'Aalaapi Sky Companion', version: VERSION, rc2: cachedRc2Status }));
+      res.end(JSON.stringify({ status: 'running', service: 'Aalaapi Sky Companion', version: VERSION, rc2: cachedRc2Status, scanners: getScannerStatus() }));
       return;
     }
 
@@ -7296,7 +8221,7 @@ const handleHttpRequest = async (req, res) => {
         try { server.close(); } catch (e) {}
         try { if (httpsServer) httpsServer.close(); } catch (e) {}
         process.exit(0);
-      }, 250);
+      }, 600);
       return;
     }
 
@@ -7318,7 +8243,7 @@ const handleHttpRequest = async (req, res) => {
         try { server.close(); } catch (e) {}
         try { if (httpsServer) httpsServer.close(); } catch (e) {}
         process.exit(42);
-      }, 250);
+      }, 600);
       return;
     }
 
@@ -7743,7 +8668,21 @@ if (process.stdin.isTTY) {
       if ((key.ctrl && key.name === 'c') || key.name === 'q') {
         if (dashboardInstance) dashboardInstance.stop();
         console.log(`\n${colors.yellow}[*] Stopping Aalaapi Sky Companion Bridge...${colors.reset}`);
-        process.exit(0);
+        stopScanners();
+        setTimeout(() => process.exit(0), 600);
+        return;
+      }
+      if (key.name === 'b') {
+        toggleBleScanner();
+        return;
+      }
+      if (key.name === 'w') {
+        toggleWifiScanner();
+        return;
+      }
+      if (key.name === 'p') {
+        toggleRfScanProfile();
+        return;
       }
       if (key.name === 'l') {
         if (dashboardInstance) {
@@ -7901,6 +8840,7 @@ function startDashboard() {
     getAdsbStatus: () => (typeof adsbTracker !== 'undefined' && adsbTracker.getStatus) ? adsbTracker.getStatus() : { connected: false, tcpPort: 30003, activeAircraftCount: 0 },
     getRemoteIdStatus: () => ({ activeCount: (typeof airspaceTracker !== 'undefined' && airspaceTracker.getActiveDrones) ? airspaceTracker.getActiveDrones().length : 0 }),
     getRtmpStatus: () => (typeof videoService !== 'undefined' && videoService.getRtmpStatus) ? videoService.getRtmpStatus() : null,
+    getScannerStatus: () => getScannerStatus(),
     getTileCacheStats: () => (typeof tileCache !== 'undefined' && tileCache.getStats) ? tileCache.getStats() : { totalFiles: 0, sizeMb: 0, maxSizeMb: 2048, hitRatePercent: 0, lruPruneCount: 0, bypassCount: 0 },
     getClientCounts: () => {
       const sseObj = typeof getSseClientsCount === 'function' ? getSseClientsCount() : {};
@@ -7956,15 +8896,29 @@ function startDashboard() {
 
 if (require.main === module) {
   (async () => {
+    resetStartupBreadcrumbLog();
+    scannerConfig = resolveScannerConfig();
+    logStartupBreadcrumb('CONFIG', JSON.stringify(scannerConfig));
+
+    // Check for known-sensitive combo Wi-Fi/BT adapters (e.g., MediaTek MT7921)
+    wirelessAdapterGuard = companionDriver.detectSensitiveWirelessAdapters();
+    if (wirelessAdapterGuard.detected) {
+      logStartupBreadcrumb('ADAPTER_GUARD', `${wirelessAdapterGuard.guardLabel}: ${wirelessAdapterGuard.adapters.join(', ')}`);
+      logWarn('[ADAPTER GUARD]', `Detected ${wirelessAdapterGuard.adapters.join(', ')} (${wirelessAdapterGuard.guardLabel}). Using passive/staggered RF scanning defaults for driver stability.`);
+    }
+
     // Check and kill any previously running companion instance on the target port
+    logStartupBreadcrumb('KILL_EXISTING', `port=${PORT}`);
     await killExistingCompanion(PORT);
 
     // If an existing companion process was holding locks during module load, re-initialize databases now
+    logStartupBreadcrumb('DATABASES', 'init');
     if (!checklistDb.db) checklistDb.init();
     if (!diagDb.db) diagDb.init();
 
     // Initial status check & adaptive background polling
     // 8s when RC 2 is connected, 12s when unplugged (prevents continuous powershell.exe CPU saturation)
+    logStartupBreadcrumb('RC2_STATUS', 'initial_check');
     updateRc2Status();
     let statusPollingTimer = null;
     const scheduleNextStatusCheck = () => {
@@ -7976,25 +8930,28 @@ if (require.main === module) {
     };
     scheduleNextStatusCheck();
 
-    // Launch Live WinRT Bluetooth LE and Wi-Fi Remote ID scanners
-    startBleScanner();
-    startWifiScanner();
+    // Handle RFC 6455 WebSocket upgrades for video casting
+    server.on('upgrade', (req, socket, head) => {
+      try {
+        const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+        if (u.pathname === '/api/video/stream') {
+          videoService.handleUpgrade(req, socket, head);
+        } else {
+          socket.destroy();
+        }
+      } catch (_) {
+        socket.destroy();
+      }
+    });
 
-// Handle RFC 6455 WebSocket upgrades for video casting
-server.on('upgrade', (req, socket, head) => {
-  try {
-    const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-    if (u.pathname === '/api/video/stream') {
-      videoService.handleUpgrade(req, socket, head);
+    if (!scannerConfig.safeMode) {
+      logStartupBreadcrumb('VIDEO_SERVICE', 'start');
+      videoService.start();
     } else {
-      socket.destroy();
+      logStartupBreadcrumb('VIDEO_SERVICE', 'skipped_safe_mode');
+      logWarn('[SAFE MODE]', 'Skipping eager Python video worker and RF scanners on startup.');
     }
-  } catch (_) {
-    socket.destroy();
-  }
-});
-
-    videoService.start();
+    logStartupBreadcrumb('RTMP_SERVER', 'start');
     videoService.startRtmp().catch(err => console.warn('Could not bind RTMP port 1935:', err.message));
 
     if (videoService.rtmpServer) {
@@ -8046,24 +9003,60 @@ server.on('upgrade', (req, socket, head) => {
     // Start Bonjour / mDNS Service Responder
     if (mdnsService && typeof mdnsService.start === 'function') {
       try {
+        logStartupBreadcrumb('MDNS', 'start');
         mdnsService.start();
       } catch (err) {
         logWarn('MDNS', `Could not start Bonjour mDNS responder: ${err.message}`);
       }
     }
 
+    function scheduleStaggeredRfScanners() {
+      if (scannerConfig.enableBle && companionDriver.supportsNativeBleScanner()) {
+        bleScannerPending = true;
+        bleStaggerTimer = setTimeout(() => {
+          bleStaggerTimer = null;
+          if (scannerConfig.enableBle) {
+            startBleScanner();
+            if (dashboardInstance) dashboardInstance.draw();
+          } else {
+            bleScannerPending = false;
+          }
+        }, 2000);
+        if (typeof bleStaggerTimer.unref === 'function') bleStaggerTimer.unref();
+      }
+      if (scannerConfig.enableWifi && companionDriver.supportsNativeWifiScanner()) {
+        wifiScannerPending = true;
+        wifiStaggerTimer = setTimeout(() => {
+          wifiStaggerTimer = null;
+          if (scannerConfig.enableWifi) {
+            startWifiScanner();
+            if (dashboardInstance) dashboardInstance.draw();
+          } else {
+            wifiScannerPending = false;
+          }
+        }, 4000);
+        if (typeof wifiStaggerTimer.unref === 'function') wifiStaggerTimer.unref();
+      }
+    }
+
     // Start HTTP Server (unless in HTTPS-only mode)
     if (!isHttpsOnly) {
+      logStartupBreadcrumb('HTTP_LISTEN', `port=${PORT}`);
       server.listen(PORT, '0.0.0.0', () => {
+        logStartupBreadcrumb('HTTP_READY', `port=${PORT}`);
         triggerUiStart();
+        scheduleStaggeredRfScanners();
       });
     }
 
     // Start HTTPS Server for Google AI Studio & Secure Contexts
     if (httpsServer) {
+      logStartupBreadcrumb('HTTPS_LISTEN', `port=${HTTPS_PORT}`);
       httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+        logStartupBreadcrumb('HTTPS_READY', `port=${HTTPS_PORT}`);
         if (isHttpsOnly) {
           triggerUiStart();
+          scheduleStaggeredRfScanners();
         }
       });
     }
@@ -8091,6 +9084,8 @@ module.exports = {
   extractMpfPreview,
   extractExifThumbnail,
   extractDjiXmpMetadata,
+  parseDjiDewarpData,
+  classifyDjiRtkFlag,
   stopScanners,
   killExistingCompanion,
   getLanAddresses,
@@ -8099,6 +9094,10 @@ module.exports = {
   maskApiKey,
   getAdsbConfig,
   saveAdsbConfig,
+  resolveScannerConfig,
+  logStartupBreadcrumb,
+  resetStartupBreadcrumbLog,
+  getScannerStatus,
   loadCompanionConfig,
   saveWorkingAdsbConnection,
   probeAdsbHost,

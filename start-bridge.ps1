@@ -26,7 +26,7 @@ try {
 do {
     Write-Host ""
     Write-Host "[*] Starting Aalaapi Sky Bridge companion service..." -ForegroundColor Cyan
-    & node $serverPath
+    & node $serverPath @args
     $exitCode = $LASTEXITCODE
 
     if ($exitCode -eq 42) {

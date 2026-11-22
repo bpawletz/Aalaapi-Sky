@@ -14,6 +14,9 @@ const {
   colmapWorldToCamera,
   quaternionToRotation,
   fovToFocalLength,
+  parseDjiDewarpData,
+  resolvePhotoIntrinsics,
+  resolvePhotoRtk,
   resolvePhotoPose,
   matVec
 } = require('../lib/camera-pose.js');
@@ -215,5 +218,101 @@ describe('Manifest generation', () => {
     const center = matVec(Rt, t).map(v => -v);
     const expected = gpsToLocalMeters(41.3216, -88.9951, 25, 41.3215, -88.995, 25);
     closeVec(center, [expected.east, expected.north, expected.up], 1e-4);
+  });
+});
+
+describe('DJI XMP DewarpData Intrinsics & RTK Precision Metadata (Issue #309)', () => {
+  const DEWARP_RAW = '2023-05-12;2725.4300,2725.4300,-3.4500,2.1500,-0.014500,0.011200,-0.000310,0.000180,-0.009800';
+
+  it('parseDjiDewarpData extracts fx, fy, relative cx/cy offsets, and k1..k3 distortion coefficients', () => {
+    const parsed = parseDjiDewarpData(DEWARP_RAW, {
+      calibratedOpticalCenterX: 2000.0,
+      calibratedOpticalCenterY: 1500.0,
+      dewarpFlag: 0
+    });
+    assert.ok(parsed);
+    assert.strictEqual(parsed.calibrationDate, '2023-05-12');
+    close(parsed.fx, 2725.43, 1e-6);
+    close(parsed.fy, 2725.43, 1e-6);
+    close(parsed.cx, 1996.55, 1e-6);
+    close(parsed.cy, 1502.15, 1e-6);
+    close(parsed.k1, -0.0145, 1e-6);
+    close(parsed.k2, 0.0112, 1e-6);
+    close(parsed.p1, -0.00031, 1e-7);
+    close(parsed.p2, 0.00018, 1e-7);
+    close(parsed.k3, -0.0098, 1e-6);
+    assert.strictEqual(parsed.hasDistortion, true);
+  });
+
+  it('COLMAP cameras.txt emits OPENCV model with exact DewarpData intrinsics when distorted, and PINHOLE when DewarpFlag=1', () => {
+    const dewarpPhoto = {
+      filename: 'DJI_RTK_0001.JPG',
+      lat: 41.3215,
+      lon: -88.995,
+      altAgl: 40,
+      gimbalYaw: 0,
+      gimbalPitch: -90,
+      width: 4000,
+      height: 3000,
+      xmp: {
+        dewarpDataRaw: DEWARP_RAW,
+        calibratedOpticalCenterX: 2000,
+        calibratedOpticalCenterY: 1500,
+        dewarpFlag: 0,
+        rtkFlag: 50,
+        rtkStdLat: 0.012,
+        rtkStdLon: 0.011,
+        rtkStdHgt: 0.024
+      }
+    };
+
+    const priors = generateColmapPriors({ photos: [dewarpPhoto], imageWidth: 4000, imageHeight: 3000 });
+    assert.ok(priors.camerasTxt.includes('1 OPENCV 4000 3000 2725.4300 2725.4300 1996.5500 1502.1500 -0.01450000 0.01120000 -0.00031000 0.00018000'), priors.camerasTxt);
+    assert.strictEqual(priors.rtkPriors.length, 1);
+    assert.strictEqual(priors.rtkPriors[0].rtkFlag, 50);
+    assert.strictEqual(priors.rtkPriors[0].rtkStatus, 'RTK Fixed');
+    close(priors.rtkPriors[0].stdLatMeters, 0.012, 1e-6);
+
+    const preDewarpedPhoto = { ...dewarpPhoto, xmp: { ...dewarpPhoto.xmp, dewarpFlag: 1 } };
+    const prePriors = generateColmapPriors({ photos: [preDewarpedPhoto], imageWidth: 4000, imageHeight: 3000 });
+    assert.ok(prePriors.camerasTxt.includes('1 PINHOLE 4000 3000 2725.4300 2725.4300 1996.5500 1502.1500'), prePriors.camerasTxt);
+  });
+
+  it('Nerfstudio transforms.json uses calibrated DewarpData intrinsics and includes RTK precision metadata', () => {
+    const dewarpPhoto = {
+      filename: 'DJI_RTK_0001.JPG',
+      lat: 41.3215,
+      lon: -88.995,
+      altAgl: 40,
+      gimbalYaw: 0,
+      gimbalPitch: -90,
+      width: 4000,
+      height: 3000,
+      xmp: {
+        dewarpDataRaw: DEWARP_RAW,
+        calibratedOpticalCenterX: 2000,
+        calibratedOpticalCenterY: 1500,
+        dewarpFlag: 0,
+        rtkFlag: 50,
+        rtkStdLat: 0.012,
+        rtkStdLon: 0.011,
+        rtkStdHgt: 0.024
+      }
+    };
+
+    const m = generateNerfstudioManifest({ photos: [dewarpPhoto], imageWidth: 4000, imageHeight: 3000 });
+    assert.strictEqual(m.aalaapi_intrinsics_source, 'dji_dewarp');
+    close(m.fl_x, 2725.43, 1e-6);
+    close(m.fl_y, 2725.43, 1e-6);
+    close(m.cx, 1996.55, 1e-6);
+    close(m.cy, 1502.15, 1e-6);
+    close(m.k1, -0.0145, 1e-6);
+    close(m.k2, 0.0112, 1e-6);
+    close(m.p1, -0.00031, 1e-7);
+    close(m.p2, 0.00018, 1e-7);
+    close(m.k3, -0.0098, 1e-6);
+    assert.strictEqual(m.rtk_summary.fixed, 1);
+    assert.strictEqual(m.frames[0].rtk.rtkFlag, 50);
+    assert.deepStrictEqual(m.frames[0].rtk.posStdEnuMeters, [0.011, 0.012, 0.024]);
   });
 });

@@ -217,11 +217,17 @@ Pursuant to GNU GPLv2 Section 3, GNU GPLv3 Section 6, and GNU LGPLv2.1 Section 4
 * **License**: BSD 3-Clause License
 * **Usage**: Multidimensional matrix algebra, RANSAC planar fitting, vector unprojection, and point cloud triangulation in companion Python analysis workers.
 
-### COLMAP & Nerfstudio (`splatfacto`)
-* **Projects**: [COLMAP](https://colmap.github.io/) and [Nerfstudio](https://docs.nerf.studio/)
-* **Authors**: Johannes L. Schönberger et al. (COLMAP); Matthew Tancik, Ethan Weber, Evonne Ng, Ruilong Li, et al. (Nerfstudio team / UC Berkeley)
-* **Licenses**: BSD 3-Clause License (COLMAP) / Apache License, Version 2.0 (Nerfstudio)
-* **Usage**: Automated spatial coordinate transformation ($4 \times 4$ camera extrinsic/intrinsic matrices) exporting flight telemetry into Nerfstudio standard `transforms.json` and COLMAP priors (`cameras.txt`, `images.txt`) for 3D Gaussian Splatting and NeRF scene reconstruction.
+### COLMAP, GLOMAP, Nerfstudio (`splatfacto`) & `gsplat`
+* **Projects**: [COLMAP](https://colmap.github.io/), [GLOMAP](https://github.com/colmap/glomap), [Nerfstudio](https://docs.nerf.studio/), and [gsplat](https://github.com/nerfstudio-project/gsplat)
+* **Authors**: Johannes L. Schönberger, Linfei Pan, Marc Pollefeys, et al. (COLMAP / GLOMAP / ETH Zürich); Matthew Tancik, Ethan Weber, Evonne Ng, Ruilong Li, et al. (Nerfstudio / gsplat team / UC Berkeley)
+* **Licenses**: BSD 3-Clause License (COLMAP / GLOMAP) / Apache License, Version 2.0 (Nerfstudio / gsplat)
+* **Usage**: Automated spatial coordinate transformation ($4 \times 4$ camera extrinsic/intrinsic matrices) exporting flight telemetry into Nerfstudio standard `transforms.json`, COLMAP text priors (`cameras.txt`, `images.txt`), and GLOMAP Global Structure-from-Motion solver pipelines (`glomap mapper`) for accelerated 3D Gaussian Splatting (`splatfacto` / `gsplat`) reconstruction.
+
+### OpenDroneMap, NodeODM & WebODM
+* **Projects**: [OpenDroneMap (ODM)](https://www.opendronemap.org/), [NodeODM](https://github.com/OpenDroneMap/NodeODM), and [WebODM](https://github.com/OpenDroneMap/WebODM)
+* **Authors**: Piero Toffanin and OpenDroneMap Contributors
+* **Licenses**: BSD 3-Clause License (NodeODM REST API) / GNU Affero General Public License v3.0 (ODM / WebODM)
+* **Usage**: Direct Companion Bridge REST API client (`POST /task/new`, `GET /task/:uuid/info`, `GET /task/:uuid/download/:asset`) submitting aerial survey photos and `EPSG:4326` `gcp_list.txt` files to local/LAN `opendronemap/nodeodm` instances and auto-importing GeoTIFF Orthomosaic and DSM/DTM outputs.
 
 ### Android Jetpack (AndroidX), Material Components & Kotlin Coroutines
 * **Projects**: [AndroidX](https://developer.android.com/jetpack/androidx), [Material Components for Android](https://github.com/material-components/material-components-android), and [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines)

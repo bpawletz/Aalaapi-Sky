@@ -53,9 +53,12 @@
     "id": "node_splat_prep",
     "type": "aalaapi-splat-prep",
     "z": "tab_aalaapi_splat",
-    "name": "Generate transforms.json",
+    "name": "Generate transforms.json + GLOMAP Priors",
     "bridge": "config_bridge_local",
-    "outputFormat": "both",
+    "outputFormat": "glomap",
+    "sfmSolver": "glomap",
+    "sfmMatcher": "spatial",
+    "splatTrainer": "nerfstudio",
     "writeToDisk": true,
     "filterQuality": "clean_and_warnings",
     "hfov": 73.7,
@@ -66,7 +69,33 @@
     "y": 140,
     "wires": [
       [
-        "node_exec_splatfacto",
+        "node_exec_glomap",
+        "node_debug_out"
+      ]
+    ]
+  },
+  {
+    "id": "node_exec_glomap",
+    "type": "exec",
+    "z": "tab_aalaapi_splat",
+    "command": "bash",
+    "addpay": "payload.sfmScriptPath",
+    "append": "",
+    "useSpawn": "true",
+    "timer": "",
+    "winHide": false,
+    "oldrc": false,
+    "name": "Run GLOMAP Global SfM + Splat",
+    "x": 990,
+    "y": 80,
+    "wires": [
+      [
+        "node_exec_splatfacto"
+      ],
+      [
+        "node_debug_out"
+      ],
+      [
         "node_debug_out"
       ]
     ]
@@ -83,8 +112,8 @@
     "winHide": false,
     "oldrc": false,
     "name": "Train 3DGS (splatfacto)",
-    "x": 980,
-    "y": 140,
+    "x": 1260,
+    "y": 80,
     "wires": [
       [
         "node_debug_out"

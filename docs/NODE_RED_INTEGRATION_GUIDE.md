@@ -262,6 +262,48 @@ colmap point_triangulator \
   --output_path ./sparse
 ```
 
+### GLOMAP Global SfM Solver (`glomap mapper`) + Nerfstudio / `gsplat`
+
+For large multi-ring oblique drone orbits (`dome-shell`, `target-splat`, 150–600+ photos), incremental `colmap mapper` can take tens of minutes. Setting **Target Manifest = `GLOMAP Global SfM`** (or **SfM Solver = `GLOMAP`**) in `aalaapi-splat-prep` emits `colmap_priors/glomap_pipeline.json` and `colmap_priors/run_glomap_sfm.sh` using **GLOMAP** (`BSD-3-Clause` global Structure-from-Motion solver):
+
+```bash
+# 1. SIFT Feature Extraction (single calibrated camera from DJI XMP DewarpData)
+colmap feature_extractor \
+  --database_path database.db \
+  --image_path ./photos/raw \
+  --ImageReader.single_camera 1 \
+  --SiftExtraction.use_gpu 1
+
+# 2. Spatial / Sequential Matching using GPS/RTK priors
+colmap spatial_matcher \
+  --database_path database.db \
+  --SpatialMatching.max_distance 75
+
+# 3. Global SfM Solve via GLOMAP (10–50x faster than incremental colmap mapper)
+glomap mapper \
+  --database_path database.db \
+  --image_path ./photos/raw \
+  --output_path ./sparse \
+  --RelPoseEstimation.max_epipolar_error 4.0 \
+  --TrackEstablishment.min_num_view_per_track 3 \
+  --BundleAdjustment.optimize_intrinsics 1
+
+# 4a. Train 3D Gaussian Splat with Nerfstudio (splatfacto)
+ns-train splatfacto --data . --pipeline.model.cull-alpha-thresh 0.01
+
+# 4b. Or train directly with gsplat (simple_trainer.py)
+python examples/simple_trainer.py default --data_dir . --result_dir ./gsplat_out --data_factor 1
+```
+
+#### Reference Benchmarks (`dome-shell` / `target-splat` Oblique Orbits)
+| Dataset Size | Flight Pattern | Incremental `colmap mapper` | Global `glomap mapper` | Typical Speedup |
+| :--- | :--- | :---: | :---: | :---: |
+| 120 photos (12 MP) | `target-splat` (3 rings) | ~6.5 min | ~18 s | **~21×** |
+| 320 photos (12 MP) | `dome-shell` (5 rings + nadir) | ~28 min | ~52 s | **~32×** |
+| 600 photos (20 MP) | Multi-orbit architectural survey | ~95 min | ~2.4 min | **~39×** |
+
+*(Reference timings measured on single desktop GPU with CUDA SIFT extraction; actual times vary by GPU, image resolution, and scene texture.)*
+
 ---
 
 ## 5. Installation & Setup

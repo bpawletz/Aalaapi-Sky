@@ -3,7 +3,7 @@
 > [!CAUTION]
 > **LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER ("THE LEGALIZE"): An "IRL Verified" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.**
 
-**Document & Tracker Version:** `v1.251.5` | **WPML Compiler Hash:** `eb2417f42275` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
+**Document & Tracker Version:** `v1.255.0` | **WPML Compiler Hash:** `eb2417f42275` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
 
 **Summary Progress:** **9 / 26** Patterns Verified | **1** Needs Re-Test | **16** Untested | **0** Failed
 
@@ -435,6 +435,26 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 ---
 
 ## 6. Post-Update Release IRL Test Plans Log
+
+### [v1.255.0] Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import — 2026-11-22 ([Issue #308](https://github.com/bpawletz/Aalaapi-Sky/issues/308))
+- **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** `single`, `double`, `fiducial-markers`
+- [ ] Launch local NodeODM container on port 3000 and probe connection from Flight Diagnostics (#diag-btn-nodeodm-probe)
+- [ ] Submit non-quarantined survey photos with auto-detected gcp_list.txt via /task/new and verify live SSE progress bar updates
+- [ ] Confirm finished GeoTIFF Orthomosaic projects onto the 2D Leaflet map with accurate bounds and opacity slider
+- [ ] Confirm finished DTM/DSM GeoTIFF auto-imports into ElevationService and drives Terrain Following altitudes
+
+### [v1.254.0] Release v1.254.0 Update — 2026-11-21
+- **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** Core / QA Framework
+- [ ] Export test mission KMZ/WPML at synthetic rural coordinates `[41.3215, -88.9950]` and verify clean import into DJI Fly / RC 2.
+- [ ] Verify takeoff, climb to target AGL, and Waypoint 1 entry transition accuracy (±2.0m).
+- [ ] Verify modified flight pattern / feature behavior matches expected 3D trajectory, heading, and gimbal pitch.
+- [ ] Run post-flight telemetry log analysis (`npm run irl:analyze`) and confirm all 6 phases pass within tolerance.
+
+### [v1.253.0] DJI XMP DewarpData Intrinsics & RTK Precision Metadata Parser — 2026-11-21 ([Issue #309](https://github.com/bpawletz/Aalaapi-Sky/issues/309))
+- **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** `single`, `double`, `orbit`
+- [ ] Capture a nadir or oblique DJI survey photo with embedded XMP DewarpData and RTK tags
+- [ ] Ingest photo via Companion Bridge and verify Dewarp f=...px and RTK status display in Photo Inspector
+- [ ] Export COLMAP cameras.txt and Nerfstudio transforms.json and confirm calibrated fx/fy/cx/cy and distortion coefficients match XMP DewarpData
 
 ### [v1.251.5] Release v1.251.5 Update — 2026-11-18
 - **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** Core / QA Framework

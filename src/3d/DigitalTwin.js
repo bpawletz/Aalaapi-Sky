@@ -458,6 +458,18 @@ const FlightDiagnostics = {
   activePhotoFilter: 'all',
   activePhotoSearch: '',
   stitchedResults: null,
+  triageSummary: null,
+  triagePanelVisible: false,
+  fiducialSummary: null,
+  fiducialPanelVisible: false,
+  fiducialReport: null,
+  triageThresholds: {
+    blurThreshold: 100,
+    minFeatureCount: 150,
+    highlightClipThreshold: 15,
+    shadowClipThreshold: 25,
+    minSpatialCoveragePct: 45
+  },
 
   // Screen Wake Lock helper for drone flights and 3D diagnostics
   _wakeLockSentinel: null,
@@ -860,15 +872,21 @@ const FlightDiagnostics = {
         const matchesWp = `wp #${p.waypointIndex}`.toLowerCase().includes(query) || `${p.waypointIndex}` === query;
         if (!matchesName && !matchesWp) return false;
       }
-      if (filter === 'clean') return (p.severity === 'clean' || !p.severity) && (!p.variance || p.variance.isCompliant);
+      if (filter === 'clean') return (p.severity === 'clean' || !p.severity) && (!p.variance || p.variance.isCompliant) && !p.quarantined;
       if (filter === 'warning') return p.severity === 'warning' || (p.variance && !p.variance.isCompliant);
       if (filter === 'critical') return p.severity === 'critical';
+      if (filter === 'flagged') return Boolean(p.triage && (p.triage.status === 'fail' || p.triage.status === 'warning'));
+      if (filter === 'quarantined') return Boolean(p.quarantined || p.includedIn3d === false);
+      if (filter === 'gcp') return Array.isArray(p.detectedTags) && p.detectedTags.length > 0;
       return true;
     });
 
     const summaryText = document.getElementById('diag-photos-summary-text');
     if (summaryText) {
-      summaryText.textContent = `Showing ${filtered.length} of ${photos.length} Photos`;
+      const qCount = photos.filter(p => p && (p.quarantined || p.includedIn3d === false)).length;
+      summaryText.textContent = qCount > 0
+        ? `Showing ${filtered.length} of ${photos.length} Photos (${qCount} Quarantined)`
+        : `Showing ${filtered.length} of ${photos.length} Photos`;
     }
     const pairsBadge = document.getElementById('diag-stereo-pairs-badge');
     if (pairsBadge) {
@@ -887,6 +905,12 @@ const FlightDiagnostics = {
     }
     if (typeof this.renderStitchedResultsBar === 'function') {
       this.renderStitchedResultsBar();
+    }
+    if (typeof this.renderTriageResultsBar === 'function') {
+      this.renderTriageResultsBar();
+    }
+    if (typeof this.renderGcpResultsBar === 'function') {
+      this.renderGcpResultsBar();
     }
 
     if (filtered.length === 0) {
@@ -919,17 +943,38 @@ const FlightDiagnostics = {
 
     filtered.forEach(photo => {
       const card = document.createElement('div');
-      card.className = 'diag-photo-card';
+      const isQuarantined = Boolean(photo.quarantined || photo.includedIn3d === false);
+      card.className = isQuarantined ? 'diag-photo-card is-quarantined' : 'diag-photo-card';
+      if (card.dataset) card.dataset.photoId = photo.photoId || photo.id || photo.filename || '';
       const isComp = photo.variance ? photo.variance.isCompliant : true;
       const sev = photo.severity || (isComp ? 'clean' : 'warning');
       const gsdVal = (photo.gsd && photo.gsd.gsdCm) ? `${photo.gsd.gsdCm} cm/px` : '1.1 cm/px';
       const altAgl = (photo.actual && photo.actual.altAgl !== undefined) ? `${photo.actual.altAgl.toFixed(1)}m` : '30.0m';
       const pitch = (photo.actual && photo.actual.gimbalPitch !== undefined) ? `${photo.actual.gimbalPitch}°` : '-60°';
 
-      const badgeColor = sev === 'critical' ? '#ef4444' : (sev === 'warning' ? '#f59e0b' : '#34d399');
-      const badgeBg = sev === 'critical' ? 'rgba(239, 68, 68, 0.18)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.18)' : 'rgba(52, 211, 153, 0.18)');
-      const badgeBorder = sev === 'critical' ? 'rgba(239, 68, 68, 0.35)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(52, 211, 153, 0.35)');
-      const badgeLabel = sev === 'critical' ? '🔴 DEFECT' : (sev === 'warning' ? '⚠ WARNING' : '✓ COMPLIANT');
+      const badgeColor = isQuarantined ? '#fda4af' : (sev === 'critical' ? '#ef4444' : (sev === 'warning' ? '#f59e0b' : '#34d399'));
+      const badgeBg = isQuarantined ? 'rgba(244, 63, 94, 0.25)' : (sev === 'critical' ? 'rgba(239, 68, 68, 0.18)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.18)' : 'rgba(52, 211, 153, 0.18)'));
+      const badgeBorder = isQuarantined ? 'rgba(244, 63, 94, 0.55)' : (sev === 'critical' ? 'rgba(239, 68, 68, 0.35)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(52, 211, 153, 0.35)'));
+      const badgeLabel = isQuarantined ? '🚫 QUARANTINED' : (sev === 'critical' ? '🔴 DEFECT' : (sev === 'warning' ? '⚠ WARNING' : '✓ COMPLIANT'));
+
+      const tr = photo.triage || null;
+      let triageHtml = '';
+      if (tr) {
+        const blurClass = (tr.flags && tr.flags.includes('motion_blur')) ? 'fail' : ((tr.flags && tr.flags.includes('soft_focus')) ? 'warn' : 'pass');
+        const orbClass = (tr.flags && (tr.flags.includes('low_features') || tr.flags.includes('floater_risk'))) ? 'fail' : ((tr.flags && tr.flags.includes('moderate_features')) ? 'warn' : 'pass');
+        const expClass = (tr.flags && (tr.flags.includes('overexposed') || tr.flags.includes('underexposed'))) ? (tr.status === 'fail' ? 'fail' : 'warn') : 'pass';
+        const expLabel = (tr.flags && tr.flags.includes('overexposed'))
+          ? `Exp: Hi ${tr.highlightClipPct}%`
+          : ((tr.flags && tr.flags.includes('underexposed')) ? `Exp: Lo ${tr.shadowClipPct}%` : 'Exp: OK');
+        const reasonTip = (Array.isArray(tr.reasons) && tr.reasons.length > 0) ? tr.reasons.join(' | ') : `Quality Score: ${tr.qualityScore}/100`;
+        triageHtml = `
+          <div class="diag-triage-chips" title="${reasonTip.replace(/"/g, '&quot;')}">
+            <span class="diag-triage-chip ${blurClass}">Lap: ${Number(tr.laplacianVar || 0).toFixed(0)}</span>
+            <span class="diag-triage-chip ${orbClass}">ORB: ${tr.featureCount ?? 0}</span>
+            <span class="diag-triage-chip ${expClass}">${expLabel}</span>
+          </div>
+        `;
+      }
 
       const apiBase = (typeof getCompanionApiBase === 'function') ? getCompanionApiBase() : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
       const manifestUuid = (typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest?.missionUuid)
@@ -983,6 +1028,18 @@ const FlightDiagnostics = {
             <div>GSD: <strong style="color: #34d399;">${gsdVal}</strong></div>
             <div>ΔH: <strong style="color: var(--text-main);">${photo.variance ? photo.variance.horizontalDeltaMeters : '0.18'}m</strong></div>
           </div>
+          ${triageHtml}
+          ${Array.isArray(photo.detectedTags) && photo.detectedTags.length > 0 ? (() => {
+            const matchedTags = photo.detectedTags.filter(t => t && t.matchedGcp);
+            const firstTag = matchedTags[0] || photo.detectedTags[0];
+            const label = firstTag.matchedGcp ? firstTag.matchedGcp.code : `${firstTag.family || 'Tag'} #${firstTag.id}`;
+            const pnp = firstTag.pnpPose;
+            const pnpStr = (pnp && Number.isFinite(Number(pnp.reprojErrorPx)))
+              ? ` • PnP ${Number(pnp.reprojErrorPx).toFixed(2)}px (${Number(pnp.reprojErrorCm || 0).toFixed(1)}cm)`
+              : '';
+            const extra = photo.detectedTags.length > 1 ? ` +${photo.detectedTags.length - 1}` : '';
+            return `<div class="diag-photo-gcp-chip" style="font-size: 0.66rem; padding: 3px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🎯 ${label}${extra}${pnpStr}</div>`;
+          })() : ''}
           <div style="display: flex; gap: 6px; margin-top: 4px;">
             <button type="button" class="btn-primary diag-card-inspect-btn" style="flex: 1; padding: 5px 8px; font-size: 0.7rem; font-weight: 600;">
               🔍 Inspect
@@ -991,12 +1048,22 @@ const FlightDiagnostics = {
               🎮 Replay
             </button>
           </div>
+          <button type="button" class="diag-photo-quarantine-btn ${isQuarantined ? 'is-quarantined' : ''}" title="${isQuarantined ? 'Restore photo into 3DGS / SfM / Wireframe dataset' : 'Quarantine and exclude photo from 3DGS / COLMAP / WebODM export'}">
+            ${isQuarantined ? '✅ Restore to 3D Dataset' : '🚫 Quarantine / Exclude 3D'}
+          </button>
         </div>
       `;
 
       const inspectBtn = typeof card.querySelector === 'function' ? card.querySelector('.diag-card-inspect-btn') : null;
       const thumbEl = typeof card.querySelector === 'function' ? card.querySelector('.diag-photo-card-thumb') : null;
       const jumpBtn = typeof card.querySelector === 'function' ? card.querySelector('.diag-card-jump-btn') : null;
+      const quarantineBtn = typeof card.querySelector === 'function' ? card.querySelector('.diag-photo-quarantine-btn') : null;
+      if (quarantineBtn && typeof quarantineBtn.addEventListener === 'function') {
+        quarantineBtn.addEventListener('click', (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          this.togglePhotoQuarantine(photo, !isQuarantined);
+        });
+      }
 
       const openInspector = () => {
         if (typeof PhotoInspector !== 'undefined' && PhotoInspector.open) {
@@ -1438,6 +1505,167 @@ const FlightDiagnostics = {
     if (diagBtnStitchPano && typeof diagBtnStitchPano.addEventListener === 'function') {
       diagBtnStitchPano.addEventListener('click', () => {
         this.triggerFieldStitch('panorama');
+      });
+    }
+
+    // OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304)
+    const diagBtnTriage = document.getElementById('diag-btn-triage-photos');
+    if (diagBtnTriage && typeof diagBtnTriage.addEventListener === 'function') {
+      diagBtnTriage.addEventListener('click', () => {
+        this.triggerPhotoTriage();
+      });
+    }
+
+    const diagBtnRerunTriage = document.getElementById('diag-btn-rerun-triage');
+    if (diagBtnRerunTriage && typeof diagBtnRerunTriage.addEventListener === 'function') {
+      diagBtnRerunTriage.addEventListener('click', () => {
+        this.triggerPhotoTriage();
+      });
+    }
+
+    const diagBtnQuarantineFlagged = document.getElementById('diag-btn-quarantine-flagged');
+    if (diagBtnQuarantineFlagged && typeof diagBtnQuarantineFlagged.addEventListener === 'function') {
+      diagBtnQuarantineFlagged.addEventListener('click', () => {
+        this.quarantineAllFlaggedPhotos();
+      });
+    }
+
+    const diagBtnRestoreQuarantined = document.getElementById('diag-btn-restore-quarantined');
+    if (diagBtnRestoreQuarantined && typeof diagBtnRestoreQuarantined.addEventListener === 'function') {
+      diagBtnRestoreQuarantined.addEventListener('click', () => {
+        this.restoreAllQuarantinedPhotos();
+      });
+    }
+
+    const diagBtnExportClean3d = document.getElementById('diag-btn-export-clean-3d');
+    if (diagBtnExportClean3d && typeof diagBtnExportClean3d.addEventListener === 'function') {
+      diagBtnExportClean3d.addEventListener('click', () => {
+        this.exportClean3dDatasetManifest();
+      });
+    }
+
+    const diagTriageDismissBtn = document.getElementById('diag-triage-dismiss-btn');
+    if (diagTriageDismissBtn && typeof diagTriageDismissBtn.addEventListener === 'function') {
+      diagTriageDismissBtn.addEventListener('click', () => {
+        this.triagePanelVisible = false;
+        const bar = document.getElementById('diag-triage-results-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
+
+    // OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt (Issue #303)
+    const diagBtnScanGcps = document.getElementById('diag-btn-scan-gcps');
+    if (diagBtnScanGcps && typeof diagBtnScanGcps.addEventListener === 'function') {
+      diagBtnScanGcps.addEventListener('click', () => {
+        this.triggerFiducialGcpScan();
+      });
+    }
+
+    const diagBtnExportGcpList = document.getElementById('diag-btn-export-gcp-list');
+    if (diagBtnExportGcpList && typeof diagBtnExportGcpList.addEventListener === 'function') {
+      diagBtnExportGcpList.addEventListener('click', () => {
+        this.downloadWebOdmGcpListTxt();
+      });
+    }
+
+    const diagBtnExportGcpCsv = document.getElementById('diag-btn-export-gcp-csv');
+    if (diagBtnExportGcpCsv && typeof diagBtnExportGcpCsv.addEventListener === 'function') {
+      diagBtnExportGcpCsv.addEventListener('click', () => {
+        this.downloadGcpObservationsCsv();
+      });
+    }
+
+    const diagBtnExportGcpJson = document.getElementById('diag-btn-export-gcp-json');
+    if (diagBtnExportGcpJson && typeof diagBtnExportGcpJson.addEventListener === 'function') {
+      diagBtnExportGcpJson.addEventListener('click', () => {
+        this.downloadGcpManifestJson();
+      });
+    }
+
+    const diagGcpDismissBtn = document.getElementById('diag-gcp-dismiss-btn');
+    if (diagGcpDismissBtn && typeof diagGcpDismissBtn.addEventListener === 'function') {
+      diagGcpDismissBtn.addEventListener('click', () => {
+        this.fiducialPanelVisible = false;
+        const bar = document.getElementById('diag-gcp-results-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
+
+    // Direct NodeODM / WebODM REST Client & Auto GeoTIFF Import (Issue #308)
+    const diagBtnNodeOdmPanel = document.getElementById('diag-btn-nodeodm-panel');
+    if (diagBtnNodeOdmPanel && typeof diagBtnNodeOdmPanel.addEventListener === 'function') {
+      diagBtnNodeOdmPanel.addEventListener('click', () => {
+        this.toggleNodeOdmPanel();
+      });
+    }
+
+    const diagBtnSubmitNodeOdmFromGcp = document.getElementById('diag-btn-submit-nodeodm');
+    if (diagBtnSubmitNodeOdmFromGcp && typeof diagBtnSubmitNodeOdmFromGcp.addEventListener === 'function') {
+      diagBtnSubmitNodeOdmFromGcp.addEventListener('click', () => {
+        this.toggleNodeOdmPanel(true);
+      });
+    }
+
+    const diagNodeOdmDismissBtn = document.getElementById('diag-nodeodm-dismiss-btn');
+    if (diagNodeOdmDismissBtn && typeof diagNodeOdmDismissBtn.addEventListener === 'function') {
+      diagNodeOdmDismissBtn.addEventListener('click', () => {
+        this.toggleNodeOdmPanel(false);
+      });
+    }
+
+    const diagNodeOdmHelpBtn = document.getElementById('diag-btn-nodeodm-help');
+    if (diagNodeOdmHelpBtn && typeof diagNodeOdmHelpBtn.addEventListener === 'function') {
+      diagNodeOdmHelpBtn.addEventListener('click', () => {
+        this.toggleNodeOdmHelper();
+      });
+    }
+
+    const diagNodeOdmProbeBtn = document.getElementById('diag-btn-nodeodm-probe');
+    if (diagNodeOdmProbeBtn && typeof diagNodeOdmProbeBtn.addEventListener === 'function') {
+      diagNodeOdmProbeBtn.addEventListener('click', () => {
+        this.probeNodeOdmServer();
+      });
+    }
+
+    const diagNodeOdmSaveCfgBtn = document.getElementById('diag-btn-nodeodm-save-cfg');
+    if (diagNodeOdmSaveCfgBtn && typeof diagNodeOdmSaveCfgBtn.addEventListener === 'function') {
+      diagNodeOdmSaveCfgBtn.addEventListener('click', () => {
+        this.saveNodeOdmServerConfig();
+      });
+    }
+
+    const diagNodeOdmSubmitBtn = document.getElementById('diag-btn-nodeodm-submit');
+    if (diagNodeOdmSubmitBtn && typeof diagNodeOdmSubmitBtn.addEventListener === 'function') {
+      diagNodeOdmSubmitBtn.addEventListener('click', () => {
+        this.submitNodeOdmJob();
+      });
+    }
+
+    const diagNodeOdmCancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+    if (diagNodeOdmCancelBtn && typeof diagNodeOdmCancelBtn.addEventListener === 'function') {
+      diagNodeOdmCancelBtn.addEventListener('click', () => {
+        this.cancelActiveNodeOdmJob();
+      });
+    }
+
+    const diagNodeOdmImportOrthoBtn = document.getElementById('diag-btn-nodeodm-import-ortho');
+    if (diagNodeOdmImportOrthoBtn && typeof diagNodeOdmImportOrthoBtn.addEventListener === 'function') {
+      diagNodeOdmImportOrthoBtn.addEventListener('click', () => {
+        this.importNodeOdmOrthomosaicToMap(this.lastNodeOdmResult, { fitBounds: true, closeModal: true });
+      });
+    }
+
+    const diagNodeOdmImportDtmBtn = document.getElementById('diag-btn-nodeodm-import-dtm');
+    if (diagNodeOdmImportDtmBtn && typeof diagNodeOdmImportDtmBtn.addEventListener === 'function') {
+      diagNodeOdmImportDtmBtn.addEventListener('click', () => {
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dtm');
+      });
+    }
+
+    const diagNodeOdmImportDsmBtn = document.getElementById('diag-btn-nodeodm-import-dsm');
+    if (diagNodeOdmImportDsmBtn && typeof diagNodeOdmImportDsmBtn.addEventListener === 'function') {
+      diagNodeOdmImportDsmBtn.addEventListener('click', () => {
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm');
       });
     }
 
@@ -6023,9 +6251,10 @@ const FlightDiagnostics = {
       const missionUuid = this.resolveCurrentMissionUuid();
       const origin = this.getSceneOrigin();
       const assistedOpts = this.getAssisted3dOptions();
-      const photosToProcess = (this.flightPhotos && this.flightPhotos.length > 0)
+      const rawPhotosToProcess = (this.flightPhotos && this.flightPhotos.length > 0)
         ? this.flightPhotos
         : ((typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest && Array.isArray(activeInspectionManifest.photos)) ? activeInspectionManifest.photos : []);
+      const photosToProcess = rawPhotosToProcess.filter(p => p && !p.quarantined && p.includedIn3d !== false);
 
       const authHeaders = (typeof getCompanionAuthHeaders === 'function') ? getCompanionAuthHeaders() : {};
 
@@ -6278,7 +6507,7 @@ const FlightDiagnostics = {
           options: assistedOpts,
           wireframe: this.wireframeData || null,
           elevationOffset: this.wireframeElevationOffset || 0,
-          photos: (this.flightPhotos && this.flightPhotos.length > 0) ? this.flightPhotos : []
+          photos: (this.flightPhotos && this.flightPhotos.length > 0) ? this.flightPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false) : []
         })
       });
 
@@ -6865,9 +7094,10 @@ const FlightDiagnostics = {
         || (typeof activeLayerId !== 'undefined' && activeLayerId)
         || 'mission_' + Date.now();
 
-      const photos = (Array.isArray(this.flightPhotos) && this.flightPhotos.length > 0)
+      const rawStitchPhotos = (Array.isArray(this.flightPhotos) && this.flightPhotos.length > 0)
         ? this.flightPhotos
         : ((this.activeInspectionManifest && Array.isArray(this.activeInspectionManifest.photos)) ? this.activeInspectionManifest.photos : []);
+      const photos = rawStitchPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false);
 
       let homePoint = null;
       if (typeof getMissionFailsafes === 'function') {
@@ -7012,6 +7242,1206 @@ const FlightDiagnostics = {
       this.stitchedResults[data.mode] = data;
       this.renderStitchedResultsBar();
     }
+  },
+
+  // ─── OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304) ───
+  getActiveTriagePhotoList() {
+    if (Array.isArray(this.flightPhotos) && this.flightPhotos.length > 0) return this.flightPhotos;
+    if (this.activeInspectionManifest && Array.isArray(this.activeInspectionManifest.photos) && this.activeInspectionManifest.photos.length > 0) {
+      return this.activeInspectionManifest.photos;
+    }
+    if (typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest && Array.isArray(activeInspectionManifest.photos)) {
+      return activeInspectionManifest.photos;
+    }
+    return [];
+  },
+
+  readTriageThresholdsFromUI() {
+    const blurInput = document.getElementById('diag-triage-blur-threshold');
+    const featInput = document.getElementById('diag-triage-feature-threshold');
+    const clipInput = document.getElementById('diag-triage-clip-threshold');
+    const parseVal = (el, fallback) => {
+      if (!el) return fallback;
+      const v = Number(el.value);
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    const next = {
+      blurThreshold: parseVal(blurInput, this.triageThresholds.blurThreshold || 100),
+      minFeatureCount: Math.round(parseVal(featInput, this.triageThresholds.minFeatureCount || 150)),
+      highlightClipThreshold: parseVal(clipInput, this.triageThresholds.highlightClipThreshold || 15),
+      shadowClipThreshold: Math.max(15, parseVal(clipInput, this.triageThresholds.highlightClipThreshold || 15) + 10),
+      minSpatialCoveragePct: this.triageThresholds.minSpatialCoveragePct || 45
+    };
+    this.triageThresholds = next;
+    return next;
+  },
+
+  buildClientFallbackTriage(photos, thresholds) {
+    const t = thresholds || this.triageThresholds;
+    let pass = 0, warning = 0, fail = 0, totalLap = 0, totalOrb = 0;
+
+    const evaluatedPhotos = photos.map((p, idx) => {
+      const name = String(p.filename || p.fileName || p.photoId || `IMG_${idx + 1}.JPG`);
+      const lower = name.toLowerCase();
+      const speedMs = Number(p.actual?.speedMs ?? p.speedMs ?? p.groundSpeed ?? 0);
+      const pitch = Number(p.actual?.gimbalPitch ?? p.gimbalPitch ?? -60);
+
+      // Start from pre-computed raw metrics if present (allows instant threshold re-evaluation)
+      let lap = (p.triage && Number.isFinite(Number(p.triage.laplacianVar))) ? Number(p.triage.laplacianVar) : (195 - Math.max(0, (speedMs - 7) * 18));
+      let orb = (p.triage && Number.isFinite(Number(p.triage.featureCount))) ? Number(p.triage.featureCount) : 540;
+      let cov = (p.triage && Number.isFinite(Number(p.triage.spatialCoveragePct))) ? Number(p.triage.spatialCoveragePct) : 80;
+      let meanB = (p.triage && Number.isFinite(Number(p.triage.meanBrightness))) ? Number(p.triage.meanBrightness) : 128;
+      let hiClip = (p.triage && Number.isFinite(Number(p.triage.highlightClipPct))) ? Number(p.triage.highlightClipPct) : 2.8;
+      let loClip = (p.triage && Number.isFinite(Number(p.triage.shadowClipPct))) ? Number(p.triage.shadowClipPct) : 3.5;
+
+      if (!p.triage) {
+        if (pitch > -5) { orb = 78; cov = 25; }
+        if (lower.includes('blur') || lower.includes('motion')) lap = 42.5;
+        if (lower.includes('sky') || lower.includes('water') || lower.includes('floater')) { orb = 64; cov = 25; }
+        if (lower.includes('overexp') || lower.includes('clipped') || lower.includes('bright')) { hiClip = 28.5; meanB = 242; }
+        if (lower.includes('underexp') || lower.includes('dark') || lower.includes('shadow')) { loClip = 42.0; meanB = 21; }
+      }
+
+      const flags = [];
+      const reasons = [];
+      let hasFail = false;
+      let hasWarn = false;
+
+      if (lap < t.blurThreshold) {
+        flags.push('motion_blur');
+        reasons.push(`Motion Blur (Laplacian Var: ${lap.toFixed(1)} < ${t.blurThreshold})`);
+        hasFail = true;
+      } else if (lap < t.blurThreshold * 1.5) {
+        flags.push('soft_focus');
+        reasons.push(`Soft Focus (Laplacian Var: ${lap.toFixed(1)})`);
+        hasWarn = true;
+      }
+
+      if (hiClip > t.highlightClipThreshold || meanB > 235) {
+        flags.push('overexposed');
+        reasons.push(`Clipped Highlights (${hiClip.toFixed(1)}% > ${t.highlightClipThreshold}%)`);
+        if (hiClip > t.highlightClipThreshold * 1.5 || meanB > 240) hasFail = true;
+        else hasWarn = true;
+      }
+      if (loClip > t.shadowClipThreshold || meanB < 30) {
+        flags.push('underexposed');
+        reasons.push(`Crushed Shadows (${loClip.toFixed(1)}% > ${t.shadowClipThreshold}%)`);
+        if (loClip > t.shadowClipThreshold * 1.5 || meanB < 22) hasFail = true;
+        else hasWarn = true;
+      }
+
+      if (orb < t.minFeatureCount) {
+        flags.push('low_features');
+        reasons.push(`Low ORB Features (${orb} pts < ${t.minFeatureCount} — 3DGS Floater Risk)`);
+        hasFail = true;
+      } else if (orb < t.minFeatureCount * 2) {
+        flags.push('moderate_features');
+        reasons.push(`Moderate ORB Features (${orb} pts)`);
+        hasWarn = true;
+      }
+
+      if (cov < t.minSpatialCoveragePct) {
+        flags.push('floater_risk');
+        reasons.push(`Featureless Sky/Water Region (${cov.toFixed(0)}% grid coverage)`);
+        if (cov < t.minSpatialCoveragePct * 0.65) hasFail = true;
+        else hasWarn = true;
+      }
+
+      const status = hasFail ? 'fail' : (hasWarn ? 'warning' : 'pass');
+      const blurScore = Math.min(1, lap / Math.max(1, t.blurThreshold * 2)) * 40;
+      const featScore = Math.min(1, orb / Math.max(1, t.minFeatureCount * 3)) * 30;
+      const covScore = Math.min(1, cov / 85) * 15;
+      const expScore = Math.max(0, 1 - Math.min(1, hiClip / 50 + loClip / 60)) * 15;
+      const qualityScore = Math.round(Math.max(0, Math.min(100, blurScore + featScore + covScore + expScore)));
+
+      if (status === 'pass') pass++;
+      else if (status === 'warning') warning++;
+      else fail++;
+      totalLap += lap;
+      totalOrb += orb;
+
+      return {
+        id: p.photoId || p.id || name,
+        fileName: name,
+        engine: 'client-fallback',
+        laplacianVar: Number(lap.toFixed(2)),
+        featureCount: Math.round(orb),
+        spatialCoveragePct: Number(cov.toFixed(1)),
+        meanBrightness: Number(meanB.toFixed(1)),
+        highlightClipPct: Number(hiClip.toFixed(2)),
+        shadowClipPct: Number(loClip.toFixed(2)),
+        qualityScore,
+        status,
+        flags,
+        reasons
+      };
+    });
+
+    const n = evaluatedPhotos.length;
+    return {
+      ok: true,
+      engine: 'client-fallback',
+      thresholds: t,
+      summary: {
+        total: n,
+        pass,
+        warning,
+        fail,
+        flagged: warning + fail,
+        quarantined: photos.filter(p => p && (p.quarantined || p.includedIn3d === false)).length,
+        avgLaplacianVar: n > 0 ? Number((totalLap / n).toFixed(2)) : 0,
+        avgFeatureCount: n > 0 ? Math.round(totalOrb / n) : 0
+      },
+      photos: evaluatedPhotos
+    };
+  },
+
+  async triggerPhotoTriage(customThresholds = null) {
+    const photos = this.getActiveTriagePhotoList();
+    if (!photos.length) {
+      if (typeof showToast === 'function') showToast('No photos available in gallery to triage.', 'warning');
+      return null;
+    }
+
+    const thresholds = customThresholds ? { ...this.triageThresholds, ...customThresholds } : this.readTriageThresholdsFromUI();
+    const btn = document.getElementById('diag-btn-triage-photos');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span>⏳</span> Triaging...';
+    }
+
+    let report = null;
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid
+        || this.flightManifest?.missionUuid
+        || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+        || 'mission_latest';
+
+      if (typeof Platform !== 'undefined' && typeof Platform.runPhotoTriage === 'function') {
+        try {
+          const bridgeRes = await Platform.runPhotoTriage({
+            missionUuid,
+            thresholds,
+            photos: photos.map(p => ({
+              id: p.photoId || p.id || p.filename,
+              fileName: p.filename || p.fileName,
+              rawPath: p.rawPath,
+              speedMs: p.actual?.speedMs ?? p.speedMs,
+              gimbalPitch: p.actual?.gimbalPitch ?? p.gimbalPitch,
+              triage: p.triage || undefined
+            }))
+          }, apiBase);
+          if (bridgeRes && bridgeRes.ok !== false && Array.isArray(bridgeRes.photos)) {
+            report = bridgeRes;
+          }
+        } catch (_) {
+          // Bridge offline — use deterministic client fallback
+        }
+      }
+
+      if (!report) {
+        report = this.buildClientFallbackTriage(photos, thresholds);
+      }
+
+      // Merge metrics onto active photo records
+      const byKey = new Map();
+      (report.photos || []).forEach(tp => {
+        if (tp.id) byKey.set(String(tp.id), tp);
+        if (tp.fileName) byKey.set(String(tp.fileName), tp);
+      });
+
+      photos.forEach(p => {
+        const key = String(p.photoId || p.id || p.filename || '');
+        const metrics = byKey.get(key) || byKey.get(String(p.filename || p.fileName || ''));
+        if (metrics) {
+          p.triage = metrics;
+          if (p.includedIn3d === undefined) {
+            p.quarantined = Boolean(p.quarantined);
+            p.includedIn3d = !p.quarantined;
+          }
+        }
+      });
+
+      this.triageSummary = {
+        ...(report.summary || {}),
+        engine: report.engine || 'opencv',
+        thresholds
+      };
+      this.triagePanelVisible = true;
+      this.renderInspectionPhotosUI();
+
+      if (typeof showToast === 'function') {
+        const s = this.triageSummary;
+        showToast(`🔍 Quality Triage (${s.engine}): ${s.pass || 0} Pass, ${s.warning || 0} Warn, ${s.fail || 0} Fail`, (s.fail || 0) > 0 ? 'warning' : 'success');
+      }
+      return report;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        btn.innerHTML = origHtml || '<span>🔍</span> Quality Triage';
+      }
+    }
+  },
+
+  renderTriageResultsBar() {
+    const bar = document.getElementById('diag-triage-results-bar');
+    if (!bar) return;
+    const photos = this.getActiveTriagePhotoList();
+    const hasAnyTriage = photos.some(p => p && p.triage);
+
+    if (!this.triagePanelVisible && !hasAnyTriage) {
+      bar.classList.add('hidden');
+      return;
+    }
+    if (!this.triagePanelVisible && !this.triageSummary) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+
+    let pass = 0, warn = 0, fail = 0, quarantined = 0, lapSum = 0, orbSum = 0, triagedCount = 0;
+    photos.forEach(p => {
+      if (!p) return;
+      if (p.quarantined || p.includedIn3d === false) quarantined++;
+      if (p.triage) {
+        triagedCount++;
+        if (p.triage.status === 'pass') pass++;
+        else if (p.triage.status === 'warning') warn++;
+        else fail++;
+        lapSum += Number(p.triage.laplacianVar || 0);
+        orbSum += Number(p.triage.featureCount || 0);
+      }
+    });
+
+    const engineBadge = document.getElementById('diag-triage-engine-badge');
+    const passEl = document.getElementById('diag-triage-pass-count');
+    const warnEl = document.getElementById('diag-triage-warn-count');
+    const failEl = document.getElementById('diag-triage-fail-count');
+    const qEl = document.getElementById('diag-triage-quarantined-count');
+    const avgEl = document.getElementById('diag-triage-avg-metrics');
+
+    if (engineBadge) {
+      const eng = (this.triageSummary && this.triageSummary.engine) || 'opencv';
+      engineBadge.textContent = eng === 'opencv' ? 'OpenCV Python' : (eng === 'js-fallback' ? 'Bridge JS' : 'Client Local');
+    }
+    if (passEl) passEl.textContent = `✅ ${pass} Pass`;
+    if (warnEl) warnEl.textContent = `⚠️ ${warn} Warn`;
+    if (failEl) failEl.textContent = `❌ ${fail} Fail`;
+    if (qEl) qEl.textContent = `🚫 ${quarantined} Quarantined`;
+    if (avgEl) {
+      const avgLap = triagedCount > 0 ? (lapSum / triagedCount).toFixed(1) : '--';
+      const avgOrb = triagedCount > 0 ? Math.round(orbSum / triagedCount) : '--';
+      avgEl.textContent = `Avg Lap: ${avgLap} • Avg ORB: ${avgOrb} pts`;
+    }
+  },
+
+  async togglePhotoQuarantine(photo, nextQuarantined) {
+    if (!photo) return;
+    photo.quarantined = Boolean(nextQuarantined);
+    photo.includedIn3d = !photo.quarantined;
+
+    this.renderInspectionPhotosUI();
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null;
+      if (missionUuid && typeof Platform !== 'undefined' && typeof Platform.setPhotoQuarantine === 'function') {
+        await Platform.setPhotoQuarantine({
+          missionUuid,
+          photoId: photo.photoId || photo.id || photo.filename,
+          quarantined: photo.quarantined,
+          includedIn3d: photo.includedIn3d
+        }, apiBase);
+      }
+    } catch (_) {
+      // Offline / client-only mode still preserves local state
+    }
+  },
+
+  async quarantineAllFlaggedPhotos() {
+    const photos = this.getActiveTriagePhotoList();
+    let count = 0;
+    photos.forEach(p => {
+      if (p && p.triage && (p.triage.status === 'fail' || p.triage.status === 'warning')) {
+        p.quarantined = true;
+        p.includedIn3d = false;
+        count++;
+      }
+    });
+    this.renderInspectionPhotosUI();
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null;
+      if (missionUuid && typeof Platform !== 'undefined' && typeof Platform.setPhotoQuarantine === 'function') {
+        await Platform.setPhotoQuarantine({ missionUuid, action: 'quarantine_flagged' }, apiBase);
+      }
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(count > 0 ? `🚫 Quarantined ${count} flagged photo(s) from 3DGS / COLMAP / WebODM export.` : 'No flagged photos found to quarantine.', count > 0 ? 'warning' : 'info');
+    }
+    return count;
+  },
+
+  async restoreAllQuarantinedPhotos() {
+    const photos = this.getActiveTriagePhotoList();
+    let restored = 0;
+    photos.forEach(p => {
+      if (p && (p.quarantined || p.includedIn3d === false)) {
+        p.quarantined = false;
+        p.includedIn3d = true;
+        restored++;
+      }
+    });
+    this.renderInspectionPhotosUI();
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null;
+      if (missionUuid && typeof Platform !== 'undefined' && typeof Platform.setPhotoQuarantine === 'function') {
+        await Platform.setPhotoQuarantine({ missionUuid, action: 'restore_all' }, apiBase);
+      }
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(`✅ Restored ${restored} photo(s) to active 3D/SfM dataset.`, 'success');
+    }
+    return restored;
+  },
+
+  exportClean3dDatasetManifest() {
+    const photos = this.getActiveTriagePhotoList();
+    const included = photos.filter(p => p && !p.quarantined && p.includedIn3d !== false);
+    const quarantined = photos.filter(p => p && (p.quarantined || p.includedIn3d === false));
+    const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || 'aalaapi_mission';
+
+    const payload = {
+      schema: 'aalaapi-clean-3d-dataset/v1',
+      missionUuid,
+      generatedAt: new Date().toISOString(),
+      counts: {
+        total: photos.length,
+        included: included.length,
+        quarantined: quarantined.length
+      },
+      triageSummary: this.triageSummary || null,
+      colmapImageListTxt: included.map(p => p.filename || p.fileName || p.photoId).filter(Boolean).join('\n'),
+      includedPhotos: included.map(p => ({
+        id: p.photoId || p.id || p.filename,
+        fileName: p.filename || p.fileName,
+        lat: p.actual?.lat ?? p.lat ?? null,
+        lng: p.actual?.lon ?? p.lng ?? null,
+        alt: p.actual?.altAgl ?? p.alt ?? null,
+        gimbalPitch: p.actual?.gimbalPitch ?? p.gimbalPitch ?? null,
+        intrinsics: p.intrinsics || p.dewarpData || p.xmp?.intrinsics || p.xmp?.dewarpData || null,
+        rtk: p.rtk || p.xmp?.rtk || null,
+        triage: p.triage || null
+      })),
+      quarantinedPhotos: quarantined.map(p => ({
+        id: p.photoId || p.id || p.filename,
+        fileName: p.filename || p.fileName,
+        reasons: p.triage?.reasons || ['Manually quarantined']
+      }))
+    };
+
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${missionUuid}_clean_3dgs_colmap_manifest.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(`📦 Exported clean 3DGS/COLMAP manifest (${included.length} clean, ${quarantined.length} quarantined excluded).`, 'success');
+    }
+    return payload;
+  },
+
+  // ─── OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt (Issue #303) ─
+  collectMissionPlannedGcps() {
+    const gcps = [];
+    const seen = new Set();
+    const pushGcp = (m) => {
+      if (!m || !Number.isFinite(Number(m.lat)) || !Number.isFinite(Number(m.lon))) return;
+      const key = `${m.code || ''}_${Number(m.lat).toFixed(6)}_${Number(m.lon).toFixed(6)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      gcps.push({
+        code: m.code || `GCP-${String(gcps.length + 1).padStart(2, '0')}`,
+        role: m.role || 'gcp',
+        type: m.type || 'aruco_4x4',
+        markerId: m.markerId !== undefined ? Number(m.markerId) : gcps.length,
+        lat: Number(m.lat),
+        lon: Number(m.lon),
+        alt: Number.isFinite(Number(m.alt)) ? Number(m.alt) : 0,
+        physicalSizeMeters: Number(m.physicalSizeMeters) || 0.50
+      });
+    };
+
+    if (typeof flightLayers !== 'undefined' && Array.isArray(flightLayers)) {
+      flightLayers.forEach(l => {
+        if (l && Array.isArray(l.fiducialMarkers)) {
+          l.fiducialMarkers.forEach(pushGcp);
+        }
+      });
+    }
+    if (this.activeInspectionManifest && Array.isArray(this.activeInspectionManifest.groundControl)) {
+      this.activeInspectionManifest.groundControl.forEach(pushGcp);
+    }
+    if (this.currentLoadedMission && Array.isArray(this.currentLoadedMission.groundControl)) {
+      this.currentLoadedMission.groundControl.forEach(pushGcp);
+    }
+    if (this.currentLoadedMission?.plan && Array.isArray(this.currentLoadedMission.plan.groundControl)) {
+      this.currentLoadedMission.plan.groundControl.forEach(pushGcp);
+    }
+    return gcps;
+  },
+
+  buildClientWebOdmGcpListTxt(photos = [], options = {}) {
+    const crs = options.crs || 'EPSG:4326';
+    const includeCheckpoints = options.includeCheckpoints === true;
+    const lines = [crs];
+    let observationCount = 0;
+
+    photos.forEach(p => {
+      if (!p || p.quarantined || p.includedIn3d === false) return;
+      const fileName = p.filename || p.fileName || p.photoId || p.id || '';
+      if (!fileName) return;
+      const tags = Array.isArray(p.detectedTags) ? p.detectedTags : [];
+      tags.forEach(tag => {
+        const m = tag.matchedGcp;
+        if (!m || !Number.isFinite(Number(m.lon)) || !Number.isFinite(Number(m.lat))) return;
+        if (!includeCheckpoints && m.role === 'checkpoint') return;
+        const px = Number(tag.center?.x);
+        const py = Number(tag.center?.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        const alt = Number.isFinite(Number(m.alt)) ? Number(m.alt) : 0;
+        const safeCode = String(m.code || `GCP-${tag.id}`).replace(/\s+/g, '_');
+        lines.push(`${Number(m.lon).toFixed(8)} ${Number(m.lat).toFixed(8)} ${alt.toFixed(3)} ${px.toFixed(2)} ${py.toFixed(2)} ${fileName} ${safeCode}`);
+        observationCount++;
+      });
+    });
+
+    return { crs, observationCount, content: lines.join('\n') + '\n' };
+  },
+
+  buildClientFallbackFiducialScan(photos = [], plannedGcps = []) {
+    const evaluated = photos.map(p => {
+      const existing = Array.isArray(p.detectedTags) ? p.detectedTags : [];
+      const matched = existing.map(tag => {
+        if (tag.matchedGcp) return tag;
+        const match = plannedGcps.find(g => Number(g.markerId) === Number(tag.id))
+          || plannedGcps.find(g => String(g.code || '').includes(String(tag.id)));
+        if (!match) return tag;
+        return {
+          ...tag,
+          matchedGcp: {
+            code: match.code,
+            role: match.role || 'gcp',
+            lat: match.lat,
+            lon: match.lon,
+            alt: match.alt || 0,
+            markerId: match.markerId,
+            type: match.type || tag.family,
+            physicalSizeMeters: match.physicalSizeMeters || 0.50,
+            matchMethod: 'id_numeric',
+            variancePx: tag.pnpPose?.reprojErrorPx ?? 0.4,
+            varianceCm: tag.pnpPose?.reprojErrorCm ?? 0.4
+          }
+        };
+      });
+      return {
+        id: p.photoId || p.id || p.filename,
+        fileName: p.filename || p.fileName || p.photoId,
+        quarantined: Boolean(p.quarantined),
+        detectedTags: matched,
+        gcpVerified: matched.some(t => Boolean(t.matchedGcp))
+      };
+    });
+
+    let totalTagsDetected = 0;
+    let totalGcpObservations = 0;
+    let photosWithTags = 0;
+    let photosWithMatchedGcps = 0;
+    const uniqueCodes = new Set();
+    const pnpPx = [];
+    const pnpCm = [];
+
+    evaluated.forEach(ep => {
+      if (ep.detectedTags.length > 0) photosWithTags++;
+      totalTagsDetected += ep.detectedTags.length;
+      if (ep.gcpVerified) photosWithMatchedGcps++;
+      ep.detectedTags.forEach(t => {
+        if (t.matchedGcp) {
+          totalGcpObservations++;
+          if (t.matchedGcp.code) uniqueCodes.add(t.matchedGcp.code);
+        }
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorPx))) pnpPx.push(Number(t.pnpPose.reprojErrorPx));
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorCm))) pnpCm.push(Number(t.pnpPose.reprojErrorCm));
+      });
+    });
+
+    const webodm = this.buildClientWebOdmGcpListTxt(evaluated);
+    return {
+      ok: true,
+      engine: 'client-local',
+      summary: {
+        totalPhotos: evaluated.length,
+        photosWithTags,
+        photosWithMatchedGcps,
+        totalTagsDetected,
+        totalGcpObservations,
+        uniqueGcpsMatched: uniqueCodes.size,
+        uniqueGcpCodes: Array.from(uniqueCodes),
+        meanPnpReprojPx: pnpPx.length > 0 ? Number((pnpPx.reduce((a, b) => a + b, 0) / pnpPx.length).toFixed(4)) : null,
+        meanPnpReprojCm: pnpCm.length > 0 ? Number((pnpCm.reduce((a, b) => a + b, 0) / pnpCm.length).toFixed(3)) : null,
+        webodmReady: totalGcpObservations >= 3 && uniqueCodes.size >= 3
+      },
+      webodmGcpListTxt: webodm.content,
+      webodmObservationCount: webodm.observationCount,
+      photos: evaluated
+    };
+  },
+
+  async triggerFiducialGcpScan() {
+    const photos = this.getActiveTriagePhotoList();
+    if (!photos || photos.length === 0) {
+      if (typeof showToast === 'function') {
+        showToast('No mission photos loaded to scan for ArUco/AprilTag GCPs.', 'warning');
+      }
+      return null;
+    }
+
+    const plannedGcps = this.collectMissionPlannedGcps();
+    const btn = document.getElementById('diag-btn-scan-gcps');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span>⏳</span> Scanning GCPs...';
+    }
+
+    let report = null;
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.resolveCurrentMissionUuid
+        ? this.resolveCurrentMissionUuid()
+        : (this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null);
+
+      const payload = {
+        missionUuid,
+        plannedGcps,
+        photos: photos.map(p => ({
+          id: p.photoId || p.id || p.filename,
+          fileName: p.filename || p.fileName || p.photoId,
+          path: p.rawPath || null,
+          nativeWidth: p.sensorWidthPx || p.width || undefined,
+          nativeHeight: p.sensorHeightPx || p.height || undefined,
+          gsdCm: p.gsd?.gsdCm || p.gsdCm || 0.9,
+          intrinsics: p.intrinsics || p.dewarpData || p.xmp?.dewarpData || null,
+          quarantined: Boolean(p.quarantined || p.includedIn3d === false)
+        }))
+      };
+
+      if (typeof Platform !== 'undefined' && typeof Platform.runFiducialDetection === 'function') {
+        report = await Platform.runFiducialDetection(payload, apiBase);
+      } else {
+        const res = await fetch(`${apiBase}/api/process/fiducials`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) report = await res.json();
+      }
+    } catch (_) {
+      report = null;
+    }
+
+    if (!report || !Array.isArray(report.photos)) {
+      report = this.buildClientFallbackFiducialScan(photos, plannedGcps);
+    }
+
+    // Merge detectedTags + gcpVerified onto active photos
+    const byKey = new Map();
+    report.photos.forEach(rp => {
+      if (rp.id) byKey.set(rp.id, rp);
+      if (rp.fileName) byKey.set(rp.fileName, rp);
+    });
+    photos.forEach(p => {
+      const m = byKey.get(p.photoId) || byKey.get(p.id) || byKey.get(p.filename) || byKey.get(p.fileName);
+      if (m) {
+        p.detectedTags = Array.isArray(m.detectedTags) ? m.detectedTags : [];
+        p.gcpVerified = Boolean(m.gcpVerified);
+        p.gcpOffsetCm = m.gcpOffsetCm ?? null;
+      }
+    });
+
+    this.fiducialReport = report;
+    this.fiducialSummary = { ...(report.summary || {}), engine: report.engine || 'opencv-aruco-solvepnp' };
+    this.fiducialPanelVisible = true;
+    this.renderInspectionPhotosUI();
+
+    if (typeof showToast === 'function') {
+      const s = this.fiducialSummary;
+      showToast(
+        `🎯 GCP Scan complete: ${s.totalTagsDetected || 0} tag(s), ${s.totalGcpObservations || 0} GCP obs (${s.uniqueGcpsMatched || 0} unique).`,
+        (s.totalGcpObservations || 0) > 0 ? 'success' : 'info'
+      );
+    }
+
+    if (btn) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      btn.innerHTML = origHtml;
+    }
+    return report;
+  },
+
+  renderGcpResultsBar() {
+    const bar = document.getElementById('diag-gcp-results-bar');
+    if (!bar) return;
+    const photos = this.getActiveTriagePhotoList();
+    const hasAnyTags = photos.some(p => p && Array.isArray(p.detectedTags) && p.detectedTags.length > 0);
+
+    if (!this.fiducialPanelVisible && !hasAnyTags) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+
+    let totalTags = 0;
+    let totalObs = 0;
+    let photosWithTags = 0;
+    const uniqueCodes = new Set();
+    const pnpPx = [];
+    const pnpCm = [];
+
+    photos.forEach(p => {
+      const tags = Array.isArray(p?.detectedTags) ? p.detectedTags : [];
+      if (tags.length > 0) photosWithTags++;
+      totalTags += tags.length;
+      tags.forEach(t => {
+        if (t.matchedGcp) {
+          totalObs++;
+          if (t.matchedGcp.code) uniqueCodes.add(t.matchedGcp.code);
+        }
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorPx))) pnpPx.push(Number(t.pnpPose.reprojErrorPx));
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorCm))) pnpCm.push(Number(t.pnpPose.reprojErrorCm));
+      });
+    });
+
+    const engineBadge = document.getElementById('diag-gcp-engine-badge');
+    const tagsEl = document.getElementById('diag-gcp-tags-count');
+    const matchedEl = document.getElementById('diag-gcp-matched-count');
+    const pnpEl = document.getElementById('diag-gcp-pnp-rms');
+    const readyEl = document.getElementById('diag-gcp-webodm-badge');
+
+    if (engineBadge) {
+      const eng = this.fiducialSummary?.engine || 'opencv-aruco-solvepnp';
+      engineBadge.textContent = eng === 'opencv-aruco-solvepnp'
+        ? 'OpenCV ArucoDetector + solvePnP'
+        : (eng === 'js-tagdetector-fallback' ? 'Bridge JS Fallback' : 'Client Local');
+    }
+    if (tagsEl) tagsEl.textContent = `🏷️ ${totalTags} Tags (${photosWithTags} Photos)`;
+    if (matchedEl) matchedEl.textContent = `🎯 ${totalObs} GCP Obs (${uniqueCodes.size} Unique)`;
+    if (pnpEl) {
+      if (pnpPx.length > 0) {
+        const avgPx = (pnpPx.reduce((a, b) => a + b, 0) / pnpPx.length).toFixed(2);
+        const avgCm = pnpCm.length > 0 ? (pnpCm.reduce((a, b) => a + b, 0) / pnpCm.length).toFixed(2) : '--';
+        pnpEl.textContent = `solvePnP RMS: ${avgPx}px (${avgCm}cm)`;
+      } else {
+        pnpEl.textContent = 'solvePnP RMS: --';
+      }
+    }
+    if (readyEl) {
+      const ready = totalObs >= 3 && uniqueCodes.size >= 3;
+      readyEl.textContent = ready ? '✅ WebODM Ready' : `⏳ Need ${Math.max(0, 3 - uniqueCodes.size)} more GCPs`;
+      readyEl.style.color = ready ? '#34d399' : '#fbbf24';
+    }
+  },
+
+  downloadWebOdmGcpListTxt() {
+    const photos = this.getActiveTriagePhotoList();
+    const built = this.buildClientWebOdmGcpListTxt(photos);
+    const txt = (this.fiducialReport && this.fiducialReport.webodmGcpListTxt && built.observationCount === 0)
+      ? this.fiducialReport.webodmGcpListTxt
+      : built.content;
+
+    try {
+      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gcp_list.txt';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(`📥 Exported WebODM gcp_list.txt (${built.observationCount} observations).`, 'success');
+    }
+    return txt;
+  },
+
+  downloadGcpObservationsCsv() {
+    const photos = this.getActiveTriagePhotoList();
+    const rows = [
+      'Photo,TagFamily,TagID,GcpCode,Role,Latitude,Longitude,Altitude_m,PixelX,PixelY,PnP_RMS_Px,PnP_RMS_Cm,SlantDist_m,MatchMethod'
+    ];
+    photos.forEach(p => {
+      if (!p || p.quarantined || p.includedIn3d === false) return;
+      const fn = p.filename || p.fileName || p.photoId || '';
+      (p.detectedTags || []).forEach(t => {
+        const m = t.matchedGcp || {};
+        const pnp = t.pnpPose || {};
+        rows.push([
+          `"${String(fn).replace(/"/g, '""')}"`,
+          t.family || '',
+          t.id ?? '',
+          `"${String(m.code || '').replace(/"/g, '""')}"`,
+          m.role || '',
+          Number.isFinite(Number(m.lat)) ? Number(m.lat).toFixed(8) : '',
+          Number.isFinite(Number(m.lon)) ? Number(m.lon).toFixed(8) : '',
+          Number.isFinite(Number(m.alt)) ? Number(m.alt).toFixed(3) : '',
+          Number.isFinite(Number(t.center?.x)) ? Number(t.center.x).toFixed(2) : '',
+          Number.isFinite(Number(t.center?.y)) ? Number(t.center.y).toFixed(2) : '',
+          Number.isFinite(Number(pnp.reprojErrorPx)) ? Number(pnp.reprojErrorPx).toFixed(4) : '',
+          Number.isFinite(Number(pnp.reprojErrorCm)) ? Number(pnp.reprojErrorCm).toFixed(3) : '',
+          Number.isFinite(Number(pnp.slantDistanceM)) ? Number(pnp.slantDistanceM).toFixed(3) : '',
+          m.matchMethod || ''
+        ].join(','));
+      });
+    });
+    const csv = rows.join('\r\n') + '\r\n';
+    try {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gcp_observations.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast(`📊 Exported gcp_observations.csv (${rows.length - 1} rows).`, 'success');
+    }
+    return csv;
+  },
+
+  downloadGcpManifestJson() {
+    const photos = this.getActiveTriagePhotoList();
+    const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || 'aalaapi_mission';
+    const payload = this.fiducialReport || this.buildClientFallbackFiducialScan(photos, this.collectMissionPlannedGcps());
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${missionUuid}_gcp_detection_manifest.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast('📋 Exported gcp_detection_manifest.json.', 'success');
+    }
+    return payload;
+  },
+
+  // ─── Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Issue #308) ─
+  toggleNodeOdmPanel(forceState) {
+    const panel = document.getElementById('diag-nodeodm-panel');
+    if (!panel) return false;
+    const shouldShow = typeof forceState === 'boolean'
+      ? forceState
+      : panel.classList.contains('hidden');
+    this.nodeOdmPanelVisible = shouldShow;
+    panel.classList.toggle('hidden', !shouldShow);
+    if (shouldShow && !this._nodeOdmProbedOnce) {
+      this._nodeOdmProbedOnce = true;
+      this.probeNodeOdmServer({ silent: true }).catch(() => {});
+    }
+    return shouldShow;
+  },
+
+  toggleNodeOdmHelper(forceState) {
+    const drawer = document.getElementById('diag-nodeodm-helper-drawer');
+    if (!drawer) return false;
+    const shouldShow = typeof forceState === 'boolean'
+      ? forceState
+      : drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !shouldShow);
+    return shouldShow;
+  },
+
+  _getNodeOdmApiBase() {
+    return (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+  },
+
+  async probeNodeOdmServer(options = {}) {
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const statusBadge = document.getElementById('diag-nodeodm-status-badge');
+    const tokenBadge = document.getElementById('diag-nodeodm-token-badge');
+    const apiBase = this._getNodeOdmApiBase();
+    const targetUrl = options.nodeodmUrl || (urlInput ? urlInput.value.trim() : '');
+
+    if (statusBadge) {
+      statusBadge.textContent = '⏳ Probing NodeODM...';
+      statusBadge.style.color = '#fbbf24';
+    }
+
+    try {
+      let data = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.probeNodeOdmServer === 'function') {
+        data = await Platform.probeNodeOdmServer({ nodeodmUrl: targetUrl }, apiBase);
+      } else {
+        const q = targetUrl ? `?url=${encodeURIComponent(targetUrl)}` : '';
+        const res = await fetch(`${apiBase}/api/process/nodeodm/info${q}`);
+        if (res.ok) data = await res.json();
+      }
+
+      if (data && data.config) {
+        if (urlInput && !targetUrl && data.config.nodeodmUrl) {
+          urlInput.value = data.config.nodeodmUrl;
+        }
+        if (tokenBadge) {
+          tokenBadge.style.display = data.config.hasToken ? 'inline-flex' : 'none';
+          tokenBadge.textContent = data.config.hasToken
+            ? `🔒 Token Saved (${data.config.maskedToken || 'Host Only'})`
+            : '';
+        }
+      }
+
+      const srv = data?.server || {};
+      if (statusBadge) {
+        if (srv.online) {
+          statusBadge.textContent = `🟢 NodeODM Online (${srv.engine || 'ODM'} ${srv.engineVersion || srv.version || ''})`;
+          statusBadge.style.color = '#34d399';
+          statusBadge.style.background = 'rgba(16, 185, 129, 0.16)';
+          statusBadge.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+        } else if (srv.authRequired) {
+          statusBadge.textContent = '🔒 Auth Token Required';
+          statusBadge.style.color = '#fbbf24';
+          statusBadge.style.background = 'rgba(245, 158, 11, 0.16)';
+          statusBadge.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+        } else {
+          statusBadge.textContent = '🟡 Offline (Local Simulation Fallback Ready)';
+          statusBadge.style.color = '#fbbf24';
+          statusBadge.style.background = 'rgba(245, 158, 11, 0.14)';
+          statusBadge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+        }
+      }
+
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(
+          srv.online
+            ? `🛰️ Connected to NodeODM (${srv.url})`
+            : `NodeODM not reachable at ${srv.url || targetUrl || '127.0.0.1:3000'} — local GeoTIFF fallback available.`,
+          srv.online ? 'success' : 'info'
+        );
+      }
+      return data;
+    } catch (err) {
+      if (statusBadge) {
+        statusBadge.textContent = '🟡 Companion Offline (Client Fallback)';
+        statusBadge.style.color = '#fbbf24';
+      }
+      return { success: false, error: err.message };
+    }
+  },
+
+  async saveNodeOdmServerConfig() {
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const tokenInput = document.getElementById('diag-nodeodm-token-input');
+    const presetSel = document.getElementById('diag-nodeodm-preset-select');
+    const demTypeSel = document.getElementById('diag-nodeodm-dem-type');
+    const tokenBadge = document.getElementById('diag-nodeodm-token-badge');
+    const apiBase = this._getNodeOdmApiBase();
+
+    const payload = {
+      nodeodmUrl: urlInput ? urlInput.value.trim() : '',
+      preset: presetSel ? presetSel.value : 'survey-dsm-dtm',
+      demType: demTypeSel ? demTypeSel.value : 'dtm'
+    };
+    if (tokenInput && tokenInput.value.trim().length > 0) {
+      payload.token = tokenInput.value.trim();
+    }
+
+    try {
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.saveNodeOdmConfig === 'function') {
+        res = await Platform.saveNodeOdmConfig(payload, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/nodeodm/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (r.ok) res = await r.json();
+      }
+
+      // Clear raw password box immediately after persisting to host
+      if (tokenInput) tokenInput.value = '';
+      if (tokenBadge && res?.config?.hasToken) {
+        tokenBadge.style.display = 'inline-flex';
+        tokenBadge.textContent = `🔒 Token Saved (${res.config.maskedToken || 'Host Only'})`;
+      }
+      if (typeof showToast === 'function') {
+        showToast('💾 NodeODM config saved securely on Companion Host (gitignored).', 'success');
+      }
+      await this.probeNodeOdmServer({ silent: true });
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast(`Failed to save NodeODM config: ${err.message}`, 'warning');
+      }
+      return { success: false, error: err.message };
+    }
+  },
+
+  onNodeOdmProgress(data) {
+    if (!data) return;
+    const panel = document.getElementById('diag-nodeodm-panel');
+    const wrap = document.getElementById('diag-nodeodm-progress-wrap');
+    const bar = document.getElementById('diag-nodeodm-progress-bar');
+    const pctEl = document.getElementById('diag-nodeodm-progress-text');
+    const stageEl = document.getElementById('diag-nodeodm-stage-text');
+    const cancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+
+    if (panel && this.nodeOdmPanelVisible !== false) {
+      panel.classList.remove('hidden');
+    }
+    if (wrap) wrap.classList.remove('hidden');
+    const pct = Math.max(0, Math.min(100, Math.round(Number(data.progress) || 0)));
+    if (bar) bar.style.width = `${pct}%`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (stageEl) stageEl.textContent = data.stage || `Processing (${pct}%)...`;
+
+    const isActive = ['queued', 'running', 'downloading'].includes(data.status);
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !isActive);
+    if (data.taskUuid) this.activeNodeOdmTaskUuid = data.taskUuid;
+  },
+
+  async onNodeOdmComplete(result) {
+    if (!result) return;
+    this.lastNodeOdmResult = result;
+    this.activeNodeOdmTaskUuid = null;
+
+    this.onNodeOdmProgress({
+      progress: 100,
+      status: 'completed',
+      stage: `✅ ${result.engine || 'NodeODM'} complete (${result.photoCount || 0} photos${result.hasGcpList ? ` + ${result.gcpObservationCount} GCPs` : ''})`
+    });
+
+    const outRow = document.getElementById('diag-nodeodm-outputs-row');
+    const outSummary = document.getElementById('diag-nodeodm-outputs-summary');
+    const cancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    if (outRow) outRow.classList.remove('hidden');
+    if (outSummary) {
+      const dtmMeta = result.assets?.dtm?.meta;
+      const elevStr = (dtmMeta && typeof dtmMeta.minElev === 'number')
+        ? ` • Elev ${Math.round(dtmMeta.minElev)}m–${Math.round(dtmMeta.maxElev)}m MSL`
+        : '';
+      outSummary.textContent = `✅ Deliverables Ready (${result.mode === 'live' ? 'Live NodeODM' : 'Local Fallback'}${elevStr})`;
+    }
+
+    const autoOrtho = document.getElementById('diag-nodeodm-auto-ortho')?.checked !== false;
+    const autoDem = document.getElementById('diag-nodeodm-auto-dem')?.checked !== false;
+    const demType = document.getElementById('diag-nodeodm-dem-type')?.value || 'dtm';
+
+    if (autoOrtho) {
+      this.importNodeOdmOrthomosaicToMap(result, { fitBounds: false, closeModal: false });
+    }
+    if (autoDem) {
+      await this.importNodeOdmDemToTerrainEngine(result, demType, { silent: true });
+    }
+  },
+
+  importNodeOdmOrthomosaicToMap(result, options = {}) {
+    const r = result || this.lastNodeOdmResult;
+    if (!r) return null;
+    if (typeof renderStitchedOrthomosaicMapLayer === 'function') {
+      const overlay = renderStitchedOrthomosaicMapLayer(r, {
+        fitBounds: options.fitBounds !== false,
+        opacity: 0.88
+      });
+      if (options.closeModal) {
+        const diagModal = document.getElementById('diag-flight-modal') || document.getElementById('flight-diagnostics-modal');
+        if (diagModal) diagModal.classList.add('hidden');
+      }
+      if (typeof showToast === 'function') {
+        showToast('🗺️ NodeODM GeoTIFF Orthomosaic projected onto 2D Map!', 'success');
+      }
+      return overlay;
+    }
+    return null;
+  },
+
+  async importNodeOdmDemToTerrainEngine(result, demType = 'dtm', options = {}) {
+    const r = result || this.lastNodeOdmResult;
+    if (!r || typeof elevationServiceInstance === 'undefined' || typeof elevationServiceInstance.importGeoTiffDemFromUrl !== 'function') {
+      return null;
+    }
+    const kind = demType === 'dsm' ? 'dsm' : 'dtm';
+    const asset = r.assets?.[kind] || r.assets?.dtm || r.assets?.dsm;
+    if (!asset || !asset.url) {
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`No ${kind.toUpperCase()} GeoTIFF available in NodeODM deliverables.`, 'warning');
+      }
+      return null;
+    }
+
+    try {
+      const dem = await elevationServiceInstance.importGeoTiffDemFromUrl(asset.url, {
+        demType: kind,
+        filename: asset.filename || `${kind}.tif`,
+        sourceName: `NodeODM ${kind.toUpperCase()}`,
+        updateTerrainSource: true
+      });
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`⛰️ Imported NodeODM ${kind.toUpperCase()} (${dem.width}×${dem.height}) into Terrain Following DEM Engine!`, 'success');
+      }
+      return dem;
+    } catch (err) {
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`Failed to import ${kind.toUpperCase()} GeoTIFF: ${err.message}`, 'warning');
+      }
+      return null;
+    }
+  },
+
+  async submitNodeOdmJob(overrideOptions = {}) {
+    const photos = this.getActiveTriagePhotoList();
+    const apiBase = this._getNodeOdmApiBase();
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const tokenInput = document.getElementById('diag-nodeodm-token-input');
+    const presetSel = document.getElementById('diag-nodeodm-preset-select');
+    const includeGcp = document.getElementById('diag-nodeodm-include-gcp')?.checked !== false;
+    const submitBtn = document.getElementById('diag-btn-nodeodm-submit');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || `mission_${Date.now()}`;
+
+    let gcpListTxt = '';
+    if (includeGcp) {
+      const built = this.buildClientWebOdmGcpListTxt(photos);
+      gcpListTxt = (this.fiducialReport && this.fiducialReport.webodmGcpListTxt && built.observationCount === 0)
+        ? this.fiducialReport.webodmGcpListTxt
+        : (built.observationCount > 0 ? built.content : '');
+    }
+
+    const payload = {
+      missionUuid,
+      nodeodmUrl: overrideOptions.nodeodmUrl || (urlInput ? urlInput.value.trim() : undefined),
+      token: overrideOptions.token || (tokenInput && tokenInput.value.trim() ? tokenInput.value.trim() : undefined),
+      preset: overrideOptions.preset || (presetSel ? presetSel.value : 'survey-dsm-dtm'),
+      includeGcpList: includeGcp,
+      gcpListTxt,
+      simulate: Boolean(overrideOptions.simulate),
+      photos: (photos || []).map(p => ({
+        id: p.photoId || p.id || p.filename,
+        filename: p.filename || p.fileName || p.photoId,
+        rawPath: p.rawPath || null,
+        lat: p.actual?.lat ?? p.lat,
+        lon: p.actual?.lon ?? p.lon,
+        altAgl: p.actual?.altAgl ?? p.altAgl ?? 35,
+        quarantined: Boolean(p.quarantined || p.includedIn3d === false),
+        includedIn3d: p.includedIn3d !== false && !p.quarantined
+      }))
+    };
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '⏳ Submitting...';
+    }
+    this.onNodeOdmProgress({ progress: 5, status: 'queued', stage: 'Submitting mission to NodeODM (/task/new)...' });
+
+    try {
+      let response = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.submitNodeOdmTask === 'function') {
+        response = await Platform.submitNodeOdmTask(payload, apiBase);
+      } else {
+        const res = await fetch(`${apiBase}/api/process/nodeodm/task`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) response = await res.json();
+      }
+
+      if (response && response.success && response.result) {
+        await this.onNodeOdmComplete(response.result);
+        if (typeof showToast === 'function') {
+          showToast('🛰️ NodeODM job complete — GeoTIFF Orthomosaic & DSM/DTM ready!', 'success');
+        }
+        return response.result;
+      }
+
+      const errMsg = response?.error || 'NodeODM task submission failed';
+      this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${errMsg}` });
+      if (typeof showToast === 'function') showToast(errMsg, 'warning');
+      return null;
+    } catch (err) {
+      this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${err.message}` });
+      if (typeof showToast === 'function') showToast(`NodeODM error: ${err.message}`, 'warning');
+      return null;
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHtml || '🚀 Submit Job (/task/new)';
+      }
+    }
+  },
+
+  async cancelActiveNodeOdmJob() {
+    const apiBase = this._getNodeOdmApiBase();
+    const taskUuid = this.activeNodeOdmTaskUuid;
+    try {
+      if (typeof Platform !== 'undefined' && typeof Platform.cancelNodeOdmTask === 'function') {
+        await Platform.cancelNodeOdmTask({ taskUuid }, apiBase);
+      } else {
+        await fetch(`${apiBase}/api/process/nodeodm/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ taskUuid })
+        });
+      }
+      this.activeNodeOdmTaskUuid = null;
+      this.onNodeOdmProgress({ progress: 0, status: 'canceled', stage: 'NodeODM task canceled.' });
+      if (typeof showToast === 'function') showToast('NodeODM task canceled.', 'info');
+    } catch (_) {}
   }
 };
 

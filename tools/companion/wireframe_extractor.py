@@ -14,6 +14,7 @@ Performs high-speed OpenCV computer vision on drone aerial imagery:
 
 import sys
 import os
+import re
 import json
 import math
 import argparse
@@ -25,6 +26,255 @@ try:
     HAS_OPENCV = True
 except ImportError:
     HAS_OPENCV = False
+
+def parse_dewarp_data(dewarp_str, img_w=None, img_h=None, ocx=None, ocy=None, dewarp_flag=None):
+    """
+    Parses DJI XMP @drone-dji:DewarpData string ("[YYYY-MM-DD;]fx,fy,cx,cy,k1,k2,p1,p2,k3")
+    into calibrated camera intrinsics and Brown-Conrady distortion coefficients.
+    """
+    if not dewarp_str or not isinstance(dewarp_str, str):
+        return None
+    trimmed = dewarp_str.strip()
+    if not trimmed:
+        return None
+
+    cal_date = None
+    num_part = trimmed
+    if ";" in trimmed:
+        parts = trimmed.split(";", 1)
+        cal_date = parts[0].strip() or None
+        num_part = parts[1].strip()
+
+    tokens = [t.strip() for t in re.split(r"[,\s]+", num_part) if t.strip()]
+    if len(tokens) < 9:
+        return None
+    try:
+        vals = [float(t) for t in tokens[:9]]
+    except ValueError:
+        return None
+
+    if any(math.isnan(v) or math.isinf(v) for v in vals):
+        return None
+
+    fx, fy, raw_cx, raw_cy, k1, k2, p1, p2, k3 = vals
+    if fx <= 0.0 or fy <= 0.0:
+        return None
+
+    center_x = float(ocx) if (ocx is not None and float(ocx) > 0.0) else (float(img_w) / 2.0 if (img_w is not None and float(img_w) > 0.0) else None)
+    center_y = float(ocy) if (ocy is not None and float(ocy) > 0.0) else (float(img_h) / 2.0 if (img_h is not None and float(img_h) > 0.0) else None)
+
+    cx = raw_cx
+    cy = raw_cy
+    is_relative = False
+    if center_x is not None and center_y is not None:
+        if abs(raw_cx) < center_x * 0.25 and abs(raw_cy) < center_y * 0.25:
+            is_relative = True
+            cx = center_x + raw_cx
+            cy = center_y + raw_cy
+    elif abs(raw_cx) < 250.0 and abs(raw_cy) < 250.0:
+        is_relative = True
+
+    is_pre_dewarped = (dewarp_flag is not None and int(dewarp_flag) == 1)
+    has_non_zero_dist = any(abs(c) > 1e-12 for c in (k1, k2, p1, p2, k3))
+    has_distortion = (not is_pre_dewarped) and has_non_zero_dist
+
+    cal_w = int(img_w) if (img_w is not None and float(img_w) > 0) else (int(round(center_x * 2.0)) if center_x is not None else None)
+    cal_h = int(img_h) if (img_h is not None and float(img_h) > 0) else (int(round(center_y * 2.0)) if center_y is not None else None)
+
+    return {
+        "calibrationDate": cal_date,
+        "fx": fx,
+        "fy": fy,
+        "cx": cx,
+        "cy": cy,
+        "rawCx": raw_cx,
+        "rawCy": raw_cy,
+        "isRelativePrincipalPoint": is_relative,
+        "k1": k1,
+        "k2": k2,
+        "p1": p1,
+        "p2": p2,
+        "k3": k3,
+        "distCoeffs": [k1, k2, p1, p2, k3],
+        "dewarpFlag": int(dewarp_flag) if dewarp_flag is not None else None,
+        "isPreDewarped": is_pre_dewarped,
+        "hasDistortion": has_distortion,
+        "imageWidth": cal_w,
+        "imageHeight": cal_h,
+        "source": "dji_xmp_dewarp"
+    }
+
+def parse_dji_xmp_from_bytes(raw_bytes, img_w=None, img_h=None):
+    """
+    Extracts embedded DJI XMP DewarpData and RTK precision tags from raw JPEG bytes.
+    """
+    if not raw_bytes or not isinstance(raw_bytes, (bytes, bytearray)):
+        return None
+    header = raw_bytes[:524288]
+    s_idx = header.find(b"<x:xmpmeta")
+    if s_idx == -1:
+        return None
+    e_idx = header.find(b"</x:xmpmeta>", s_idx)
+    if e_idx == -1:
+        return None
+    xmp_str = header[s_idx:e_idx + 12].decode("utf-8", errors="ignore")
+
+    def get_attr(name):
+        m = re.search(rf'drone-dji:{name}="([^"]+)"', xmp_str, re.IGNORECASE)
+        if not m:
+            m = re.search(rf'<drone-dji:{name}>([^<]+)</drone-dji:{name}>', xmp_str, re.IGNORECASE)
+        return m.group(1).strip() if m else None
+
+    result = {}
+    dewarp_flag_str = get_attr("DewarpFlag")
+    dewarp_flag = int(dewarp_flag_str) if (dewarp_flag_str and re.match(r"^-?\d+$", dewarp_flag_str)) else None
+    if dewarp_flag is not None:
+        result["dewarpFlag"] = dewarp_flag
+
+    ocx_str = get_attr("CalibratedOpticalCenterX")
+    ocy_str = get_attr("CalibratedOpticalCenterY")
+    cal_fl_str = get_attr("CalibratedFocalLength")
+    ocx = float(ocx_str) if ocx_str else None
+    ocy = float(ocy_str) if ocy_str else None
+    if ocx is not None:
+        result["calibratedOpticalCenterX"] = ocx
+    if ocy is not None:
+        result["calibratedOpticalCenterY"] = ocy
+    if cal_fl_str:
+        try:
+            result["calibratedFocalLength"] = float(cal_fl_str)
+        except ValueError:
+            pass
+
+    dewarp_str = get_attr("DewarpData")
+    if dewarp_str:
+        result["dewarpDataRaw"] = dewarp_str
+        parsed = parse_dewarp_data(dewarp_str, img_w=img_w, img_h=img_h, ocx=ocx, ocy=ocy, dewarp_flag=dewarp_flag)
+        if parsed:
+            result["dewarpData"] = parsed
+            result["intrinsics"] = parsed
+    elif "calibratedFocalLength" in result:
+        fl = result["calibratedFocalLength"]
+        cx_val = ocx if ocx is not None else (float(img_w) / 2.0 if img_w else None)
+        cy_val = ocy if ocy is not None else (float(img_h) / 2.0 if img_h else None)
+        result["intrinsics"] = {
+            "fx": fl, "fy": fl, "cx": cx_val, "cy": cy_val,
+            "k1": 0.0, "k2": 0.0, "p1": 0.0, "p2": 0.0, "k3": 0.0,
+            "distCoeffs": [0.0, 0.0, 0.0, 0.0, 0.0],
+            "dewarpFlag": dewarp_flag,
+            "isPreDewarped": dewarp_flag == 1,
+            "hasDistortion": False,
+            "imageWidth": img_w, "imageHeight": img_h,
+            "source": "dji_xmp_calibrated_fl"
+        }
+
+    rtk_flag_str = get_attr("RtkFlag")
+    rtk_lat_str = get_attr("RtkStdLat")
+    rtk_lon_str = get_attr("RtkStdLon")
+    rtk_hgt_str = get_attr("RtkStdHgt")
+    if any(v is not None for v in (rtk_flag_str, rtk_lat_str, rtk_lon_str, rtk_hgt_str)):
+        rtk = {}
+        if rtk_flag_str is not None:
+            try:
+                flag_code = int(rtk_flag_str)
+                rtk["flag"] = flag_code
+                rtk["status"] = "RTK Fixed" if flag_code == 50 else ("RTK Float" if flag_code == 34 else ("Single GPS" if flag_code == 16 else "None"))
+            except ValueError:
+                pass
+        for key, raw_v in (("stdLat", rtk_lat_str), ("stdLon", rtk_lon_str), ("stdHgt", rtk_hgt_str)):
+            if raw_v is not None:
+                try:
+                    rtk[key] = float(raw_v)
+                except ValueError:
+                    pass
+        if rtk:
+            result["rtk"] = rtk
+
+    return result if result else None
+
+def resolve_camera_intrinsics(telemetry, target_w, target_h, orig_w=None, orig_h=None, xmp_override=None):
+    """
+    Resolves camera intrinsic parameters (fx, fy, cx, cy, distCoeffs) scaled to (target_w, target_h).
+    Prefers DJI XMP DewarpData / calibrated intrinsics; falls back to hfov/vfov estimates.
+    """
+    telem = telemetry if isinstance(telemetry, dict) else {}
+    xmp = xmp_override if isinstance(xmp_override, dict) else (telem.get("xmp") if isinstance(telem.get("xmp"), dict) else {})
+
+    raw_intr = (
+        telem.get("intrinsics")
+        or telem.get("dewarpData")
+        or xmp.get("intrinsics")
+        or xmp.get("dewarpData")
+    )
+
+    if raw_intr is None:
+        dewarp_str = telem.get("dewarpDataRaw") or xmp.get("dewarpDataRaw") or telem.get("DewarpData")
+        if isinstance(dewarp_str, str):
+            raw_intr = parse_dewarp_data(
+                dewarp_str,
+                img_w=orig_w or telem.get("imageWidth") or xmp.get("imageWidth"),
+                img_h=orig_h or telem.get("imageHeight") or xmp.get("imageHeight"),
+                ocx=xmp.get("calibratedOpticalCenterX"),
+                ocy=xmp.get("calibratedOpticalCenterY"),
+                dewarp_flag=xmp.get("dewarpFlag", telem.get("dewarpFlag"))
+            )
+
+    if isinstance(raw_intr, dict) and raw_intr.get("fx") and raw_intr.get("fy"):
+        fx_src = float(raw_intr["fx"])
+        fy_src = float(raw_intr["fy"])
+        cal_w = float(raw_intr.get("imageWidth") or orig_w or xmp.get("imageWidth") or target_w)
+        cal_h = float(raw_intr.get("imageHeight") or orig_h or xmp.get("imageHeight") or target_h)
+        sx = float(target_w) / cal_w if cal_w > 0 else 1.0
+        sy = float(target_h) / cal_h if cal_h > 0 else 1.0
+
+        raw_cx = raw_intr.get("cx")
+        raw_cy = raw_intr.get("cy")
+        if raw_cx is None or raw_cy is None:
+            cx_src = cal_w / 2.0
+            cy_src = cal_h / 2.0
+        else:
+            cx_src = float(raw_cx)
+            cy_src = float(raw_cy)
+            if raw_intr.get("isRelativePrincipalPoint") and abs(cx_src) < cal_w * 0.25 and abs(cy_src) < cal_h * 0.25:
+                cx_src = (cal_w / 2.0) + cx_src
+                cy_src = (cal_h / 2.0) + cy_src
+
+        k1 = float(raw_intr.get("k1", 0.0))
+        k2 = float(raw_intr.get("k2", 0.0))
+        p1 = float(raw_intr.get("p1", 0.0))
+        p2 = float(raw_intr.get("p2", 0.0))
+        k3 = float(raw_intr.get("k3", 0.0))
+        dewarp_flag = raw_intr.get("dewarpFlag", xmp.get("dewarpFlag"))
+        is_pre_dewarped = bool(raw_intr.get("isPreDewarped") or (dewarp_flag is not None and int(dewarp_flag) == 1))
+        has_dist = (not is_pre_dewarped) and any(abs(c) > 1e-12 for c in (k1, k2, p1, p2, k3))
+
+        return {
+            "fx": fx_src * sx,
+            "fy": fy_src * sy,
+            "cx": cx_src * sx,
+            "cy": cy_src * sy,
+            "k1": k1, "k2": k2, "p1": p1, "p2": p2, "k3": k3,
+            "distCoeffs": [k1, k2, p1, p2, k3],
+            "dewarpFlag": dewarp_flag,
+            "isPreDewarped": is_pre_dewarped,
+            "hasDistortion": has_dist,
+            "source": raw_intr.get("source") or "dji_xmp_dewarp"
+        }
+
+    hfov_rad = math.radians(float(telem.get("hfov", 73.7)))
+    vfov_rad = math.radians(float(telem.get("vfov", 53.1)))
+    return {
+        "fx": (float(target_w) / 2.0) / math.tan(hfov_rad / 2.0),
+        "fy": (float(target_h) / 2.0) / math.tan(vfov_rad / 2.0),
+        "cx": float(target_w) / 2.0,
+        "cy": float(target_h) / 2.0,
+        "k1": 0.0, "k2": 0.0, "p1": 0.0, "p2": 0.0, "k3": 0.0,
+        "distCoeffs": [0.0, 0.0, 0.0, 0.0, 0.0],
+        "dewarpFlag": None,
+        "isPreDewarped": False,
+        "hasDistortion": False,
+        "source": "fov_estimate"
+    }
 
 def latlon_to_world(lat, lon, origin_lat, origin_lon, zoom=18):
     """
@@ -42,18 +292,25 @@ def latlon_to_world(lat, lon, origin_lat, origin_lon, zoom=18):
 
     return (x_tile - x_tile0) * tile_w, (y_tile - y_tile0) * tile_w
 
-def project_pixel_to_ray(u, v, width, height, hfov_deg, vfov_deg, cam_pos, yaw_deg, pitch_deg, roll_deg=0.0):
+def project_pixel_to_ray(u, v, width, height, hfov_deg, vfov_deg, cam_pos, yaw_deg, pitch_deg, roll_deg=0.0, intrinsics=None):
     """
     Projects a 2D pixel coordinate (u, v) into a 3D unit direction vector in Three.js world space:
     X = East (+X), Y = Up (+Y), Z = South (+Z, North is -Z).
+    Uses factory-calibrated (fx, fy, cx, cy) when intrinsics are provided; falls back to hfov/vfov.
     """
-    hfov_rad = math.radians(hfov_deg if hfov_deg else 73.7)
-    vfov_rad = math.radians(vfov_deg if vfov_deg else 53.1)
+    if isinstance(intrinsics, dict) and intrinsics.get("fx") and intrinsics.get("fy"):
+        fx = float(intrinsics["fx"])
+        fy = float(intrinsics["fy"])
+        cx = float(intrinsics.get("cx", width / 2.0))
+        cy = float(intrinsics.get("cy", height / 2.0))
+    else:
+        hfov_rad = math.radians(hfov_deg if hfov_deg else 73.7)
+        vfov_rad = math.radians(vfov_deg if vfov_deg else 53.1)
 
-    fx = (width / 2.0) / math.tan(hfov_rad / 2.0)
-    fy = (height / 2.0) / math.tan(vfov_rad / 2.0)
-    cx = width / 2.0
-    cy = height / 2.0
+        fx = (width / 2.0) / math.tan(hfov_rad / 2.0)
+        fy = (height / 2.0) / math.tan(vfov_rad / 2.0)
+        cx = width / 2.0
+        cy = height / 2.0
 
     # Normalized camera optical coordinates (right, down, forward)
     xc = (u - cx) / fx
@@ -309,12 +566,13 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
 
     # Load image: prioritize image_data (base64) or image_path
     img = None
+    raw_bytes = None
     if image_data:
         try:
             if "," in image_data:
                 image_data = image_data.split(",", 1)[1]
-            buf = base64.b64decode(image_data)
-            nparr = np.frombuffer(buf, np.uint8)
+            raw_bytes = base64.b64decode(image_data)
+            nparr = np.frombuffer(raw_bytes, np.uint8)
             img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         except Exception:
             pass
@@ -323,12 +581,17 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
         if str(image_path).startswith("data:image"):
             try:
                 b64 = str(image_path).split(",", 1)[1]
-                buf = base64.b64decode(b64)
-                nparr = np.frombuffer(buf, np.uint8)
+                raw_bytes = base64.b64decode(b64)
+                nparr = np.frombuffer(raw_bytes, np.uint8)
                 img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
             except Exception:
                 pass
         elif os.path.exists(image_path):
+            try:
+                with open(image_path, "rb") as raw_f:
+                    raw_bytes = raw_f.read(524288)
+            except Exception:
+                raw_bytes = None
             img = cv2.imread(image_path)
 
     if img is None:
@@ -341,6 +604,9 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
 
     orig_h, orig_w = img.shape[:2]
 
+    # Parse embedded DJI XMP DewarpData & RTK metadata from JPEG header if available (Issue #309)
+    parsed_xmp = parse_dji_xmp_from_bytes(raw_bytes, img_w=orig_w, img_h=orig_h) if raw_bytes else None
+
     # Downscale imagery to 1080p
     target_max = int(options.get("maxDimension", 1920))
     scale = min(1.0, float(target_max) / max(orig_w, orig_h))
@@ -351,6 +617,22 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
         resized = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
     else:
         resized = img
+
+    # Resolve factory-calibrated intrinsics scaled to (new_w, new_h) & apply cv2.undistort when distorted
+    intrinsics = resolve_camera_intrinsics(telemetry, new_w, new_h, orig_w=orig_w, orig_h=orig_h, xmp_override=parsed_xmp)
+    undistorted_applied = False
+    if options.get("undistort", True) and intrinsics.get("hasDistortion"):
+        try:
+            K_mat = np.array([
+                [intrinsics["fx"], 0.0, intrinsics["cx"]],
+                [0.0, intrinsics["fy"], intrinsics["cy"]],
+                [0.0, 0.0, 1.0]
+            ], dtype=np.float64)
+            dist_vec = np.array(intrinsics["distCoeffs"], dtype=np.float64)
+            resized = cv2.undistort(resized, K_mat, dist_vec)
+            undistorted_applied = True
+        except Exception:
+            undistorted_applied = False
 
     # Telemetry coordinate resolution
     actual = telemetry.get("actual", {}) if isinstance(telemetry.get("actual"), dict) else {}
@@ -442,7 +724,10 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
             "lines2D": [],
             "totalRawLines": 0,
             "count": 0,
-            "imageSize": [new_w, new_h]
+            "imageSize": [new_w, new_h],
+            "undistorted": undistorted_applied,
+            "intrinsics": intrinsics,
+            "rtk": (parsed_xmp.get("rtk") if parsed_xmp else telemetry.get("rtk"))
         }
 
     extracted_lines = []
@@ -487,9 +772,9 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
         v2 = round(y2_pix / float(new_h), 4)
         extracted_lines_2d.append([u1, v1, u2, v2])
 
-        # Project 2D endpoints into 3D world rays
-        ray1 = project_pixel_to_ray(x1_pix, y1_pix, new_w, new_h, hfov_deg, vfov_deg, cam_pos, yaw_deg, pitch_deg, roll_deg)
-        ray2 = project_pixel_to_ray(x2_pix, y2_pix, new_w, new_h, hfov_deg, vfov_deg, cam_pos, yaw_deg, pitch_deg, roll_deg)
+        # Project 2D endpoints into 3D world rays using calibrated intrinsics when available
+        ray1 = project_pixel_to_ray(x1_pix, y1_pix, new_w, new_h, hfov_deg, vfov_deg, cam_pos, yaw_deg, pitch_deg, roll_deg, intrinsics=intrinsics)
+        ray2 = project_pixel_to_ray(x2_pix, y2_pix, new_w, new_h, hfov_deg, vfov_deg, cam_pos, yaw_deg, pitch_deg, roll_deg, intrinsics=intrinsics)
 
         # Check line orientation (is it a vertical structural column or horizontal facade line?)
         is_vertical = abs(dx_pix) < abs(dy_pix) * 0.35
@@ -575,7 +860,10 @@ def extract_wireframe_from_image(image_path, telemetry=None, options=None, origi
         "lines2D": extracted_lines_2d,
         "count": len(deduped),
         "totalRawLines": len(hough_lines),
-        "imageSize": [new_w, new_h]
+        "imageSize": [new_w, new_h],
+        "undistorted": undistorted_applied,
+        "intrinsics": intrinsics,
+        "rtk": (parsed_xmp.get("rtk") if parsed_xmp else telemetry.get("rtk"))
     }
 
 def point_in_polygon_xz(x, z, poly_xz):
@@ -601,13 +889,13 @@ def point_in_polygon_xz(x, z, poly_xz):
 def build_camera_matrices(pm, image_w=1920.0, image_h=1080.0):
     """
     Builds camera intrinsic matrix K and extrinsic [R | t] from photo telemetry.
+    Prefers factory-calibrated DewarpData intrinsics when present.
     """
-    hfov_rad = math.radians(pm.get("hfov", 73.7))
-    vfov_rad = math.radians(pm.get("vfov", 53.1))
-    fx = (image_w / 2.0) / math.tan(hfov_rad / 2.0)
-    fy = (image_h / 2.0) / math.tan(vfov_rad / 2.0)
-    cx = image_w / 2.0
-    cy = image_h / 2.0
+    intr = resolve_camera_intrinsics(pm, image_w, image_h)
+    fx = intr["fx"]
+    fy = intr["fy"]
+    cx = intr["cx"]
+    cy = intr["cy"]
     K = np.array([
         [fx, 0.0, cx],
         [0.0, fy, cy],
@@ -873,9 +1161,10 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
         vfov = float(telem.get("vfov", 53.1))
 
         cam_pos = np.array([wx, wy, wz], dtype=np.float64)
+        pm_intrinsics = resolve_camera_intrinsics(p if (p.get("intrinsics") or p.get("dewarpData") or p.get("xmp")) else telem, 1920.0, 1080.0)
 
-        center_ray = project_pixel_to_ray(960, 540, 1920, 1080, hfov, vfov,
-                                          cam_pos, yaw, pitch, roll)
+        center_ray = project_pixel_to_ray(pm_intrinsics["cx"], pm_intrinsics["cy"], 1920, 1080, hfov, vfov,
+                                          cam_pos, yaw, pitch, roll, intrinsics=pm_intrinsics)
         gx, gz = wx, wz
         if abs(center_ray[1]) > 1e-4:
             t_c = (ground_y - wy) / center_ray[1]
@@ -887,6 +1176,7 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
             "photo": p, "pid": pid, "line_count": len(lines2d),
             "cam_pos": cam_pos, "wx": wx, "wy": wy, "wz": wz,
             "yaw": yaw, "pitch": pitch, "roll": roll, "hfov": hfov, "vfov": vfov,
+            "intrinsics": pm_intrinsics,
             "gx": gx, "gz": gz,
             "alt_agl": wy - ground_y,
         })
@@ -934,8 +1224,8 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
         raysA = []
         for lA in linesA:
             u1, v1, u2, v2 = lA
-            r1 = project_pixel_to_ray(u1 * 1920.0, v1 * 1080.0, 1920.0, 1080.0, pmA["hfov"], pmA["vfov"], posA, pmA["yaw"], pmA["pitch"], pmA["roll"])
-            r2 = project_pixel_to_ray(u2 * 1920.0, v2 * 1080.0, 1920.0, 1080.0, pmA["hfov"], pmA["vfov"], posA, pmA["yaw"], pmA["pitch"], pmA["roll"])
+            r1 = project_pixel_to_ray(u1 * 1920.0, v1 * 1080.0, 1920.0, 1080.0, pmA["hfov"], pmA["vfov"], posA, pmA["yaw"], pmA["pitch"], pmA["roll"], intrinsics=pmA.get("intrinsics"))
+            r2 = project_pixel_to_ray(u2 * 1920.0, v2 * 1080.0, 1920.0, 1080.0, pmA["hfov"], pmA["vfov"], posA, pmA["yaw"], pmA["pitch"], pmA["roll"], intrinsics=pmA.get("intrinsics"))
             dr = r2 - r1
             norm_dr = math.hypot(dr[0], dr[2])
             dir_xz = (dr[0] / norm_dr, dr[2] / norm_dr) if norm_dr > 1e-4 else (0.0, 0.0)
@@ -945,8 +1235,8 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
         raysB = []
         for lB in linesB:
             u1, v1, u2, v2 = lB
-            r1 = project_pixel_to_ray(u1 * 1920.0, v1 * 1080.0, 1920.0, 1080.0, pmB["hfov"], pmB["vfov"], posB, pmB["yaw"], pmB["pitch"], pmB["roll"])
-            r2 = project_pixel_to_ray(u2 * 1920.0, v2 * 1080.0, 1920.0, 1080.0, pmB["hfov"], pmB["vfov"], posB, pmB["yaw"], pmB["pitch"], pmB["roll"])
+            r1 = project_pixel_to_ray(u1 * 1920.0, v1 * 1080.0, 1920.0, 1080.0, pmB["hfov"], pmB["vfov"], posB, pmB["yaw"], pmB["pitch"], pmB["roll"], intrinsics=pmB.get("intrinsics"))
+            r2 = project_pixel_to_ray(u2 * 1920.0, v2 * 1080.0, 1920.0, 1080.0, pmB["hfov"], pmB["vfov"], posB, pmB["yaw"], pmB["pitch"], pmB["roll"], intrinsics=pmB.get("intrinsics"))
             dr = r2 - r1
             norm_dr = math.hypot(dr[0], dr[2])
             dir_xz = (dr[0] / norm_dr, dr[2] / norm_dr) if norm_dr > 1e-4 else (0.0, 0.0)

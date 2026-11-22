@@ -6,6 +6,9 @@
       name: { value: '' },
       bridge: { value: '', type: 'aalaapi-config', required: false },
       outputFormat: { value: 'nerfstudio' },
+      sfmSolver: { value: 'glomap' },
+      sfmMatcher: { value: 'spatial' },
+      splatTrainer: { value: 'nerfstudio' },
       writeToDisk: { value: true },
       filterQuality: { value: 'clean_and_warnings' },
       hfov: { value: 73.7, validate: RED.validators.number() },
@@ -37,7 +40,31 @@
     <select id="node-input-outputFormat" style="width: 70%;">
       <option value="nerfstudio">Nerfstudio (transforms.json for splatfacto / 3DGS)</option>
       <option value="colmap">COLMAP Text Priors (cameras.txt & images.txt)</option>
-      <option value="both">Both (Nerfstudio + COLMAP Priors)</option>
+      <option value="glomap">GLOMAP Global SfM + Nerfstudio / gsplat (Fastest)</option>
+      <option value="both">Both (Nerfstudio + COLMAP/GLOMAP Priors)</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-sfmSolver"><i class="fa fa-bolt"></i> SfM Solver</label>
+    <select id="node-input-sfmSolver" style="width: 70%;">
+      <option value="glomap">GLOMAP Global Mapper (BSD-3-Clause, 10–50× faster)</option>
+      <option value="colmap">COLMAP Point Triangulator (Incremental / Fixed Priors)</option>
+      <option value="none">None (Manifests Only)</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-sfmMatcher"><i class="fa fa-link"></i> Feature Matcher</label>
+    <select id="node-input-sfmMatcher" style="width: 70%;">
+      <option value="spatial">Spatial Matcher (GPS/RTK Priors — Recommended)</option>
+      <option value="sequential">Sequential Matcher (Ordered Orbits + Loop Closure)</option>
+      <option value="exhaustive">Exhaustive Matcher (Small Oblique Sets)</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-splatTrainer"><i class="fa fa-cubes"></i> 3DGS Trainer</label>
+    <select id="node-input-splatTrainer" style="width: 70%;">
+      <option value="nerfstudio">Nerfstudio (ns-train splatfacto)</option>
+      <option value="gsplat">gsplat (simple_trainer.py)</option>
     </select>
   </div>
   <div class="form-row">
@@ -81,6 +108,8 @@
     <dt>transformsPath <span class="property-type">string</span></dt>
     <dd>Absolute file path if written to disk in target archive folder.</dd>
     <dt>colmapDir <span class="property-type">string</span></dt>
-    <dd>Directory containing generated <code>cameras.txt</code> and <code>images.txt</code> priors.</dd>
+    <dd>Directory containing generated <code>cameras.txt</code>, <code>images.txt</code>, and <code>glomap_pipeline.json</code> / <code>run_glomap_sfm.sh</code>.</dd>
+    <dt>sfmCommands <span class="property-type">object</span></dt>
+    <dd>Structured GLOMAP or COLMAP CLI command pipeline ready for downstream Node-RED <code>exec</code> nodes.</dd>
   </dl>
 </script>

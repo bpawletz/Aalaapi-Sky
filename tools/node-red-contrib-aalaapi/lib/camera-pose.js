@@ -141,6 +141,231 @@ function fovToFocalLength(fovDeg, dimensionPx) {
   return (dimensionPx / 2) / Math.tan((fovDeg * DEG) / 2);
 }
 
+/** Maps DJI XMP RtkFlag codes (0/16/34/50) to precision status metadata. */
+function classifyDjiRtkFlag(flagVal) {
+  const code = parseInt(flagVal, 10);
+  if (code === 50) return { code: 50, status: 'RTK Fixed', tier: 'fixed', isFixed: true };
+  if (code === 34) return { code: 34, status: 'RTK Float', tier: 'float', isFixed: false };
+  if (code === 16) return { code: 16, status: 'Single GPS', tier: 'single', isFixed: false };
+  return { code: isNaN(code) ? 0 : code, status: 'None', tier: 'none', isFixed: false };
+}
+
+/**
+ * Parses DJI XMP @drone-dji:DewarpData string ("[YYYY-MM-DD;]fx,fy,cx,cy,k1,k2,p1,p2,k3").
+ */
+function parseDjiDewarpData(dewarpStr, options = {}) {
+  if (!dewarpStr || typeof dewarpStr !== 'string') return null;
+  const trimmed = dewarpStr.trim();
+  if (!trimmed) return null;
+
+  let calibrationDate = null;
+  let numbersPart = trimmed;
+  if (trimmed.includes(';')) {
+    const parts = trimmed.split(';');
+    calibrationDate = parts[0].trim() || null;
+    numbersPart = parts.slice(1).join(';').trim();
+  }
+
+  const nums = numbersPart
+    .split(/[,\s]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(Number);
+  if (nums.length < 9 || nums.slice(0, 9).some(n => !Number.isFinite(n))) return null;
+
+  const [fx, fy, rawCx, rawCy, k1, k2, p1, p2, k3] = nums;
+  if (fx <= 0 || fy <= 0) return null;
+
+  const optW = Number(options.imageWidth);
+  const optH = Number(options.imageHeight);
+  const ocx = Number.isFinite(Number(options.calibratedOpticalCenterX)) && Number(options.calibratedOpticalCenterX) > 0
+    ? Number(options.calibratedOpticalCenterX)
+    : (Number.isFinite(optW) && optW > 0 ? optW / 2.0 : null);
+  const ocy = Number.isFinite(Number(options.calibratedOpticalCenterY)) && Number(options.calibratedOpticalCenterY) > 0
+    ? Number(options.calibratedOpticalCenterY)
+    : (Number.isFinite(optH) && optH > 0 ? optH / 2.0 : null);
+
+  let cx = rawCx;
+  let cy = rawCy;
+  let isRelativePrincipalPoint = false;
+  if (ocx !== null && ocy !== null) {
+    if (Math.abs(rawCx) < ocx * 0.25 && Math.abs(rawCy) < ocy * 0.25) {
+      isRelativePrincipalPoint = true;
+      cx = ocx + rawCx;
+      cy = ocy + rawCy;
+    }
+  } else if (Math.abs(rawCx) < 250 && Math.abs(rawCy) < 250) {
+    isRelativePrincipalPoint = true;
+  }
+
+  const dewarpFlag = options.dewarpFlag !== undefined && options.dewarpFlag !== null
+    ? parseInt(options.dewarpFlag, 10)
+    : null;
+  const isPreDewarped = dewarpFlag === 1;
+  const hasNonZeroDistortion = Math.abs(k1) > 1e-12 || Math.abs(k2) > 1e-12 || Math.abs(p1) > 1e-12 || Math.abs(p2) > 1e-12 || Math.abs(k3) > 1e-12;
+
+  return {
+    raw: trimmed,
+    calibrationDate,
+    fx,
+    fy,
+    cx,
+    cy,
+    rawCx,
+    rawCy,
+    isRelativePrincipalPoint,
+    k1,
+    k2,
+    p1,
+    p2,
+    k3,
+    dewarpFlag,
+    isPreDewarped,
+    hasDistortion: !isPreDewarped && hasNonZeroDistortion,
+    imageWidth: Number.isFinite(optW) && optW > 0 ? optW : (ocx !== null ? Math.round(ocx * 2) : null),
+    imageHeight: Number.isFinite(optH) && optH > 0 ? optH : (ocy !== null ? Math.round(ocy * 2) : null)
+  };
+}
+
+/**
+ * Resolves camera intrinsics (fx, fy, cx, cy, k1, k2, p1, p2, k3) for a photo record.
+ * Prefers factory-calibrated DJI XMP DewarpData, falling back to generic FOV estimates.
+ */
+function resolvePhotoIntrinsics(p, options = {}) {
+  const targetW = Number(options.imageWidth) || Number(p?.width) || Number(p?.xmp?.imageWidth) || 4000;
+  const targetH = Number(options.imageHeight) || Number(p?.height) || Number(p?.xmp?.imageHeight) || 3000;
+  const hfov = Number(options.hfov) || 73.7;
+  const vfov = Number(options.vfov) || 53.1;
+
+  let xmp = p?.xmp || null;
+  if (!xmp && typeof p?.xmp_json === 'string') {
+    try { xmp = JSON.parse(p.xmp_json); } catch (_) {}
+  }
+  xmp = xmp || {};
+
+  let rawIntr = p?.intrinsics || p?.dewarpData || xmp.intrinsics || xmp.dewarpData || null;
+  if (!rawIntr) {
+    const dewarpStr = p?.dewarpDataRaw || xmp.dewarpDataRaw || (typeof p?.dewarpData === 'string' ? p.dewarpData : null);
+    if (dewarpStr) {
+      rawIntr = parseDjiDewarpData(dewarpStr, {
+        imageWidth: Number(p?.width || xmp.imageWidth || targetW),
+        imageHeight: Number(p?.height || xmp.imageHeight || targetH),
+        calibratedOpticalCenterX: xmp.calibratedOpticalCenterX,
+        calibratedOpticalCenterY: xmp.calibratedOpticalCenterY,
+        dewarpFlag: p?.dewarpFlag ?? xmp.dewarpFlag
+      });
+    }
+  }
+
+  if (rawIntr && typeof rawIntr === 'object' && Number.isFinite(Number(rawIntr.fx)) && Number.isFinite(Number(rawIntr.fy)) && Number(rawIntr.fx) > 0 && Number(rawIntr.fy) > 0) {
+    const calW = Number(rawIntr.imageWidth || p?.width || xmp.imageWidth) || targetW;
+    const calH = Number(rawIntr.imageHeight || p?.height || xmp.imageHeight) || targetH;
+    const sx = targetW / calW;
+    const sy = targetH / calH;
+
+    let cxSrc = Number.isFinite(Number(rawIntr.cx)) ? Number(rawIntr.cx) : calW / 2;
+    let cySrc = Number.isFinite(Number(rawIntr.cy)) ? Number(rawIntr.cy) : calH / 2;
+    if (rawIntr.isRelativePrincipalPoint && Math.abs(cxSrc) < calW * 0.25 && Math.abs(cySrc) < calH * 0.25) {
+      cxSrc = (Number(xmp.calibratedOpticalCenterX) || calW / 2) + cxSrc;
+      cySrc = (Number(xmp.calibratedOpticalCenterY) || calH / 2) + cySrc;
+    }
+
+    const dewarpFlag = rawIntr.dewarpFlag ?? p?.dewarpFlag ?? xmp.dewarpFlag ?? null;
+    const isPreDewarped = Boolean(rawIntr.isPreDewarped || dewarpFlag === 1);
+    const k1 = isPreDewarped ? 0 : (Number(rawIntr.k1) || 0);
+    const k2 = isPreDewarped ? 0 : (Number(rawIntr.k2) || 0);
+    const p1 = isPreDewarped ? 0 : (Number(rawIntr.p1) || 0);
+    const p2 = isPreDewarped ? 0 : (Number(rawIntr.p2) || 0);
+    const k3 = isPreDewarped ? 0 : (Number(rawIntr.k3) || 0);
+    const hasDistortion = Math.abs(k1) > 1e-12 || Math.abs(k2) > 1e-12 || Math.abs(p1) > 1e-12 || Math.abs(p2) > 1e-12 || Math.abs(k3) > 1e-12;
+
+    return {
+      source: 'dji_dewarp',
+      model: hasDistortion ? 'OPENCV' : 'PINHOLE',
+      w: targetW,
+      h: targetH,
+      fx: Number(rawIntr.fx) * sx,
+      fy: Number(rawIntr.fy) * sy,
+      cx: cxSrc * sx,
+      cy: cySrc * sy,
+      k1,
+      k2,
+      p1,
+      p2,
+      k3,
+      dewarpFlag,
+      isPreDewarped,
+      hasDistortion
+    };
+  }
+
+  return {
+    source: 'fov_estimate',
+    model: 'PINHOLE',
+    w: targetW,
+    h: targetH,
+    fx: fovToFocalLength(hfov, targetW),
+    fy: fovToFocalLength(vfov, targetH),
+    cx: targetW / 2,
+    cy: targetH / 2,
+    k1: 0,
+    k2: 0,
+    p1: 0,
+    p2: 0,
+    k3: 0,
+    dewarpFlag: null,
+    isPreDewarped: false,
+    hasDistortion: false
+  };
+}
+
+/**
+ * Resolves RTK GNSS precision metadata from a photo record when present.
+ */
+function resolvePhotoRtk(p) {
+  if (!p || typeof p !== 'object') return null;
+  let xmp = p.xmp || null;
+  if (!xmp && typeof p.xmp_json === 'string') {
+    try { xmp = JSON.parse(p.xmp_json); } catch (_) {}
+  }
+  xmp = xmp || {};
+  const rtkObj = p.rtk || xmp.rtk || null;
+  const pickNum = (...vals) => vals.find(v => typeof v === 'number' && !isNaN(v));
+
+  const flag = pickNum(p.rtkFlag, rtkObj?.flag, xmp.rtkFlag);
+  const stdLat = pickNum(p.rtkStdLat, rtkObj?.stdLat, xmp.rtkStdLat);
+  const stdLon = pickNum(p.rtkStdLon, rtkObj?.stdLon, xmp.rtkStdLon);
+  const stdHgt = pickNum(p.rtkStdHgt, rtkObj?.stdHgt, xmp.rtkStdHgt);
+
+  if (flag === undefined && stdLat === undefined && stdLon === undefined && stdHgt === undefined) {
+    return null;
+  }
+
+  const info = classifyDjiRtkFlag(flag);
+  const stdHorizontal = (stdLat !== undefined && stdLon !== undefined)
+    ? Math.round(Math.hypot(stdLat, stdLon) * 10000) / 10000
+    : null;
+  const std3d = (stdLat !== undefined && stdLon !== undefined && stdHgt !== undefined)
+    ? Math.round(Math.hypot(stdLat, stdLon, stdHgt) * 10000) / 10000
+    : null;
+
+  return {
+    rtkFlag: flag ?? info.code,
+    rtkStatus: rtkObj?.status || info.status,
+    tier: info.tier,
+    isFixed: info.isFixed,
+    stdLatMeters: stdLat ?? null,
+    stdLonMeters: stdLon ?? null,
+    stdHgtMeters: stdHgt ?? null,
+    stdHorizontalMeters: stdHorizontal,
+    std3dMeters: std3d,
+    // ENU standard deviations [East (lon), North (lat), Up (hgt)]
+    posStdEnuMeters: (stdLon !== undefined && stdLat !== undefined && stdHgt !== undefined)
+      ? [stdLon, stdLat, stdHgt]
+      : null
+  };
+}
+
 /**
  * Resolves camera position/attitude fields from an Aalaapi photo record.
  * Accepts inspection-manifest photos (camelCase, optional nested `xmp`) and
@@ -181,6 +406,10 @@ module.exports = {
   rotationToQuaternion,
   quaternionToRotation,
   fovToFocalLength,
+  classifyDjiRtkFlag,
+  parseDjiDewarpData,
+  resolvePhotoIntrinsics,
+  resolvePhotoRtk,
   resolvePhotoPose,
   matVec
 };

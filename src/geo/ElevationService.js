@@ -830,6 +830,10 @@ class ElevationService {
       resolutionLabel = `${resM.toFixed(1)} m/px`;
     }
 
+    const bounds = !isProjected
+      ? { minLat: minY, maxLat: maxY, minLon: minX, maxLon: maxX, south: minY, west: minX, north: maxY, east: maxX }
+      : null;
+
     const self = this;
     const dem = {
       type: 'geotiff',
@@ -845,6 +849,7 @@ class ElevationService {
       maxX,
       minY,
       maxY,
+      bounds,
       raster,
       isProjected,
       projectedCrs,
@@ -1061,6 +1066,94 @@ class ElevationService {
       return this.parseAsciiGrid(text);
     }
     return this.parseGeoTiff(fileData);
+  }
+
+  /**
+   * Auto-import a finished NodeODM / WebODM GeoTIFF DSM or DTM directly into
+   * the Terrain Following DEM engine from an ArrayBuffer or asset URL (Issue #308).
+   *
+   * @param {string|ArrayBuffer|Uint8Array} urlOrBuffer
+   * @param {Object} [options]
+   * @returns {Promise<Object>} Parsed DEM object
+   */
+  async importGeoTiffDemFromUrl(urlOrBuffer, options = {}) {
+    let buffer = null;
+    const filename = options.filename || (options.demType === 'dsm' ? 'dsm.tif' : 'dtm.tif');
+
+    if (urlOrBuffer instanceof ArrayBuffer) {
+      buffer = urlOrBuffer;
+    } else if (urlOrBuffer && urlOrBuffer.buffer instanceof ArrayBuffer) {
+      buffer = urlOrBuffer.buffer.slice(urlOrBuffer.byteOffset, urlOrBuffer.byteOffset + urlOrBuffer.byteLength);
+    } else if (typeof urlOrBuffer === 'string' && typeof fetch !== 'undefined') {
+      const res = await fetch(urlOrBuffer);
+      if (!res.ok) {
+        throw new Error(`Failed to download GeoTIFF DEM (HTTP ${res.status})`);
+      }
+      buffer = await res.arrayBuffer();
+    } else {
+      throw new Error('Invalid GeoTIFF DEM input: expected URL string or ArrayBuffer');
+    }
+
+    const dem = this.loadDemFile(buffer, filename);
+    dem.sourceName = options.sourceName || `NodeODM ${String(options.demType || 'DTM').toUpperCase()}`;
+
+    this.notifyStatusChange({
+      state: 'ready',
+      source: 'drone-recon',
+      effectiveSource: 'geotiff',
+      fallbackOccurred: false,
+      minElev: dem.minElev,
+      maxElev: dem.maxElev,
+      bounds: dem.bounds || null,
+      message: `✓ Imported ${dem.sourceName}: ${dem.width}×${dem.height} (${dem.resolutionLabel || 'GeoTIFF'}) • ${Math.round(dem.minElev)}m–${Math.round(dem.maxElev)}m MSL`
+    });
+
+    if (typeof document !== 'undefined') {
+      const badgeText = `✓ ${dem.sourceName}: ${dem.width}×${dem.height} • ${dem.resolutionLabel || 'GeoTIFF'} (${Math.round(dem.minElev)}m–${Math.round(dem.maxElev)}m MSL)`;
+      ['layer-dem-status-badge', 'global-dem-status-badge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.textContent = badgeText;
+          el.style.color = 'var(--accent-green, #10b981)';
+        }
+      });
+
+      const layerSourceSel = document.getElementById('layer-terrain-source');
+      if (layerSourceSel && options.updateTerrainSource !== false) {
+        layerSourceSel.value = 'drone-recon';
+      }
+      const globalSourceSel = document.getElementById('global-terrain-source');
+      if (globalSourceSel && options.updateTerrainSource !== false) {
+        globalSourceSel.value = 'drone-recon';
+      }
+      const uploadBox = document.getElementById('layer-dem-upload-container');
+      if (uploadBox) uploadBox.style.display = 'block';
+    }
+
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && options.updateTerrainSource !== false) {
+      activeLayer.terrainSource = 'drone-recon';
+      activeLayer.elevationData = null;
+      if (options.autoEnableTerrainFollow) {
+        activeLayer.terrainFollow = 'enabled';
+        if (typeof document !== 'undefined') {
+          const tfSel = document.getElementById('layer-terrain-follow');
+          if (tfSel) tfSel.value = 'enabled';
+        }
+      }
+    }
+
+    if (typeof redrawCurrentMission === 'function') {
+      try { redrawCurrentMission(); } catch (_) {}
+    }
+    if (typeof updateElevationProfileUi === 'function') {
+      try { updateElevationProfileUi(); } catch (_) {}
+    }
+    if (this.activeDemGridLayer && typeof map !== 'undefined' && map) {
+      try { this.generateDemGridOverlay(map); } catch (_) {}
+    }
+
+    return dem;
   }
 
   /**

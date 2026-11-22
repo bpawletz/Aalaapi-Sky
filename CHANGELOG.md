@@ -1,3 +1,155 @@
+## [1.256.0] - 2026-11-22
+
+Integrates the **GLOMAP** (`BSD-3-Clause`) Global Structure-from-Motion solver alongside COLMAP in `tools/node-red-contrib-aalaapi` to accelerate camera pose solving for 3D Gaussian Splatting (`dome-shell`, `target-splat`) with `nerfstudio` (`splatfacto`) and `gsplat`.
+
+### Added
+
+#### Pilot & Operational Features
+- **GLOMAP Global SfM Solver Integration in Node-RED Splat Pipeline (Closes #310)**:
+  - Added `GLOMAP Global SfM + Nerfstudio / gsplat` target manifest mode, **SfM Solver** selector (`GLOMAP`, `COLMAP`, `None`), **Feature Matcher** selector (`Spatial`, `Sequential`, `Exhaustive`), and **3DGS Trainer** selector (`Nerfstudio splatfacto` / `gsplat`) to the `aalaapi-splat-prep` Node-RED node.
+  - Automatically generates `colmap_priors/glomap_pipeline.json` and executable `colmap_priors/run_glomap_sfm.sh` scripts with automatic `colmap mapper` fallback when `glomap` is not on PATH.
+  - Updated the pre-built `examples/auto-splat-pipeline.json` flow and `docs/NODE_RED_INTEGRATION_GUIDE.md` with GLOMAP + `nerfstudio`/`gsplat` CLI recipes and oblique orbit reference benchmarks.
+
+#### Under the Hood & Technical Details
+- **Node-RED Splat Pipeline (`tools/node-red-contrib-aalaapi/lib/colmap-prior.js`, `nodes/aalaapi-splat-prep.js`, `nodes/aalaapi-splat-prep.html`, `test/nodes.test.js`)**:
+  - Implemented `buildSfmCommandPipeline()` generating structured `featureExtractorCmd`, `matcherCmd`, `mapperCmd` (`glomap mapper` / `colmap point_triangulator`), `splatTrainCmd`, and `bashScript` outputs on `msg.payload.sfmPipeline` and `msg.sfmCommands`.
+  - Added GLOMAP and `gsplat` attributions in `CREDITS.md` and `#about-credits-section`.
+
+## [1.255.2] - 2026-11-22
+
+### Fixed
+
+#### Pilot & Operational Features
+- **Multi-Homed Windows mDNS Bonjour Discovery Fix (Closes #321)**:
+  - Fixed **Bonjour Scan** missing LAN ADS-B receivers (such as `readsb` / `dump1090` Raspberry Pi feeders) on multi-homed Windows systems with WSL, Hyper-V, or VPN virtual adapters by sending mDNS PTR queries over dedicated per-interface UDP sockets (`Wi-Fi`, Ethernet, and loopback).
+
+#### Under the Hood & Technical Details
+- **`tools/companion/mdns_service.js`**: Refactored `MdnsService.discover()` to bind one UDP socket per active IPv4 LAN interface with `setMulticastInterface(bindAddr)` (plus wildcard loopback fallback), aggregating responses across all interfaces before closing sockets on timeout.
+
+## [1.255.1] - 2026-11-22
+
+### Fixed
+
+#### Pilot & Operational Features
+- **ADS-B Bonjour Scan Phantom IP Re-Advertisement & Resolved IPv4 Display (Closes #321)**:
+  - Prevented the local Companion Bridge from broadcasting phantom or duplicate `_sbs._tcp.local` / `_dump1090._tcp.local` Bonjour records when configured for a remote ADS-B receiver or when no local SBS daemon is actively connected.
+  - Updated the **Bonjour Scan** results list (`#adsb-discover-btn`) to display each discovered server's resolved IPv4 address alongside its `.local` hostname (e.g., `host.local (192.168.x.x):30003`) for immediate clarity.
+
+#### Under the Hood & Technical Details
+- **mDNS Responder & Companion Bridge (`tools/companion/mdns_service.js`, `tools/companion/server.js`, `tools/companion/mdns_service.test.js`)**:
+  - Added `isLocalAdsbHost()` helper and gated `_sbs._tcp.local` / `_dump1090._tcp.local` DNS-SD PTR/SRV/TXT records so remote IPs are never placed in SRV targets (RFC 2782 / RFC 6763 compliance).
+  - Changed `mdnsService` initialization in `tools/companion/server.js` to `adsbEnabled: false` by default and dynamically bound local SBS mDNS advertisement to `adsbTracker` `connected` / `disconnected` events for local hosts only.
+- **Unit Test Config Isolation (`index.test.js`)**:
+  - Updated `'saveAdsbConfig automatically writes to adsb_connection.json'` to snapshot and restore all three persisted config files (`adsb_connection.json`, `scratch/companion_config.json`, and `~/.aalaapi/companion_config.json`) in its `finally` block so running unit tests can no longer leak synthetic test IPs (`10.0.0.99:30002`) into live companion configs.
+
+## [1.255.0] - 2026-11-22
+
+Adds a direct NodeODM / WebODM REST API client (`BSD-3-Clause` compatible) to the Companion Bridge and Flight Diagnostics UI, enabling pilots to submit clean mission photos + auto-detected `gcp_list.txt` to a local/LAN `opendronemap/nodeodm` server, stream live processing progress over SSE (`/api/stream`), and auto-import finished GeoTIFF Orthomosaics and DSM/DTM elevation rasters.
+
+### Added
+
+#### Pilot & Operational Features
+- **Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Closes #308)**:
+  - Added **NodeODM** (`#diag-btn-nodeodm-panel`) toolbar control, **Send to NodeODM** (`#diag-btn-submit-nodeodm`) quick action in the GCP bar, and the **Direct NodeODM / WebODM Photogrammetry Panel** (`#diag-nodeodm-panel`) inside Flight Diagnostics.
+  - Submits non-quarantined mission photos and auto-detected `EPSG:4326` `gcp_list.txt` via RFC 7578 `multipart/form-data` (`POST /task/new`) with selectable presets (`Survey Ortho + DSM + DTM`, `Fast Orthomosaic + DSM`, `Full 3D Mesh + High-Res Ortho/DEM`).
+  - Streams live `nodeodm-progress` and `nodeodm-complete` events over Aalaapi Sky's unified Server-Sent Events channel (`/api/stream` and `/api/status/stream`) with zero client-side polling.
+  - Auto-imports finished GeoTIFF Orthomosaics onto the 2D Leaflet map (`renderStitchedOrthomosaicMapLayer`) and DSM/DTM GeoTIFFs directly into the Terrain Following DEM engine (`ElevationService.importGeoTiffDemFromUrl`).
+  - Added collapsible **In-App Quick-Start Docker & Security Helper Drawer** (`#diag-nodeodm-helper-drawer`) and comprehensive documentation in `docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md`.
+  - Isolated NodeODM authentication tokens strictly on the local Companion Bridge host (gitignored `companion_config.json` / `NODEODM_TOKEN` env var) with masked client responses (`hasToken`, `maskedToken`).
+
+#### Under the Hood & Technical Details
+- **Companion Bridge NodeODM Client & Endpoints (`tools/companion/nodeodm_client.js`, `tools/companion/nodeodm_client.test.js`, `tools/companion/server.js`)**:
+  - Implemented `probeNodeOdmServer()`, `saveNodeOdmConfig()`, `getClientSafeNodeOdmConfig()`, `buildMultipartFormData()`, `submitNodeOdmTask()`, `cancelNodeOdmTask()`, `createSyntheticGeoTiffBuffer()`, and `inspectGeoTiffHeader()`.
+  - Added `GET /api/process/nodeodm/info`, `POST /api/process/nodeodm/config`, `POST/GET /api/process/nodeodm/task`, `POST /api/process/nodeodm/cancel`, and `GET /api/process/nodeodm/asset`, plus `broadcastNodeOdmProgress()` and `broadcastNodeOdmComplete()` SSE multiplexers.
+- **Client Platform Adapters, ElevationService & Security Hygiene (`src/platform/BasePlatformAdapter.js`, `src/platform/AndroidPlatformAdapter.js`, `src/bridge/ApiClient.js`, `src/geo/ElevationService.js`, `src/map/MapEngine.js`, `src/3d/DigitalTwin.js`, `.gitignore`, `CREDITS.md`)**:
+  - Added Section 12 NodeODM methods across `BasePlatformAdapter` and `AndroidPlatformAdapter` for dual-platform parity, enhanced `ElevationService.parseGeoTiff()` with georeferenced `dem.bounds`, added `importGeoTiffDemFromUrl()`, hardened `.gitignore` with `**/companion_config.json`, `**/nodeodm_config.json`, and `.env.*`, and added OpenDroneMap / NodeODM / WebODM attribution in `CREDITS.md` and `#about-credits-section`.
+
+## [1.254.0] - 2026-11-21
+
+Adds an automated Python OpenCV ArUco/AprilTag fiducial and Ground Control Point (GCP) auto-detector (`cv2.aruco.ArucoDetector`, `cv2.cornerSubPix`, `cv2.solvePnP`) to the Companion Bridge and Flight Diagnostics UI, with calibrated DJI XMP `DewarpData` pose solving and one-click WebODM `gcp_list.txt` export.
+
+### Added
+
+#### Pilot & Operational Features
+- **OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM `gcp_list.txt` Export (Closes #303)**:
+  - Batch-scans post-flight survey photos across all 5 Aalaapi Sky fiducial dictionaries (`aruco_4x4`, `aruco_5x5`, `apriltag_16h5`, `apriltag_25h9`, `apriltag_36h11`) with sub-pixel corner refinement (`cv2.cornerSubPix`) and 6-DoF marker-to-camera pose & reprojection residual solving (`cv2.solvePnP`) using calibrated DJI XMP `DewarpData` intrinsics.
+  - Auto-matches detected tag IDs and families to known `fiducial-markers` survey coordinates and computes per-tag slant distance and RMS corner reprojection error (`px` and `cm`).
+  - Added **Detect GCPs** (`#diag-btn-scan-gcps`) toolbar action, **OpenCV ArUco/AprilTag GCP & `solvePnP` Banner** (`#diag-gcp-results-bar`), and `🎯 GCPs` filter tab (`data-filter="gcp"`) in Flight Diagnostics Photos tab.
+  - Added one-click exports for OpenDroneMap / WebODM compliant `EPSG:4326` **`gcp_list.txt`** (`#diag-btn-export-gcp-list`), **`gcp_observations.csv`** (`#diag-btn-export-gcp-csv`), and **`gcp_detection_manifest.json`** (`#diag-btn-export-gcp-json`), automatically excluding quarantined frames.
+  - Surfaced `solvePnP` RMS reprojection residuals and slant distance inside Photo Inspector's Detected Ground Tags drawer (`#detected-tags-list`), canvas pill overlays, and Flight Diagnostics photo cards.
+
+#### Under the Hood & Technical Details
+- **Python OpenCV Worker & Companion Engine (`tools/companion/fiducial_worker.py`, `tools/companion/fiducial_engine.js`)**:
+  - Implemented `fiducial_worker.py` using `cv2.aruco.ArucoDetector`, `cv2.cornerSubPix`, and `cv2.solvePnP` (`SOLVEPNP_IPPE_SQUARE` with `SOLVEPNP_ITERATIVE` fallback), scaling preview detections back to native sensor resolution for WebODM `gcp_list.txt`.
+  - Implemented `fiducial_engine.js` with pure-JS `TagDetector` fallback, `matchDetectedTagToGcp()`, `buildWebOdmGcpListTxt()`, `buildGcpObservationsCsv()`, and archive persistence (`gcp_list.txt`, `gcp_observations.csv`, `gcp_detection_manifest.json`).
+- **Companion REST API, SQLite & Client UI (`tools/companion/server.js`, `tools/companion/diagnostics_db.js`, `src/platform/BasePlatformAdapter.js`, `src/3d/DigitalTwin.js`, `src/ui/Modals/PhotoInspector.js`)**:
+  - Added `POST /api/process/fiducials`, `GET /api/process/fiducials`, and `GET /api/process/fiducials/gcp_list.txt` endpoints with SSE `fiducial-detect` / `fiducial-complete` broadcasts, and upgraded `scanPhotoFiducials()` to delegate to `fiducial_engine.js`.
+  - Added safe SQLite migration for `fiducials_json` on `photo_records` and `updatePhotoFiducials()` in `diagnostics_db.js`.
+
+## [1.253.0] - 2026-11-21
+
+Adds a zero-dependency DJI XMP `DewarpData` factory camera intrinsics and RTK GNSS precision metadata parser that feeds calibrated focal lengths, principal points, and lens distortion coefficients directly into OpenCV `cv2.undistort`, 3D wireframe ray projection, COLMAP `cameras.txt`, Nerfstudio `transforms.json`, and the Photo Inspector HUD.
+
+### Added
+
+#### Pilot & Operational Features
+- **DJI XMP `DewarpData` Intrinsics & RTK Precision Metadata Parser (Closes #309)**:
+  - Automatically extracts factory-calibrated focal lengths ($f_x, f_y$), principal point ($c_x, c_y$), Brown-Conrady distortion coefficients ($k_1, k_2, p_1, p_2, k_3$), `DewarpFlag`, and RTK GNSS solution precision (`RtkFlag`, `RtkStdLat`, `RtkStdLon`, `RtkStdHgt`) from ingested DJI JPEG XMP metadata.
+  - Feeds exact calibrated intrinsics into OpenCV `cv2.undistort()` and 3D architectural wireframe ray projection (`wireframe_extractor.py` / `wireframe_engine.js`), COLMAP `cameras.txt` (`OPENCV` / `PINHOLE`), and Nerfstudio `transforms.json` instead of generic $73.7^\circ \times 53.1^\circ$ FOV approximations.
+  - Displays RTK fix status/precision (`RTK Fixed ±1.2cm`) and calibrated lens focal length (`Dewarp f=...px`) inside the Photo Inspector header and uses calibrated intrinsics for 3D-to-2D overlay projection and GSD computation.
+
+#### Under the Hood & Technical Details
+- **Client & Companion XMP Parsers (`src/geo/Photogrammetry.js`, `tools/companion/server.js`, `tools/companion/log_decoder.js`, `tools/companion/diagnostics_db.js`)**:
+  - Added `parseDjiDewarpData()` and `classifyDjiRtkFlag()` supporting both relative optical-center offsets (`CalibratedOpticalCenterX/Y`) and absolute pixel principal point encodings, plus `DewarpFlag === 1` pre-dewarped detection.
+  - Added safe SQLite migration for `xmp_json` on `photo_records` and exact calibrated GSD computation (`alt / fx`) in `correlatePhotosWithTelemetry()`.
+- **OpenCV Undistortion & Photogrammetry Exporters (`tools/companion/wireframe_extractor.py`, `tools/companion/wireframe_engine.js`, `tools/node-red-contrib-aalaapi/lib/camera-pose.js`, `colmap-prior.js`, `nerfstudio-splat.js`)**:
+  - Added `parse_dewarp_data()`, `parse_dji_xmp_from_bytes()`, `resolve_camera_intrinsics()`, and `cv2.undistort()` pre-processing in `wireframe_extractor.py`, plus calibrated ray projection in `project_pixel_to_ray()` and `build_camera_matrices()`.
+  - Added `resolvePhotoIntrinsics()` and `resolvePhotoRtk()` in `camera-pose.js` to emit multi-camera `OPENCV`/`PINHOLE` entries in COLMAP `cameras.txt` and calibrated `fl_x/fl_y/cx/cy/k1/k2/p1/p2/k3` + per-frame `rtk` metadata in Nerfstudio `transforms.json`.
+
+## [1.252.0] - 2026-11-21
+
+Introduces a fast OpenCV pre-processing image quality triage gate across the Companion Bridge and Flight Diagnostics UI to automatically detect motion blur, clipped exposure histograms, and low-feature sky/water floater risks with one-click quarantine before 3DGS, COLMAP, WebODM, or field stitching.
+
+### Added
+
+#### Pilot & Operational Features
+- **OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Closes #304)**:
+  - Evaluates ingested mission photos via **Laplacian Variance Blur Detection (`cv2.Laplacian`)**, **Exposure Histogram Clipping (`cv2.calcHist`)**, and **ORB Feature Density & Spatial Grid Coverage (`cv2.ORB_create`)** to flag blurry, over/underexposed, or featureless sky/water frames that cause 3D Gaussian Splatting floaters or break SfM matching.
+  - Added **Quality Triage Gate Banner (`#diag-triage-results-bar`)** in Flight Diagnostics Photos tab with live pass/warn/fail/quarantined counters, interactive threshold controls (Min Blur, Min ORB Pts, Max Clip %), one-click **Quarantine Flagged**, **Restore All**, and **Export Clean 3DGS / COLMAP** manifest download.
+  - Added per-photo triage telemetry chips (`Lap`, `ORB`, `Exp`), `🔍 Flagged` and `🚫 Quarantined` filter tabs, and touch-friendly one-click **Quarantine / Restore** buttons directly on photo cards and inside the full-resolution Photo Inspector (`#photo-quarantine-toggle-btn`).
+  - Automatically excludes quarantined frames from 3D Wireframe Extraction, AI 3D Mesh Reconstruction, Field Orthomosaic/360° Stitching, and zipped inspection archives (`clean_image_list.txt` & `clean_3d_dataset_manifest.json`).
+  - Added `#ingest-triage-quality` toggle in the Media Ingest modal to run quality triage automatically during photo pull.
+
+#### Under the Hood & Technical Details
+- **Python OpenCV Worker & Companion Engine (`tools/companion/triage_worker.py`, `tools/companion/triage_engine.js`)**:
+  - Added `triage_worker.py` with 960px reference resolution normalization, `cv2.Laplacian` variance, 256-bin `cv2.calcHist` shadow/highlight clipping, and `cv2.ORB_create(nfeatures=1500)` with 4×3 spatial coverage calculation.
+  - Added `triage_engine.js` with deterministic pure-JS fallback when Python/OpenCV is unavailable, `setPhotoQuarantineState()`, and `buildCleanExportManifest()`.
+- **Companion REST API & SQLite Persistence (`tools/companion/server.js`, `tools/companion/diagnostics_db.js`)**:
+  - Added `POST /api/process/triage`, `GET /api/process/triage`, and `POST /api/process/triage/quarantine` endpoints.
+  - Added safe SQLite migrations for `triage_json` and `quarantined` columns on `photo_records`.
+- **Platform Adapter & Diagnostics Integration (`src/platform/BasePlatformAdapter.js`, `src/3d/DigitalTwin.js`, `src/ui/Modals/PhotoInspector.js`, `src/bridge/Rc2LogExplorer.js`)**:
+  - Added `Platform.runPhotoTriage()` and `Platform.setPhotoQuarantine()` plus offline client-side fallback triage (`FlightDiagnostics.buildClientFallbackTriage()`).
+
+## [1.251.6] - 2026-11-21
+
+### Fixed
+
+#### Pilot & Operational Features
+- **Windows Companion Bridge RF Scanner Hardening & Live `top` Dashboard Controls (Closes #320)**:
+  - Prevented concurrent active Wi-Fi + Bluetooth Extended Advertisement radio spikes on Windows combo adapters (such as MediaTek MT7921) that could trigger `Kernel-Power` Event 41 hard resets.
+  - Switched `BleScanner.exe` default to passive scanning (`BluetoothLEScanningMode.Passive`, `AllowExtendedAdvertisements = false`) and `WifiScanner.exe` default to passive OS BSS-cache reads at a 15-second interval, with staggered startup (+2s BLE, +4s Wi-Fi) after server bind.
+  - Added a live **RF SCANNERS** row to the terminal `top` dashboard displaying BLE/Wi-Fi state, mode (`Passive` / `Active`), interval, packet counts, `[SAFE MODE]`, and combo-adapter guard badges (`[MT7921 Guard]`).
+  - Added single-key interactive controls in the `top` dashboard: `[b]` toggle BLE scanner, `[w]` toggle Wi-Fi scanner, and `[p]` switch between Passive (Safe) and Active RF scan profiles.
+  - Added `--safe-mode` (`npm run bridge:safe`), `--no-ble`, `--no-wifi`, `--ble-active`, `--ble-extended`, `--wifi-active-scan`, and `--wifi-interval=<ms>` CLI/env/config options with argument forwarding in `start-bridge.bat` and `start-bridge.ps1`.
+
+#### Under the Hood & Technical Details
+- **Native Windows Scanners (`tools/companion/ble_scanner.cs`, `tools/companion/wifi_scanner.cs`)**:
+  - Added CLI flag parsing (`--active`, `--passive`, `--extended`, `--no-extended`, `--active-scan`, `--interval=<ms>`), `Console.CancelKeyPress` handling, and guaranteed `WlanFreeMemory` / `WlanCloseHandle` / `watcher.Stop()` cleanup.
+- **Companion Bridge Lifecycle & Diagnostics (`tools/companion/server.js`, `tools/companion/top_dashboard.js`, `tools/companion/drivers/Win32CompanionDriver.js`)**:
+  - Added synchronous flushed startup breadcrumb logging (`scratch/bridge_startup.log`), graceful 500ms scanner shutdown via `gracefulStopChild()`, cached sensitive combo-adapter detection (`detectSensitiveWirelessAdapters()`), `GET /api/scanners/status`, and `POST /api/scanners/control`.
+  - Hardened `Win32CompanionDriver.killPortProcess()` with exact `:PORT` boundary matching (`parseNetstatListeningPids`) and explicit System PID (`0`, `4`) exclusion.
+  - Added unit tests in `tools/companion/server_startup_safety.test.js` and `tools/companion/top_dashboard.test.js`.
+
 ## [1.251.5] - 2026-11-18
 
 ### Fixed

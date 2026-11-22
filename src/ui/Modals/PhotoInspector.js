@@ -54,6 +54,8 @@ const PhotoInspector = {
   getLayerBoundaryGeoPolygon,
   computeConvexHullGeo,
   extractDjiXmpMetadata,
+  parseDjiDewarpData,
+  classifyDjiRtkFlag,
   extractGpanoXmpMetadata,
 
   getPhotoList() {
@@ -161,17 +163,35 @@ const PhotoInspector = {
     const Ycam = Yh * cosTheta + Zh * sinTheta; // Optical depth in front of lens
     const Zcam = -Yh * sinTheta + Zh * cosTheta; // Vertical in camera sensor frame
 
-    const sW = parseFloat(options.sensorWidthMm) || 9.6;
-    const fL = parseFloat(options.focalLengthMm) || 6.72;
-    const aspect = options.aspectRatio || (options.imageWidth && options.imageHeight ? options.imageWidth / options.imageHeight : (16 / 9));
-    const sH = sW / aspect;
-
-    const tanHalfH = sW / (2.0 * fL);
-    const tanHalfV = sH / (2.0 * fL);
-
+    const calIntr = options.intrinsics || this.activePhoto?.intrinsics || this.activePhoto?.dewarpData || this.activePhoto?.xmp?.intrinsics || this.activePhoto?.xmp?.dewarpData || null;
     const isInFront = Ycam > 0.05;
-    const u = isInFront ? 0.5 + (Xcam / (2.0 * Ycam * tanHalfH)) : 0.5;
-    const v = isInFront ? 0.5 - (Zcam / (2.0 * Ycam * tanHalfV)) : 0.5;
+    let u, v, tanHalfH, tanHalfV;
+
+    if (calIntr && typeof calIntr.fx === 'number' && typeof calIntr.fy === 'number' && calIntr.fx > 0 && calIntr.fy > 0) {
+      const calW = Number(calIntr.imageWidth || options.imageWidth || this.activePhoto?.width || this.activePhoto?.xmp?.imageWidth) || 4000;
+      const calH = Number(calIntr.imageHeight || options.imageHeight || this.activePhoto?.height || this.activePhoto?.xmp?.imageHeight) || 3000;
+      let cxPx = typeof calIntr.cx === 'number' ? calIntr.cx : calW / 2.0;
+      let cyPx = typeof calIntr.cy === 'number' ? calIntr.cy : calH / 2.0;
+      if (calIntr.isRelativePrincipalPoint && Math.abs(cxPx) < calW * 0.25 && Math.abs(cyPx) < calH * 0.25) {
+        cxPx = calW / 2.0 + cxPx;
+        cyPx = calH / 2.0 + cyPx;
+      }
+      tanHalfH = calW / (2.0 * calIntr.fx);
+      tanHalfV = calH / (2.0 * calIntr.fy);
+      u = isInFront ? (cxPx / calW) + ((Xcam * calIntr.fx) / (Ycam * calW)) : 0.5;
+      v = isInFront ? (cyPx / calH) - ((Zcam * calIntr.fy) / (Ycam * calH)) : 0.5;
+    } else {
+      const sW = parseFloat(options.sensorWidthMm) || 9.6;
+      const fL = parseFloat(options.focalLengthMm) || 6.72;
+      const aspect = options.aspectRatio || (options.imageWidth && options.imageHeight ? options.imageWidth / options.imageHeight : (16 / 9));
+      const sH = sW / aspect;
+
+      tanHalfH = sW / (2.0 * fL);
+      tanHalfV = sH / (2.0 * fL);
+
+      u = isInFront ? 0.5 + (Xcam / (2.0 * Ycam * tanHalfH)) : 0.5;
+      v = isInFront ? 0.5 - (Zcam / (2.0 * Ycam * tanHalfV)) : 0.5;
+    }
     const isInsideFrame = isInFront && (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0);
 
     return {
@@ -251,6 +271,9 @@ const PhotoInspector = {
         if (xmp.heading !== undefined) act.heading = xmp.heading;
         if (xmp.timestamp && !this.activePhoto.timestamp) this.activePhoto.timestamp = xmp.timestamp;
         if (xmp.date && !this.activePhoto.date) this.activePhoto.date = xmp.date;
+        if (xmp.intrinsics && !this.activePhoto.intrinsics) this.activePhoto.intrinsics = xmp.intrinsics;
+        if (xmp.dewarpData && !this.activePhoto.dewarpData) this.activePhoto.dewarpData = xmp.dewarpData;
+        if (xmp.rtk && !this.activePhoto.rtk) this.activePhoto.rtk = xmp.rtk;
       } else if (typeof this.activePhoto.lat === 'number' && typeof this.activePhoto.lon === 'number' && (this.activePhoto.lat !== 0 || this.activePhoto.lon !== 0)) {
         act.lat = this.activePhoto.lat;
         act.lon = this.activePhoto.lon;
@@ -394,6 +417,10 @@ const PhotoInspector = {
                 if (xmp.heading !== undefined) this.activePhoto.actual.heading = xmp.heading;
                 if (xmp.timestamp && !this.activePhoto.timestamp) this.activePhoto.timestamp = xmp.timestamp;
                 if (xmp.date && !this.activePhoto.date) this.activePhoto.date = xmp.date;
+                if (xmp.intrinsics) this.activePhoto.intrinsics = xmp.intrinsics;
+                if (xmp.dewarpData) this.activePhoto.dewarpData = xmp.dewarpData;
+                if (xmp.rtk) this.activePhoto.rtk = xmp.rtk;
+                this.activePhoto.xmp = { ...(this.activePhoto.xmp || {}), ...xmp };
                 this.updateHeaderUI();
                 this.renderCanvas();
               }
@@ -491,6 +518,39 @@ const PhotoInspector = {
 
     if (fnEl) fnEl.textContent = p.filename || 'DJI_0001.JPG';
     if (wpBadge) wpBadge.textContent = `WP #${p.waypointIndex !== undefined ? p.waypointIndex : '—'}`;
+
+    // OpenCV Image Quality Triage Pill & Quarantine Toggle (Issue #304)
+    const triagePill = document.getElementById('photo-triage-pill');
+    if (triagePill) {
+      if (p.triage) {
+        const st = p.triage.status || 'pass';
+        triagePill.style.display = 'inline-flex';
+        triagePill.textContent = `🔍 Lap: ${Number(p.triage.laplacianVar || 0).toFixed(0)} • ORB: ${p.triage.featureCount ?? 0} (${st.toUpperCase()})`;
+        triagePill.title = (Array.isArray(p.triage.reasons) && p.triage.reasons.length > 0) ? p.triage.reasons.join(' | ') : `Quality Score: ${p.triage.qualityScore}/100`;
+        triagePill.style.color = st === 'fail' ? '#f87171' : (st === 'warning' ? '#fbbf24' : '#34d399');
+        triagePill.style.borderColor = st === 'fail' ? 'rgba(239, 68, 68, 0.45)' : (st === 'warning' ? 'rgba(251, 191, 36, 0.45)' : 'rgba(16, 185, 129, 0.45)');
+        triagePill.style.background = st === 'fail' ? 'rgba(239, 68, 68, 0.15)' : (st === 'warning' ? 'rgba(251, 191, 36, 0.15)' : 'rgba(16, 185, 129, 0.15)');
+      } else {
+        triagePill.style.display = 'none';
+      }
+    }
+    const qToggleBtn = document.getElementById('photo-quarantine-toggle-btn');
+    if (qToggleBtn) {
+      const isQ = Boolean(p.quarantined || p.includedIn3d === false);
+      qToggleBtn.textContent = isQ ? '✅ Restore to 3D' : '🚫 Quarantine';
+      qToggleBtn.style.color = isQ ? '#34d399' : '#fda4af';
+      qToggleBtn.style.borderColor = isQ ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+      qToggleBtn.onclick = () => {
+        const nextQ = !(p.quarantined || p.includedIn3d === false);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.togglePhotoQuarantine === 'function') {
+          FlightDiagnostics.togglePhotoQuarantine(p, nextQ);
+        } else {
+          p.quarantined = nextQ;
+          p.includedIn3d = !nextQ;
+        }
+        this.updateHeaderUI();
+      };
+    }
     
     const altVal = this.unit === 'imperial' ? Math.round((p.actual.altAgl || 30) * 3.28084) + ' ft' : (p.actual.altAgl || 30) + 'm';
     const gsdVal = this.unit === 'imperial' ? ((p.gsd ? p.gsd.gsdCm : 0.9) / 2.54).toFixed(2) + ' in/px' : (p.gsd ? p.gsd.gsdCm : 0.9) + ' cm/px';
@@ -531,8 +591,19 @@ const PhotoInspector = {
       hudToggleBtn.textContent = active ? '☀️/🌙 HUD' : '☀️/🌙 HUD (Off)';
     }
 
+    let rtkText = '';
+    const rtkObj = p.rtk || p.xmp?.rtk || null;
+    if (rtkObj && (rtkObj.status || rtkObj.flag !== undefined)) {
+      const stdCm = typeof rtkObj.stdHorizontal === 'number'
+        ? ` (±${(rtkObj.stdHorizontal * 100).toFixed(1)}cm)`
+        : (typeof rtkObj.stdLat === 'number' ? ` (±${(rtkObj.stdLat * 100).toFixed(1)}cm)` : '');
+      rtkText = ` • 📡 ${rtkObj.status || 'RTK'}${stdCm}`;
+    }
+    const calIntr = p.intrinsics || p.dewarpData || p.xmp?.intrinsics || p.xmp?.dewarpData || null;
+    const dewarpText = (calIntr && typeof calIntr.fx === 'number') ? ` • 🎯 Dewarp f=${calIntr.fx.toFixed(0)}px` : '';
+
     if (subEl) {
-      subEl.textContent = `Lat: ${p.actual.lat.toFixed(5)}° • Lon: ${p.actual.lon.toFixed(5)}° • Alt: ${altVal} AGL • Pitch: ${p.actual.gimbalPitch}° • GSD: ${gsdVal}${modeTag}${solarText}`;
+      subEl.textContent = `Lat: ${p.actual.lat.toFixed(5)}° • Lon: ${p.actual.lon.toFixed(5)}° • Alt: ${altVal} AGL • Pitch: ${p.actual.gimbalPitch}° • GSD: ${gsdVal}${modeTag}${rtkText}${dewarpText}${solarText}`;
     }
 
     const hudSolar = document.getElementById('hud-solar-angles');
@@ -771,6 +842,9 @@ const PhotoInspector = {
           const matchInfo = t.matchedGcp
             ? `<div style="color: #34d399; font-weight: 600; margin-top: 2px;">🎯 Matched ${t.matchedGcp.code || 'GCP'} (Δ: ${t.matchedGcp.varianceCm}cm / ${t.matchedGcp.variancePx}px)</div>`
             : `<div style="color: #94a3b8; font-size: 0.68rem; margin-top: 2px;">Unmatched Ground Target</div>`;
+          const pnpInfo = (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorPx)))
+            ? `<div style="font-size: 0.66rem; color: #38bdf8; font-family: monospace; margin-top: 2px;">solvePnP RMS: ${Number(t.pnpPose.reprojErrorPx).toFixed(2)}px (${Number(t.pnpPose.reprojErrorCm || 0).toFixed(2)}cm)${Number.isFinite(Number(t.pnpPose.slantDistanceM)) ? ` • Dist: ${Number(t.pnpPose.slantDistanceM).toFixed(1)}m` : ''}${t.subpixelRefined ? ' • SubPix' : ''}</div>`
+            : '';
           return `
             <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(34, 197, 94, 0.25); border-radius: 4px; padding: 6px 8px;">
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -778,6 +852,7 @@ const PhotoInspector = {
                 <span style="font-size: 0.68rem; color: #a7f3d0;">Rot: ${rot}</span>
               </div>
               <div style="font-size: 0.68rem; color: #cbd5e1; font-family: monospace;">Pixel: (${cx}, ${cy})</div>
+              ${pnpInfo}
               ${matchInfo}
             </div>
           `;
@@ -1762,7 +1837,10 @@ const PhotoInspector = {
         const rotStr = typeof tag.rotationDeg === 'number' ? `${Math.round(tag.rotationDeg)}°` : '';
         let labelText = `🏷️ ${famLabel} #${tag.id} [${rotStr}]`;
         if (tag.matchedGcp) {
-          labelText += ` • Δ:${tag.matchedGcp.varianceCm}cm`;
+          labelText += ` • ${tag.matchedGcp.code} Δ:${tag.matchedGcp.varianceCm}cm`;
+        }
+        if (tag.pnpPose && Number.isFinite(Number(tag.pnpPose.reprojErrorPx))) {
+          labelText += ` • PnP:${Number(tag.pnpPose.reprojErrorPx).toFixed(2)}px`;
         }
 
         ctx.font = 'bold 11px sans-serif';

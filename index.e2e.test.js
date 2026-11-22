@@ -14306,4 +14306,391 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.ok(scanState.discListHtml.length > 0, '#companion-discovered-list must have feedback HTML');
     });
   });
+
+  describe('v1.252.0 Issue #304: OpenCV Image Quality, Motion Blur & Feature Density Triage Gate E2E (Desktop & Android Touch)', () => {
+    test('E2E (Desktop 1366x768): Quality Triage Gate detects blurry/sky frames, supports one-click quarantine, filtering, and clean 3DGS export', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 15000 });
+      const res = await page.evaluate(async () => {
+        if (typeof FlightDiagnostics === 'undefined') return { error: 'FlightDiagnostics missing' };
+
+        // Seed synthetic mission photos using rural default coordinates (41.3215, -88.9950)
+        FlightDiagnostics.flightPhotos = [
+          { photoId: 'T1', filename: 'DJI_0001_sharp.JPG', waypointIndex: 0, severity: 'clean', actual: { lat: 41.3215, lon: -88.9950, altAgl: 30, gimbalPitch: -60 }, variance: { horizontalDeltaMeters: 0.12, isCompliant: true }, gsd: { gsdCm: 0.9 } },
+          { photoId: 'T2', filename: 'DJI_0002_motion_blur.JPG', waypointIndex: 1, severity: 'clean', actual: { lat: 41.3216, lon: -88.9950, altAgl: 30, gimbalPitch: -60 }, variance: { horizontalDeltaMeters: 0.14, isCompliant: true }, gsd: { gsdCm: 0.9 } },
+          { photoId: 'T3', filename: 'DJI_0003_sky_floater.JPG', waypointIndex: 2, severity: 'clean', actual: { lat: 41.3217, lon: -88.9950, altAgl: 30, gimbalPitch: 5 }, variance: { horizontalDeltaMeters: 0.15, isCompliant: true }, gsd: { gsdCm: 0.9 } }
+        ];
+        FlightDiagnostics.activePhotoFilter = 'all';
+        FlightDiagnostics.open('photos');
+        FlightDiagnostics.renderInspectionPhotosUI();
+
+        // Trigger Quality Triage via button
+        const triageBtn = document.getElementById('diag-btn-triage-photos');
+        if (!triageBtn) return { error: '#diag-btn-triage-photos missing' };
+        await FlightDiagnostics.triggerPhotoTriage();
+
+        const bar = document.getElementById('diag-triage-results-bar');
+        const barVisible = bar ? !bar.classList.contains('hidden') : false;
+        const passText = document.getElementById('diag-triage-pass-count')?.textContent || '';
+        const failText = document.getElementById('diag-triage-fail-count')?.textContent || '';
+        const chipsCount = document.querySelectorAll('.diag-triage-chip').length;
+
+        // Batch quarantine all flagged photos via button
+        await FlightDiagnostics.quarantineAllFlaggedPhotos();
+        const qText = document.getElementById('diag-triage-quarantined-count')?.textContent || '';
+        const quarantinedCards = document.querySelectorAll('.diag-photo-card.is-quarantined').length;
+
+        // Filter to Quarantined tab
+        const qFilterBtn = document.querySelector('#diag-photos-filter-group [data-filter="quarantined"]');
+        if (qFilterBtn) qFilterBtn.click();
+        const filteredQCards = document.querySelectorAll('.diag-photo-card').length;
+
+        // Export clean 3DGS manifest
+        const exported = FlightDiagnostics.exportClean3dDatasetManifest();
+
+        // Restore all
+        await FlightDiagnostics.restoreAllQuarantinedPhotos();
+        const restoredQText = document.getElementById('diag-triage-quarantined-count')?.textContent || '';
+
+        FlightDiagnostics.close();
+
+        return {
+          barVisible,
+          passText,
+          failText,
+          chipsCount,
+          qText,
+          quarantinedCards,
+          filteredQCards,
+          exportedIncluded: exported?.counts?.included,
+          exportedQuarantined: exported?.counts?.quarantined,
+          restoredQText
+        };
+      });
+
+      assert.strictEqual(res.error, undefined, res.error);
+      assert.strictEqual(res.barVisible, true, '#diag-triage-results-bar must be visible after running triage');
+      assert.ok(res.passText.includes('1 Pass'), `Expected 1 Pass, got ${res.passText}`);
+      assert.ok(res.failText.includes('2 Fail'), `Expected 2 Fail, got ${res.failText}`);
+      assert.ok(res.chipsCount >= 9, `Expected >= 9 triage chips (3 per photo), got ${res.chipsCount}`);
+      assert.ok(res.qText.includes('2 Quarantined'), `Expected 2 Quarantined, got ${res.qText}`);
+      assert.strictEqual(res.quarantinedCards, 2, '2 photo cards must have .is-quarantined class');
+      assert.strictEqual(res.filteredQCards, 2, 'Quarantined filter must display exactly 2 cards');
+      assert.strictEqual(res.exportedIncluded, 1, 'Clean 3DGS manifest must include 1 sharp photo');
+      assert.strictEqual(res.exportedQuarantined, 2, 'Clean 3DGS manifest must exclude 2 quarantined photos');
+      assert.ok(res.restoredQText.includes('0 Quarantined'), `Expected 0 Quarantined after restore, got ${res.restoredQText}`);
+    });
+
+    test('E2E (Android Mobile Touch 412x915): Tapping triage and quarantine controls works without hover', async () => {
+      const mobileContext = await browser.newContext({
+        viewport: { width: 412, height: 915 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+      });
+      const mobilePage = await mobileContext.newPage();
+      try {
+        const indexPath = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+        await mobilePage.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+        await mobilePage.waitForFunction(() => typeof FlightDiagnostics !== 'undefined' && document.getElementById('diag-btn-triage-photos') !== null, { timeout: 15000 });
+
+        await mobilePage.evaluate(() => {
+          localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+          const d = document.getElementById('disclaimer-modal');
+          if (d) d.classList.add('hidden');
+          FlightDiagnostics.flightPhotos = [
+            { photoId: 'M1', filename: 'DJI_0010_sharp.JPG', waypointIndex: 0, severity: 'clean', actual: { lat: 41.3215, lon: -88.9950, altAgl: 28, gimbalPitch: -60 } },
+            { photoId: 'M2', filename: 'DJI_0011_blur.JPG', waypointIndex: 1, severity: 'clean', actual: { lat: 41.3216, lon: -88.9950, altAgl: 28, gimbalPitch: -60 } }
+          ];
+          FlightDiagnostics.activePhotoFilter = 'all';
+          FlightDiagnostics.open('photos');
+          FlightDiagnostics.renderInspectionPhotosUI();
+        });
+
+        // Tap Quality Triage button via real touch event
+        await mobilePage.locator('#diag-btn-triage-photos').tap();
+        await mobilePage.waitForFunction(() => {
+          const bar = document.getElementById('diag-triage-results-bar');
+          return bar && !bar.classList.contains('hidden');
+        }, { timeout: 5000 });
+
+        // Tap Quarantine Flagged button via real touch event
+        await mobilePage.locator('#diag-btn-quarantine-flagged').tap();
+        const mobileState = await mobilePage.evaluate(() => ({
+          quarantinedCountText: document.getElementById('diag-triage-quarantined-count')?.textContent || '',
+          quarantinedCards: document.querySelectorAll('.diag-photo-card.is-quarantined').length
+        }));
+
+        assert.ok(mobileState.quarantinedCountText.includes('1 Quarantined'), `Mobile touch expected 1 Quarantined, got ${mobileState.quarantinedCountText}`);
+        assert.strictEqual(mobileState.quarantinedCards, 1, 'Mobile touch must mark 1 card as quarantined');
+      } finally {
+        await mobileContext.close();
+      }
+    });
+  });
+
+  describe('DJI XMP DewarpData Intrinsics & RTK Precision HUD (Issue #309)', () => {
+    test('PhotoInspector renders calibrated DewarpData focal length and RTK precision on Desktop and Mobile Touch', async () => {
+      const samplePhoto = {
+        photoId: 'RTK_001',
+        filename: 'DJI_RTK_0001.JPG',
+        waypointIndex: 0,
+        actual: { lat: 41.3215, lon: -88.9950, altAgl: 40, gimbalPitch: -90, heading: 0 },
+        gsd: { gsdCm: 1.47, gsdMeters: 0.0147 },
+        intrinsics: { fx: 2725.43, fy: 2725.80, cx: 1996.55, cy: 1502.15, imageWidth: 4000, imageHeight: 3000 },
+        rtk: { flag: 50, status: 'RTK Fixed', tier: 'fixed', isFixed: true, stdLat: 0.012, stdLon: 0.011, stdHgt: 0.024, stdHorizontal: 0.0163 }
+      };
+
+      const indexPath = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+
+      // 1. Desktop verification
+      if (!page.url() || page.url() === 'about:blank') {
+        await page.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+      }
+      await page.waitForFunction(() => typeof PhotoInspector !== 'undefined', { timeout: 15000 });
+      await page.evaluate((p) => {
+        localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+        const d = document.getElementById('disclaimer-modal');
+        if (d) d.classList.add('hidden');
+        PhotoInspector.open(p, null, [p]);
+      }, samplePhoto);
+
+      const desktopSub = await page.locator('#inspector-photo-sub').textContent();
+      assert.ok(desktopSub && desktopSub.includes('RTK Fixed'), `Desktop PhotoInspector should show RTK Fixed, got: ${desktopSub}`);
+      assert.ok(desktopSub && desktopSub.includes('Dewarp f=2725px'), `Desktop PhotoInspector should show Dewarp f=2725px, got: ${desktopSub}`);
+
+      await page.evaluate(() => PhotoInspector.close());
+
+      // 2. Mobile / Android touch verification
+      const mobileContext = await browser.newContext({
+        viewport: { width: 412, height: 915 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+      });
+      try {
+        const mobilePage = await mobileContext.newPage();
+        await mobilePage.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+        await mobilePage.waitForFunction(() => typeof PhotoInspector !== 'undefined', { timeout: 15000 });
+        await mobilePage.evaluate((p) => {
+          localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+          const d = document.getElementById('disclaimer-modal');
+          if (d) d.classList.add('hidden');
+          PhotoInspector.open(p, null, [p]);
+        }, samplePhoto);
+        const mobileSub = await mobilePage.locator('#inspector-photo-sub').textContent();
+        assert.ok(mobileSub && mobileSub.includes('RTK Fixed'), `Mobile PhotoInspector should show RTK Fixed, got: ${mobileSub}`);
+        assert.ok(mobileSub && mobileSub.includes('Dewarp f=2725px'), `Mobile PhotoInspector should show Dewarp f=2725px, got: ${mobileSub}`);
+      } finally {
+        await mobileContext.close();
+      }
+    });
+  });
+
+  describe('v1.254.0 OpenCV ArUco/AprilTag GCP Auto-Detector & WebODM gcp_list.txt E2E (Issue #303)', () => {
+    test('E2E: Flight Diagnostics GCP banner, solvePnP residuals, GCP filter, and WebODM gcp_list.txt export', async () => {
+      const indexPath = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+      if (!page.url() || page.url() === 'about:blank') {
+        await page.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+      }
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined' && typeof PhotoInspector !== 'undefined', { timeout: 15000 });
+
+      const result = await page.evaluate(async () => {
+        localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+        const disc = document.getElementById('disclaimer-modal');
+        if (disc) disc.classList.add('hidden');
+
+        // Seed synthetic mission photos (Utica, IL rural default coords)
+        const syntheticPhotos = [
+          {
+            photoId: 'GCP_P1',
+            filename: 'DJI_0001.JPG',
+            waypointIndex: 0,
+            actual: { lat: 41.3215, lon: -88.9950, altAgl: 30, gimbalPitch: -90, heading: 0 },
+            gsd: { gsdCm: 0.9 },
+            detectedTags: [
+              {
+                family: 'aruco_4x4',
+                id: 0,
+                subpixelRefined: true,
+                center: { x: 2016.25, y: 1512.5, u: 0.5, v: 0.5 },
+                corners: [
+                  { x: 1990, y: 1486, u: 0.493, v: 0.491 },
+                  { x: 2042, y: 1486, u: 0.506, v: 0.491 },
+                  { x: 2042, y: 1538, u: 0.506, v: 0.508 },
+                  { x: 1990, y: 1538, u: 0.493, v: 0.508 }
+                ],
+                rotationDeg: 0,
+                pnpPose: { reprojErrorPx: 0.34, reprojErrorCm: 0.31, slantDistanceM: 30.2 },
+                matchedGcp: { code: 'GCP-00', role: 'gcp', lat: 41.3215, lon: -88.9950, alt: 145.0, variancePx: 0.34, varianceCm: 0.31 }
+              }
+            ],
+            gcpVerified: true
+          },
+          {
+            photoId: 'GCP_P2',
+            filename: 'DJI_0002.JPG',
+            waypointIndex: 1,
+            actual: { lat: 41.3218, lon: -88.9946, altAgl: 30, gimbalPitch: -90, heading: 0 },
+            gsd: { gsdCm: 0.9 },
+            detectedTags: []
+          }
+        ];
+
+        FlightDiagnostics.flightPhotos = syntheticPhotos;
+        FlightDiagnostics.flightPhotosFlightId = 'active-mission';
+        FlightDiagnostics.selectedFlightId = 'active-mission';
+        FlightDiagnostics.fiducialPanelVisible = true;
+        FlightDiagnostics.fiducialSummary = { engine: 'opencv-aruco-solvepnp' };
+        FlightDiagnostics.open('photos');
+        FlightDiagnostics.renderInspectionPhotosUI();
+
+        const bar = document.getElementById('diag-gcp-results-bar');
+        const barVisible = Boolean(bar && !bar.classList.contains('hidden'));
+        const tagsText = document.getElementById('diag-gcp-tags-count')?.textContent || '';
+        const matchedText = document.getElementById('diag-gcp-matched-count')?.textContent || '';
+        const pnpText = document.getElementById('diag-gcp-pnp-rms')?.textContent || '';
+
+        // Test GCP filter button
+        const gcpFilterBtn = document.querySelector('#diag-photos-filter-group button[data-filter="gcp"]');
+        if (gcpFilterBtn) gcpFilterBtn.click();
+        const filteredCardsCount = document.querySelectorAll('#diag-photos-grid .diag-photo-card').length;
+        const cardHasGcpChip = Boolean(document.querySelector('#diag-photos-grid .diag-photo-gcp-chip'));
+
+        // Test WebODM gcp_list.txt export content
+        const gcpTxt = FlightDiagnostics.downloadWebOdmGcpListTxt();
+
+        // Test Photo Inspector solvePnP drawer display
+        PhotoInspector.open(syntheticPhotos[0], null, syntheticPhotos);
+        const drawerHtml = document.getElementById('detected-tags-list')?.innerHTML || '';
+        PhotoInspector.close();
+        FlightDiagnostics.close();
+
+        return {
+          barVisible,
+          tagsText,
+          matchedText,
+          pnpText,
+          filteredCardsCount,
+          cardHasGcpChip,
+          gcpTxt,
+          hasPnpInDrawer: drawerHtml.includes('solvePnP RMS: 0.34px')
+        };
+      });
+
+      assert.strictEqual(result.barVisible, true, '#diag-gcp-results-bar must be visible');
+      assert.ok(result.tagsText.includes('1 Tags'), `Expected 1 Tags in banner, got: ${result.tagsText}`);
+      assert.ok(result.matchedText.includes('1 GCP Obs'), `Expected 1 GCP Obs in banner, got: ${result.matchedText}`);
+      assert.ok(result.pnpText.includes('0.34px'), `Expected solvePnP RMS 0.34px in banner, got: ${result.pnpText}`);
+      assert.strictEqual(result.filteredCardsCount, 1, 'GCP filter must show only the 1 photo with detected tags');
+      assert.strictEqual(result.cardHasGcpChip, true, 'Photo card must display .diag-photo-gcp-chip');
+      assert.ok(result.gcpTxt.startsWith('EPSG:4326\n'), 'WebODM gcp_list.txt must start with EPSG:4326');
+      assert.ok(result.gcpTxt.includes('DJI_0001.JPG GCP-00'), 'WebODM gcp_list.txt must include DJI_0001.JPG GCP-00');
+      assert.strictEqual(result.hasPnpInDrawer, true, 'PhotoInspector drawer must display solvePnP RMS');
+    });
+  });
+
+  describe('v1.255.0 Direct NodeODM / WebODM REST Client & Auto GeoTIFF Import E2E (Issue #308)', () => {
+    test('Desktop (1366x768) & Mobile Touch (412x915): NodeODM panel, Docker/Security helper drawer, SSE progress bar, and Auto Orthomosaic projection', async () => {
+      const indexPath = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+      if (!page.url() || page.url() === 'about:blank') {
+        await page.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+      }
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 15000 });
+
+      // 1. Desktop Web Context verification
+      const desktopRes = await page.evaluate(async () => {
+        localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+        const disc = document.getElementById('disclaimer-modal');
+        if (disc) disc.classList.add('hidden');
+
+        FlightDiagnostics.open('photos');
+        const openBtn = document.getElementById('diag-btn-nodeodm-panel');
+        const panel = document.getElementById('diag-nodeodm-panel');
+        const helpBtn = document.getElementById('diag-btn-nodeodm-help');
+        const helpDrawer = document.getElementById('diag-nodeodm-helper-drawer');
+
+        if (openBtn) openBtn.click();
+        const panelVisible = Boolean(panel && !panel.classList.contains('hidden'));
+
+        if (helpBtn) helpBtn.click();
+        const helperVisible = Boolean(helpDrawer && !helpDrawer.classList.contains('hidden'));
+        const helperHasDocker = Boolean(helpDrawer && helpDrawer.textContent.includes('opendronemap/nodeodm'));
+
+        // Simulate SSE nodeodm-progress and nodeodm-complete events
+        FlightDiagnostics.onNodeOdmProgress({
+          progress: 65,
+          status: 'running',
+          stage: 'NodeODM processing SfM / MVS / Ortho (65%)...'
+        });
+        const pct65 = document.getElementById('diag-nodeodm-progress-text')?.textContent || '';
+
+        const dummyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+        await FlightDiagnostics.onNodeOdmComplete({
+          success: true,
+          engine: 'OpenDroneMap / NodeODM',
+          mode: 'simulated',
+          photoCount: 12,
+          hasGcpList: true,
+          gcpObservationCount: 4,
+          bounds: [[41.3205, -88.9965], [41.3225, -88.9935]],
+          previewUrl: dummyPng,
+          imageUrl: dummyPng,
+          assets: {}
+        });
+
+        const outputsVisible = !document.getElementById('diag-nodeodm-outputs-row')?.classList.contains('hidden');
+        const orthoPillVisible = !document.getElementById('map-ortho-overlay-pill')?.classList.contains('hidden');
+
+        FlightDiagnostics.toggleNodeOdmPanel(false);
+        FlightDiagnostics.close();
+
+        return { panelVisible, helperVisible, helperHasDocker, pct65, outputsVisible, orthoPillVisible };
+      });
+
+      assert.strictEqual(desktopRes.panelVisible, true, 'Desktop: #diag-nodeodm-panel must open on click');
+      assert.strictEqual(desktopRes.helperVisible, true, 'Desktop: #diag-nodeodm-helper-drawer must expand on click');
+      assert.strictEqual(desktopRes.helperHasDocker, true, 'Desktop: Helper drawer must show opendronemap/nodeodm Docker command');
+      assert.strictEqual(desktopRes.pct65, '65%', 'Desktop: SSE nodeodm-progress must update progress text to 65%');
+      assert.strictEqual(desktopRes.outputsVisible, true, 'Desktop: Deliverables action strip must show after nodeodm-complete');
+      assert.strictEqual(desktopRes.orthoPillVisible, true, 'Desktop: Auto-imported Orthomosaic must show 2D map overlay HUD pill');
+
+      // 2. Mobile / Android Touch Context (412x915, hasTouch: true)
+      const mobileCtx = await browser.newContext({
+        viewport: { width: 412, height: 915 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+      });
+      try {
+        const mPage = await mobileCtx.newPage();
+        await mPage.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+        await mPage.waitForFunction(() => typeof window.L !== 'undefined' && typeof FlightDiagnostics !== 'undefined', { timeout: 25000 });
+        const mobileRes = await mPage.evaluate(() => {
+          localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+          const disc = document.getElementById('disclaimer-modal');
+          if (disc) disc.classList.add('hidden');
+          FlightDiagnostics.open('photos');
+          const btn = document.getElementById('diag-btn-nodeodm-panel');
+          if (btn) btn.click();
+          const panel = document.getElementById('diag-nodeodm-panel');
+          const opened = Boolean(panel && !panel.classList.contains('hidden'));
+          const helpBtn = document.getElementById('diag-btn-nodeodm-help');
+          if (helpBtn) helpBtn.click();
+          const helpOpened = Boolean(!document.getElementById('diag-nodeodm-helper-drawer')?.classList.contains('hidden'));
+          const dismissBtn = document.getElementById('diag-nodeodm-dismiss-btn');
+          if (dismissBtn) dismissBtn.click();
+          const closed = Boolean(panel && panel.classList.contains('hidden'));
+          return { opened, helpOpened, closed };
+        });
+        assert.strictEqual(mobileRes.opened, true, 'Mobile Touch: NodeODM panel must open cleanly');
+        assert.strictEqual(mobileRes.helpOpened, true, 'Mobile Touch: Setup & Docker Helper drawer must open cleanly');
+        assert.strictEqual(mobileRes.closed, true, 'Mobile Touch: NodeODM panel must close cleanly');
+      } finally {
+        await mobileCtx.close();
+      }
+    });
+  });
 });

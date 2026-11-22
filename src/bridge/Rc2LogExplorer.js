@@ -693,6 +693,8 @@ async function executeMediaPull() {
 
     const scanTagsCheck = document.getElementById('ingest-scan-tags');
     const scanTags = Boolean(scanTagsCheck ? scanTagsCheck.checked : true);
+    const triageQualityCheck = document.getElementById('ingest-triage-quality');
+    const triageQuality = Boolean(triageQualityCheck ? triageQualityCheck.checked : true);
     const extractWireframeCheck = document.getElementById('ingest-extract-wireframe');
     const extractWireframe = Boolean(extractWireframeCheck ? extractWireframeCheck.checked : true);
     const quickStitchCheck = document.getElementById('ingest-quick-stitch');
@@ -756,6 +758,7 @@ async function executeMediaPull() {
         filterByGeo: Boolean(filterGeoCheck ? (filterGeoCheck.checked && bounds) : Boolean(bounds)),
         deleteFromDrone: shouldDeleteFromDrone,
         scanTags: scanTags,
+        triageQuality: triageQuality,
         extractWireframe: extractWireframe,
         quickStitch: quickStitch,
         timeWindow,
@@ -771,6 +774,10 @@ async function executeMediaPull() {
     if (progPct) progPct.textContent = '100%';
 
     let statusMsg = `Completed! ${data.totalPhotos || 0} photos ingested.`;
+    if (data.manifest && data.manifest.triageSummary) {
+      const ts = data.manifest.triageSummary;
+      statusMsg += ` (🔍 Triage: ${ts.pass || 0} pass, ${ts.flagged || 0} flagged)`;
+    }
     if (data.wireframe && data.wireframe.count > 0) {
       statusMsg += ` (🏗️ ${data.wireframe.count} 3D wireframe lines)`;
     }

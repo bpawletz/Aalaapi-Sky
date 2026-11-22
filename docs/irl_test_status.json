@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "lastUpdated": "2026-11-18T13:54:09.586Z",
-  "currentAppVersion": "1.251.5",
+  "lastUpdated": "2026-11-22T12:55:13.100Z",
+  "currentAppVersion": "1.255.0",
   "masterIssueUrl": "https://github.com/bpawletz/Aalaapi-Sky/issues/202",
   "legalDisclaimer": "LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER (\"THE LEGALIZE\"): An \"IRL Verified\" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.",
   "wpmlCompilerHash": "eb2417f42275",
@@ -1564,6 +1564,91 @@
     }
   },
   "releasePlans": [
+    {
+      "id": "rel-1.255.0-308",
+      "version": "1.255.0",
+      "issueNumber": 308,
+      "title": "Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import",
+      "date": "2026-11-22",
+      "affectedPatterns": [
+        "single",
+        "double",
+        "fiducial-markers"
+      ],
+      "status": "PENDING_IRL_TEST",
+      "steps": [
+        {
+          "label": "Launch local NodeODM container on port 3000 and probe connection from Flight Diagnostics (#diag-btn-nodeodm-probe)",
+          "checked": false
+        },
+        {
+          "label": "Submit non-quarantined survey photos with auto-detected gcp_list.txt via /task/new and verify live SSE progress bar updates",
+          "checked": false
+        },
+        {
+          "label": "Confirm finished GeoTIFF Orthomosaic projects onto the 2D Leaflet map with accurate bounds and opacity slider",
+          "checked": false
+        },
+        {
+          "label": "Confirm finished DTM/DSM GeoTIFF auto-imports into ElevationService and drives Terrain Following altitudes",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "id": "rel-1.254.0",
+      "version": "1.254.0",
+      "issueNumber": null,
+      "title": "Release v1.254.0 Update",
+      "date": "2026-11-21",
+      "affectedPatterns": [],
+      "status": "PENDING_IRL_TEST",
+      "steps": [
+        {
+          "label": "Export test mission KMZ/WPML at synthetic rural coordinates `[41.3215, -88.9950]` and verify clean import into DJI Fly / RC 2.",
+          "checked": false
+        },
+        {
+          "label": "Verify takeoff, climb to target AGL, and Waypoint 1 entry transition accuracy (±2.0m).",
+          "checked": false
+        },
+        {
+          "label": "Verify modified flight pattern / feature behavior matches expected 3D trajectory, heading, and gimbal pitch.",
+          "checked": false
+        },
+        {
+          "label": "Run post-flight telemetry log analysis (`npm run irl:analyze`) and confirm all 6 phases pass within tolerance.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "id": "rel-1.253.0-309",
+      "version": "1.253.0",
+      "issueNumber": 309,
+      "title": "DJI XMP DewarpData Intrinsics & RTK Precision Metadata Parser",
+      "date": "2026-11-21",
+      "affectedPatterns": [
+        "single",
+        "double",
+        "orbit"
+      ],
+      "status": "PENDING_IRL_TEST",
+      "steps": [
+        {
+          "label": "Capture a nadir or oblique DJI survey photo with embedded XMP DewarpData and RTK tags",
+          "checked": false
+        },
+        {
+          "label": "Ingest photo via Companion Bridge and verify Dewarp f=...px and RTK status display in Photo Inspector",
+          "checked": false
+        },
+        {
+          "label": "Export COLMAP cameras.txt and Nerfstudio transforms.json and confirm calibrated fx/fy/cx/cy and distortion coefficients match XMP DewarpData",
+          "checked": false
+        }
+      ]
+    },
     {
       "id": "rel-1.251.5",
       "version": "1.251.5",

@@ -412,6 +412,89 @@ class BasePlatformAdapter {
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
   }
+
+  // ─── 10. OpenCV Image Quality, Blur & Feature Density Triage Gate (Issue #304) ─
+  async runPhotoTriage(payload, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/triage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async setPhotoQuarantine(payload, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/triage/quarantine`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 11. OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector (Issue #303) ──────
+  async runFiducialDetection(payload, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/fiducials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async getFiducialDetectionReport(missionUuid, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/fiducials?missionUuid=${encodeURIComponent(missionUuid)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 12. Direct NodeODM / WebODM REST Client (Issue #308) ───────────────────
+  async probeNodeOdmServer(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const q = options.nodeodmUrl ? `?url=${encodeURIComponent(options.nodeodmUrl)}` : '';
+    const res = await fetch(`${apiBase}/api/process/nodeodm/info${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async submitNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/task`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async getNodeOdmTaskStatus(missionUuid, apiBase = 'http://127.0.0.1:8765') {
+    const q = missionUuid ? `?missionUuid=${encodeURIComponent(missionUuid)}` : '';
+    const res = await fetch(`${apiBase}/api/process/nodeodm/task${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
 }
 
 if (typeof window !== 'undefined') {

@@ -311,15 +311,18 @@ function renderFrame(state, options = {}) {
     lines.push(ANSI.gray + '─'.repeat(cols) + ANSI.reset);
     lines.push(`${ANSI.bold}Interactive Keys:${ANSI.reset}`);
     lines.push(`  ${ANSI.yellow}[l]${ANSI.reset} Toggle live logs view         ${ANSI.yellow}[h]${ANSI.reset} Toggle this help screen`);
+    lines.push(`  ${ANSI.yellow}[b]${ANSI.reset} Toggle BLE Remote ID scanner  ${ANSI.yellow}[w]${ANSI.reset} Toggle Wi-Fi Remote ID scanner`);
+    lines.push(`  ${ANSI.yellow}[p]${ANSI.reset} Toggle Passive/Active RF mode ${ANSI.yellow}[c]${ANSI.reset} Reset request counters`);
     lines.push(`  ${ANSI.yellow}[s]${ANSI.reset} Probe RC 2 status             ${ANSI.yellow}[a]${ANSI.reset} Probe ADS-B airspace status`);
     lines.push(`  ${ANSI.yellow}[m]${ANSI.reset} Probe map tile cache          ${ANSI.yellow}[r]${ANSI.reset} Probe Remote ID radar`);
-    lines.push(`  ${ANSI.yellow}[f]${ANSI.reset} List cached flight logs       ${ANSI.yellow}[c]${ANSI.reset} Reset request counters`);
-    lines.push(`  ${ANSI.yellow}[q]${ANSI.reset} Quit bridge process`);
+    lines.push(`  ${ANSI.yellow}[f]${ANSI.reset} List cached flight logs       ${ANSI.yellow}[q]${ANSI.reset} Quit bridge process`);
     lines.push('');
     lines.push(`${ANSI.bold}Core API Endpoints:${ANSI.reset}`);
     lines.push(`  ${ANSI.green}GET  /${ANSI.reset}                     Aalaapi Sky Web Application`);
     lines.push(`  ${ANSI.green}GET  /api/status${ANSI.reset}              Controller connection & status`);
     lines.push(`  ${ANSI.cyan}GET  /api/status/stream${ANSI.reset}       SSE companion push stream`);
+    lines.push(`  ${ANSI.green}GET  /api/scanners/status${ANSI.reset}     BLE & Wi-Fi RF scanner state & safety profile`);
+    lines.push(`  ${ANSI.green}POST /api/scanners/control${ANSI.reset}    Toggle BLE/Wi-Fi scanners or Passive/Active mode`);
     lines.push(`  ${ANSI.green}GET  /api/proxy/tile${ANSI.reset}          Map tile cache proxy`);
     lines.push(`  ${ANSI.green}POST /api/sync${ANSI.reset}                KMZ sync to RC 2`);
     lines.push(`  ${ANSI.cyan}GET  /api/airspace/stream${ANSI.reset}     SSE ADS-B airspace stream`);
@@ -436,6 +439,31 @@ function renderFrame(state, options = {}) {
   const rtmpUrlLine = `${ANSI.bold}RTMP URL${ANSI.reset}  ${ANSI.yellow}${ANSI.bold}${primaryRtmpUrl}${ANSI.reset}   ${rtmpStatusDetail}`;
   lines.push(padRight(` ${rtmpUrlLine}`, cols));
 
+  // Line 9c: RF Scanners Status & Controls (BLE / Wi-Fi / Safe Mode / Adapter Guard)
+  const sc = state.scanners || {};
+  const bleInfo = sc.ble || { active: false, mode: 'passive', packets: 0 };
+  const wifiInfo = sc.wifi || { active: false, mode: 'passive', intervalMs: 15000, packets: 0 };
+  const bleModeLabel = bleInfo.mode === 'active'
+    ? `Active${bleInfo.extended ? '+Ext' : ''}!`
+    : 'Passive';
+  const bleStr = bleInfo.active
+    ? `${bleInfo.mode === 'active' ? ANSI.yellow : ANSI.green}ON (${bleModeLabel}, ${bleInfo.packets || 0} pkts)${ANSI.reset}`
+    : (bleInfo.pending ? `${ANSI.cyan}STAGGERED${ANSI.reset}` : `${ANSI.gray}OFF${ANSI.reset}`);
+
+  const wifiSec = Math.round((wifiInfo.intervalMs || 15000) / 1000);
+  const wifiModeLabel = wifiInfo.mode === 'active' ? `Active! ${wifiSec}s` : `Passive ${wifiSec}s`;
+  const wifiStr = wifiInfo.active
+    ? `${wifiInfo.mode === 'active' ? ANSI.yellow : ANSI.green}ON (${wifiModeLabel}, ${wifiInfo.packets || 0} pkts)${ANSI.reset}`
+    : (wifiInfo.pending ? `${ANSI.cyan}STAGGERED${ANSI.reset}` : `${ANSI.gray}OFF${ANSI.reset}`);
+
+  const badges = [];
+  if (sc.safeMode) badges.push(`${ANSI.cyan}[SAFE MODE]${ANSI.reset}`);
+  if (sc.guardLabel) badges.push(`${ANSI.yellow}[${sc.guardLabel}]${ANSI.reset}`);
+  const badgeSuffix = badges.length > 0 ? `   ${badges.join(' ')}` : '';
+
+  const scannerLine = `${ANSI.bold}RF SCANNERS${ANSI.reset} BLE: ${bleStr}   Wi-Fi: ${wifiStr}${badgeSuffix}`;
+  lines.push(padRight(` ${scannerLine}`, cols));
+
   // Line 10: Tile Cache Stats
   const tc = state.tileCache || { totalFiles: 0, sizeMb: 0, maxMb: 2048, hitRatePercent: 0, evictions: 0, bypassCount: 0 };
   const tcRatio = tc.maxMb > 0 ? tc.sizeMb / tc.maxMb : 0;
@@ -472,7 +500,7 @@ function renderFrame(state, options = {}) {
   lines.push(ANSI.gray + '─'.repeat(cols) + ANSI.reset);
 
   // Line 22: Footer / Key hints
-  const footer = `${ANSI.yellow}[l]${ANSI.reset} logs  ${ANSI.yellow}[h]${ANSI.reset} help  ${ANSI.yellow}[s][a][m][r][f]${ANSI.reset} probes  ${ANSI.yellow}[c]${ANSI.reset} reset & realign  ${ANSI.yellow}[q]${ANSI.reset} quit`;
+  const footer = `${ANSI.yellow}[l]${ANSI.reset} logs  ${ANSI.yellow}[h]${ANSI.reset} help  ${ANSI.yellow}[b]${ANSI.reset} BLE  ${ANSI.yellow}[w]${ANSI.reset} Wi-Fi  ${ANSI.yellow}[p]${ANSI.reset} passive/active  ${ANSI.yellow}[s][a][m][r][f]${ANSI.reset} probes  ${ANSI.yellow}[c]${ANSI.reset} reset  ${ANSI.yellow}[q]${ANSI.reset} quit`;
   lines.push(padRight(` ${footer}`, cols));
 
   return lines.map(l => l + ANSI.clearLine).join('\n');
@@ -502,6 +530,12 @@ class Dashboard {
     this.getAdsbStatus = options.getAdsbStatus || (() => ({ connected: false, tcpPort: 30003, activeAircraftCount: 0 }));
     this.getRemoteIdStatus = options.getRemoteIdStatus || (() => ({ activeCount: 0 }));
     this.getRtmpStatus = options.getRtmpStatus || (() => null);
+    this.getScannerStatus = options.getScannerStatus || (() => ({
+      safeMode: false,
+      guardLabel: null,
+      ble: { active: false, pending: false, mode: 'passive', extended: false, packets: 0 },
+      wifi: { active: false, pending: false, mode: 'passive', intervalMs: 15000, packets: 0 }
+    }));
     this.getTileCacheStats = options.getTileCacheStats || (() => ({ totalFiles: 0, sizeMb: 0, maxSizeMb: 2048, hitRatePercent: 0, lruPruneCount: 0, bypassCount: 0 }));
     this.getClientCounts = options.getClientCounts || (() => ({ sseTotal: 0, sseStatus: 0, sseUnified: 0, sseAirspace: 0, sseRemoteId: 0, mcpCount: 0 }));
   }
@@ -580,6 +614,7 @@ class Dashboard {
         evictions: tcStats.lruPruneCount || tcStats.evictions || 0,
         bypassCount: tcStats.bypassCount || 0
       },
+      scanners: this.getScannerStatus(),
       clients: cliStats
     };
 

@@ -263,6 +263,21 @@ const Platform = {
   },
   discoverCompanionBridges(timeoutMs, apiBase) {
     return PlatformManager.getAdapter().discoverCompanionBridges(timeoutMs, apiBase);
+  },
+  probeNodeOdmServer(options, apiBase) {
+    return PlatformManager.getAdapter().probeNodeOdmServer(options, apiBase);
+  },
+  saveNodeOdmConfig(payload, apiBase) {
+    return PlatformManager.getAdapter().saveNodeOdmConfig(payload, apiBase);
+  },
+  submitNodeOdmTask(payload, apiBase) {
+    return PlatformManager.getAdapter().submitNodeOdmTask(payload, apiBase);
+  },
+  getNodeOdmTaskStatus(missionUuid, apiBase) {
+    return PlatformManager.getAdapter().getNodeOdmTaskStatus(missionUuid, apiBase);
+  },
+  cancelNodeOdmTask(payload, apiBase) {
+    return PlatformManager.getAdapter().cancelNodeOdmTask(payload, apiBase);
   }
 };
 

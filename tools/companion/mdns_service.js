@@ -290,6 +290,17 @@ class DnsPacket {
 }
 
 /**
+ * Helper to determine if an ADS-B host refers to the local machine.
+ * Only locally-hosted SBS/dump1090 daemons should be advertised over Bonjour (mDNS).
+ * Remote hosts (e.g. a dedicated Pi/readsb feeder) advertise themselves directly.
+ */
+function isLocalAdsbHost(host) {
+  if (!host || typeof host !== 'string') return true;
+  const h = host.trim().toLowerCase();
+  return h === '' || h === '127.0.0.1' || h === 'localhost' || h === '::1';
+}
+
+/**
  * Helper to discover all external IPv4 LAN IP addresses.
  */
 function getLocalIpv4Addresses() {
@@ -358,6 +369,8 @@ class MdnsService extends EventEmitter {
       }
     }
 
+    const advertiseLocalAdsb = Boolean(this.adsbEnabled && isLocalAdsbHost(this.adsbHost));
+
     // 2. DNS-SD General Service Enumerator (_services._dns-sd._udp.local)
     const services = [
       '_aalaapi-sky._tcp.local',
@@ -366,7 +379,7 @@ class MdnsService extends EventEmitter {
       '_mcp._tcp.local'
     ];
     if (this.hasHttps) services.push('_https._tcp.local');
-    if (this.adsbEnabled) {
+    if (advertiseLocalAdsb) {
       services.push('_dump1090._tcp.local');
       services.push('_sbs._tcp.local');
     }
@@ -395,8 +408,8 @@ class MdnsService extends EventEmitter {
         httpPort: String(this.port),
         httpsPort: this.hasHttps ? String(this.httpsPort) : '',
         rtmpPort: String(this.rtmpPort),
-        sbsPort: this.adsbEnabled ? String(this.adsbPort) : '',
-        sbsHost: this.adsbEnabled ? this.adsbHost : '',
+        sbsPort: advertiseLocalAdsb ? String(this.adsbPort) : '',
+        sbsHost: advertiseLocalAdsb ? fqdn : '',
         mcp: '/api/mcp/sse',
         stream: '/api/stream'
       }
@@ -477,8 +490,9 @@ class MdnsService extends EventEmitter {
     });
 
     // 8. ADS-B / dump1090 BaseStation SBS-1 Service (_dump1090._tcp.local & _sbs._tcp.local)
-    if (this.adsbEnabled) {
-      const adsbTargetHost = (this.adsbHost === '127.0.0.1' || this.adsbHost === 'localhost') ? fqdn : this.adsbHost;
+    // Only advertise when explicitly enabled AND hosted locally (never re-advertise remote/stale IPs)
+    if (advertiseLocalAdsb) {
+      const adsbTargetHost = fqdn;
       const sbsInstFqdn = `dump1090 SBS (${this.hostname})._sbs._tcp.local`;
       records.push({ name: '_sbs._tcp.local', type: RR_TYPE.PTR, cacheFlush: false, ttl, data: sbsInstFqdn });
       records.push({
@@ -729,21 +743,11 @@ class MdnsService extends EventEmitter {
     const timeoutMs = options.timeoutMs || 1500;
 
     return new Promise((resolve) => {
-      let client = null;
-      try {
-        client = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-      } catch (err) {
-        return resolve([]);
-      }
-
       const discovered = new Map(); // instanceName -> details object
+      const sockets = [];
+      let settled = false;
 
-      client.on('error', () => {
-        try { client.close(); } catch (_) {}
-        resolve(Array.from(discovered.values()));
-      });
-
-      client.on('message', (msg, rinfo) => {
+      const handleMessage = (msg, rinfo) => {
         const packet = DnsPacket.parse(msg);
         if (!packet || !packet.isResponse) return;
 
@@ -782,38 +786,81 @@ class MdnsService extends EventEmitter {
 
           discovered.set(instName, entry);
         }
+      };
+
+      const queryPacket = new DnsPacket({
+        flags: 0x0000,
+        questions: [
+          { name: serviceType, type: RR_TYPE.PTR, class: CLASS_IN }
+        ]
       });
+      const queryBuf = queryPacket.encode();
 
-      client.bind(0, () => {
+      const lanNets = getLocalIpv4Addresses();
+      // Create one socket per LAN IPv4 interface (prevents Windows/WSL/VPN multi-homed
+      // routing from sending multicast queries out the wrong virtual adapter), plus a
+      // default wildcard socket for loopback/local responders.
+      const bindTargets = [
+        ...lanNets.map(n => n.address).filter(Boolean),
+        null
+      ];
+
+      for (const bindAddr of bindTargets) {
+        let sock = null;
         try {
-          client.setMulticastTTL(255);
-          client.setMulticastLoopback(true);
-        } catch (_) {}
-
-        // Send query question
-        const queryPacket = new DnsPacket({
-          flags: 0x0000,
-          questions: [
-            { name: serviceType, type: RR_TYPE.PTR, class: CLASS_IN }
-          ]
+          sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+        } catch (_) {
+          continue;
+        }
+        sockets.push(sock);
+        sock.on('error', () => {
+          try { sock.close(); } catch (_) {}
         });
-        const queryBuf = queryPacket.encode();
+        sock.on('message', handleMessage);
+
+        const onBound = () => {
+          try {
+            sock.setMulticastTTL(255);
+            sock.setMulticastLoopback(true);
+            if (bindAddr) {
+              sock.setMulticastInterface(bindAddr);
+            }
+          } catch (_) {}
+
+          try {
+            sock.send(queryBuf, 0, queryBuf.length, MDNS_PORT, MDNS_MULTICAST_IPV4, () => {});
+            if (!bindAddr) {
+              sock.send(queryBuf, 0, queryBuf.length, MDNS_PORT, '127.0.0.1', () => {});
+            } else if (bindAddr !== '127.0.0.1') {
+              sock.send(queryBuf, 0, queryBuf.length, MDNS_PORT, bindAddr, () => {});
+            }
+          } catch (_) {}
+        };
 
         try {
-          client.send(queryBuf, 0, queryBuf.length, MDNS_PORT, MDNS_MULTICAST_IPV4, () => {});
-          client.send(queryBuf, 0, queryBuf.length, MDNS_PORT, '127.0.0.1', () => {});
-          for (const net of getLocalIpv4Addresses()) {
-            if (net.address && net.address !== '127.0.0.1') {
-              try { client.send(queryBuf, 0, queryBuf.length, MDNS_PORT, net.address, () => {}); } catch (_) {}
-            }
+          if (bindAddr) {
+            sock.bind(0, bindAddr, onBound);
+          } else {
+            sock.bind(0, onBound);
           }
-        } catch (_) {}
+        } catch (_) {
+          try { sock.close(); } catch (__) {}
+        }
+      }
 
-        setTimeout(() => {
-          try { client.close(); } catch (_) {}
-          resolve(Array.from(discovered.values()));
-        }, timeoutMs);
-      });
+      if (sockets.length === 0) {
+        return resolve([]);
+      }
+
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        for (const s of sockets) {
+          try { s.close(); } catch (_) {}
+        }
+        resolve(Array.from(discovered.values()));
+      }, timeoutMs);
+      if (timer.unref) timer.unref();
     });
   }
 
@@ -934,5 +981,6 @@ module.exports = {
   decodeDomainName,
   encodeTxtRecord,
   decodeTxtRecord,
-  getLocalIpv4Addresses
+  getLocalIpv4Addresses,
+  isLocalAdsbHost
 };

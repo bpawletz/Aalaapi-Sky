@@ -25,6 +25,10 @@ class BaseCompanionDriver {
     return false;
   }
 
+  detectSensitiveWirelessAdapters() {
+    return { detected: false, adapters: [], guardLabel: null };
+  }
+
   // ─── 1. MTP / ADB Controller File Transfer ──────────────────────────────────
   runMtpScript(_scriptContent, _timeoutMs = 45000) {
     return Promise.resolve({

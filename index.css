@@ -9334,3 +9334,92 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 .header-awake-btn:hover {
   filter: brightness(1.15) !important;
 }
+
+/* OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304) */
+.diag-photos-toolbar .btn-secondary,
+.diag-triage-results-bar .btn-secondary {
+  width: auto !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.diag-triage-results-bar.hidden {
+  display: none !important;
+}
+
+.diag-photo-card.is-quarantined {
+  opacity: 0.58;
+  border-color: rgba(244, 63, 94, 0.55) !important;
+  box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.35);
+}
+
+.diag-photo-card.is-quarantined img {
+  filter: grayscale(65%) contrast(0.9);
+}
+
+.diag-triage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.diag-triage-chip {
+  font-size: 0.63rem;
+  font-family: monospace;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.diag-triage-chip.pass {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.diag-triage-chip.warn {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.diag-triage-chip.fail {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.16);
+  font-weight: 700;
+}
+
+.diag-photo-quarantine-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  min-height: 28px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.8);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.diag-photo-quarantine-btn.is-quarantined {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+}
+
+.diag-photo-quarantine-btn:hover {
+  border-color: rgba(251, 146, 60, 0.6);
+  color: #fed7aa;
+}

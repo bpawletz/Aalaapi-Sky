@@ -3536,6 +3536,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('nodeodm-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onNodeOdmProgress === 'function') {
+          FlightDiagnostics.onNodeOdmProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('nodeodm-complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onNodeOdmComplete === 'function') {
+          FlightDiagnostics.onNodeOdmComplete(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {
@@ -16128,47 +16146,25 @@ const AdsbAirspaceManager = {
 
     // Case 2: Bridge has a custom remote host, but browser local state is default/localhost (e.g. fresh browser session or cleared storage)
 
-
-
     const isBridgeCustom = bridgeHost && bridgeHost !== '127.0.0.1' && bridgeHost !== 'localhost';
-
-
 
     if (isBridgeCustom && !isLocalCustom) {
 
-
-
       this.serverHost = bridgeHost;
-
-
 
       this.serverPort = bridgePort;
 
-
-
       this.saveSettings();
-
-
 
       const hostInput = typeof document !== 'undefined' ? document.getElementById('adsb-host-input') : null;
 
-
-
       const portInput = typeof document !== 'undefined' ? document.getElementById('adsb-port-input') : null;
-
-
 
       const isEditingInputs = typeof document !== 'undefined' && (document.activeElement === hostInput || document.activeElement === portInput);
 
-
-
       if (hostInput && !isEditingInputs) hostInput.value = bridgeHost;
 
-
-
       if (portInput && !isEditingInputs) portInput.value = bridgePort;
-
-
 
     }
 
@@ -23678,11 +23674,15 @@ const AdsbAirspaceManager = {
 
               const sHost = s.host || s.address || 'aalaapi-sky.local';
 
+              const sAddr = (s.address && s.address !== sHost) ? s.address : '';
+
               const sPort = s.port || 30003;
+
+              const displayHost = sAddr ? (sHost + ' (' + sAddr + ')') : sHost;
 
               html += '<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 3px; padding: 2px 0; border-top: 1px solid rgba(255,255,255,0.08);">' +
 
-                '<span><b>' + (s.name || 'dump1090') + '</b> &mdash; <code>' + sHost + ':' + sPort + '</code></span>' +
+                '<span><b>' + (s.name || 'dump1090') + '</b> &mdash; <code>' + displayHost + ':' + sPort + '</code></span>' +
 
                 '<button type="button" class="btn-xs adsb-use-server-btn" data-host="' + sHost + '" data-port="' + sPort + '" style="padding: 1px 6px; font-size: 0.6rem; cursor: pointer; background: #22c55e; color: #fff; border: none; border-radius: 3px;">Use</button>' +
 

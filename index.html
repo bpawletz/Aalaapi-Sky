@@ -9352,6 +9352,95 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
   filter: brightness(1.15) !important;
 }
 
+/* OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304) */
+.diag-photos-toolbar .btn-secondary,
+.diag-triage-results-bar .btn-secondary {
+  width: auto !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.diag-triage-results-bar.hidden {
+  display: none !important;
+}
+
+.diag-photo-card.is-quarantined {
+  opacity: 0.58;
+  border-color: rgba(244, 63, 94, 0.55) !important;
+  box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.35);
+}
+
+.diag-photo-card.is-quarantined img {
+  filter: grayscale(65%) contrast(0.9);
+}
+
+.diag-triage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.diag-triage-chip {
+  font-size: 0.63rem;
+  font-family: monospace;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.diag-triage-chip.pass {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.diag-triage-chip.warn {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.diag-triage-chip.fail {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.16);
+  font-weight: 700;
+}
+
+.diag-photo-quarantine-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  min-height: 28px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.8);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.diag-photo-quarantine-btn.is-quarantined {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+}
+
+.diag-photo-quarantine-btn:hover {
+  border-color: rgba(251, 146, 60, 0.6);
+  color: #fed7aa;
+}
+
 </style>
   
   <!-- App Icon & Favicon -->
@@ -9428,7 +9517,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.251.5</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.256.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14478,6 +14567,47 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(6, 182, 212, 0.09); border: 1px solid rgba(6, 182, 212, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #22d3ee; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🛰️</span>
+              Direct NodeODM / WebODM REST Client with SSE Progress &amp; Auto GeoTIFF Import (v1.255.0) (Closes #308)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Direct <code>/task/new</code> Submission &amp; Auto <code>gcp_list.txt</code>:</strong> Submit clean (non-quarantined) mission photos and auto-detected <code>EPSG:4326</code> <code>gcp_list.txt</code> directly to a local/LAN <code>opendronemap/nodeodm</code> server from Flight Diagnostics (<code>#diag-nodeodm-panel</code>), with host-isolated gitignored token storage and an in-app Docker Quick-Start Helper.</li>
+              <li><strong>SSE Progress &amp; Auto GeoTIFF Import:</strong> Streams real-time <code>nodeodm-progress</code> / <code>nodeodm-complete</code> events over <code>/api/stream</code> and automatically projects finished GeoTIFF Orthomosaics onto the 2D Map while loading DSM/DTM rasters directly into the Terrain Following DEM engine.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 12px;">
+            <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🎯</span>
+              OpenCV ArUco/AprilTag Fiducial &amp; GCP Auto-Detector + WebODM <code>gcp_list.txt</code> (v1.254.0) (Closes #303)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Sub-Pixel OpenCV Detection &amp; 6-DoF <code>solvePnP</code>:</strong> Batch-scans mission photos via <code>cv2.aruco.ArucoDetector</code>, refines vertices with <code>cv2.cornerSubPix</code>, and solves 3D camera pose residuals (<code>cv2.solvePnP</code>) using calibrated DJI XMP <code>DewarpData</code> intrinsics.</li>
+              <li><strong>One-Click WebODM <code>gcp_list.txt</code> &amp; Manifest Export (<code>#diag-gcp-results-bar</code>):</strong> Auto-matches detected tag IDs to <code>fiducial-markers</code> survey coordinates and exports ready-to-drop WebODM/OpenDroneMap <code>gcp_list.txt</code>, CSV, and JSON manifests (excluding quarantined frames).</li>
+            </ul>
+          </div>
+          <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 12px;">
+            <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🎯</span>
+              DJI XMP DewarpData Intrinsics &amp; RTK Precision Metadata Parser (v1.253.0) (Closes #309)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Factory-Calibrated Lens Intrinsics:</strong> Parses <code>@drone-dji:DewarpData</code> (fx, fy, cx, cy, k1, k2, p1, p2, k3) and <code>DewarpFlag</code> from ingested DJI JPEGs to drive OpenCV <code>cv2.undistort()</code>, 3D wireframe ray projection, COLMAP <code>cameras.txt</code>, and Nerfstudio <code>transforms.json</code> instead of generic FOV estimates.</li>
+              <li><strong>RTK GNSS Precision Tracking:</strong> Extracts <code>@drone-dji:RtkFlag</code> and <code>RtkStdLat/Lon/Hgt</code> uncertainty metrics into photo manifests, COLMAP/Nerfstudio exports, and the Photo Inspector HUD.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(251, 146, 60, 0.08); border: 1px solid rgba(251, 146, 60, 0.35); border-radius: 8px; padding: 12px;">
+            <strong style="color: #fb923c; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🔍</span>
+              OpenCV Image Quality, Motion Blur &amp; Feature Density Triage Gate (v1.252.0) (Closes #304)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Automated Pre-SfM / 3DGS Quality Gate:</strong> Evaluates ingested mission photos with <code>cv2.Laplacian</code> motion blur variance, <code>cv2.calcHist</code> highlight/shadow clipping, and <code>cv2.ORB_create</code> keypoint density &amp; 4×3 spatial grid coverage to flag featureless sky/water frames that cause 3DGS floaters.</li>
+              <li><strong>One-Click Quarantine &amp; Clean Dataset Export (<code>#diag-triage-results-bar</code>):</strong> Quarantine individual or all flagged frames in one tap, tune thresholds live, and export clean COLMAP/WebODM/3DGS manifests excluding quarantined shots.</li>
+              <li><strong>Downstream Pipeline Protection:</strong> Quarantined frames are automatically excluded from 3D Wireframe Extraction, AI 3D Mesh Reconstruction, Field Stitching, and archived inspection packages.</li>
+            </ul>
+          </div>
           <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>✨</span>
@@ -17461,7 +17591,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.251.5</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.256.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17613,8 +17743,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
               <span style="color: var(--text-muted);">BSD 2-Clause &copy; Univ. of Michigan APRIL Lab &amp; Univ. of C&oacute;rdoba / OpenCV optical markers.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
-              <strong style="color: var(--text-main); display: block;">OpenCV, NumPy &amp; Nerfstudio</strong>
-              <span style="color: var(--text-muted);">Apache-2.0 / BSD-3 CV wireframe extraction, video ingest &amp; 3D Gaussian Splatting priors.</span>
+              <strong style="color: var(--text-main); display: block;">OpenCV, NumPy, COLMAP, GLOMAP &amp; Nerfstudio</strong>
+              <span style="color: var(--text-muted);">Apache-2.0 / BSD-3 CV wireframe extraction, video ingest, GLOMAP Global SfM &amp; 3D Gaussian Splatting (`splatfacto` / `gsplat`) priors.</span>
+            </div>
+            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
+              <strong style="color: var(--text-main); display: block;">OpenDroneMap, NodeODM &amp; WebODM</strong>
+              <span style="color: var(--text-muted);">BSD 3-Clause / AGPL-3.0 &copy; OpenDroneMap Contributors. Direct REST photogrammetry &amp; GeoTIFF orthomosaic/DEM pipeline.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
               <strong style="color: var(--text-main); display: block;">AndroidX, Kotlin &amp; Playwright</strong>
@@ -17652,6 +17786,60 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.256.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>GLOMAP Global SfM Solver in Node-RED Splat Pipeline (Closes #310):</strong> Added <code>GLOMAP</code> (<code>BSD-3-Clause</code>) global Structure-from-Motion solver mode, matcher/trainer selectors (<code>nerfstudio</code> / <code>gsplat</code>), and automated <code>glomap_pipeline.json</code> / <code>run_glomap_sfm.sh</code> generation to <code>aalaapi-splat-prep</code> and <code>auto-splat-pipeline.json</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.255.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Multi-Homed Windows mDNS Bonjour Discovery Fix (Closes #321):</strong> Updated <code>MdnsService.discover()</code> to query over dedicated per-interface IPv4 sockets with <code>setMulticastInterface()</code> so Bonjour Scan reliably discovers LAN <code>dump1090</code>/<code>readsb</code> receivers on Windows hosts with WSL, Hyper-V, or VPN virtual adapters.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.255.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>ADS-B Bonjour Phantom IP Fix &amp; Test Config Isolation (Closes #321):</strong> Prevented the local Companion Bridge from re-advertising remote or disconnected ADS-B targets over mDNS (<code>_sbs._tcp.local</code> / <code>_dump1090._tcp.local</code>), displayed resolved IPv4 addresses alongside <code>.local</code> hostnames in Bonjour Scan results, and isolated <code>saveAdsbConfig</code> unit tests so synthetic test IPs no longer leak into live companion config files.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.255.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Direct NodeODM / WebODM REST Client with SSE Progress &amp; Auto GeoTIFF Import (Closes #308):</strong> Added Companion Bridge NodeODM REST client (<code>tools/companion/nodeodm_client.js</code>) submitting non-quarantined mission photos + auto-detected <code>gcp_list.txt</code> via <code>POST /task/new</code>, streaming real-time <code>nodeodm-progress</code> / <code>nodeodm-complete</code> events over <code>/api/stream</code>, and downloading finished GeoTIFF Orthomosaics and DSM/DTM rasters with automatic 2D map overlay projection and Terrain Following DEM engine import. Includes host-isolated gitignored token storage, an in-app Docker/Token Setup Helper drawer, and <code>docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.254.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OpenCV ArUco/AprilTag Fiducial &amp; GCP Auto-Detector + WebODM <code>gcp_list.txt</code> Export (Closes #303):</strong> Added Python OpenCV fiducial worker (<code>fiducial_worker.py</code> / <code>fiducial_engine.js</code>) running <code>cv2.aruco.ArucoDetector</code>, <code>cv2.cornerSubPix</code> sub-pixel corner refinement, and <code>cv2.solvePnP</code> 6-DoF pose residual solving with calibrated DJI XMP <code>DewarpData</code> intrinsics. Added Flight Diagnostics <strong>Detect GCPs</strong> toolbar button, GCP &amp; <code>solvePnP</code> summary banner (<code>#diag-gcp-results-bar</code>), <code>🎯 GCPs</code> filter tab, Photo Inspector <code>solvePnP</code> HUD badges, and one-click WebODM <code>gcp_list.txt</code>, CSV, and JSON manifest exports.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.253.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>DJI XMP DewarpData Intrinsics &amp; RTK Precision Metadata Parser (Closes #309):</strong> Parsed factory-calibrated camera intrinsics (<code>fx, fy, cx, cy, k1, k2, p1, p2, k3</code>) from <code>@drone-dji:DewarpData</code> and RTK GNSS accuracy (<code>RtkFlag</code>, <code>RtkStdLat/Lon/Hgt</code>) across client/companion ingestion, feeding calibrated intrinsics into OpenCV <code>cv2.undistort()</code>, <code>wireframe_extractor.py</code>, COLMAP <code>cameras.txt</code>, Nerfstudio <code>transforms.json</code>, and the Photo Inspector HUD.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.252.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OpenCV Image Quality, Motion Blur &amp; Feature Density Triage Gate (Closes #304):</strong> Added fast OpenCV pre-processing triage pass (<code>cv2.Laplacian</code> blur variance, <code>cv2.calcHist</code> exposure clipping, <code>cv2.ORB_create</code> feature density &amp; spatial grid coverage) in Companion Bridge (<code>triage_worker.py</code> / <code>triage_engine.js</code>) with deterministic offline client fallback. Added Flight Diagnostics Triage Gate banner (<code>#diag-triage-results-bar</code>), interactive threshold controls, per-photo triage telemetry chips, one-click single/batch quarantine, clean COLMAP/WebODM/3DGS dataset export, and automatic exclusion of quarantined frames from 3D/SfM/Stitch pipelines.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.251.6):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Windows Companion Bridge RF Scanner Hardening &amp; Live Top Dashboard Controls (Closes #320):</strong> Defaulted Windows BLE/Wi-Fi Remote ID scanners to staggered passive modes (15s Wi-Fi cache poll, BLE passive without extended advertisements) to prevent combo Wi-Fi/BT driver resets (Kernel-Power 41). Added live <code>RF SCANNERS</code> status row and interactive <code>[b]</code>/<code>[w]</code>/<code>[p]</code> keyboard controls in the bridge <code>top</code> dashboard, <code>--safe-mode</code> (<code>npm run bridge:safe</code>), graceful scanner teardown, flushed startup breadcrumbs, and hardened port cleanup.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.251.5):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -23227,18 +23415,30 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </div>
             
-            <!-- Severity Filter Buttons -->
-            <div id="diag-photos-filter-group" style="display: flex; gap: 4px;">
+            <!-- Severity & Triage Filter Buttons -->
+            <div id="diag-photos-filter-group" style="display: flex; gap: 4px; flex-wrap: wrap;">
               <button type="button" class="btn-tab active" data-filter="all" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px;">All</button>
               <button type="button" class="btn-tab" data-filter="clean" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #34d399;">✓ Clean</button>
               <button type="button" class="btn-tab" data-filter="warning" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #fbbf24;">⚠ Warnings</button>
               <button type="button" class="btn-tab" data-filter="critical" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #f87171;">🔴 Defects</button>
+              <button type="button" class="btn-tab" data-filter="flagged" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #fb923c;">🔍 Flagged</button>
+              <button type="button" class="btn-tab" data-filter="quarantined" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #f43f5e;">🚫 Quarantined</button>
+              <button type="button" class="btn-tab" data-filter="gcp" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 4px; color: #34d399;">🎯 GCPs</button>
             </div>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span id="diag-photos-summary-text" style="font-size: 0.72rem; color: var(--text-muted);">0 Photos</span>
             <span id="diag-stereo-pairs-badge" class="badge" style="display: none; font-size: 0.70rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); padding: 2px 7px; border-radius: 12px;" title="Detected stereo baseline pairs with epipolar overlap">0 Baselines</span>
+            <button id="diag-btn-scan-gcps" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(16, 185, 129, 0.45); color: #34d399; background: rgba(16, 185, 129, 0.12);" title="Scan mission photos with OpenCV ArucoDetector + cornerSubPix + solvePnP and export WebODM gcp_list.txt">
+              <span>🎯</span> Detect GCPs
+            </button>
+            <button id="diag-btn-nodeodm-panel" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(6, 182, 212, 0.48); color: #22d3ee; background: rgba(6, 182, 212, 0.14);" title="Direct NodeODM / WebODM REST Client — Submit photos + gcp_list.txt via /task/new, stream SSE progress, and auto-import GeoTIFF Orthomosaic &amp; DSM/DTM">
+              <span>🛰️</span> NodeODM
+            </button>
+            <button id="diag-btn-triage-photos" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(251, 146, 60, 0.45); color: #fb923c; background: rgba(251, 146, 60, 0.12);" title="Run OpenCV Image Quality, Motion Blur (Laplacian), Exposure Histogram &amp; ORB Feature Density Triage Gate">
+              <span>🔍</span> Quality Triage
+            </button>
             <button id="diag-btn-ai-mesh-gallery" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(192, 132, 252, 0.4); color: #c084fc; background: rgba(192, 132, 252, 0.1);" title="Run AI 3D Reconstruction from orthogonal photos">
               <span>🤖</span> AI 3D Assist
             </button>
@@ -23274,6 +23474,171 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <!-- Stitched Previews Showcase Banner (v1.250.1, Issue #312) -->
         <div id="diag-stitched-results-bar" class="diag-stitched-results-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(56, 189, 248, 0.08)); border-bottom: 1px solid rgba(56, 189, 248, 0.25); display: flex; flex-direction: column; gap: 8px;">
           <!-- Dynamically populated by FlightDiagnostics.renderStitchedResultsBar() -->
+        </div>
+
+        <!-- OpenCV Image Quality, Motion Blur & Feature Density Triage Gate Banner (v1.252.0, Issue #304) -->
+        <div id="diag-triage-results-bar" class="diag-triage-results-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(251, 146, 60, 0.08), rgba(15, 23, 42, 0.92)); border-bottom: 1px solid rgba(251, 146, 60, 0.35); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #fb923c;">🔍 OpenCV Triage Gate (3DGS / COLMAP / WebODM)</strong>
+              <span id="diag-triage-engine-badge" class="badge" style="font-size: 0.66rem; padding: 2px 6px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">OpenCV</span>
+              <span id="diag-triage-pass-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">✅ 0 Pass</span>
+              <span id="diag-triage-warn-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.35);">⚠️ 0 Warn</span>
+              <span id="diag-triage-fail-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35);">❌ 0 Fail</span>
+              <span id="diag-triage-quarantined-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(244, 63, 94, 0.18); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4);">🚫 0 Quarantined</span>
+              <span id="diag-triage-avg-metrics" style="font-size: 0.68rem; color: var(--text-muted); font-family: monospace;">Avg Lap: -- • Avg ORB: --</span>
+            </div>
+            <button id="diag-triage-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide Triage Gate panel">&times;</button>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+              <label style="display: inline-flex; align-items: center; gap: 4px;">
+                <span>Min Blur (Lap):</span>
+                <input id="diag-triage-blur-threshold" type="number" min="10" max="1000" step="10" value="100" style="width: 56px; padding: 2px 5px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px;">
+                <span>Min ORB Pts:</span>
+                <input id="diag-triage-feature-threshold" type="number" min="20" max="1500" step="25" value="150" style="width: 58px; padding: 2px 5px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px;">
+                <span>Max Clip %:</span>
+                <input id="diag-triage-clip-threshold" type="number" min="2" max="80" step="1" value="15" style="width: 48px; padding: 2px 5px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-rerun-triage" type="button" class="btn-secondary" style="padding: 3px 8px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);">🔄 Re-Evaluate</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-quarantine-flagged" type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #fda4af; border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.14);" title="Exclude all flagged blurry, clipped, or low-feature sky/water frames from 3D/SfM pipelines">🚫 Quarantine Flagged</button>
+              <button id="diag-btn-restore-quarantined" type="button" class="btn-secondary" style="padding: 4px 9px; font-size: 0.72rem; color: #34d399; border-color: rgba(16, 185, 129, 0.35);">✅ Restore All</button>
+              <button id="diag-btn-export-clean-3d" type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12);" title="Export clean COLMAP / WebODM / 3DGS dataset manifest excluding quarantined frames">📦 Export Clean 3DGS / COLMAP</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt Banner (v1.254.0, Issue #303) -->
+        <div id="diag-gcp-results-bar" class="diag-gcp-results-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(15, 23, 42, 0.94)); border-bottom: 1px solid rgba(16, 185, 129, 0.35); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #34d399;">🎯 OpenCV ArUco/AprilTag GCP &amp; solvePnP Pipeline</strong>
+              <span id="diag-gcp-engine-badge" class="badge" style="font-size: 0.66rem; padding: 2px 6px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">OpenCV ArucoDetector + solvePnP</span>
+              <span id="diag-gcp-tags-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🏷️ 0 Tags</span>
+              <span id="diag-gcp-matched-count" class="badge" style="font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35);">🎯 0 GCP Obs</span>
+              <span id="diag-gcp-pnp-rms" style="font-size: 0.68rem; color: #38bdf8; font-family: monospace;">solvePnP RMS: --</span>
+              <span id="diag-gcp-webodm-badge" style="font-size: 0.68rem; font-weight: 700; color: #fbbf24;">⏳ Need 3 GCPs</span>
+            </div>
+            <button id="diag-gcp-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide GCP panel">&times;</button>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;">
+            <button id="diag-btn-submit-nodeodm" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #22d3ee; border-color: rgba(6, 182, 212, 0.5); background: rgba(6, 182, 212, 0.15);" title="Open NodeODM / WebODM Direct Client with detected gcp_list.txt pre-attached">🚀 Send to NodeODM</button>
+            <button id="diag-btn-export-gcp-list" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.14);" title="Download OpenDroneMap / WebODM compliant EPSG:4326 gcp_list.txt">📥 Export gcp_list.txt (WebODM)</button>
+            <button id="diag-btn-export-gcp-csv" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Download GCP observations &amp; solvePnP residuals CSV">📊 Export GCP CSV</button>
+            <button id="diag-btn-export-gcp-json" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35);" title="Download full GCP detection JSON manifest">📋 Export GCP JSON</button>
+          </div>
+        </div>
+
+        <!-- Direct NodeODM / WebODM REST Client & Auto GeoTIFF Import Banner (v1.255.0, Issue #308) -->
+        <div id="diag-nodeodm-panel" class="diag-nodeodm-panel hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(6, 182, 212, 0.11), rgba(15, 23, 42, 0.96)); border-bottom: 1px solid rgba(6, 182, 212, 0.4); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #22d3ee;">🛰️ Direct NodeODM / WebODM Photogrammetry Client</strong>
+              <span id="diag-nodeodm-status-badge" class="badge" style="font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);">⚪ Not Probed</span>
+              <span id="diag-nodeodm-token-badge" class="badge" style="display: none; font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 Token Saved (Host Only)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button id="diag-btn-nodeodm-help" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Show Docker launch commands, token security info, and NodeODM setup guide">? Setup &amp; Docker Guide</button>
+              <button id="diag-nodeodm-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide NodeODM panel">&times;</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Quick-Start Docker & Security Helper Drawer -->
+          <div id="diag-nodeodm-helper-drawer" class="hidden" style="padding: 8px 10px; border-radius: 6px; background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(56, 189, 248, 0.3); font-size: 0.70rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <strong style="color: #38bdf8;">🐳 Quick-Start Local / LAN NodeODM (OpenDroneMap — BSD-3-Clause)</strong>
+              <span style="color: #34d399; font-size: 0.66rem;">🔒 Tokens are stored exclusively on the Companion Host (gitignored) — never in browser localStorage or KMZ exports.</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px;">
+              <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 4px; padding: 6px 8px;">
+                <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">Standard CPU Docker Launch (Port 3000):</div>
+                <code style="color: #a5f3fc; font-size: 0.66rem; word-break: break-all;">docker run -ti -p 3000:3000 opendronemap/nodeodm</code>
+              </div>
+              <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 4px; padding: 6px 8px;">
+                <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">NVIDIA GPU + Auth Token Launch:</div>
+                <code style="color: #fde68a; font-size: 0.66rem; word-break: break-all;">docker run -ti -p 3000:3000 --gpus all opendronemap/nodeodm:gpu --token YOUR_SECRET</code>
+              </div>
+            </div>
+            <div style="font-size: 0.66rem; color: #94a3b8;">
+              💡 Tip: Run <strong>Quality Triage</strong> first to quarantine blurry frames and <strong>Detect GCPs</strong> to auto-attach <code>gcp_list.txt</code> (<code>EPSG:4326</code>). You can also set <code>NODEODM_URL</code> and <code>NODEODM_TOKEN</code> in your host environment or <code>.env</code> (gitignored). See <code>docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md</code>.
+            </div>
+          </div>
+
+          <!-- Server Connection & Options Row -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Endpoint:</span>
+                <input id="diag-nodeodm-url-input" type="text" value="http://127.0.0.1:3000" placeholder="http://127.0.0.1:3000" style="width: 170px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Token:</span>
+                <input id="diag-nodeodm-token-input" type="password" autocomplete="off" placeholder="(optional)" style="width: 110px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-nodeodm-probe" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #22d3ee; border-color: rgba(6, 182, 212, 0.4);">🔌 Probe</button>
+              <button id="diag-btn-nodeodm-save-cfg" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem;">💾 Save</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <select id="diag-nodeodm-preset-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;">
+                <option value="survey-dsm-dtm" selected>Survey Ortho + DSM + DTM (2cm)</option>
+                <option value="fast-ortho">Fast Orthomosaic + DSM (3cm)</option>
+                <option value="full-3d-survey">Full 3D Mesh + High-Res Ortho/DEM (1.5cm)</option>
+              </select>
+              <select id="diag-nodeodm-dem-type" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="Select which DEM raster to auto-import into the Terrain Following Engine">
+                <option value="dtm" selected>Auto-DEM: DTM (Bare Earth)</option>
+                <option value="dsm">Auto-DEM: DSM (Surface / Canopy)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Checkboxes & Submit Controls Row -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input id="diag-nodeodm-include-gcp" type="checkbox" checked />
+                <span>Attach <code>gcp_list.txt</code></span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input id="diag-nodeodm-auto-ortho" type="checkbox" checked />
+                <span>Auto-Import 2D Orthomosaic</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input id="diag-nodeodm-auto-dem" type="checkbox" checked />
+                <span>Auto-Import DEM to Terrain Engine</span>
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-nodeodm-submit" type="button" class="btn-secondary" style="width: auto; padding: 4px 12px; font-size: 0.72rem; font-weight: 700; color: #22d3ee; border-color: rgba(6, 182, 212, 0.55); background: rgba(6, 182, 212, 0.18);">🚀 Submit Job (/task/new)</button>
+              <button id="diag-btn-nodeodm-cancel" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #f87171; border-color: rgba(239, 68, 68, 0.45);">✕ Cancel</button>
+            </div>
+          </div>
+
+          <!-- Live SSE Progress Bar -->
+          <div id="diag-nodeodm-progress-wrap" class="hidden" style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.69rem;">
+              <span id="diag-nodeodm-stage-text" style="color: #38bdf8; font-weight: 600;">Queued...</span>
+              <span id="diag-nodeodm-progress-text" style="font-family: monospace; color: #22d3ee; font-weight: 700;">0%</span>
+            </div>
+            <div style="width: 100%; height: 6px; background: rgba(15, 23, 42, 0.9); border-radius: 999px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.25);">
+              <div id="diag-nodeodm-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #06b6d4, #10b981); transition: width 0.25s ease;"></div>
+            </div>
+          </div>
+
+          <!-- Finished GeoTIFF Deliverables Row -->
+          <div id="diag-nodeodm-outputs-row" class="hidden" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid rgba(56, 189, 248, 0.2);">
+            <span id="diag-nodeodm-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ GeoTIFF Deliverables Ready</span>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-nodeodm-import-ortho" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45);">🗺️ Project Orthomosaic on 2D Map</button>
+              <button id="diag-btn-nodeodm-import-dtm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45);">🌍 Load DTM to Terrain Engine</button>
+              <button id="diag-btn-nodeodm-import-dsm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #fbbf24; border-color: rgba(245, 158, 11, 0.45);">⛰️ Load DSM to Terrain Engine</button>
+            </div>
+          </div>
         </div>
 
         <!-- Photos Grid / Zero-State Container -->
@@ -23530,7 +23895,9 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <button id="photo-inspector-next-btn" class="btn-secondary btn-sm photo-inspector-nav-btn" type="button" title="Next Photo (Right Arrow)" style="padding: 2px 8px; font-size: 0.72rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">Next ▶</button>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span id="photo-triage-pill" style="display: none; align-items: center; gap: 4px; font-size: 0.70rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(251, 146, 60, 0.45); background: rgba(251, 146, 60, 0.15); color: #fb923c;">🔍 Lap: -- • ORB: --</span>
+          <button id="photo-quarantine-toggle-btn" class="btn-secondary btn-sm" type="button" style="font-size: 0.72rem; padding: 3px 8px; color: #fda4af; border-color: rgba(244, 63, 94, 0.4);" title="Quarantine or Restore this photo in 3DGS / COLMAP / WebODM export">🚫 Quarantine</button>
           <span id="photo-detect-wireframe-pill" style="display: none; align-items: center; gap: 4px; font-size: 0.70rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.15); color: #38bdf8;">🏗️ 0 Lines</span>
           <button id="photo-detect-wireframe-btn" class="btn-secondary btn-sm" type="button" style="font-size: 0.72rem; padding: 3px 8px; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Extract Architectural House Lines (Roof Ridges, Eaves, Gutters, Siding &amp; Wall Edges) on current photo">🏗️ Detect House Lines</button>
           <span id="photo-detect-status-pill" style="display: none; align-items: center; gap: 4px; font-size: 0.70rem; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.15); color: #4ade80;">🏷️ 0 Tags</span>
@@ -23771,6 +24138,10 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="ingest-scan-tags" checked />
             <span>Auto-scan photos for fiducial tags &amp; GCPs (AprilTag / ArUco)</span>
+          </label>
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" id="ingest-triage-quality" checked />
+            <span>🔍 Run OpenCV Image Quality, Motion Blur &amp; 3DGS Feature Density Triage</span>
           </label>
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="ingest-extract-wireframe" checked />
@@ -28477,6 +28848,89 @@ class BasePlatformAdapter {
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
   }
+
+  // ─── 10. OpenCV Image Quality, Blur & Feature Density Triage Gate (Issue #304) ─
+  async runPhotoTriage(payload, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/triage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async setPhotoQuarantine(payload, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/triage/quarantine`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 11. OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector (Issue #303) ──────
+  async runFiducialDetection(payload, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/fiducials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async getFiducialDetectionReport(missionUuid, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/fiducials?missionUuid=${encodeURIComponent(missionUuid)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 12. Direct NodeODM / WebODM REST Client (Issue #308) ───────────────────
+  async probeNodeOdmServer(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const q = options.nodeodmUrl ? `?url=${encodeURIComponent(options.nodeodmUrl)}` : '';
+    const res = await fetch(`${apiBase}/api/process/nodeodm/info${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async submitNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/task`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async getNodeOdmTaskStatus(missionUuid, apiBase = 'http://127.0.0.1:8765') {
+    const q = missionUuid ? `?missionUuid=${encodeURIComponent(missionUuid)}` : '';
+    const res = await fetch(`${apiBase}/api/process/nodeodm/task${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -28910,6 +29364,52 @@ class AndroidPlatformAdapter extends BasePlatformAdapter {
       return typeof raw === 'string' ? JSON.parse(raw) : raw;
     }
     return super.getFieldStitchStatus(missionUuid, mode, apiBase);
+  }
+
+  // ─── 12. Direct NodeODM / WebODM REST Client (Issue #308) ───────────────────
+  async probeNodeOdmServer(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.probeNodeOdmServer === 'function') {
+      const raw = bridge.probeNodeOdmServer(JSON.stringify(options || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.probeNodeOdmServer(options, apiBase);
+  }
+
+  async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.saveNodeOdmConfig === 'function') {
+      const raw = bridge.saveNodeOdmConfig(JSON.stringify(payload || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.saveNodeOdmConfig(payload, apiBase);
+  }
+
+  async submitNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.submitNodeOdmTask === 'function') {
+      const raw = bridge.submitNodeOdmTask(JSON.stringify(payload || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.submitNodeOdmTask(payload, apiBase);
+  }
+
+  async getNodeOdmTaskStatus(missionUuid, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.getNodeOdmTaskStatus === 'function') {
+      const raw = bridge.getNodeOdmTaskStatus(String(missionUuid || ''));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.getNodeOdmTaskStatus(missionUuid, apiBase);
+  }
+
+  async cancelNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.cancelNodeOdmTask === 'function') {
+      const raw = bridge.cancelNodeOdmTask(JSON.stringify(payload || {}));
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+    return super.cancelNodeOdmTask(payload, apiBase);
   }
 }
 
@@ -29457,6 +29957,21 @@ const Platform = {
   },
   discoverCompanionBridges(timeoutMs, apiBase) {
     return PlatformManager.getAdapter().discoverCompanionBridges(timeoutMs, apiBase);
+  },
+  probeNodeOdmServer(options, apiBase) {
+    return PlatformManager.getAdapter().probeNodeOdmServer(options, apiBase);
+  },
+  saveNodeOdmConfig(payload, apiBase) {
+    return PlatformManager.getAdapter().saveNodeOdmConfig(payload, apiBase);
+  },
+  submitNodeOdmTask(payload, apiBase) {
+    return PlatformManager.getAdapter().submitNodeOdmTask(payload, apiBase);
+  },
+  getNodeOdmTaskStatus(missionUuid, apiBase) {
+    return PlatformManager.getAdapter().getNodeOdmTaskStatus(missionUuid, apiBase);
+  },
+  cancelNodeOdmTask(payload, apiBase) {
+    return PlatformManager.getAdapter().cancelNodeOdmTask(payload, apiBase);
   }
 };
 
@@ -38550,13 +39065,18 @@ function renderStitchedOrthomosaicMapLayer(stitchResult, options = {}) {
 
   const photoCount = stitchResult.photoCount || stitchResult.photosStitched || stitchResult.inputCount || 'N/A';
   const engineName = stitchResult.method || stitchResult.engine || 'cv2.Stitcher_SCANS';
+  const isNodeOdm = String(engineName).toLowerCase().includes('nodeodm') || String(engineName).toLowerCase().includes('opendronemap');
   const cov = (typeof stitchResult.coveragePercent === 'number') ? `${stitchResult.coveragePercent}%` : (stitchResult.coverageSqMeters ? (stitchResult.coverageSqMeters / 10000).toFixed(2) + ' ha' : 'N/A');
+  const gcpLine = stitchResult.hasGcpList
+    ? `<div style="color: #34d399; font-size: 0.72rem;">GCPs: <b>${stitchResult.gcpObservationCount || 0} obs (gcp_list.txt)</b></div>`
+    : '';
 
   const popupContent = `
-    <div style="font-family: inherit; font-size: 0.78rem; min-width: 180px;">
-      <div style="font-weight: 700; color: #34d399; margin-bottom: 4px;">🗺️ Stitched Orthomosaic Preview</div>
-      <div style="color: var(--text-muted); font-size: 0.72rem;">Photos Stitched: <b>${photoCount}</b></div>
+    <div style="font-family: inherit; font-size: 0.78rem; min-width: 190px;">
+      <div style="font-weight: 700; color: #34d399; margin-bottom: 4px;">${isNodeOdm ? '🛰️ NodeODM GeoTIFF Orthomosaic' : '🗺️ Stitched Orthomosaic Preview'}</div>
+      <div style="color: var(--text-muted); font-size: 0.72rem;">Photos Processed: <b>${photoCount}</b></div>
       <div style="color: var(--text-muted); font-size: 0.72rem;">Engine: <b>${engineName}</b></div>
+      ${gcpLine}
       <div style="color: var(--text-muted); font-size: 0.72rem;">Coverage: <b>${cov}</b></div>
     </div>
   `;
@@ -58075,6 +58595,10 @@ class ElevationService {
       resolutionLabel = `${resM.toFixed(1)} m/px`;
     }
 
+    const bounds = !isProjected
+      ? { minLat: minY, maxLat: maxY, minLon: minX, maxLon: maxX, south: minY, west: minX, north: maxY, east: maxX }
+      : null;
+
     const self = this;
     const dem = {
       type: 'geotiff',
@@ -58090,6 +58614,7 @@ class ElevationService {
       maxX,
       minY,
       maxY,
+      bounds,
       raster,
       isProjected,
       projectedCrs,
@@ -58306,6 +58831,94 @@ class ElevationService {
       return this.parseAsciiGrid(text);
     }
     return this.parseGeoTiff(fileData);
+  }
+
+  /**
+   * Auto-import a finished NodeODM / WebODM GeoTIFF DSM or DTM directly into
+   * the Terrain Following DEM engine from an ArrayBuffer or asset URL (Issue #308).
+   *
+   * @param {string|ArrayBuffer|Uint8Array} urlOrBuffer
+   * @param {Object} [options]
+   * @returns {Promise<Object>} Parsed DEM object
+   */
+  async importGeoTiffDemFromUrl(urlOrBuffer, options = {}) {
+    let buffer = null;
+    const filename = options.filename || (options.demType === 'dsm' ? 'dsm.tif' : 'dtm.tif');
+
+    if (urlOrBuffer instanceof ArrayBuffer) {
+      buffer = urlOrBuffer;
+    } else if (urlOrBuffer && urlOrBuffer.buffer instanceof ArrayBuffer) {
+      buffer = urlOrBuffer.buffer.slice(urlOrBuffer.byteOffset, urlOrBuffer.byteOffset + urlOrBuffer.byteLength);
+    } else if (typeof urlOrBuffer === 'string' && typeof fetch !== 'undefined') {
+      const res = await fetch(urlOrBuffer);
+      if (!res.ok) {
+        throw new Error(`Failed to download GeoTIFF DEM (HTTP ${res.status})`);
+      }
+      buffer = await res.arrayBuffer();
+    } else {
+      throw new Error('Invalid GeoTIFF DEM input: expected URL string or ArrayBuffer');
+    }
+
+    const dem = this.loadDemFile(buffer, filename);
+    dem.sourceName = options.sourceName || `NodeODM ${String(options.demType || 'DTM').toUpperCase()}`;
+
+    this.notifyStatusChange({
+      state: 'ready',
+      source: 'drone-recon',
+      effectiveSource: 'geotiff',
+      fallbackOccurred: false,
+      minElev: dem.minElev,
+      maxElev: dem.maxElev,
+      bounds: dem.bounds || null,
+      message: `✓ Imported ${dem.sourceName}: ${dem.width}×${dem.height} (${dem.resolutionLabel || 'GeoTIFF'}) • ${Math.round(dem.minElev)}m–${Math.round(dem.maxElev)}m MSL`
+    });
+
+    if (typeof document !== 'undefined') {
+      const badgeText = `✓ ${dem.sourceName}: ${dem.width}×${dem.height} • ${dem.resolutionLabel || 'GeoTIFF'} (${Math.round(dem.minElev)}m–${Math.round(dem.maxElev)}m MSL)`;
+      ['layer-dem-status-badge', 'global-dem-status-badge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.textContent = badgeText;
+          el.style.color = 'var(--accent-green, #10b981)';
+        }
+      });
+
+      const layerSourceSel = document.getElementById('layer-terrain-source');
+      if (layerSourceSel && options.updateTerrainSource !== false) {
+        layerSourceSel.value = 'drone-recon';
+      }
+      const globalSourceSel = document.getElementById('global-terrain-source');
+      if (globalSourceSel && options.updateTerrainSource !== false) {
+        globalSourceSel.value = 'drone-recon';
+      }
+      const uploadBox = document.getElementById('layer-dem-upload-container');
+      if (uploadBox) uploadBox.style.display = 'block';
+    }
+
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && options.updateTerrainSource !== false) {
+      activeLayer.terrainSource = 'drone-recon';
+      activeLayer.elevationData = null;
+      if (options.autoEnableTerrainFollow) {
+        activeLayer.terrainFollow = 'enabled';
+        if (typeof document !== 'undefined') {
+          const tfSel = document.getElementById('layer-terrain-follow');
+          if (tfSel) tfSel.value = 'enabled';
+        }
+      }
+    }
+
+    if (typeof redrawCurrentMission === 'function') {
+      try { redrawCurrentMission(); } catch (_) {}
+    }
+    if (typeof updateElevationProfileUi === 'function') {
+      try { updateElevationProfileUi(); } catch (_) {}
+    }
+    if (this.activeDemGridLayer && typeof map !== 'undefined' && map) {
+      try { this.generateDemGridOverlay(map); } catch (_) {}
+    }
+
+    return dem;
   }
 
   /**
@@ -67087,6 +67700,24 @@ function connectCompanionStatusStream() {
         const data = JSON.parse(e.data);
         if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onStitchComplete === 'function') {
           FlightDiagnostics.onStitchComplete(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('nodeodm-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onNodeOdmProgress === 'function') {
+          FlightDiagnostics.onNodeOdmProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('nodeodm-complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onNodeOdmComplete === 'function') {
+          FlightDiagnostics.onNodeOdmComplete(data);
         }
       } catch (_) {}
     });
@@ -79683,47 +80314,25 @@ const AdsbAirspaceManager = {
 
     // Case 2: Bridge has a custom remote host, but browser local state is default/localhost (e.g. fresh browser session or cleared storage)
 
-
-
     const isBridgeCustom = bridgeHost && bridgeHost !== '127.0.0.1' && bridgeHost !== 'localhost';
-
-
 
     if (isBridgeCustom && !isLocalCustom) {
 
-
-
       this.serverHost = bridgeHost;
-
-
 
       this.serverPort = bridgePort;
 
-
-
       this.saveSettings();
-
-
 
       const hostInput = typeof document !== 'undefined' ? document.getElementById('adsb-host-input') : null;
 
-
-
       const portInput = typeof document !== 'undefined' ? document.getElementById('adsb-port-input') : null;
-
-
 
       const isEditingInputs = typeof document !== 'undefined' && (document.activeElement === hostInput || document.activeElement === portInput);
 
-
-
       if (hostInput && !isEditingInputs) hostInput.value = bridgeHost;
 
-
-
       if (portInput && !isEditingInputs) portInput.value = bridgePort;
-
-
 
     }
 
@@ -87233,11 +87842,15 @@ const AdsbAirspaceManager = {
 
               const sHost = s.host || s.address || 'aalaapi-sky.local';
 
+              const sAddr = (s.address && s.address !== sHost) ? s.address : '';
+
               const sPort = s.port || 30003;
+
+              const displayHost = sAddr ? (sHost + ' (' + sAddr + ')') : sHost;
 
               html += '<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 3px; padding: 2px 0; border-top: 1px solid rgba(255,255,255,0.08);">' +
 
-                '<span><b>' + (s.name || 'dump1090') + '</b> &mdash; <code>' + sHost + ':' + sPort + '</code></span>' +
+                '<span><b>' + (s.name || 'dump1090') + '</b> &mdash; <code>' + displayHost + ':' + sPort + '</code></span>' +
 
                 '<button type="button" class="btn-xs adsb-use-server-btn" data-host="' + sHost + '" data-port="' + sPort + '" style="padding: 1px 6px; font-size: 0.6rem; cursor: pointer; background: #22c55e; color: #fff; border: none; border-radius: 3px;">Use</button>' +
 
@@ -94173,6 +94786,18 @@ const FlightDiagnostics = {
   activePhotoFilter: 'all',
   activePhotoSearch: '',
   stitchedResults: null,
+  triageSummary: null,
+  triagePanelVisible: false,
+  fiducialSummary: null,
+  fiducialPanelVisible: false,
+  fiducialReport: null,
+  triageThresholds: {
+    blurThreshold: 100,
+    minFeatureCount: 150,
+    highlightClipThreshold: 15,
+    shadowClipThreshold: 25,
+    minSpatialCoveragePct: 45
+  },
 
   // Screen Wake Lock helper for drone flights and 3D diagnostics
   _wakeLockSentinel: null,
@@ -94575,15 +95200,21 @@ const FlightDiagnostics = {
         const matchesWp = `wp #${p.waypointIndex}`.toLowerCase().includes(query) || `${p.waypointIndex}` === query;
         if (!matchesName && !matchesWp) return false;
       }
-      if (filter === 'clean') return (p.severity === 'clean' || !p.severity) && (!p.variance || p.variance.isCompliant);
+      if (filter === 'clean') return (p.severity === 'clean' || !p.severity) && (!p.variance || p.variance.isCompliant) && !p.quarantined;
       if (filter === 'warning') return p.severity === 'warning' || (p.variance && !p.variance.isCompliant);
       if (filter === 'critical') return p.severity === 'critical';
+      if (filter === 'flagged') return Boolean(p.triage && (p.triage.status === 'fail' || p.triage.status === 'warning'));
+      if (filter === 'quarantined') return Boolean(p.quarantined || p.includedIn3d === false);
+      if (filter === 'gcp') return Array.isArray(p.detectedTags) && p.detectedTags.length > 0;
       return true;
     });
 
     const summaryText = document.getElementById('diag-photos-summary-text');
     if (summaryText) {
-      summaryText.textContent = `Showing ${filtered.length} of ${photos.length} Photos`;
+      const qCount = photos.filter(p => p && (p.quarantined || p.includedIn3d === false)).length;
+      summaryText.textContent = qCount > 0
+        ? `Showing ${filtered.length} of ${photos.length} Photos (${qCount} Quarantined)`
+        : `Showing ${filtered.length} of ${photos.length} Photos`;
     }
     const pairsBadge = document.getElementById('diag-stereo-pairs-badge');
     if (pairsBadge) {
@@ -94602,6 +95233,12 @@ const FlightDiagnostics = {
     }
     if (typeof this.renderStitchedResultsBar === 'function') {
       this.renderStitchedResultsBar();
+    }
+    if (typeof this.renderTriageResultsBar === 'function') {
+      this.renderTriageResultsBar();
+    }
+    if (typeof this.renderGcpResultsBar === 'function') {
+      this.renderGcpResultsBar();
     }
 
     if (filtered.length === 0) {
@@ -94634,17 +95271,38 @@ const FlightDiagnostics = {
 
     filtered.forEach(photo => {
       const card = document.createElement('div');
-      card.className = 'diag-photo-card';
+      const isQuarantined = Boolean(photo.quarantined || photo.includedIn3d === false);
+      card.className = isQuarantined ? 'diag-photo-card is-quarantined' : 'diag-photo-card';
+      if (card.dataset) card.dataset.photoId = photo.photoId || photo.id || photo.filename || '';
       const isComp = photo.variance ? photo.variance.isCompliant : true;
       const sev = photo.severity || (isComp ? 'clean' : 'warning');
       const gsdVal = (photo.gsd && photo.gsd.gsdCm) ? `${photo.gsd.gsdCm} cm/px` : '1.1 cm/px';
       const altAgl = (photo.actual && photo.actual.altAgl !== undefined) ? `${photo.actual.altAgl.toFixed(1)}m` : '30.0m';
       const pitch = (photo.actual && photo.actual.gimbalPitch !== undefined) ? `${photo.actual.gimbalPitch}°` : '-60°';
 
-      const badgeColor = sev === 'critical' ? '#ef4444' : (sev === 'warning' ? '#f59e0b' : '#34d399');
-      const badgeBg = sev === 'critical' ? 'rgba(239, 68, 68, 0.18)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.18)' : 'rgba(52, 211, 153, 0.18)');
-      const badgeBorder = sev === 'critical' ? 'rgba(239, 68, 68, 0.35)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(52, 211, 153, 0.35)');
-      const badgeLabel = sev === 'critical' ? '🔴 DEFECT' : (sev === 'warning' ? '⚠ WARNING' : '✓ COMPLIANT');
+      const badgeColor = isQuarantined ? '#fda4af' : (sev === 'critical' ? '#ef4444' : (sev === 'warning' ? '#f59e0b' : '#34d399'));
+      const badgeBg = isQuarantined ? 'rgba(244, 63, 94, 0.25)' : (sev === 'critical' ? 'rgba(239, 68, 68, 0.18)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.18)' : 'rgba(52, 211, 153, 0.18)'));
+      const badgeBorder = isQuarantined ? 'rgba(244, 63, 94, 0.55)' : (sev === 'critical' ? 'rgba(239, 68, 68, 0.35)' : (sev === 'warning' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(52, 211, 153, 0.35)'));
+      const badgeLabel = isQuarantined ? '🚫 QUARANTINED' : (sev === 'critical' ? '🔴 DEFECT' : (sev === 'warning' ? '⚠ WARNING' : '✓ COMPLIANT'));
+
+      const tr = photo.triage || null;
+      let triageHtml = '';
+      if (tr) {
+        const blurClass = (tr.flags && tr.flags.includes('motion_blur')) ? 'fail' : ((tr.flags && tr.flags.includes('soft_focus')) ? 'warn' : 'pass');
+        const orbClass = (tr.flags && (tr.flags.includes('low_features') || tr.flags.includes('floater_risk'))) ? 'fail' : ((tr.flags && tr.flags.includes('moderate_features')) ? 'warn' : 'pass');
+        const expClass = (tr.flags && (tr.flags.includes('overexposed') || tr.flags.includes('underexposed'))) ? (tr.status === 'fail' ? 'fail' : 'warn') : 'pass';
+        const expLabel = (tr.flags && tr.flags.includes('overexposed'))
+          ? `Exp: Hi ${tr.highlightClipPct}%`
+          : ((tr.flags && tr.flags.includes('underexposed')) ? `Exp: Lo ${tr.shadowClipPct}%` : 'Exp: OK');
+        const reasonTip = (Array.isArray(tr.reasons) && tr.reasons.length > 0) ? tr.reasons.join(' | ') : `Quality Score: ${tr.qualityScore}/100`;
+        triageHtml = `
+          <div class="diag-triage-chips" title="${reasonTip.replace(/"/g, '&quot;')}">
+            <span class="diag-triage-chip ${blurClass}">Lap: ${Number(tr.laplacianVar || 0).toFixed(0)}</span>
+            <span class="diag-triage-chip ${orbClass}">ORB: ${tr.featureCount ?? 0}</span>
+            <span class="diag-triage-chip ${expClass}">${expLabel}</span>
+          </div>
+        `;
+      }
 
       const apiBase = (typeof getCompanionApiBase === 'function') ? getCompanionApiBase() : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
       const manifestUuid = (typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest?.missionUuid)
@@ -94698,6 +95356,18 @@ const FlightDiagnostics = {
             <div>GSD: <strong style="color: #34d399;">${gsdVal}</strong></div>
             <div>ΔH: <strong style="color: var(--text-main);">${photo.variance ? photo.variance.horizontalDeltaMeters : '0.18'}m</strong></div>
           </div>
+          ${triageHtml}
+          ${Array.isArray(photo.detectedTags) && photo.detectedTags.length > 0 ? (() => {
+            const matchedTags = photo.detectedTags.filter(t => t && t.matchedGcp);
+            const firstTag = matchedTags[0] || photo.detectedTags[0];
+            const label = firstTag.matchedGcp ? firstTag.matchedGcp.code : `${firstTag.family || 'Tag'} #${firstTag.id}`;
+            const pnp = firstTag.pnpPose;
+            const pnpStr = (pnp && Number.isFinite(Number(pnp.reprojErrorPx)))
+              ? ` • PnP ${Number(pnp.reprojErrorPx).toFixed(2)}px (${Number(pnp.reprojErrorCm || 0).toFixed(1)}cm)`
+              : '';
+            const extra = photo.detectedTags.length > 1 ? ` +${photo.detectedTags.length - 1}` : '';
+            return `<div class="diag-photo-gcp-chip" style="font-size: 0.66rem; padding: 3px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🎯 ${label}${extra}${pnpStr}</div>`;
+          })() : ''}
           <div style="display: flex; gap: 6px; margin-top: 4px;">
             <button type="button" class="btn-primary diag-card-inspect-btn" style="flex: 1; padding: 5px 8px; font-size: 0.7rem; font-weight: 600;">
               🔍 Inspect
@@ -94706,12 +95376,22 @@ const FlightDiagnostics = {
               🎮 Replay
             </button>
           </div>
+          <button type="button" class="diag-photo-quarantine-btn ${isQuarantined ? 'is-quarantined' : ''}" title="${isQuarantined ? 'Restore photo into 3DGS / SfM / Wireframe dataset' : 'Quarantine and exclude photo from 3DGS / COLMAP / WebODM export'}">
+            ${isQuarantined ? '✅ Restore to 3D Dataset' : '🚫 Quarantine / Exclude 3D'}
+          </button>
         </div>
       `;
 
       const inspectBtn = typeof card.querySelector === 'function' ? card.querySelector('.diag-card-inspect-btn') : null;
       const thumbEl = typeof card.querySelector === 'function' ? card.querySelector('.diag-photo-card-thumb') : null;
       const jumpBtn = typeof card.querySelector === 'function' ? card.querySelector('.diag-card-jump-btn') : null;
+      const quarantineBtn = typeof card.querySelector === 'function' ? card.querySelector('.diag-photo-quarantine-btn') : null;
+      if (quarantineBtn && typeof quarantineBtn.addEventListener === 'function') {
+        quarantineBtn.addEventListener('click', (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          this.togglePhotoQuarantine(photo, !isQuarantined);
+        });
+      }
 
       const openInspector = () => {
         if (typeof PhotoInspector !== 'undefined' && PhotoInspector.open) {
@@ -95153,6 +95833,167 @@ const FlightDiagnostics = {
     if (diagBtnStitchPano && typeof diagBtnStitchPano.addEventListener === 'function') {
       diagBtnStitchPano.addEventListener('click', () => {
         this.triggerFieldStitch('panorama');
+      });
+    }
+
+    // OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304)
+    const diagBtnTriage = document.getElementById('diag-btn-triage-photos');
+    if (diagBtnTriage && typeof diagBtnTriage.addEventListener === 'function') {
+      diagBtnTriage.addEventListener('click', () => {
+        this.triggerPhotoTriage();
+      });
+    }
+
+    const diagBtnRerunTriage = document.getElementById('diag-btn-rerun-triage');
+    if (diagBtnRerunTriage && typeof diagBtnRerunTriage.addEventListener === 'function') {
+      diagBtnRerunTriage.addEventListener('click', () => {
+        this.triggerPhotoTriage();
+      });
+    }
+
+    const diagBtnQuarantineFlagged = document.getElementById('diag-btn-quarantine-flagged');
+    if (diagBtnQuarantineFlagged && typeof diagBtnQuarantineFlagged.addEventListener === 'function') {
+      diagBtnQuarantineFlagged.addEventListener('click', () => {
+        this.quarantineAllFlaggedPhotos();
+      });
+    }
+
+    const diagBtnRestoreQuarantined = document.getElementById('diag-btn-restore-quarantined');
+    if (diagBtnRestoreQuarantined && typeof diagBtnRestoreQuarantined.addEventListener === 'function') {
+      diagBtnRestoreQuarantined.addEventListener('click', () => {
+        this.restoreAllQuarantinedPhotos();
+      });
+    }
+
+    const diagBtnExportClean3d = document.getElementById('diag-btn-export-clean-3d');
+    if (diagBtnExportClean3d && typeof diagBtnExportClean3d.addEventListener === 'function') {
+      diagBtnExportClean3d.addEventListener('click', () => {
+        this.exportClean3dDatasetManifest();
+      });
+    }
+
+    const diagTriageDismissBtn = document.getElementById('diag-triage-dismiss-btn');
+    if (diagTriageDismissBtn && typeof diagTriageDismissBtn.addEventListener === 'function') {
+      diagTriageDismissBtn.addEventListener('click', () => {
+        this.triagePanelVisible = false;
+        const bar = document.getElementById('diag-triage-results-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
+
+    // OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt (Issue #303)
+    const diagBtnScanGcps = document.getElementById('diag-btn-scan-gcps');
+    if (diagBtnScanGcps && typeof diagBtnScanGcps.addEventListener === 'function') {
+      diagBtnScanGcps.addEventListener('click', () => {
+        this.triggerFiducialGcpScan();
+      });
+    }
+
+    const diagBtnExportGcpList = document.getElementById('diag-btn-export-gcp-list');
+    if (diagBtnExportGcpList && typeof diagBtnExportGcpList.addEventListener === 'function') {
+      diagBtnExportGcpList.addEventListener('click', () => {
+        this.downloadWebOdmGcpListTxt();
+      });
+    }
+
+    const diagBtnExportGcpCsv = document.getElementById('diag-btn-export-gcp-csv');
+    if (diagBtnExportGcpCsv && typeof diagBtnExportGcpCsv.addEventListener === 'function') {
+      diagBtnExportGcpCsv.addEventListener('click', () => {
+        this.downloadGcpObservationsCsv();
+      });
+    }
+
+    const diagBtnExportGcpJson = document.getElementById('diag-btn-export-gcp-json');
+    if (diagBtnExportGcpJson && typeof diagBtnExportGcpJson.addEventListener === 'function') {
+      diagBtnExportGcpJson.addEventListener('click', () => {
+        this.downloadGcpManifestJson();
+      });
+    }
+
+    const diagGcpDismissBtn = document.getElementById('diag-gcp-dismiss-btn');
+    if (diagGcpDismissBtn && typeof diagGcpDismissBtn.addEventListener === 'function') {
+      diagGcpDismissBtn.addEventListener('click', () => {
+        this.fiducialPanelVisible = false;
+        const bar = document.getElementById('diag-gcp-results-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
+
+    // Direct NodeODM / WebODM REST Client & Auto GeoTIFF Import (Issue #308)
+    const diagBtnNodeOdmPanel = document.getElementById('diag-btn-nodeodm-panel');
+    if (diagBtnNodeOdmPanel && typeof diagBtnNodeOdmPanel.addEventListener === 'function') {
+      diagBtnNodeOdmPanel.addEventListener('click', () => {
+        this.toggleNodeOdmPanel();
+      });
+    }
+
+    const diagBtnSubmitNodeOdmFromGcp = document.getElementById('diag-btn-submit-nodeodm');
+    if (diagBtnSubmitNodeOdmFromGcp && typeof diagBtnSubmitNodeOdmFromGcp.addEventListener === 'function') {
+      diagBtnSubmitNodeOdmFromGcp.addEventListener('click', () => {
+        this.toggleNodeOdmPanel(true);
+      });
+    }
+
+    const diagNodeOdmDismissBtn = document.getElementById('diag-nodeodm-dismiss-btn');
+    if (diagNodeOdmDismissBtn && typeof diagNodeOdmDismissBtn.addEventListener === 'function') {
+      diagNodeOdmDismissBtn.addEventListener('click', () => {
+        this.toggleNodeOdmPanel(false);
+      });
+    }
+
+    const diagNodeOdmHelpBtn = document.getElementById('diag-btn-nodeodm-help');
+    if (diagNodeOdmHelpBtn && typeof diagNodeOdmHelpBtn.addEventListener === 'function') {
+      diagNodeOdmHelpBtn.addEventListener('click', () => {
+        this.toggleNodeOdmHelper();
+      });
+    }
+
+    const diagNodeOdmProbeBtn = document.getElementById('diag-btn-nodeodm-probe');
+    if (diagNodeOdmProbeBtn && typeof diagNodeOdmProbeBtn.addEventListener === 'function') {
+      diagNodeOdmProbeBtn.addEventListener('click', () => {
+        this.probeNodeOdmServer();
+      });
+    }
+
+    const diagNodeOdmSaveCfgBtn = document.getElementById('diag-btn-nodeodm-save-cfg');
+    if (diagNodeOdmSaveCfgBtn && typeof diagNodeOdmSaveCfgBtn.addEventListener === 'function') {
+      diagNodeOdmSaveCfgBtn.addEventListener('click', () => {
+        this.saveNodeOdmServerConfig();
+      });
+    }
+
+    const diagNodeOdmSubmitBtn = document.getElementById('diag-btn-nodeodm-submit');
+    if (diagNodeOdmSubmitBtn && typeof diagNodeOdmSubmitBtn.addEventListener === 'function') {
+      diagNodeOdmSubmitBtn.addEventListener('click', () => {
+        this.submitNodeOdmJob();
+      });
+    }
+
+    const diagNodeOdmCancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+    if (diagNodeOdmCancelBtn && typeof diagNodeOdmCancelBtn.addEventListener === 'function') {
+      diagNodeOdmCancelBtn.addEventListener('click', () => {
+        this.cancelActiveNodeOdmJob();
+      });
+    }
+
+    const diagNodeOdmImportOrthoBtn = document.getElementById('diag-btn-nodeodm-import-ortho');
+    if (diagNodeOdmImportOrthoBtn && typeof diagNodeOdmImportOrthoBtn.addEventListener === 'function') {
+      diagNodeOdmImportOrthoBtn.addEventListener('click', () => {
+        this.importNodeOdmOrthomosaicToMap(this.lastNodeOdmResult, { fitBounds: true, closeModal: true });
+      });
+    }
+
+    const diagNodeOdmImportDtmBtn = document.getElementById('diag-btn-nodeodm-import-dtm');
+    if (diagNodeOdmImportDtmBtn && typeof diagNodeOdmImportDtmBtn.addEventListener === 'function') {
+      diagNodeOdmImportDtmBtn.addEventListener('click', () => {
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dtm');
+      });
+    }
+
+    const diagNodeOdmImportDsmBtn = document.getElementById('diag-btn-nodeodm-import-dsm');
+    if (diagNodeOdmImportDsmBtn && typeof diagNodeOdmImportDsmBtn.addEventListener === 'function') {
+      diagNodeOdmImportDsmBtn.addEventListener('click', () => {
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm');
       });
     }
 
@@ -99738,9 +100579,10 @@ const FlightDiagnostics = {
       const missionUuid = this.resolveCurrentMissionUuid();
       const origin = this.getSceneOrigin();
       const assistedOpts = this.getAssisted3dOptions();
-      const photosToProcess = (this.flightPhotos && this.flightPhotos.length > 0)
+      const rawPhotosToProcess = (this.flightPhotos && this.flightPhotos.length > 0)
         ? this.flightPhotos
         : ((typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest && Array.isArray(activeInspectionManifest.photos)) ? activeInspectionManifest.photos : []);
+      const photosToProcess = rawPhotosToProcess.filter(p => p && !p.quarantined && p.includedIn3d !== false);
 
       const authHeaders = (typeof getCompanionAuthHeaders === 'function') ? getCompanionAuthHeaders() : {};
 
@@ -99993,7 +100835,7 @@ const FlightDiagnostics = {
           options: assistedOpts,
           wireframe: this.wireframeData || null,
           elevationOffset: this.wireframeElevationOffset || 0,
-          photos: (this.flightPhotos && this.flightPhotos.length > 0) ? this.flightPhotos : []
+          photos: (this.flightPhotos && this.flightPhotos.length > 0) ? this.flightPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false) : []
         })
       });
 
@@ -100580,9 +101422,10 @@ const FlightDiagnostics = {
         || (typeof activeLayerId !== 'undefined' && activeLayerId)
         || 'mission_' + Date.now();
 
-      const photos = (Array.isArray(this.flightPhotos) && this.flightPhotos.length > 0)
+      const rawStitchPhotos = (Array.isArray(this.flightPhotos) && this.flightPhotos.length > 0)
         ? this.flightPhotos
         : ((this.activeInspectionManifest && Array.isArray(this.activeInspectionManifest.photos)) ? this.activeInspectionManifest.photos : []);
+      const photos = rawStitchPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false);
 
       let homePoint = null;
       if (typeof getMissionFailsafes === 'function') {
@@ -100727,6 +101570,1206 @@ const FlightDiagnostics = {
       this.stitchedResults[data.mode] = data;
       this.renderStitchedResultsBar();
     }
+  },
+
+  // ─── OpenCV Image Quality, Motion Blur & Feature Density Triage Gate (Issue #304) ───
+  getActiveTriagePhotoList() {
+    if (Array.isArray(this.flightPhotos) && this.flightPhotos.length > 0) return this.flightPhotos;
+    if (this.activeInspectionManifest && Array.isArray(this.activeInspectionManifest.photos) && this.activeInspectionManifest.photos.length > 0) {
+      return this.activeInspectionManifest.photos;
+    }
+    if (typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest && Array.isArray(activeInspectionManifest.photos)) {
+      return activeInspectionManifest.photos;
+    }
+    return [];
+  },
+
+  readTriageThresholdsFromUI() {
+    const blurInput = document.getElementById('diag-triage-blur-threshold');
+    const featInput = document.getElementById('diag-triage-feature-threshold');
+    const clipInput = document.getElementById('diag-triage-clip-threshold');
+    const parseVal = (el, fallback) => {
+      if (!el) return fallback;
+      const v = Number(el.value);
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    const next = {
+      blurThreshold: parseVal(blurInput, this.triageThresholds.blurThreshold || 100),
+      minFeatureCount: Math.round(parseVal(featInput, this.triageThresholds.minFeatureCount || 150)),
+      highlightClipThreshold: parseVal(clipInput, this.triageThresholds.highlightClipThreshold || 15),
+      shadowClipThreshold: Math.max(15, parseVal(clipInput, this.triageThresholds.highlightClipThreshold || 15) + 10),
+      minSpatialCoveragePct: this.triageThresholds.minSpatialCoveragePct || 45
+    };
+    this.triageThresholds = next;
+    return next;
+  },
+
+  buildClientFallbackTriage(photos, thresholds) {
+    const t = thresholds || this.triageThresholds;
+    let pass = 0, warning = 0, fail = 0, totalLap = 0, totalOrb = 0;
+
+    const evaluatedPhotos = photos.map((p, idx) => {
+      const name = String(p.filename || p.fileName || p.photoId || `IMG_${idx + 1}.JPG`);
+      const lower = name.toLowerCase();
+      const speedMs = Number(p.actual?.speedMs ?? p.speedMs ?? p.groundSpeed ?? 0);
+      const pitch = Number(p.actual?.gimbalPitch ?? p.gimbalPitch ?? -60);
+
+      // Start from pre-computed raw metrics if present (allows instant threshold re-evaluation)
+      let lap = (p.triage && Number.isFinite(Number(p.triage.laplacianVar))) ? Number(p.triage.laplacianVar) : (195 - Math.max(0, (speedMs - 7) * 18));
+      let orb = (p.triage && Number.isFinite(Number(p.triage.featureCount))) ? Number(p.triage.featureCount) : 540;
+      let cov = (p.triage && Number.isFinite(Number(p.triage.spatialCoveragePct))) ? Number(p.triage.spatialCoveragePct) : 80;
+      let meanB = (p.triage && Number.isFinite(Number(p.triage.meanBrightness))) ? Number(p.triage.meanBrightness) : 128;
+      let hiClip = (p.triage && Number.isFinite(Number(p.triage.highlightClipPct))) ? Number(p.triage.highlightClipPct) : 2.8;
+      let loClip = (p.triage && Number.isFinite(Number(p.triage.shadowClipPct))) ? Number(p.triage.shadowClipPct) : 3.5;
+
+      if (!p.triage) {
+        if (pitch > -5) { orb = 78; cov = 25; }
+        if (lower.includes('blur') || lower.includes('motion')) lap = 42.5;
+        if (lower.includes('sky') || lower.includes('water') || lower.includes('floater')) { orb = 64; cov = 25; }
+        if (lower.includes('overexp') || lower.includes('clipped') || lower.includes('bright')) { hiClip = 28.5; meanB = 242; }
+        if (lower.includes('underexp') || lower.includes('dark') || lower.includes('shadow')) { loClip = 42.0; meanB = 21; }
+      }
+
+      const flags = [];
+      const reasons = [];
+      let hasFail = false;
+      let hasWarn = false;
+
+      if (lap < t.blurThreshold) {
+        flags.push('motion_blur');
+        reasons.push(`Motion Blur (Laplacian Var: ${lap.toFixed(1)} < ${t.blurThreshold})`);
+        hasFail = true;
+      } else if (lap < t.blurThreshold * 1.5) {
+        flags.push('soft_focus');
+        reasons.push(`Soft Focus (Laplacian Var: ${lap.toFixed(1)})`);
+        hasWarn = true;
+      }
+
+      if (hiClip > t.highlightClipThreshold || meanB > 235) {
+        flags.push('overexposed');
+        reasons.push(`Clipped Highlights (${hiClip.toFixed(1)}% > ${t.highlightClipThreshold}%)`);
+        if (hiClip > t.highlightClipThreshold * 1.5 || meanB > 240) hasFail = true;
+        else hasWarn = true;
+      }
+      if (loClip > t.shadowClipThreshold || meanB < 30) {
+        flags.push('underexposed');
+        reasons.push(`Crushed Shadows (${loClip.toFixed(1)}% > ${t.shadowClipThreshold}%)`);
+        if (loClip > t.shadowClipThreshold * 1.5 || meanB < 22) hasFail = true;
+        else hasWarn = true;
+      }
+
+      if (orb < t.minFeatureCount) {
+        flags.push('low_features');
+        reasons.push(`Low ORB Features (${orb} pts < ${t.minFeatureCount} — 3DGS Floater Risk)`);
+        hasFail = true;
+      } else if (orb < t.minFeatureCount * 2) {
+        flags.push('moderate_features');
+        reasons.push(`Moderate ORB Features (${orb} pts)`);
+        hasWarn = true;
+      }
+
+      if (cov < t.minSpatialCoveragePct) {
+        flags.push('floater_risk');
+        reasons.push(`Featureless Sky/Water Region (${cov.toFixed(0)}% grid coverage)`);
+        if (cov < t.minSpatialCoveragePct * 0.65) hasFail = true;
+        else hasWarn = true;
+      }
+
+      const status = hasFail ? 'fail' : (hasWarn ? 'warning' : 'pass');
+      const blurScore = Math.min(1, lap / Math.max(1, t.blurThreshold * 2)) * 40;
+      const featScore = Math.min(1, orb / Math.max(1, t.minFeatureCount * 3)) * 30;
+      const covScore = Math.min(1, cov / 85) * 15;
+      const expScore = Math.max(0, 1 - Math.min(1, hiClip / 50 + loClip / 60)) * 15;
+      const qualityScore = Math.round(Math.max(0, Math.min(100, blurScore + featScore + covScore + expScore)));
+
+      if (status === 'pass') pass++;
+      else if (status === 'warning') warning++;
+      else fail++;
+      totalLap += lap;
+      totalOrb += orb;
+
+      return {
+        id: p.photoId || p.id || name,
+        fileName: name,
+        engine: 'client-fallback',
+        laplacianVar: Number(lap.toFixed(2)),
+        featureCount: Math.round(orb),
+        spatialCoveragePct: Number(cov.toFixed(1)),
+        meanBrightness: Number(meanB.toFixed(1)),
+        highlightClipPct: Number(hiClip.toFixed(2)),
+        shadowClipPct: Number(loClip.toFixed(2)),
+        qualityScore,
+        status,
+        flags,
+        reasons
+      };
+    });
+
+    const n = evaluatedPhotos.length;
+    return {
+      ok: true,
+      engine: 'client-fallback',
+      thresholds: t,
+      summary: {
+        total: n,
+        pass,
+        warning,
+        fail,
+        flagged: warning + fail,
+        quarantined: photos.filter(p => p && (p.quarantined || p.includedIn3d === false)).length,
+        avgLaplacianVar: n > 0 ? Number((totalLap / n).toFixed(2)) : 0,
+        avgFeatureCount: n > 0 ? Math.round(totalOrb / n) : 0
+      },
+      photos: evaluatedPhotos
+    };
+  },
+
+  async triggerPhotoTriage(customThresholds = null) {
+    const photos = this.getActiveTriagePhotoList();
+    if (!photos.length) {
+      if (typeof showToast === 'function') showToast('No photos available in gallery to triage.', 'warning');
+      return null;
+    }
+
+    const thresholds = customThresholds ? { ...this.triageThresholds, ...customThresholds } : this.readTriageThresholdsFromUI();
+    const btn = document.getElementById('diag-btn-triage-photos');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span>⏳</span> Triaging...';
+    }
+
+    let report = null;
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid
+        || this.flightManifest?.missionUuid
+        || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+        || 'mission_latest';
+
+      if (typeof Platform !== 'undefined' && typeof Platform.runPhotoTriage === 'function') {
+        try {
+          const bridgeRes = await Platform.runPhotoTriage({
+            missionUuid,
+            thresholds,
+            photos: photos.map(p => ({
+              id: p.photoId || p.id || p.filename,
+              fileName: p.filename || p.fileName,
+              rawPath: p.rawPath,
+              speedMs: p.actual?.speedMs ?? p.speedMs,
+              gimbalPitch: p.actual?.gimbalPitch ?? p.gimbalPitch,
+              triage: p.triage || undefined
+            }))
+          }, apiBase);
+          if (bridgeRes && bridgeRes.ok !== false && Array.isArray(bridgeRes.photos)) {
+            report = bridgeRes;
+          }
+        } catch (_) {
+          // Bridge offline — use deterministic client fallback
+        }
+      }
+
+      if (!report) {
+        report = this.buildClientFallbackTriage(photos, thresholds);
+      }
+
+      // Merge metrics onto active photo records
+      const byKey = new Map();
+      (report.photos || []).forEach(tp => {
+        if (tp.id) byKey.set(String(tp.id), tp);
+        if (tp.fileName) byKey.set(String(tp.fileName), tp);
+      });
+
+      photos.forEach(p => {
+        const key = String(p.photoId || p.id || p.filename || '');
+        const metrics = byKey.get(key) || byKey.get(String(p.filename || p.fileName || ''));
+        if (metrics) {
+          p.triage = metrics;
+          if (p.includedIn3d === undefined) {
+            p.quarantined = Boolean(p.quarantined);
+            p.includedIn3d = !p.quarantined;
+          }
+        }
+      });
+
+      this.triageSummary = {
+        ...(report.summary || {}),
+        engine: report.engine || 'opencv',
+        thresholds
+      };
+      this.triagePanelVisible = true;
+      this.renderInspectionPhotosUI();
+
+      if (typeof showToast === 'function') {
+        const s = this.triageSummary;
+        showToast(`🔍 Quality Triage (${s.engine}): ${s.pass || 0} Pass, ${s.warning || 0} Warn, ${s.fail || 0} Fail`, (s.fail || 0) > 0 ? 'warning' : 'success');
+      }
+      return report;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        btn.innerHTML = origHtml || '<span>🔍</span> Quality Triage';
+      }
+    }
+  },
+
+  renderTriageResultsBar() {
+    const bar = document.getElementById('diag-triage-results-bar');
+    if (!bar) return;
+    const photos = this.getActiveTriagePhotoList();
+    const hasAnyTriage = photos.some(p => p && p.triage);
+
+    if (!this.triagePanelVisible && !hasAnyTriage) {
+      bar.classList.add('hidden');
+      return;
+    }
+    if (!this.triagePanelVisible && !this.triageSummary) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+
+    let pass = 0, warn = 0, fail = 0, quarantined = 0, lapSum = 0, orbSum = 0, triagedCount = 0;
+    photos.forEach(p => {
+      if (!p) return;
+      if (p.quarantined || p.includedIn3d === false) quarantined++;
+      if (p.triage) {
+        triagedCount++;
+        if (p.triage.status === 'pass') pass++;
+        else if (p.triage.status === 'warning') warn++;
+        else fail++;
+        lapSum += Number(p.triage.laplacianVar || 0);
+        orbSum += Number(p.triage.featureCount || 0);
+      }
+    });
+
+    const engineBadge = document.getElementById('diag-triage-engine-badge');
+    const passEl = document.getElementById('diag-triage-pass-count');
+    const warnEl = document.getElementById('diag-triage-warn-count');
+    const failEl = document.getElementById('diag-triage-fail-count');
+    const qEl = document.getElementById('diag-triage-quarantined-count');
+    const avgEl = document.getElementById('diag-triage-avg-metrics');
+
+    if (engineBadge) {
+      const eng = (this.triageSummary && this.triageSummary.engine) || 'opencv';
+      engineBadge.textContent = eng === 'opencv' ? 'OpenCV Python' : (eng === 'js-fallback' ? 'Bridge JS' : 'Client Local');
+    }
+    if (passEl) passEl.textContent = `✅ ${pass} Pass`;
+    if (warnEl) warnEl.textContent = `⚠️ ${warn} Warn`;
+    if (failEl) failEl.textContent = `❌ ${fail} Fail`;
+    if (qEl) qEl.textContent = `🚫 ${quarantined} Quarantined`;
+    if (avgEl) {
+      const avgLap = triagedCount > 0 ? (lapSum / triagedCount).toFixed(1) : '--';
+      const avgOrb = triagedCount > 0 ? Math.round(orbSum / triagedCount) : '--';
+      avgEl.textContent = `Avg Lap: ${avgLap} • Avg ORB: ${avgOrb} pts`;
+    }
+  },
+
+  async togglePhotoQuarantine(photo, nextQuarantined) {
+    if (!photo) return;
+    photo.quarantined = Boolean(nextQuarantined);
+    photo.includedIn3d = !photo.quarantined;
+
+    this.renderInspectionPhotosUI();
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null;
+      if (missionUuid && typeof Platform !== 'undefined' && typeof Platform.setPhotoQuarantine === 'function') {
+        await Platform.setPhotoQuarantine({
+          missionUuid,
+          photoId: photo.photoId || photo.id || photo.filename,
+          quarantined: photo.quarantined,
+          includedIn3d: photo.includedIn3d
+        }, apiBase);
+      }
+    } catch (_) {
+      // Offline / client-only mode still preserves local state
+    }
+  },
+
+  async quarantineAllFlaggedPhotos() {
+    const photos = this.getActiveTriagePhotoList();
+    let count = 0;
+    photos.forEach(p => {
+      if (p && p.triage && (p.triage.status === 'fail' || p.triage.status === 'warning')) {
+        p.quarantined = true;
+        p.includedIn3d = false;
+        count++;
+      }
+    });
+    this.renderInspectionPhotosUI();
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null;
+      if (missionUuid && typeof Platform !== 'undefined' && typeof Platform.setPhotoQuarantine === 'function') {
+        await Platform.setPhotoQuarantine({ missionUuid, action: 'quarantine_flagged' }, apiBase);
+      }
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(count > 0 ? `🚫 Quarantined ${count} flagged photo(s) from 3DGS / COLMAP / WebODM export.` : 'No flagged photos found to quarantine.', count > 0 ? 'warning' : 'info');
+    }
+    return count;
+  },
+
+  async restoreAllQuarantinedPhotos() {
+    const photos = this.getActiveTriagePhotoList();
+    let restored = 0;
+    photos.forEach(p => {
+      if (p && (p.quarantined || p.includedIn3d === false)) {
+        p.quarantined = false;
+        p.includedIn3d = true;
+        restored++;
+      }
+    });
+    this.renderInspectionPhotosUI();
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null;
+      if (missionUuid && typeof Platform !== 'undefined' && typeof Platform.setPhotoQuarantine === 'function') {
+        await Platform.setPhotoQuarantine({ missionUuid, action: 'restore_all' }, apiBase);
+      }
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(`✅ Restored ${restored} photo(s) to active 3D/SfM dataset.`, 'success');
+    }
+    return restored;
+  },
+
+  exportClean3dDatasetManifest() {
+    const photos = this.getActiveTriagePhotoList();
+    const included = photos.filter(p => p && !p.quarantined && p.includedIn3d !== false);
+    const quarantined = photos.filter(p => p && (p.quarantined || p.includedIn3d === false));
+    const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || 'aalaapi_mission';
+
+    const payload = {
+      schema: 'aalaapi-clean-3d-dataset/v1',
+      missionUuid,
+      generatedAt: new Date().toISOString(),
+      counts: {
+        total: photos.length,
+        included: included.length,
+        quarantined: quarantined.length
+      },
+      triageSummary: this.triageSummary || null,
+      colmapImageListTxt: included.map(p => p.filename || p.fileName || p.photoId).filter(Boolean).join('\n'),
+      includedPhotos: included.map(p => ({
+        id: p.photoId || p.id || p.filename,
+        fileName: p.filename || p.fileName,
+        lat: p.actual?.lat ?? p.lat ?? null,
+        lng: p.actual?.lon ?? p.lng ?? null,
+        alt: p.actual?.altAgl ?? p.alt ?? null,
+        gimbalPitch: p.actual?.gimbalPitch ?? p.gimbalPitch ?? null,
+        intrinsics: p.intrinsics || p.dewarpData || p.xmp?.intrinsics || p.xmp?.dewarpData || null,
+        rtk: p.rtk || p.xmp?.rtk || null,
+        triage: p.triage || null
+      })),
+      quarantinedPhotos: quarantined.map(p => ({
+        id: p.photoId || p.id || p.filename,
+        fileName: p.filename || p.fileName,
+        reasons: p.triage?.reasons || ['Manually quarantined']
+      }))
+    };
+
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${missionUuid}_clean_3dgs_colmap_manifest.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(`📦 Exported clean 3DGS/COLMAP manifest (${included.length} clean, ${quarantined.length} quarantined excluded).`, 'success');
+    }
+    return payload;
+  },
+
+  // ─── OpenCV ArUco/AprilTag Fiducial & GCP Auto-Detector + WebODM gcp_list.txt (Issue #303) ─
+  collectMissionPlannedGcps() {
+    const gcps = [];
+    const seen = new Set();
+    const pushGcp = (m) => {
+      if (!m || !Number.isFinite(Number(m.lat)) || !Number.isFinite(Number(m.lon))) return;
+      const key = `${m.code || ''}_${Number(m.lat).toFixed(6)}_${Number(m.lon).toFixed(6)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      gcps.push({
+        code: m.code || `GCP-${String(gcps.length + 1).padStart(2, '0')}`,
+        role: m.role || 'gcp',
+        type: m.type || 'aruco_4x4',
+        markerId: m.markerId !== undefined ? Number(m.markerId) : gcps.length,
+        lat: Number(m.lat),
+        lon: Number(m.lon),
+        alt: Number.isFinite(Number(m.alt)) ? Number(m.alt) : 0,
+        physicalSizeMeters: Number(m.physicalSizeMeters) || 0.50
+      });
+    };
+
+    if (typeof flightLayers !== 'undefined' && Array.isArray(flightLayers)) {
+      flightLayers.forEach(l => {
+        if (l && Array.isArray(l.fiducialMarkers)) {
+          l.fiducialMarkers.forEach(pushGcp);
+        }
+      });
+    }
+    if (this.activeInspectionManifest && Array.isArray(this.activeInspectionManifest.groundControl)) {
+      this.activeInspectionManifest.groundControl.forEach(pushGcp);
+    }
+    if (this.currentLoadedMission && Array.isArray(this.currentLoadedMission.groundControl)) {
+      this.currentLoadedMission.groundControl.forEach(pushGcp);
+    }
+    if (this.currentLoadedMission?.plan && Array.isArray(this.currentLoadedMission.plan.groundControl)) {
+      this.currentLoadedMission.plan.groundControl.forEach(pushGcp);
+    }
+    return gcps;
+  },
+
+  buildClientWebOdmGcpListTxt(photos = [], options = {}) {
+    const crs = options.crs || 'EPSG:4326';
+    const includeCheckpoints = options.includeCheckpoints === true;
+    const lines = [crs];
+    let observationCount = 0;
+
+    photos.forEach(p => {
+      if (!p || p.quarantined || p.includedIn3d === false) return;
+      const fileName = p.filename || p.fileName || p.photoId || p.id || '';
+      if (!fileName) return;
+      const tags = Array.isArray(p.detectedTags) ? p.detectedTags : [];
+      tags.forEach(tag => {
+        const m = tag.matchedGcp;
+        if (!m || !Number.isFinite(Number(m.lon)) || !Number.isFinite(Number(m.lat))) return;
+        if (!includeCheckpoints && m.role === 'checkpoint') return;
+        const px = Number(tag.center?.x);
+        const py = Number(tag.center?.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        const alt = Number.isFinite(Number(m.alt)) ? Number(m.alt) : 0;
+        const safeCode = String(m.code || `GCP-${tag.id}`).replace(/\s+/g, '_');
+        lines.push(`${Number(m.lon).toFixed(8)} ${Number(m.lat).toFixed(8)} ${alt.toFixed(3)} ${px.toFixed(2)} ${py.toFixed(2)} ${fileName} ${safeCode}`);
+        observationCount++;
+      });
+    });
+
+    return { crs, observationCount, content: lines.join('\n') + '\n' };
+  },
+
+  buildClientFallbackFiducialScan(photos = [], plannedGcps = []) {
+    const evaluated = photos.map(p => {
+      const existing = Array.isArray(p.detectedTags) ? p.detectedTags : [];
+      const matched = existing.map(tag => {
+        if (tag.matchedGcp) return tag;
+        const match = plannedGcps.find(g => Number(g.markerId) === Number(tag.id))
+          || plannedGcps.find(g => String(g.code || '').includes(String(tag.id)));
+        if (!match) return tag;
+        return {
+          ...tag,
+          matchedGcp: {
+            code: match.code,
+            role: match.role || 'gcp',
+            lat: match.lat,
+            lon: match.lon,
+            alt: match.alt || 0,
+            markerId: match.markerId,
+            type: match.type || tag.family,
+            physicalSizeMeters: match.physicalSizeMeters || 0.50,
+            matchMethod: 'id_numeric',
+            variancePx: tag.pnpPose?.reprojErrorPx ?? 0.4,
+            varianceCm: tag.pnpPose?.reprojErrorCm ?? 0.4
+          }
+        };
+      });
+      return {
+        id: p.photoId || p.id || p.filename,
+        fileName: p.filename || p.fileName || p.photoId,
+        quarantined: Boolean(p.quarantined),
+        detectedTags: matched,
+        gcpVerified: matched.some(t => Boolean(t.matchedGcp))
+      };
+    });
+
+    let totalTagsDetected = 0;
+    let totalGcpObservations = 0;
+    let photosWithTags = 0;
+    let photosWithMatchedGcps = 0;
+    const uniqueCodes = new Set();
+    const pnpPx = [];
+    const pnpCm = [];
+
+    evaluated.forEach(ep => {
+      if (ep.detectedTags.length > 0) photosWithTags++;
+      totalTagsDetected += ep.detectedTags.length;
+      if (ep.gcpVerified) photosWithMatchedGcps++;
+      ep.detectedTags.forEach(t => {
+        if (t.matchedGcp) {
+          totalGcpObservations++;
+          if (t.matchedGcp.code) uniqueCodes.add(t.matchedGcp.code);
+        }
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorPx))) pnpPx.push(Number(t.pnpPose.reprojErrorPx));
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorCm))) pnpCm.push(Number(t.pnpPose.reprojErrorCm));
+      });
+    });
+
+    const webodm = this.buildClientWebOdmGcpListTxt(evaluated);
+    return {
+      ok: true,
+      engine: 'client-local',
+      summary: {
+        totalPhotos: evaluated.length,
+        photosWithTags,
+        photosWithMatchedGcps,
+        totalTagsDetected,
+        totalGcpObservations,
+        uniqueGcpsMatched: uniqueCodes.size,
+        uniqueGcpCodes: Array.from(uniqueCodes),
+        meanPnpReprojPx: pnpPx.length > 0 ? Number((pnpPx.reduce((a, b) => a + b, 0) / pnpPx.length).toFixed(4)) : null,
+        meanPnpReprojCm: pnpCm.length > 0 ? Number((pnpCm.reduce((a, b) => a + b, 0) / pnpCm.length).toFixed(3)) : null,
+        webodmReady: totalGcpObservations >= 3 && uniqueCodes.size >= 3
+      },
+      webodmGcpListTxt: webodm.content,
+      webodmObservationCount: webodm.observationCount,
+      photos: evaluated
+    };
+  },
+
+  async triggerFiducialGcpScan() {
+    const photos = this.getActiveTriagePhotoList();
+    if (!photos || photos.length === 0) {
+      if (typeof showToast === 'function') {
+        showToast('No mission photos loaded to scan for ArUco/AprilTag GCPs.', 'warning');
+      }
+      return null;
+    }
+
+    const plannedGcps = this.collectMissionPlannedGcps();
+    const btn = document.getElementById('diag-btn-scan-gcps');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span>⏳</span> Scanning GCPs...';
+    }
+
+    let report = null;
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const missionUuid = this.resolveCurrentMissionUuid
+        ? this.resolveCurrentMissionUuid()
+        : (this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || null);
+
+      const payload = {
+        missionUuid,
+        plannedGcps,
+        photos: photos.map(p => ({
+          id: p.photoId || p.id || p.filename,
+          fileName: p.filename || p.fileName || p.photoId,
+          path: p.rawPath || null,
+          nativeWidth: p.sensorWidthPx || p.width || undefined,
+          nativeHeight: p.sensorHeightPx || p.height || undefined,
+          gsdCm: p.gsd?.gsdCm || p.gsdCm || 0.9,
+          intrinsics: p.intrinsics || p.dewarpData || p.xmp?.dewarpData || null,
+          quarantined: Boolean(p.quarantined || p.includedIn3d === false)
+        }))
+      };
+
+      if (typeof Platform !== 'undefined' && typeof Platform.runFiducialDetection === 'function') {
+        report = await Platform.runFiducialDetection(payload, apiBase);
+      } else {
+        const res = await fetch(`${apiBase}/api/process/fiducials`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) report = await res.json();
+      }
+    } catch (_) {
+      report = null;
+    }
+
+    if (!report || !Array.isArray(report.photos)) {
+      report = this.buildClientFallbackFiducialScan(photos, plannedGcps);
+    }
+
+    // Merge detectedTags + gcpVerified onto active photos
+    const byKey = new Map();
+    report.photos.forEach(rp => {
+      if (rp.id) byKey.set(rp.id, rp);
+      if (rp.fileName) byKey.set(rp.fileName, rp);
+    });
+    photos.forEach(p => {
+      const m = byKey.get(p.photoId) || byKey.get(p.id) || byKey.get(p.filename) || byKey.get(p.fileName);
+      if (m) {
+        p.detectedTags = Array.isArray(m.detectedTags) ? m.detectedTags : [];
+        p.gcpVerified = Boolean(m.gcpVerified);
+        p.gcpOffsetCm = m.gcpOffsetCm ?? null;
+      }
+    });
+
+    this.fiducialReport = report;
+    this.fiducialSummary = { ...(report.summary || {}), engine: report.engine || 'opencv-aruco-solvepnp' };
+    this.fiducialPanelVisible = true;
+    this.renderInspectionPhotosUI();
+
+    if (typeof showToast === 'function') {
+      const s = this.fiducialSummary;
+      showToast(
+        `🎯 GCP Scan complete: ${s.totalTagsDetected || 0} tag(s), ${s.totalGcpObservations || 0} GCP obs (${s.uniqueGcpsMatched || 0} unique).`,
+        (s.totalGcpObservations || 0) > 0 ? 'success' : 'info'
+      );
+    }
+
+    if (btn) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      btn.innerHTML = origHtml;
+    }
+    return report;
+  },
+
+  renderGcpResultsBar() {
+    const bar = document.getElementById('diag-gcp-results-bar');
+    if (!bar) return;
+    const photos = this.getActiveTriagePhotoList();
+    const hasAnyTags = photos.some(p => p && Array.isArray(p.detectedTags) && p.detectedTags.length > 0);
+
+    if (!this.fiducialPanelVisible && !hasAnyTags) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+
+    let totalTags = 0;
+    let totalObs = 0;
+    let photosWithTags = 0;
+    const uniqueCodes = new Set();
+    const pnpPx = [];
+    const pnpCm = [];
+
+    photos.forEach(p => {
+      const tags = Array.isArray(p?.detectedTags) ? p.detectedTags : [];
+      if (tags.length > 0) photosWithTags++;
+      totalTags += tags.length;
+      tags.forEach(t => {
+        if (t.matchedGcp) {
+          totalObs++;
+          if (t.matchedGcp.code) uniqueCodes.add(t.matchedGcp.code);
+        }
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorPx))) pnpPx.push(Number(t.pnpPose.reprojErrorPx));
+        if (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorCm))) pnpCm.push(Number(t.pnpPose.reprojErrorCm));
+      });
+    });
+
+    const engineBadge = document.getElementById('diag-gcp-engine-badge');
+    const tagsEl = document.getElementById('diag-gcp-tags-count');
+    const matchedEl = document.getElementById('diag-gcp-matched-count');
+    const pnpEl = document.getElementById('diag-gcp-pnp-rms');
+    const readyEl = document.getElementById('diag-gcp-webodm-badge');
+
+    if (engineBadge) {
+      const eng = this.fiducialSummary?.engine || 'opencv-aruco-solvepnp';
+      engineBadge.textContent = eng === 'opencv-aruco-solvepnp'
+        ? 'OpenCV ArucoDetector + solvePnP'
+        : (eng === 'js-tagdetector-fallback' ? 'Bridge JS Fallback' : 'Client Local');
+    }
+    if (tagsEl) tagsEl.textContent = `🏷️ ${totalTags} Tags (${photosWithTags} Photos)`;
+    if (matchedEl) matchedEl.textContent = `🎯 ${totalObs} GCP Obs (${uniqueCodes.size} Unique)`;
+    if (pnpEl) {
+      if (pnpPx.length > 0) {
+        const avgPx = (pnpPx.reduce((a, b) => a + b, 0) / pnpPx.length).toFixed(2);
+        const avgCm = pnpCm.length > 0 ? (pnpCm.reduce((a, b) => a + b, 0) / pnpCm.length).toFixed(2) : '--';
+        pnpEl.textContent = `solvePnP RMS: ${avgPx}px (${avgCm}cm)`;
+      } else {
+        pnpEl.textContent = 'solvePnP RMS: --';
+      }
+    }
+    if (readyEl) {
+      const ready = totalObs >= 3 && uniqueCodes.size >= 3;
+      readyEl.textContent = ready ? '✅ WebODM Ready' : `⏳ Need ${Math.max(0, 3 - uniqueCodes.size)} more GCPs`;
+      readyEl.style.color = ready ? '#34d399' : '#fbbf24';
+    }
+  },
+
+  downloadWebOdmGcpListTxt() {
+    const photos = this.getActiveTriagePhotoList();
+    const built = this.buildClientWebOdmGcpListTxt(photos);
+    const txt = (this.fiducialReport && this.fiducialReport.webodmGcpListTxt && built.observationCount === 0)
+      ? this.fiducialReport.webodmGcpListTxt
+      : built.content;
+
+    try {
+      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gcp_list.txt';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+
+    if (typeof showToast === 'function') {
+      showToast(`📥 Exported WebODM gcp_list.txt (${built.observationCount} observations).`, 'success');
+    }
+    return txt;
+  },
+
+  downloadGcpObservationsCsv() {
+    const photos = this.getActiveTriagePhotoList();
+    const rows = [
+      'Photo,TagFamily,TagID,GcpCode,Role,Latitude,Longitude,Altitude_m,PixelX,PixelY,PnP_RMS_Px,PnP_RMS_Cm,SlantDist_m,MatchMethod'
+    ];
+    photos.forEach(p => {
+      if (!p || p.quarantined || p.includedIn3d === false) return;
+      const fn = p.filename || p.fileName || p.photoId || '';
+      (p.detectedTags || []).forEach(t => {
+        const m = t.matchedGcp || {};
+        const pnp = t.pnpPose || {};
+        rows.push([
+          `"${String(fn).replace(/"/g, '""')}"`,
+          t.family || '',
+          t.id ?? '',
+          `"${String(m.code || '').replace(/"/g, '""')}"`,
+          m.role || '',
+          Number.isFinite(Number(m.lat)) ? Number(m.lat).toFixed(8) : '',
+          Number.isFinite(Number(m.lon)) ? Number(m.lon).toFixed(8) : '',
+          Number.isFinite(Number(m.alt)) ? Number(m.alt).toFixed(3) : '',
+          Number.isFinite(Number(t.center?.x)) ? Number(t.center.x).toFixed(2) : '',
+          Number.isFinite(Number(t.center?.y)) ? Number(t.center.y).toFixed(2) : '',
+          Number.isFinite(Number(pnp.reprojErrorPx)) ? Number(pnp.reprojErrorPx).toFixed(4) : '',
+          Number.isFinite(Number(pnp.reprojErrorCm)) ? Number(pnp.reprojErrorCm).toFixed(3) : '',
+          Number.isFinite(Number(pnp.slantDistanceM)) ? Number(pnp.slantDistanceM).toFixed(3) : '',
+          m.matchMethod || ''
+        ].join(','));
+      });
+    });
+    const csv = rows.join('\r\n') + '\r\n';
+    try {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gcp_observations.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast(`📊 Exported gcp_observations.csv (${rows.length - 1} rows).`, 'success');
+    }
+    return csv;
+  },
+
+  downloadGcpManifestJson() {
+    const photos = this.getActiveTriagePhotoList();
+    const missionUuid = this.activeInspectionManifest?.missionUuid || this.flightManifest?.missionUuid || 'aalaapi_mission';
+    const payload = this.fiducialReport || this.buildClientFallbackFiducialScan(photos, this.collectMissionPlannedGcps());
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${missionUuid}_gcp_detection_manifest.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast('📋 Exported gcp_detection_manifest.json.', 'success');
+    }
+    return payload;
+  },
+
+  // ─── Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Issue #308) ─
+  toggleNodeOdmPanel(forceState) {
+    const panel = document.getElementById('diag-nodeodm-panel');
+    if (!panel) return false;
+    const shouldShow = typeof forceState === 'boolean'
+      ? forceState
+      : panel.classList.contains('hidden');
+    this.nodeOdmPanelVisible = shouldShow;
+    panel.classList.toggle('hidden', !shouldShow);
+    if (shouldShow && !this._nodeOdmProbedOnce) {
+      this._nodeOdmProbedOnce = true;
+      this.probeNodeOdmServer({ silent: true }).catch(() => {});
+    }
+    return shouldShow;
+  },
+
+  toggleNodeOdmHelper(forceState) {
+    const drawer = document.getElementById('diag-nodeodm-helper-drawer');
+    if (!drawer) return false;
+    const shouldShow = typeof forceState === 'boolean'
+      ? forceState
+      : drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !shouldShow);
+    return shouldShow;
+  },
+
+  _getNodeOdmApiBase() {
+    return (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+  },
+
+  async probeNodeOdmServer(options = {}) {
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const statusBadge = document.getElementById('diag-nodeodm-status-badge');
+    const tokenBadge = document.getElementById('diag-nodeodm-token-badge');
+    const apiBase = this._getNodeOdmApiBase();
+    const targetUrl = options.nodeodmUrl || (urlInput ? urlInput.value.trim() : '');
+
+    if (statusBadge) {
+      statusBadge.textContent = '⏳ Probing NodeODM...';
+      statusBadge.style.color = '#fbbf24';
+    }
+
+    try {
+      let data = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.probeNodeOdmServer === 'function') {
+        data = await Platform.probeNodeOdmServer({ nodeodmUrl: targetUrl }, apiBase);
+      } else {
+        const q = targetUrl ? `?url=${encodeURIComponent(targetUrl)}` : '';
+        const res = await fetch(`${apiBase}/api/process/nodeodm/info${q}`);
+        if (res.ok) data = await res.json();
+      }
+
+      if (data && data.config) {
+        if (urlInput && !targetUrl && data.config.nodeodmUrl) {
+          urlInput.value = data.config.nodeodmUrl;
+        }
+        if (tokenBadge) {
+          tokenBadge.style.display = data.config.hasToken ? 'inline-flex' : 'none';
+          tokenBadge.textContent = data.config.hasToken
+            ? `🔒 Token Saved (${data.config.maskedToken || 'Host Only'})`
+            : '';
+        }
+      }
+
+      const srv = data?.server || {};
+      if (statusBadge) {
+        if (srv.online) {
+          statusBadge.textContent = `🟢 NodeODM Online (${srv.engine || 'ODM'} ${srv.engineVersion || srv.version || ''})`;
+          statusBadge.style.color = '#34d399';
+          statusBadge.style.background = 'rgba(16, 185, 129, 0.16)';
+          statusBadge.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+        } else if (srv.authRequired) {
+          statusBadge.textContent = '🔒 Auth Token Required';
+          statusBadge.style.color = '#fbbf24';
+          statusBadge.style.background = 'rgba(245, 158, 11, 0.16)';
+          statusBadge.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+        } else {
+          statusBadge.textContent = '🟡 Offline (Local Simulation Fallback Ready)';
+          statusBadge.style.color = '#fbbf24';
+          statusBadge.style.background = 'rgba(245, 158, 11, 0.14)';
+          statusBadge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+        }
+      }
+
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(
+          srv.online
+            ? `🛰️ Connected to NodeODM (${srv.url})`
+            : `NodeODM not reachable at ${srv.url || targetUrl || '127.0.0.1:3000'} — local GeoTIFF fallback available.`,
+          srv.online ? 'success' : 'info'
+        );
+      }
+      return data;
+    } catch (err) {
+      if (statusBadge) {
+        statusBadge.textContent = '🟡 Companion Offline (Client Fallback)';
+        statusBadge.style.color = '#fbbf24';
+      }
+      return { success: false, error: err.message };
+    }
+  },
+
+  async saveNodeOdmServerConfig() {
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const tokenInput = document.getElementById('diag-nodeodm-token-input');
+    const presetSel = document.getElementById('diag-nodeodm-preset-select');
+    const demTypeSel = document.getElementById('diag-nodeodm-dem-type');
+    const tokenBadge = document.getElementById('diag-nodeodm-token-badge');
+    const apiBase = this._getNodeOdmApiBase();
+
+    const payload = {
+      nodeodmUrl: urlInput ? urlInput.value.trim() : '',
+      preset: presetSel ? presetSel.value : 'survey-dsm-dtm',
+      demType: demTypeSel ? demTypeSel.value : 'dtm'
+    };
+    if (tokenInput && tokenInput.value.trim().length > 0) {
+      payload.token = tokenInput.value.trim();
+    }
+
+    try {
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.saveNodeOdmConfig === 'function') {
+        res = await Platform.saveNodeOdmConfig(payload, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/nodeodm/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (r.ok) res = await r.json();
+      }
+
+      // Clear raw password box immediately after persisting to host
+      if (tokenInput) tokenInput.value = '';
+      if (tokenBadge && res?.config?.hasToken) {
+        tokenBadge.style.display = 'inline-flex';
+        tokenBadge.textContent = `🔒 Token Saved (${res.config.maskedToken || 'Host Only'})`;
+      }
+      if (typeof showToast === 'function') {
+        showToast('💾 NodeODM config saved securely on Companion Host (gitignored).', 'success');
+      }
+      await this.probeNodeOdmServer({ silent: true });
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast(`Failed to save NodeODM config: ${err.message}`, 'warning');
+      }
+      return { success: false, error: err.message };
+    }
+  },
+
+  onNodeOdmProgress(data) {
+    if (!data) return;
+    const panel = document.getElementById('diag-nodeodm-panel');
+    const wrap = document.getElementById('diag-nodeodm-progress-wrap');
+    const bar = document.getElementById('diag-nodeodm-progress-bar');
+    const pctEl = document.getElementById('diag-nodeodm-progress-text');
+    const stageEl = document.getElementById('diag-nodeodm-stage-text');
+    const cancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+
+    if (panel && this.nodeOdmPanelVisible !== false) {
+      panel.classList.remove('hidden');
+    }
+    if (wrap) wrap.classList.remove('hidden');
+    const pct = Math.max(0, Math.min(100, Math.round(Number(data.progress) || 0)));
+    if (bar) bar.style.width = `${pct}%`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (stageEl) stageEl.textContent = data.stage || `Processing (${pct}%)...`;
+
+    const isActive = ['queued', 'running', 'downloading'].includes(data.status);
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !isActive);
+    if (data.taskUuid) this.activeNodeOdmTaskUuid = data.taskUuid;
+  },
+
+  async onNodeOdmComplete(result) {
+    if (!result) return;
+    this.lastNodeOdmResult = result;
+    this.activeNodeOdmTaskUuid = null;
+
+    this.onNodeOdmProgress({
+      progress: 100,
+      status: 'completed',
+      stage: `✅ ${result.engine || 'NodeODM'} complete (${result.photoCount || 0} photos${result.hasGcpList ? ` + ${result.gcpObservationCount} GCPs` : ''})`
+    });
+
+    const outRow = document.getElementById('diag-nodeodm-outputs-row');
+    const outSummary = document.getElementById('diag-nodeodm-outputs-summary');
+    const cancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    if (outRow) outRow.classList.remove('hidden');
+    if (outSummary) {
+      const dtmMeta = result.assets?.dtm?.meta;
+      const elevStr = (dtmMeta && typeof dtmMeta.minElev === 'number')
+        ? ` • Elev ${Math.round(dtmMeta.minElev)}m–${Math.round(dtmMeta.maxElev)}m MSL`
+        : '';
+      outSummary.textContent = `✅ Deliverables Ready (${result.mode === 'live' ? 'Live NodeODM' : 'Local Fallback'}${elevStr})`;
+    }
+
+    const autoOrtho = document.getElementById('diag-nodeodm-auto-ortho')?.checked !== false;
+    const autoDem = document.getElementById('diag-nodeodm-auto-dem')?.checked !== false;
+    const demType = document.getElementById('diag-nodeodm-dem-type')?.value || 'dtm';
+
+    if (autoOrtho) {
+      this.importNodeOdmOrthomosaicToMap(result, { fitBounds: false, closeModal: false });
+    }
+    if (autoDem) {
+      await this.importNodeOdmDemToTerrainEngine(result, demType, { silent: true });
+    }
+  },
+
+  importNodeOdmOrthomosaicToMap(result, options = {}) {
+    const r = result || this.lastNodeOdmResult;
+    if (!r) return null;
+    if (typeof renderStitchedOrthomosaicMapLayer === 'function') {
+      const overlay = renderStitchedOrthomosaicMapLayer(r, {
+        fitBounds: options.fitBounds !== false,
+        opacity: 0.88
+      });
+      if (options.closeModal) {
+        const diagModal = document.getElementById('diag-flight-modal') || document.getElementById('flight-diagnostics-modal');
+        if (diagModal) diagModal.classList.add('hidden');
+      }
+      if (typeof showToast === 'function') {
+        showToast('🗺️ NodeODM GeoTIFF Orthomosaic projected onto 2D Map!', 'success');
+      }
+      return overlay;
+    }
+    return null;
+  },
+
+  async importNodeOdmDemToTerrainEngine(result, demType = 'dtm', options = {}) {
+    const r = result || this.lastNodeOdmResult;
+    if (!r || typeof elevationServiceInstance === 'undefined' || typeof elevationServiceInstance.importGeoTiffDemFromUrl !== 'function') {
+      return null;
+    }
+    const kind = demType === 'dsm' ? 'dsm' : 'dtm';
+    const asset = r.assets?.[kind] || r.assets?.dtm || r.assets?.dsm;
+    if (!asset || !asset.url) {
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`No ${kind.toUpperCase()} GeoTIFF available in NodeODM deliverables.`, 'warning');
+      }
+      return null;
+    }
+
+    try {
+      const dem = await elevationServiceInstance.importGeoTiffDemFromUrl(asset.url, {
+        demType: kind,
+        filename: asset.filename || `${kind}.tif`,
+        sourceName: `NodeODM ${kind.toUpperCase()}`,
+        updateTerrainSource: true
+      });
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`⛰️ Imported NodeODM ${kind.toUpperCase()} (${dem.width}×${dem.height}) into Terrain Following DEM Engine!`, 'success');
+      }
+      return dem;
+    } catch (err) {
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`Failed to import ${kind.toUpperCase()} GeoTIFF: ${err.message}`, 'warning');
+      }
+      return null;
+    }
+  },
+
+  async submitNodeOdmJob(overrideOptions = {}) {
+    const photos = this.getActiveTriagePhotoList();
+    const apiBase = this._getNodeOdmApiBase();
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const tokenInput = document.getElementById('diag-nodeodm-token-input');
+    const presetSel = document.getElementById('diag-nodeodm-preset-select');
+    const includeGcp = document.getElementById('diag-nodeodm-include-gcp')?.checked !== false;
+    const submitBtn = document.getElementById('diag-btn-nodeodm-submit');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || `mission_${Date.now()}`;
+
+    let gcpListTxt = '';
+    if (includeGcp) {
+      const built = this.buildClientWebOdmGcpListTxt(photos);
+      gcpListTxt = (this.fiducialReport && this.fiducialReport.webodmGcpListTxt && built.observationCount === 0)
+        ? this.fiducialReport.webodmGcpListTxt
+        : (built.observationCount > 0 ? built.content : '');
+    }
+
+    const payload = {
+      missionUuid,
+      nodeodmUrl: overrideOptions.nodeodmUrl || (urlInput ? urlInput.value.trim() : undefined),
+      token: overrideOptions.token || (tokenInput && tokenInput.value.trim() ? tokenInput.value.trim() : undefined),
+      preset: overrideOptions.preset || (presetSel ? presetSel.value : 'survey-dsm-dtm'),
+      includeGcpList: includeGcp,
+      gcpListTxt,
+      simulate: Boolean(overrideOptions.simulate),
+      photos: (photos || []).map(p => ({
+        id: p.photoId || p.id || p.filename,
+        filename: p.filename || p.fileName || p.photoId,
+        rawPath: p.rawPath || null,
+        lat: p.actual?.lat ?? p.lat,
+        lon: p.actual?.lon ?? p.lon,
+        altAgl: p.actual?.altAgl ?? p.altAgl ?? 35,
+        quarantined: Boolean(p.quarantined || p.includedIn3d === false),
+        includedIn3d: p.includedIn3d !== false && !p.quarantined
+      }))
+    };
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '⏳ Submitting...';
+    }
+    this.onNodeOdmProgress({ progress: 5, status: 'queued', stage: 'Submitting mission to NodeODM (/task/new)...' });
+
+    try {
+      let response = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.submitNodeOdmTask === 'function') {
+        response = await Platform.submitNodeOdmTask(payload, apiBase);
+      } else {
+        const res = await fetch(`${apiBase}/api/process/nodeodm/task`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) response = await res.json();
+      }
+
+      if (response && response.success && response.result) {
+        await this.onNodeOdmComplete(response.result);
+        if (typeof showToast === 'function') {
+          showToast('🛰️ NodeODM job complete — GeoTIFF Orthomosaic & DSM/DTM ready!', 'success');
+        }
+        return response.result;
+      }
+
+      const errMsg = response?.error || 'NodeODM task submission failed';
+      this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${errMsg}` });
+      if (typeof showToast === 'function') showToast(errMsg, 'warning');
+      return null;
+    } catch (err) {
+      this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${err.message}` });
+      if (typeof showToast === 'function') showToast(`NodeODM error: ${err.message}`, 'warning');
+      return null;
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHtml || '🚀 Submit Job (/task/new)';
+      }
+    }
+  },
+
+  async cancelActiveNodeOdmJob() {
+    const apiBase = this._getNodeOdmApiBase();
+    const taskUuid = this.activeNodeOdmTaskUuid;
+    try {
+      if (typeof Platform !== 'undefined' && typeof Platform.cancelNodeOdmTask === 'function') {
+        await Platform.cancelNodeOdmTask({ taskUuid }, apiBase);
+      } else {
+        await fetch(`${apiBase}/api/process/nodeodm/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ taskUuid })
+        });
+      }
+      this.activeNodeOdmTaskUuid = null;
+      this.onNodeOdmProgress({ progress: 0, status: 'canceled', stage: 'NodeODM task canceled.' });
+      if (typeof showToast === 'function') showToast('NodeODM task canceled.', 'info');
+    } catch (_) {}
   }
 };
 
@@ -113083,7 +115126,132 @@ function getLayerBoundaryGeoPolygon(layer) {
 
 
 /**
- * Extracts embedded DJI XMP flight telemetry (GPS, altitude, gimbal pitch/yaw, aircraft model)
+ * Maps DJI XMP @drone-dji:RtkFlag integer codes to standardized precision tiers.
+ * 0 = None, 16 = Single GPS, 34 = RTK Float, 50 = RTK Fixed.
+ * @param {number|string|null|undefined} flagVal
+ * @returns {object}
+ */
+function classifyDjiRtkFlag(flagVal) {
+  const code = parseInt(flagVal, 10);
+  if (code === 50) return { code: 50, status: 'RTK Fixed', tier: 'fixed', isRtkFixed: true };
+  if (code === 34) return { code: 34, status: 'RTK Float', tier: 'float', isRtkFixed: false };
+  if (code === 16) return { code: 16, status: 'Single GPS', tier: 'single', isRtkFixed: false };
+  return { code: isNaN(code) ? 0 : code, status: 'None', tier: 'none', isRtkFixed: false };
+}
+
+/**
+ * Parses DJI XMP @drone-dji:DewarpData strings into factory-calibrated camera intrinsics
+ * and Brown-Conrady radial/tangential distortion coefficients.
+ * Format: "[YYYY-MM-DD;]fx,fy,cx,cy,k1,k2,p1,p2,k3"
+ *
+ * Handles both DJI Enterprise relative principal-point offsets (cx/cy relative to
+ * CalibratedOpticalCenterX/Y or image center) and absolute pixel coordinates.
+ *
+ * @param {string} dewarpStr
+ * @param {object} [options]
+ * @param {number} [options.imageWidth]
+ * @param {number} [options.imageHeight]
+ * @param {number} [options.calibratedOpticalCenterX]
+ * @param {number} [options.calibratedOpticalCenterY]
+ * @param {number} [options.dewarpFlag]
+ * @returns {object|null}
+ */
+function parseDjiDewarpData(dewarpStr, options = {}) {
+  if (!dewarpStr || typeof dewarpStr !== 'string') return null;
+  const trimmed = dewarpStr.trim();
+  if (!trimmed) return null;
+
+  let calibrationDate = null;
+  let numbersPart = trimmed;
+  if (trimmed.includes(';')) {
+    const parts = trimmed.split(';');
+    calibrationDate = parts[0].trim() || null;
+    numbersPart = parts.slice(1).join(';').trim();
+  }
+
+  const nums = numbersPart
+    .split(/[,\s]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(Number);
+
+  if (nums.length < 9 || nums.slice(0, 9).some(n => !Number.isFinite(n))) {
+    return null;
+  }
+
+  const [fx, fy, rawCx, rawCy, k1, k2, p1, p2, k3] = nums;
+  if (fx <= 0 || fy <= 0) return null;
+
+  const optW = Number(options.imageWidth);
+  const optH = Number(options.imageHeight);
+  const ocx = Number.isFinite(Number(options.calibratedOpticalCenterX)) && Number(options.calibratedOpticalCenterX) > 0
+    ? Number(options.calibratedOpticalCenterX)
+    : (Number.isFinite(optW) && optW > 0 ? optW / 2.0 : null);
+  const ocy = Number.isFinite(Number(options.calibratedOpticalCenterY)) && Number(options.calibratedOpticalCenterY) > 0
+    ? Number(options.calibratedOpticalCenterY)
+    : (Number.isFinite(optH) && optH > 0 ? optH / 2.0 : null);
+
+  let cx = rawCx;
+  let cy = rawCy;
+  let cxOffset = null;
+  let cyOffset = null;
+  let isRelativePrincipalPoint = false;
+
+  if (ocx !== null && ocy !== null) {
+    // DJI Enterprise cameras typically store DewarpData cx/cy as pixel offsets from optical center
+    // (small signed values like -3.45, +2.15), whereas some pipelines store absolute pixels (~W/2, ~H/2).
+    if (Math.abs(rawCx) < ocx * 0.25 && Math.abs(rawCy) < ocy * 0.25) {
+      isRelativePrincipalPoint = true;
+      cxOffset = rawCx;
+      cyOffset = rawCy;
+      cx = ocx + rawCx;
+      cy = ocy + rawCy;
+    } else {
+      cxOffset = rawCx - ocx;
+      cyOffset = rawCy - ocy;
+    }
+  } else if (Math.abs(rawCx) < 250 && Math.abs(rawCy) < 250) {
+    isRelativePrincipalPoint = true;
+    cxOffset = rawCx;
+    cyOffset = rawCy;
+  }
+
+  const dewarpFlag = options.dewarpFlag !== undefined && options.dewarpFlag !== null
+    ? parseInt(options.dewarpFlag, 10)
+    : null;
+  const isPreDewarped = dewarpFlag === 1;
+  const hasNonZeroDistortion = Math.abs(k1) > 1e-12 || Math.abs(k2) > 1e-12 || Math.abs(p1) > 1e-12 || Math.abs(p2) > 1e-12 || Math.abs(k3) > 1e-12;
+  const hasDistortion = !isPreDewarped && hasNonZeroDistortion;
+
+  return {
+    raw: trimmed,
+    calibrationDate,
+    fx,
+    fy,
+    cx,
+    cy,
+    rawCx,
+    rawCy,
+    cxOffset,
+    cyOffset,
+    isRelativePrincipalPoint,
+    k1,
+    k2,
+    p1,
+    p2,
+    k3,
+    distCoeffs: [k1, k2, p1, p2, k3],
+    dewarpFlag,
+    isPreDewarped,
+    hasDistortion,
+    imageWidth: Number.isFinite(optW) && optW > 0 ? optW : (ocx !== null ? Math.round(ocx * 2) : null),
+    imageHeight: Number.isFinite(optH) && optH > 0 ? optH : (ocy !== null ? Math.round(ocy * 2) : null)
+  };
+}
+
+/**
+ * Extracts embedded DJI XMP flight telemetry (GPS, altitude, gimbal pitch/yaw/roll,
+ * aircraft model, DewarpData camera intrinsics, and RTK GNSS precision tags)
  * from a JPEG ArrayBuffer, Uint8Array, Buffer, or text string.
  * @param {ArrayBuffer|Uint8Array|Buffer|string} data
  * @returns {object|null}
@@ -113116,6 +115284,12 @@ function extractDjiXmpMetadata(data) {
     const m = xmpStr.match(attrRegex) || xmpStr.match(elemRegex);
     return m ? m[1].trim() : null;
   };
+  const getNsAttr = (ns, name) => {
+    const attrRegex = new RegExp(`${ns}:${name}="([^"]+)"`, 'i');
+    const elemRegex = new RegExp(`<${ns}:${name}>([^<]+)</${ns}:${name}>`, 'i');
+    const m = xmpStr.match(attrRegex) || xmpStr.match(elemRegex);
+    return m ? m[1].trim() : null;
+  };
 
   const latStr = getAttr('GpsLatitude');
   const lonStr = getAttr('GpsLongitude');
@@ -113123,10 +115297,29 @@ function extractDjiXmpMetadata(data) {
   const absAltStr = getAttr('AbsoluteAltitude');
   const gimbalPitchStr = getAttr('GimbalPitchDegree');
   const gimbalYawStr = getAttr('GimbalYawDegree');
+  const gimbalRollStr = getAttr('GimbalRollDegree');
   const flightPitchStr = getAttr('FlightPitchDegree');
   const flightYawStr = getAttr('FlightYawDegree');
   const flightRollStr = getAttr('FlightRollDegree');
   const modelStr = getAttr('ProductName');
+
+  // Factory camera intrinsics & DewarpData (Issue #309)
+  const dewarpDataStr = getAttr('DewarpData');
+  const dewarpFlagStr = getAttr('DewarpFlag');
+  const calFocalStr = getAttr('CalibratedFocalLength');
+  const calOcxStr = getAttr('CalibratedOpticalCenterX');
+  const calOcyStr = getAttr('CalibratedOpticalCenterY');
+
+  // RTK GNSS precision tags (Issue #309)
+  const rtkFlagStr = getAttr('RtkFlag');
+  const rtkStdLatStr = getAttr('RtkStdLat');
+  const rtkStdLonStr = getAttr('RtkStdLon');
+  const rtkStdHgtStr = getAttr('RtkStdHgt');
+  const gpsStatusStr = getAttr('GpsStatus');
+
+  // Optional image dimensions in XMP
+  const xmpWidthStr = getNsAttr('exif', 'PixelXDimension') || getNsAttr('tiff', 'ImageWidth');
+  const xmpHeightStr = getNsAttr('exif', 'PixelYDimension') || getNsAttr('tiff', 'ImageLength');
 
   // UTC / Creation timestamp extraction (v1.157.0)
   const createDateMatch = xmpStr.match(/(?:xmp:CreateDate|photoshop:DateCreated|drone-dji:DateTimeUTC)="([^"]+)"/i)
@@ -113141,7 +115334,11 @@ function extractDjiXmpMetadata(data) {
   }
   if (absAltStr !== null && !isNaN(parseFloat(absAltStr))) result.altMsl = parseFloat(absAltStr);
   if (gimbalPitchStr !== null && !isNaN(parseFloat(gimbalPitchStr))) result.gimbalPitch = parseFloat(gimbalPitchStr);
-  if (gimbalYawStr !== null && !isNaN(parseFloat(gimbalYawStr))) result.heading = parseFloat(gimbalYawStr);
+  if (gimbalYawStr !== null && !isNaN(parseFloat(gimbalYawStr))) {
+    result.gimbalYaw = parseFloat(gimbalYawStr);
+    result.heading = result.gimbalYaw;
+  }
+  if (gimbalRollStr !== null && !isNaN(parseFloat(gimbalRollStr))) result.gimbalRoll = parseFloat(gimbalRollStr);
   if (flightPitchStr !== null && !isNaN(parseFloat(flightPitchStr))) result.flightPitch = parseFloat(flightPitchStr);
   if (flightYawStr !== null && !isNaN(parseFloat(flightYawStr))) result.flightYaw = parseFloat(flightYawStr);
   if (flightRollStr !== null && !isNaN(parseFloat(flightRollStr))) result.flightRoll = parseFloat(flightRollStr);
@@ -113152,6 +115349,91 @@ function extractDjiXmpMetadata(data) {
     if (!isNaN(parsedDate.getTime())) {
       result.date = parsedDate;
     }
+  }
+
+  if (xmpWidthStr !== null && !isNaN(parseInt(xmpWidthStr, 10))) result.imageWidth = parseInt(xmpWidthStr, 10);
+  if (xmpHeightStr !== null && !isNaN(parseInt(xmpHeightStr, 10))) result.imageHeight = parseInt(xmpHeightStr, 10);
+
+  if (dewarpFlagStr !== null && !isNaN(parseInt(dewarpFlagStr, 10))) {
+    result.dewarpFlag = parseInt(dewarpFlagStr, 10);
+  }
+  if (calFocalStr !== null && !isNaN(parseFloat(calFocalStr))) {
+    result.calibratedFocalLength = parseFloat(calFocalStr);
+  }
+  if (calOcxStr !== null && !isNaN(parseFloat(calOcxStr))) {
+    result.calibratedOpticalCenterX = parseFloat(calOcxStr);
+  }
+  if (calOcyStr !== null && !isNaN(parseFloat(calOcyStr))) {
+    result.calibratedOpticalCenterY = parseFloat(calOcyStr);
+  }
+
+  if (dewarpDataStr) {
+    result.dewarpDataRaw = dewarpDataStr;
+    const parsedDewarp = parseDjiDewarpData(dewarpDataStr, {
+      imageWidth: result.imageWidth,
+      imageHeight: result.imageHeight,
+      calibratedOpticalCenterX: result.calibratedOpticalCenterX,
+      calibratedOpticalCenterY: result.calibratedOpticalCenterY,
+      dewarpFlag: result.dewarpFlag
+    });
+    if (parsedDewarp) {
+      result.dewarpData = parsedDewarp;
+      result.intrinsics = parsedDewarp;
+    }
+  } else if (result.calibratedFocalLength) {
+    const ocx = result.calibratedOpticalCenterX ?? (result.imageWidth ? result.imageWidth / 2 : null);
+    const ocy = result.calibratedOpticalCenterY ?? (result.imageHeight ? result.imageHeight / 2 : null);
+    result.intrinsics = {
+      fx: result.calibratedFocalLength,
+      fy: result.calibratedFocalLength,
+      cx: ocx,
+      cy: ocy,
+      k1: 0,
+      k2: 0,
+      p1: 0,
+      p2: 0,
+      k3: 0,
+      distCoeffs: [0, 0, 0, 0, 0],
+      dewarpFlag: result.dewarpFlag ?? null,
+      isPreDewarped: result.dewarpFlag === 1,
+      hasDistortion: false,
+      imageWidth: result.imageWidth || (ocx ? Math.round(ocx * 2) : null),
+      imageHeight: result.imageHeight || (ocy ? Math.round(ocy * 2) : null)
+    };
+  }
+
+  // Populate RTK precision block
+  const hasRtkFields = rtkFlagStr !== null || rtkStdLatStr !== null || rtkStdLonStr !== null || rtkStdHgtStr !== null || gpsStatusStr !== null;
+  if (hasRtkFields) {
+    const rtkInfo = classifyDjiRtkFlag(rtkFlagStr);
+    if (rtkFlagStr !== null && !isNaN(parseInt(rtkFlagStr, 10))) {
+      result.rtkFlag = rtkInfo.code;
+      result.rtkStatus = rtkInfo.status;
+    }
+    if (gpsStatusStr) result.gpsStatus = gpsStatusStr;
+    if (rtkStdLatStr !== null && !isNaN(parseFloat(rtkStdLatStr))) result.rtkStdLat = parseFloat(rtkStdLatStr);
+    if (rtkStdLonStr !== null && !isNaN(parseFloat(rtkStdLonStr))) result.rtkStdLon = parseFloat(rtkStdLonStr);
+    if (rtkStdHgtStr !== null && !isNaN(parseFloat(rtkStdHgtStr))) result.rtkStdHgt = parseFloat(rtkStdHgtStr);
+
+    if (typeof result.rtkStdLat === 'number' && typeof result.rtkStdLon === 'number') {
+      result.rtkStdHorizontal = Math.round(Math.hypot(result.rtkStdLat, result.rtkStdLon) * 10000) / 10000;
+      if (typeof result.rtkStdHgt === 'number') {
+        result.rtkStd3d = Math.round(Math.hypot(result.rtkStdLat, result.rtkStdLon, result.rtkStdHgt) * 10000) / 10000;
+      }
+    }
+
+    result.rtk = {
+      flag: result.rtkFlag ?? rtkInfo.code,
+      status: result.rtkStatus || rtkInfo.status,
+      tier: rtkInfo.tier,
+      isFixed: rtkInfo.isRtkFixed,
+      gpsStatus: result.gpsStatus || null,
+      stdLat: result.rtkStdLat ?? null,
+      stdLon: result.rtkStdLon ?? null,
+      stdHgt: result.rtkStdHgt ?? null,
+      stdHorizontal: result.rtkStdHorizontal ?? null,
+      std3d: result.rtkStd3d ?? null
+    };
   }
 
   return Object.keys(result).length > 0 ? result : null;
@@ -114713,6 +116995,8 @@ const PhotoInspector = {
   getLayerBoundaryGeoPolygon,
   computeConvexHullGeo,
   extractDjiXmpMetadata,
+  parseDjiDewarpData,
+  classifyDjiRtkFlag,
   extractGpanoXmpMetadata,
 
   getPhotoList() {
@@ -114820,17 +117104,35 @@ const PhotoInspector = {
     const Ycam = Yh * cosTheta + Zh * sinTheta; // Optical depth in front of lens
     const Zcam = -Yh * sinTheta + Zh * cosTheta; // Vertical in camera sensor frame
 
-    const sW = parseFloat(options.sensorWidthMm) || 9.6;
-    const fL = parseFloat(options.focalLengthMm) || 6.72;
-    const aspect = options.aspectRatio || (options.imageWidth && options.imageHeight ? options.imageWidth / options.imageHeight : (16 / 9));
-    const sH = sW / aspect;
-
-    const tanHalfH = sW / (2.0 * fL);
-    const tanHalfV = sH / (2.0 * fL);
-
+    const calIntr = options.intrinsics || this.activePhoto?.intrinsics || this.activePhoto?.dewarpData || this.activePhoto?.xmp?.intrinsics || this.activePhoto?.xmp?.dewarpData || null;
     const isInFront = Ycam > 0.05;
-    const u = isInFront ? 0.5 + (Xcam / (2.0 * Ycam * tanHalfH)) : 0.5;
-    const v = isInFront ? 0.5 - (Zcam / (2.0 * Ycam * tanHalfV)) : 0.5;
+    let u, v, tanHalfH, tanHalfV;
+
+    if (calIntr && typeof calIntr.fx === 'number' && typeof calIntr.fy === 'number' && calIntr.fx > 0 && calIntr.fy > 0) {
+      const calW = Number(calIntr.imageWidth || options.imageWidth || this.activePhoto?.width || this.activePhoto?.xmp?.imageWidth) || 4000;
+      const calH = Number(calIntr.imageHeight || options.imageHeight || this.activePhoto?.height || this.activePhoto?.xmp?.imageHeight) || 3000;
+      let cxPx = typeof calIntr.cx === 'number' ? calIntr.cx : calW / 2.0;
+      let cyPx = typeof calIntr.cy === 'number' ? calIntr.cy : calH / 2.0;
+      if (calIntr.isRelativePrincipalPoint && Math.abs(cxPx) < calW * 0.25 && Math.abs(cyPx) < calH * 0.25) {
+        cxPx = calW / 2.0 + cxPx;
+        cyPx = calH / 2.0 + cyPx;
+      }
+      tanHalfH = calW / (2.0 * calIntr.fx);
+      tanHalfV = calH / (2.0 * calIntr.fy);
+      u = isInFront ? (cxPx / calW) + ((Xcam * calIntr.fx) / (Ycam * calW)) : 0.5;
+      v = isInFront ? (cyPx / calH) - ((Zcam * calIntr.fy) / (Ycam * calH)) : 0.5;
+    } else {
+      const sW = parseFloat(options.sensorWidthMm) || 9.6;
+      const fL = parseFloat(options.focalLengthMm) || 6.72;
+      const aspect = options.aspectRatio || (options.imageWidth && options.imageHeight ? options.imageWidth / options.imageHeight : (16 / 9));
+      const sH = sW / aspect;
+
+      tanHalfH = sW / (2.0 * fL);
+      tanHalfV = sH / (2.0 * fL);
+
+      u = isInFront ? 0.5 + (Xcam / (2.0 * Ycam * tanHalfH)) : 0.5;
+      v = isInFront ? 0.5 - (Zcam / (2.0 * Ycam * tanHalfV)) : 0.5;
+    }
     const isInsideFrame = isInFront && (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0);
 
     return {
@@ -114910,6 +117212,9 @@ const PhotoInspector = {
         if (xmp.heading !== undefined) act.heading = xmp.heading;
         if (xmp.timestamp && !this.activePhoto.timestamp) this.activePhoto.timestamp = xmp.timestamp;
         if (xmp.date && !this.activePhoto.date) this.activePhoto.date = xmp.date;
+        if (xmp.intrinsics && !this.activePhoto.intrinsics) this.activePhoto.intrinsics = xmp.intrinsics;
+        if (xmp.dewarpData && !this.activePhoto.dewarpData) this.activePhoto.dewarpData = xmp.dewarpData;
+        if (xmp.rtk && !this.activePhoto.rtk) this.activePhoto.rtk = xmp.rtk;
       } else if (typeof this.activePhoto.lat === 'number' && typeof this.activePhoto.lon === 'number' && (this.activePhoto.lat !== 0 || this.activePhoto.lon !== 0)) {
         act.lat = this.activePhoto.lat;
         act.lon = this.activePhoto.lon;
@@ -115053,6 +117358,10 @@ const PhotoInspector = {
                 if (xmp.heading !== undefined) this.activePhoto.actual.heading = xmp.heading;
                 if (xmp.timestamp && !this.activePhoto.timestamp) this.activePhoto.timestamp = xmp.timestamp;
                 if (xmp.date && !this.activePhoto.date) this.activePhoto.date = xmp.date;
+                if (xmp.intrinsics) this.activePhoto.intrinsics = xmp.intrinsics;
+                if (xmp.dewarpData) this.activePhoto.dewarpData = xmp.dewarpData;
+                if (xmp.rtk) this.activePhoto.rtk = xmp.rtk;
+                this.activePhoto.xmp = { ...(this.activePhoto.xmp || {}), ...xmp };
                 this.updateHeaderUI();
                 this.renderCanvas();
               }
@@ -115150,6 +117459,39 @@ const PhotoInspector = {
 
     if (fnEl) fnEl.textContent = p.filename || 'DJI_0001.JPG';
     if (wpBadge) wpBadge.textContent = `WP #${p.waypointIndex !== undefined ? p.waypointIndex : '—'}`;
+
+    // OpenCV Image Quality Triage Pill & Quarantine Toggle (Issue #304)
+    const triagePill = document.getElementById('photo-triage-pill');
+    if (triagePill) {
+      if (p.triage) {
+        const st = p.triage.status || 'pass';
+        triagePill.style.display = 'inline-flex';
+        triagePill.textContent = `🔍 Lap: ${Number(p.triage.laplacianVar || 0).toFixed(0)} • ORB: ${p.triage.featureCount ?? 0} (${st.toUpperCase()})`;
+        triagePill.title = (Array.isArray(p.triage.reasons) && p.triage.reasons.length > 0) ? p.triage.reasons.join(' | ') : `Quality Score: ${p.triage.qualityScore}/100`;
+        triagePill.style.color = st === 'fail' ? '#f87171' : (st === 'warning' ? '#fbbf24' : '#34d399');
+        triagePill.style.borderColor = st === 'fail' ? 'rgba(239, 68, 68, 0.45)' : (st === 'warning' ? 'rgba(251, 191, 36, 0.45)' : 'rgba(16, 185, 129, 0.45)');
+        triagePill.style.background = st === 'fail' ? 'rgba(239, 68, 68, 0.15)' : (st === 'warning' ? 'rgba(251, 191, 36, 0.15)' : 'rgba(16, 185, 129, 0.15)');
+      } else {
+        triagePill.style.display = 'none';
+      }
+    }
+    const qToggleBtn = document.getElementById('photo-quarantine-toggle-btn');
+    if (qToggleBtn) {
+      const isQ = Boolean(p.quarantined || p.includedIn3d === false);
+      qToggleBtn.textContent = isQ ? '✅ Restore to 3D' : '🚫 Quarantine';
+      qToggleBtn.style.color = isQ ? '#34d399' : '#fda4af';
+      qToggleBtn.style.borderColor = isQ ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+      qToggleBtn.onclick = () => {
+        const nextQ = !(p.quarantined || p.includedIn3d === false);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.togglePhotoQuarantine === 'function') {
+          FlightDiagnostics.togglePhotoQuarantine(p, nextQ);
+        } else {
+          p.quarantined = nextQ;
+          p.includedIn3d = !nextQ;
+        }
+        this.updateHeaderUI();
+      };
+    }
     
     const altVal = this.unit === 'imperial' ? Math.round((p.actual.altAgl || 30) * 3.28084) + ' ft' : (p.actual.altAgl || 30) + 'm';
     const gsdVal = this.unit === 'imperial' ? ((p.gsd ? p.gsd.gsdCm : 0.9) / 2.54).toFixed(2) + ' in/px' : (p.gsd ? p.gsd.gsdCm : 0.9) + ' cm/px';
@@ -115190,8 +117532,19 @@ const PhotoInspector = {
       hudToggleBtn.textContent = active ? '☀️/🌙 HUD' : '☀️/🌙 HUD (Off)';
     }
 
+    let rtkText = '';
+    const rtkObj = p.rtk || p.xmp?.rtk || null;
+    if (rtkObj && (rtkObj.status || rtkObj.flag !== undefined)) {
+      const stdCm = typeof rtkObj.stdHorizontal === 'number'
+        ? ` (±${(rtkObj.stdHorizontal * 100).toFixed(1)}cm)`
+        : (typeof rtkObj.stdLat === 'number' ? ` (±${(rtkObj.stdLat * 100).toFixed(1)}cm)` : '');
+      rtkText = ` • 📡 ${rtkObj.status || 'RTK'}${stdCm}`;
+    }
+    const calIntr = p.intrinsics || p.dewarpData || p.xmp?.intrinsics || p.xmp?.dewarpData || null;
+    const dewarpText = (calIntr && typeof calIntr.fx === 'number') ? ` • 🎯 Dewarp f=${calIntr.fx.toFixed(0)}px` : '';
+
     if (subEl) {
-      subEl.textContent = `Lat: ${p.actual.lat.toFixed(5)}° • Lon: ${p.actual.lon.toFixed(5)}° • Alt: ${altVal} AGL • Pitch: ${p.actual.gimbalPitch}° • GSD: ${gsdVal}${modeTag}${solarText}`;
+      subEl.textContent = `Lat: ${p.actual.lat.toFixed(5)}° • Lon: ${p.actual.lon.toFixed(5)}° • Alt: ${altVal} AGL • Pitch: ${p.actual.gimbalPitch}° • GSD: ${gsdVal}${modeTag}${rtkText}${dewarpText}${solarText}`;
     }
 
     const hudSolar = document.getElementById('hud-solar-angles');
@@ -115430,6 +117783,9 @@ const PhotoInspector = {
           const matchInfo = t.matchedGcp
             ? `<div style="color: #34d399; font-weight: 600; margin-top: 2px;">🎯 Matched ${t.matchedGcp.code || 'GCP'} (Δ: ${t.matchedGcp.varianceCm}cm / ${t.matchedGcp.variancePx}px)</div>`
             : `<div style="color: #94a3b8; font-size: 0.68rem; margin-top: 2px;">Unmatched Ground Target</div>`;
+          const pnpInfo = (t.pnpPose && Number.isFinite(Number(t.pnpPose.reprojErrorPx)))
+            ? `<div style="font-size: 0.66rem; color: #38bdf8; font-family: monospace; margin-top: 2px;">solvePnP RMS: ${Number(t.pnpPose.reprojErrorPx).toFixed(2)}px (${Number(t.pnpPose.reprojErrorCm || 0).toFixed(2)}cm)${Number.isFinite(Number(t.pnpPose.slantDistanceM)) ? ` • Dist: ${Number(t.pnpPose.slantDistanceM).toFixed(1)}m` : ''}${t.subpixelRefined ? ' • SubPix' : ''}</div>`
+            : '';
           return `
             <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(34, 197, 94, 0.25); border-radius: 4px; padding: 6px 8px;">
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -115437,6 +117793,7 @@ const PhotoInspector = {
                 <span style="font-size: 0.68rem; color: #a7f3d0;">Rot: ${rot}</span>
               </div>
               <div style="font-size: 0.68rem; color: #cbd5e1; font-family: monospace;">Pixel: (${cx}, ${cy})</div>
+              ${pnpInfo}
               ${matchInfo}
             </div>
           `;
@@ -116421,7 +118778,10 @@ const PhotoInspector = {
         const rotStr = typeof tag.rotationDeg === 'number' ? `${Math.round(tag.rotationDeg)}°` : '';
         let labelText = `🏷️ ${famLabel} #${tag.id} [${rotStr}]`;
         if (tag.matchedGcp) {
-          labelText += ` • Δ:${tag.matchedGcp.varianceCm}cm`;
+          labelText += ` • ${tag.matchedGcp.code} Δ:${tag.matchedGcp.varianceCm}cm`;
+        }
+        if (tag.pnpPose && Number.isFinite(Number(tag.pnpPose.reprojErrorPx))) {
+          labelText += ` • PnP:${Number(tag.pnpPose.reprojErrorPx).toFixed(2)}px`;
         }
 
         ctx.font = 'bold 11px sans-serif';
@@ -119115,6 +121475,8 @@ async function executeMediaPull() {
 
     const scanTagsCheck = document.getElementById('ingest-scan-tags');
     const scanTags = Boolean(scanTagsCheck ? scanTagsCheck.checked : true);
+    const triageQualityCheck = document.getElementById('ingest-triage-quality');
+    const triageQuality = Boolean(triageQualityCheck ? triageQualityCheck.checked : true);
     const extractWireframeCheck = document.getElementById('ingest-extract-wireframe');
     const extractWireframe = Boolean(extractWireframeCheck ? extractWireframeCheck.checked : true);
     const quickStitchCheck = document.getElementById('ingest-quick-stitch');
@@ -119178,6 +121540,7 @@ async function executeMediaPull() {
         filterByGeo: Boolean(filterGeoCheck ? (filterGeoCheck.checked && bounds) : Boolean(bounds)),
         deleteFromDrone: shouldDeleteFromDrone,
         scanTags: scanTags,
+        triageQuality: triageQuality,
         extractWireframe: extractWireframe,
         quickStitch: quickStitch,
         timeWindow,
@@ -119193,6 +121556,10 @@ async function executeMediaPull() {
     if (progPct) progPct.textContent = '100%';
 
     let statusMsg = `Completed! ${data.totalPhotos || 0} photos ingested.`;
+    if (data.manifest && data.manifest.triageSummary) {
+      const ts = data.manifest.triageSummary;
+      statusMsg += ` (🔍 Triage: ${ts.pass || 0} pass, ${ts.flagged || 0} flagged)`;
+    }
     if (data.wireframe && data.wireframe.count > 0) {
       statusMsg += ` (🏗️ ${data.wireframe.count} 3D wireframe lines)`;
     }

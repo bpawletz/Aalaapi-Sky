@@ -1950,13 +1950,18 @@ function renderStitchedOrthomosaicMapLayer(stitchResult, options = {}) {
 
   const photoCount = stitchResult.photoCount || stitchResult.photosStitched || stitchResult.inputCount || 'N/A';
   const engineName = stitchResult.method || stitchResult.engine || 'cv2.Stitcher_SCANS';
+  const isNodeOdm = String(engineName).toLowerCase().includes('nodeodm') || String(engineName).toLowerCase().includes('opendronemap');
   const cov = (typeof stitchResult.coveragePercent === 'number') ? `${stitchResult.coveragePercent}%` : (stitchResult.coverageSqMeters ? (stitchResult.coverageSqMeters / 10000).toFixed(2) + ' ha' : 'N/A');
+  const gcpLine = stitchResult.hasGcpList
+    ? `<div style="color: #34d399; font-size: 0.72rem;">GCPs: <b>${stitchResult.gcpObservationCount || 0} obs (gcp_list.txt)</b></div>`
+    : '';
 
   const popupContent = `
-    <div style="font-family: inherit; font-size: 0.78rem; min-width: 180px;">
-      <div style="font-weight: 700; color: #34d399; margin-bottom: 4px;">🗺️ Stitched Orthomosaic Preview</div>
-      <div style="color: var(--text-muted); font-size: 0.72rem;">Photos Stitched: <b>${photoCount}</b></div>
+    <div style="font-family: inherit; font-size: 0.78rem; min-width: 190px;">
+      <div style="font-weight: 700; color: #34d399; margin-bottom: 4px;">${isNodeOdm ? '🛰️ NodeODM GeoTIFF Orthomosaic' : '🗺️ Stitched Orthomosaic Preview'}</div>
+      <div style="color: var(--text-muted); font-size: 0.72rem;">Photos Processed: <b>${photoCount}</b></div>
       <div style="color: var(--text-muted); font-size: 0.72rem;">Engine: <b>${engineName}</b></div>
+      ${gcpLine}
       <div style="color: var(--text-muted); font-size: 0.72rem;">Coverage: <b>${cov}</b></div>
     </div>
   `;

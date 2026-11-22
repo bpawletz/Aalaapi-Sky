@@ -163,8 +163,58 @@ describe('Node-RED Nodes Registration & Flow Suite (node-red-contrib-aalaapi)', 
         assert.strictEqual(outMsg.transforms.camera_model, 'OPENCV');
         assert.strictEqual(outMsg.transforms.frames.length, 1);
         assert.ok(outMsg.payload.colmap);
+        assert.strictEqual(outMsg.payload.sfmSolver, 'glomap');
+        assert.ok(outMsg.sfmCommands.mapperCmd.includes('glomap mapper'));
         resolve();
       }, () => resolve());
     });
+  });
+
+  it('aalaapi-splat-prep supports GLOMAP global SfM solver mode and gsplat trainer (#310)', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const RED = createMockRED();
+    require('../nodes/aalaapi-splat-prep.js')(RED);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-glomap-'));
+    try {
+      const SplatPrepConstructor = RED._registeredTypes['aalaapi-splat-prep'];
+      const splatNode = {};
+      SplatPrepConstructor.call(splatNode, {
+        id: 'splat_glomap',
+        type: 'aalaapi-splat-prep',
+        outputFormat: 'glomap',
+        sfmSolver: 'glomap',
+        sfmMatcher: 'sequential',
+        splatTrainer: 'gsplat',
+        writeToDisk: true,
+        filterQuality: 'all'
+      });
+
+      const inputMsg = {
+        targetDir: tmpDir,
+        photos: [
+          { filename: 'DJI_001.JPG', lat: 41.3215, lon: -88.9950, altAgl: 30, heading: 180, gimbalPitch: -45, flightRoll: 0 },
+          { filename: 'DJI_002.JPG', lat: 41.3216, lon: -88.9949, altAgl: 30, heading: 195, gimbalPitch: -45, flightRoll: 0 }
+        ]
+      };
+
+      await new Promise((resolve) => {
+        splatNode.emit('input', inputMsg, (outMsg) => {
+          assert.strictEqual(outMsg.payload.sfmSolver, 'glomap');
+          assert.ok(outMsg.sfmCommands.featureExtractorCmd.includes('colmap feature_extractor'));
+          assert.ok(outMsg.sfmCommands.matcherCmd.includes('colmap sequential_matcher'));
+          assert.ok(outMsg.sfmCommands.mapperCmd.includes('glomap mapper'));
+          assert.ok(outMsg.sfmCommands.splatTrainCmd.includes('simple_trainer.py'));
+          assert.ok(fs.existsSync(path.join(tmpDir, 'colmap_priors', 'glomap_pipeline.json')));
+          assert.ok(fs.existsSync(path.join(tmpDir, 'colmap_priors', 'run_glomap_sfm.sh')));
+          assert.ok(fs.existsSync(path.join(tmpDir, 'transforms.json')));
+          resolve();
+        }, () => resolve());
+      });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

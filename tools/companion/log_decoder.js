@@ -1252,9 +1252,29 @@ function correlatePhotosWithTelemetry(photos, telemetryPoints, plannedWaypoints 
       };
     }
 
-    // 4. Compute GSD and ground footprint
-    const gsd = calculateGSD(alt, photo.sensorWidthMm || 9.6, photo.focalLengthMm || 6.72, photo.width || 4032);
+    // 4. Compute GSD and ground footprint (prefer factory-calibrated DewarpData fx when available)
+    const calFx = photo.intrinsics?.fx || photo.dewarpData?.fx || photo.xmp?.intrinsics?.fx || photo.xmp?.calibratedFocalLength || null;
+    let gsd;
+    if (calFx && calFx > 0 && alt > 0) {
+      const gsdMeters = alt / calFx;
+      const gsdCm = Math.round(gsdMeters * 10000) / 100;
+      const gsdInches = Math.round((gsdCm / 2.54) * 100) / 100;
+      gsd = {
+        gsdCm,
+        gsdMeters: Math.round(gsdMeters * 100000) / 100000,
+        gsdInches,
+        cmPerPixel: gsdCm,
+        metersPerPixel: Math.round(gsdMeters * 100000) / 100000,
+        inPerPixel: gsdInches,
+        source: 'dji_xmp_calibrated'
+      };
+    } else {
+      gsd = calculateGSD(alt, photo.sensorWidthMm || 9.6, photo.focalLengthMm || 6.72, photo.width || 4032);
+    }
     const footprint = calculateGroundFootprint(lat, lon, alt, pitch, heading);
+
+    const intrinsics = photo.intrinsics || photo.dewarpData || photo.xmp?.intrinsics || photo.xmp?.dewarpData || null;
+    const rtk = photo.rtk || photo.xmp?.rtk || null;
 
     return {
       photoId: photo.id || `PHOTO_${String(pIdx + 1).padStart(4, '0')}`,
@@ -1271,6 +1291,8 @@ function correlatePhotosWithTelemetry(photos, telemetryPoints, plannedWaypoints 
         altMsl: Math.round(alt * 10) / 10,
         altAgl: Math.round(alt * 10) / 10,
         gimbalPitch: Math.round(pitch * 10) / 10,
+        gimbalYaw: photo.gimbalYaw ?? photo.xmp?.gimbalYaw ?? undefined,
+        gimbalRoll: photo.gimbalRoll ?? photo.xmp?.gimbalRoll ?? undefined,
         heading: Math.round(heading * 10) / 10,
         speed: Math.round(speed * 10) / 10,
         battery,
@@ -1285,6 +1307,9 @@ function correlatePhotosWithTelemetry(photos, telemetryPoints, plannedWaypoints 
       variance,
       gsd,
       footprint,
+      ...(intrinsics ? { intrinsics, dewarpData: photo.dewarpData || photo.xmp?.dewarpData || intrinsics } : {}),
+      ...(rtk ? { rtk } : {}),
+      ...(photo.xmp ? { xmp: photo.xmp } : {}),
       annotations: photo.annotations || [],
       severity: photo.severity || (variance.isCompliant ? 'clean' : 'warning')
     };

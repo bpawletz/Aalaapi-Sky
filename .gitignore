@@ -48,7 +48,10 @@ __pycache__/
 
 # Local Credentials & Secrets
 companion_config.json
+**/companion_config.json
+**/nodeodm_config.json
 .env
+.env.*
 *.jks
 *.keystore
 !android/app/debug.keystore

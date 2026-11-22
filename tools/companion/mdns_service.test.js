@@ -227,3 +227,42 @@ test('MdnsService _handleMessage sends RFC 6762 direct unicast response to ephem
   assert.ok(ptr);
   assert.strictEqual(ptr.name, '_aalaapi-sky._tcp.local');
 });
+
+test('MdnsService does NOT advertise _sbs/_dump1090 for remote adsbHost or when adsbEnabled is false (Closes #321)', () => {
+  // Remote IPv4 host must never be re-advertised as a phantom local SBS service
+  const remoteSvc = new MdnsService({
+    hostname: 'aalaapi-sky',
+    port: 8765,
+    adsbPort: 30002,
+    adsbHost: '10.0.0.99',
+    adsbEnabled: true,
+    version: '1.255.1'
+  });
+  const remoteRecords = remoteSvc.getAdvertisedRecords(120);
+  assert.strictEqual(
+    remoteRecords.some(r => r.name === '_sbs._tcp.local' || r.name === '_dump1090._tcp.local'),
+    false,
+    'Remote adsbHost must not emit _sbs._tcp.local or _dump1090._tcp.local PTR records'
+  );
+  assert.strictEqual(
+    remoteRecords.some(r => r.type === RR_TYPE.SRV && r.data && r.data.target === '10.0.0.99'),
+    false,
+    'Raw remote IP must never be placed in an SRV target'
+  );
+
+  // Disabled local service must also omit _sbs/_dump1090 records
+  const disabledSvc = new MdnsService({
+    hostname: 'aalaapi-sky',
+    port: 8765,
+    adsbPort: 30003,
+    adsbHost: '127.0.0.1',
+    adsbEnabled: false,
+    version: '1.255.1'
+  });
+  const disabledRecords = disabledSvc.getAdvertisedRecords(120);
+  assert.strictEqual(
+    disabledRecords.some(r => r.name === '_sbs._tcp.local' || r.name === '_dump1090._tcp.local'),
+    false,
+    'Disabled ADS-B service must not advertise _sbs or _dump1090 records'
+  );
+});

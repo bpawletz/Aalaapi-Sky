@@ -144,7 +144,11 @@ class DiagnosticsDatabase {
           gsd_cm REAL,
           severity TEXT DEFAULT 'clean',
           annotation_count INTEGER DEFAULT 0,
-          annotations_json TEXT
+          annotations_json TEXT,
+          triage_json TEXT,
+          xmp_json TEXT,
+          fiducials_json TEXT,
+          quarantined INTEGER DEFAULT 0
         );
 
         CREATE UNIQUE INDEX IF NOT EXISTS idx_photo_unique ON photo_records (mission_uuid, photo_id);
@@ -273,13 +277,25 @@ class DiagnosticsDatabase {
         this.db.exec('CREATE INDEX IF NOT EXISTS idx_mission_valid ON mission_diagnostics (is_valid);');
         this.db.exec('CREATE INDEX IF NOT EXISTS idx_mission_archive_id ON mission_diagnostics (archive_id);');
 
-        // Safe migration for photo_records thumbnail_url
+        // Safe migration for photo_records thumbnail_url, triage_json, quarantined
         try {
           const photoCols = new Set(
             this.db.prepare("PRAGMA table_info(photo_records)").all().map(c => c.name)
           );
           if (!photoCols.has('thumbnail_url')) {
             this.db.exec('ALTER TABLE photo_records ADD COLUMN thumbnail_url TEXT;');
+          }
+          if (!photoCols.has('triage_json')) {
+            this.db.exec('ALTER TABLE photo_records ADD COLUMN triage_json TEXT;');
+          }
+          if (!photoCols.has('xmp_json')) {
+            this.db.exec('ALTER TABLE photo_records ADD COLUMN xmp_json TEXT;');
+          }
+          if (!photoCols.has('fiducials_json')) {
+            this.db.exec('ALTER TABLE photo_records ADD COLUMN fiducials_json TEXT;');
+          }
+          if (!photoCols.has('quarantined')) {
+            this.db.exec('ALTER TABLE photo_records ADD COLUMN quarantined INTEGER DEFAULT 0;');
           }
         } catch (photoMigErr) {}
       } catch (migrationErr) {}
@@ -625,12 +641,12 @@ class DiagnosticsDatabase {
           photo_id, mission_uuid, filename, raw_path, preview_url, thumbnail_url, waypoint_index,
           captured_at, actual_lat, actual_lon, actual_alt_agl, actual_pitch, actual_yaw,
           planned_lat, planned_lon, planned_alt, delta_h_meters, delta_v_meters,
-          gsd_cm, severity, annotation_count, annotations_json
+          gsd_cm, severity, annotation_count, annotations_json, triage_json, xmp_json, quarantined
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
-          ?, ?, ?, ?
+          ?, ?, ?, ?, ?, ?, ?
         )
         ON CONFLICT(mission_uuid, photo_id) DO UPDATE SET
           filename = excluded.filename,
@@ -652,23 +668,26 @@ class DiagnosticsDatabase {
           gsd_cm = excluded.gsd_cm,
           severity = excluded.severity,
           annotation_count = excluded.annotation_count,
-          annotations_json = excluded.annotations_json
+          annotations_json = excluded.annotations_json,
+          triage_json = excluded.triage_json,
+          xmp_json = COALESCE(excluded.xmp_json, photo_records.xmp_json),
+          quarantined = excluded.quarantined
       `);
 
       let count = 0;
       for (const p of photos) {
         const photoId = p.photoId || p.id || `PHOTO_${count + 1}`;
-        const filename = p.filename || '';
+        const filename = p.filename || p.fileName || '';
         const rawPath = p.rawPath || '';
         const previewUrl = p.previewUrl || '';
         const thumbnailUrl = p.thumbnailUrl || p.previewUrl || '';
         const waypointIndex = p.waypointIndex !== undefined ? p.waypointIndex : null;
         const capturedAt = p.timestamp || new Date().toISOString();
-        const actualLat = p.actual?.lat ?? null;
-        const actualLon = p.actual?.lon ?? null;
-        const actualAltAgl = p.actual?.altAgl ?? p.actual?.alt ?? null;
-        const actualPitch = p.actual?.gimbalPitch ?? p.actual?.pitch ?? null;
-        const actualYaw = p.actual?.heading ?? p.actual?.yaw ?? null;
+        const actualLat = p.actual?.lat ?? p.lat ?? null;
+        const actualLon = p.actual?.lon ?? p.lng ?? null;
+        const actualAltAgl = p.actual?.altAgl ?? p.actual?.alt ?? p.alt ?? null;
+        const actualPitch = p.actual?.gimbalPitch ?? p.actual?.pitch ?? p.gimbalPitch ?? null;
+        const actualYaw = p.actual?.heading ?? p.actual?.yaw ?? p.heading ?? null;
         const plannedLat = p.planned?.lat ?? null;
         const plannedLon = p.planned?.lon ?? null;
         const plannedAlt = p.planned?.altitude ?? p.planned?.alt ?? null;
@@ -679,12 +698,16 @@ class DiagnosticsDatabase {
         const annotations = Array.isArray(p.annotations) ? p.annotations : [];
         const annotationCount = annotations.length;
         const annotationsJson = JSON.stringify(annotations);
+        const triageJson = p.triage ? JSON.stringify(p.triage) : null;
+        const xmpPayload = p.xmp || (p.intrinsics || p.dewarpData || p.rtk ? { intrinsics: p.intrinsics || null, dewarpData: p.dewarpData || null, rtk: p.rtk || null } : null);
+        const xmpJson = xmpPayload ? JSON.stringify(xmpPayload) : null;
+        const quarantined = (p.quarantined || p.includedIn3d === false) ? 1 : 0;
 
         stmt.run(
           photoId, missionUuid, filename, rawPath, previewUrl, thumbnailUrl, waypointIndex,
           capturedAt, actualLat, actualLon, actualAltAgl, actualPitch, actualYaw,
           plannedLat, plannedLon, plannedAlt, deltaH, deltaV,
-          gsdCm, severity, annotationCount, annotationsJson
+          gsdCm, severity, annotationCount, annotationsJson, triageJson, xmpJson, quarantined
         );
         count++;
       }
@@ -708,10 +731,19 @@ class DiagnosticsDatabase {
       query += ' ORDER BY waypoint_index ASC, id ASC';
 
       const stmt = this.db.prepare(query);
-      return stmt.all(...params).map(r => ({
-        ...r,
-        annotations: r.annotations_json ? JSON.parse(r.annotations_json) : []
-      }));
+      return stmt.all(...params).map(r => {
+        const xmp = r.xmp_json ? JSON.parse(r.xmp_json) : null;
+        const fiducials = r.fiducials_json ? JSON.parse(r.fiducials_json) : null;
+        return {
+          ...r,
+          annotations: r.annotations_json ? JSON.parse(r.annotations_json) : [],
+          triage: r.triage_json ? JSON.parse(r.triage_json) : null,
+          ...(xmp ? { xmp, intrinsics: xmp.intrinsics || xmp.dewarpData || null, rtk: xmp.rtk || null } : {}),
+          ...(Array.isArray(fiducials) ? { detectedTags: fiducials, gcpVerified: fiducials.some(t => Boolean(t.matchedGcp)) } : {}),
+          quarantined: Boolean(r.quarantined),
+          includedIn3d: !Boolean(r.quarantined)
+        };
+      });
     } catch (err) {
       console.error('[DIAG DB ERROR] Failed to query photos by mission:', err.message);
       return [];
@@ -736,6 +768,23 @@ class DiagnosticsDatabase {
     } catch (err) {
       console.error('[DIAG DB ERROR] Failed to get photo summary:', err.message);
       return null;
+    }
+  }
+
+  updatePhotoFiducials(missionUuid, photoId, detectedTags) {
+    if (!this.db || !missionUuid || !photoId) return false;
+    try {
+      const json = JSON.stringify(Array.isArray(detectedTags) ? detectedTags : []);
+      const stmt = this.db.prepare(`
+        UPDATE photo_records
+        SET fiducials_json = ?
+        WHERE mission_uuid = ? AND (photo_id = ? OR filename = ?)
+      `);
+      stmt.run(json, missionUuid, photoId, photoId);
+      return true;
+    } catch (err) {
+      console.error('[DIAG DB ERROR] Failed to update photo fiducials:', err.message);
+      return false;
     }
   }
 

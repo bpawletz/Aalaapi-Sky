@@ -14,6 +14,8 @@ const {
   gpsToLocalMeters,
   nerfstudioCameraToWorld,
   fovToFocalLength,
+  resolvePhotoIntrinsics,
+  resolvePhotoRtk,
   resolvePhotoPose
 } = require('./camera-pose.js');
 
@@ -55,19 +57,33 @@ function generateNerfstudioManifest(options = {}) {
   const originLon = options.originLon ?? anchor.lon;
   const originAlt = options.originAlt ?? anchor.alt;
 
-  const w = Number(options.imageWidth) || 4000;
-  const h = Number(options.imageHeight) || 3000;
-  const flX = fovToFocalLength(Number(options.hfov) || 73.7, w);
-  const flY = fovToFocalLength(Number(options.vfov) || 53.1, h);
+  const defaultW = Number(options.imageWidth) || 4000;
+  const defaultH = Number(options.imageHeight) || 3000;
+  const defaultHfov = Number(options.hfov) || 73.7;
+  const defaultVfov = Number(options.vfov) || 53.1;
   const subdir = (options.imagesSubdir || 'images').replace(/\\/g, '/').replace(/\/$/, '');
   const allowed = options.allowedSeverities || ['all'];
 
   const frames = [];
   const gcps = [];
+  let primaryIntrinsics = null;
+  let rtkFixedCount = 0;
+  let rtkFloatCount = 0;
+  let rtkTotalCount = 0;
 
   for (const { photo: p, pose } of posed) {
     const severity = p.severity || 'clean';
     if (!allowed.includes('all') && !allowed.includes(severity)) continue;
+
+    const frameIntr = resolvePhotoIntrinsics(p, {
+      imageWidth: options.imageWidth || p.width || p.xmp?.imageWidth || defaultW,
+      imageHeight: options.imageHeight || p.height || p.xmp?.imageHeight || defaultH,
+      hfov: defaultHfov,
+      vfov: defaultVfov
+    });
+    if (!primaryIntrinsics) {
+      primaryIntrinsics = frameIntr;
+    }
 
     const posEnu = gpsToLocalMeters(pose.lat, pose.lon, pose.alt, originLat, originLon, originAlt);
     const fileName = p.filename || path.basename(p.rawPath || p.filePath || p.raw_path || '');
@@ -76,6 +92,37 @@ function generateNerfstudioManifest(options = {}) {
       file_path: `${subdir}/${fileName}`,
       transform_matrix: nerfstudioCameraToWorld(posEnu, pose.yaw, pose.pitch, pose.roll)
     };
+
+    // Attach per-frame intrinsic overrides when a photo's calibrated intrinsics differ from the primary camera
+    const differsFromPrimary =
+      Math.abs(frameIntr.fx - primaryIntrinsics.fx) > 1e-3 ||
+      Math.abs(frameIntr.fy - primaryIntrinsics.fy) > 1e-3 ||
+      Math.abs(frameIntr.cx - primaryIntrinsics.cx) > 1e-3 ||
+      Math.abs(frameIntr.cy - primaryIntrinsics.cy) > 1e-3 ||
+      frameIntr.w !== primaryIntrinsics.w ||
+      frameIntr.h !== primaryIntrinsics.h;
+
+    if (differsFromPrimary) {
+      frame.w = frameIntr.w;
+      frame.h = frameIntr.h;
+      frame.fl_x = frameIntr.fx;
+      frame.fl_y = frameIntr.fy;
+      frame.cx = frameIntr.cx;
+      frame.cy = frameIntr.cy;
+      frame.k1 = frameIntr.k1;
+      frame.k2 = frameIntr.k2;
+      frame.p1 = frameIntr.p1;
+      frame.p2 = frameIntr.p2;
+      frame.k3 = frameIntr.k3;
+    }
+
+    const rtk = resolvePhotoRtk(p);
+    if (rtk) {
+      frame.rtk = rtk;
+      rtkTotalCount++;
+      if (rtk.rtkFlag === 50) rtkFixedCount++;
+      else if (rtk.rtkFlag === 34) rtkFloatCount++;
+    }
 
     if (Array.isArray(p.detectedTags) && p.detectedTags.length > 0) {
       // Extra per-frame key; Nerfstudio ignores unknown keys.
@@ -106,20 +153,30 @@ function generateNerfstudioManifest(options = {}) {
     throw new Error('All photos were excluded by the severity filter');
   }
 
+  const intr = primaryIntrinsics || resolvePhotoIntrinsics(null, {
+    imageWidth: defaultW,
+    imageHeight: defaultH,
+    hfov: defaultHfov,
+    vfov: defaultVfov
+  });
+
   return {
     camera_model: 'OPENCV',
-    fl_x: flX,
-    fl_y: flY,
-    cx: w / 2,
-    cy: h / 2,
-    w,
-    h,
-    k1: 0,
-    k2: 0,
-    p1: 0,
-    p2: 0,
-    // Extra top-level keys (ignored by Nerfstudio) documenting the world frame.
+    fl_x: intr.fx,
+    fl_y: intr.fy,
+    cx: intr.cx,
+    cy: intr.cy,
+    w: intr.w,
+    h: intr.h,
+    k1: intr.k1,
+    k2: intr.k2,
+    p1: intr.p1,
+    p2: intr.p2,
+    k3: intr.k3,
+    // Extra top-level keys (ignored by Nerfstudio) documenting the world frame & intrinsics provenance.
     aalaapi_world_frame: 'ENU',
+    aalaapi_intrinsics_source: intr.source,
+    ...(rtkTotalCount > 0 ? { rtk_summary: { total: rtkTotalCount, fixed: rtkFixedCount, float: rtkFloatCount } } : {}),
     origin: { latitude: originLat, longitude: originLon, altitudeMeters: originAlt },
     gcps,
     frames
