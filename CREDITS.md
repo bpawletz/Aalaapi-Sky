@@ -223,6 +223,12 @@ Pursuant to GNU GPLv2 Section 3, GNU GPLv3 Section 6, and GNU LGPLv2.1 Section 4
 * **Licenses**: BSD 3-Clause License (COLMAP / GLOMAP) / Apache License, Version 2.0 (Nerfstudio / gsplat)
 * **Usage**: Automated spatial coordinate transformation ($4 \times 4$ camera extrinsic/intrinsic matrices) exporting flight telemetry into Nerfstudio standard `transforms.json`, COLMAP text priors (`cameras.txt`, `images.txt`), and GLOMAP Global Structure-from-Motion solver pipelines (`glomap mapper`) for accelerated 3D Gaussian Splatting (`splatfacto` / `gsplat`) reconstruction.
 
+### Open3D & Trimesh
+* **Projects**: [Open3D](https://www.open3d.org/) and [Trimesh](https://trimesh.org/)
+* **Authors**: Qian-Yi Zhou, Jaesik Park, Vladlen Koltun, and Open3D Contributors; Michael Dawson-Haggerty et al. (Trimesh)
+* **License**: MIT License
+* **Usage**: Optional point-cloud Statistical Outlier Removal (SOR), normal estimation, Poisson / Alpha-shape watertight surface mesh reconstruction, and stockpile volumetric cut/fill reporting ($\text{m}^3$ / $\text{yd}^3$) in `tools/companion/ai_mesh_worker.py` (with automatic deterministic NumPy/SciPy Delaunay fallback).
+
 ### OpenDroneMap, NodeODM & WebODM
 * **Projects**: [OpenDroneMap (ODM)](https://www.opendronemap.org/), [NodeODM](https://github.com/OpenDroneMap/NodeODM), and [WebODM](https://github.com/OpenDroneMap/WebODM)
 * **Authors**: Piero Toffanin and OpenDroneMap Contributors

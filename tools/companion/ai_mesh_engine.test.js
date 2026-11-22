@@ -232,4 +232,58 @@ describe('AI 3D Reconstruction Architecture Suite (Issue #96 / v1.186.0)', () =>
     }
   });
 
+  test('Surface Reconstruction & Stockpile Cut/Fill Volumetrics Worker (#311)', () => {
+    const os = require('node:os');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-vol-'));
+    try {
+      // Build a 10m x 10m square pyramid stockpile with apex height 6m above baseline y=0:
+      // Exact volume = (1/3) * BaseArea(100 m^2) * Height(6 m) = 200.0 m^3 (261.59 yd^3)
+      // Plus 1 extreme floating outlier point at y=85m that SOR should remove.
+      const pts = [
+        [0, 0, 0], [5, 0, 0], [10, 0, 0],
+        [10, 0, 5], [10, 0, 10], [5, 0, 10],
+        [0, 0, 10], [0, 0, 5],
+        [2.5, 3, 2.5], [7.5, 3, 2.5], [7.5, 3, 7.5], [2.5, 3, 7.5],
+        [5, 6, 5],
+        // Extreme sky outlier for SOR removal
+        [5, 85, 5]
+      ];
+      const outGlb = path.join(tmpDir, 'stockpile.glb');
+      const outObj = path.join(tmpDir, 'stockpile.obj');
+      const outVol = path.join(tmpDir, 'volumetrics.json');
+
+      const res = aiMeshEngine.runSurfaceAndVolumetricsWorker({
+        pointCloud: pts,
+        baselineY: 0.0,
+        surfaceMethod: 'delaunay',
+        outputGlb: outGlb,
+        outputObj: outObj,
+        outputVolumetrics: outVol
+      });
+
+      assert.strictEqual(res.success, true, `Worker failed: ${res.error}`);
+      assert.ok(fs.existsSync(outGlb), 'Expected compiled stockpile .glb');
+      assert.ok(fs.existsSync(outObj), 'Expected compiled stockpile .obj');
+      assert.ok(fs.existsSync(outVol), 'Expected volumetrics JSON report');
+      assert.ok(res.volumetrics, 'Expected volumetrics object');
+      assert.ok(res.volumetrics.outliersRemoved >= 1, `Expected SOR to remove sky outlier, got ${res.volumetrics.outliersRemoved}`);
+      assert.ok(
+        Math.abs(res.volumetrics.footprintAreaM2 - 100.0) < 1.0,
+        `Expected ~100 m^2 footprint area, got ${res.volumetrics.footprintAreaM2}`
+      );
+      assert.ok(
+        Math.abs(res.volumetrics.cutVolumeM3 - 200.0) < 5.0,
+        `Expected ~200 m^3 cut volume for 10x10x6 pyramid, got ${res.volumetrics.cutVolumeM3}`
+      );
+      assert.strictEqual(res.volumetrics.fillVolumeM3, 0);
+      assert.ok(
+        Math.abs(res.volumetrics.netVolumeYd3 - res.volumetrics.netVolumeM3 * 1.3079506) < 0.5,
+        'Expected accurate m^3 to yd^3 conversion'
+      );
+      assert.strictEqual(res.volumetrics.peakHeightM, 6);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
 });

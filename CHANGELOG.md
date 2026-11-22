@@ -1,3 +1,20 @@
+## [1.258.0] - 2026-11-22
+
+Upgrades `tools/companion/ai_mesh_worker.py` and the Companion Bridge AI 3D engine with **Open3D / Trimesh** (`MIT`) point cloud Statistical Outlier Removal (SOR), surface mesh reconstruction (Poisson / Alpha-shape / 2.5D Delaunay fallback), and automated stockpile volumetric cut/fill reporting ($\text{m}^3$ and $\text{yd}^3$).
+
+### Added
+
+#### Pilot & Operational Features
+- **Open3D / Trimesh Surface Reconstruction & Stockpile Volumetric Cut/Fill (Closes #311)**:
+  - Performs Statistical Outlier Removal (SOR) and normal estimation on triangulated multi-view stereo 3D point clouds before compiling coherent `.glb` and `.obj` surface meshes.
+  - Computes automated stockpile **Cut**, **Fill**, and **Net** volumes in both cubic meters ($\text{m}^3$) and cubic yards ($\text{yd}^3$), alongside footprint area ($\text{m}^2$), peak height ($\text{m}$), and outlier removal statistics relative to a configurable baseline ground plane.
+  - Exposes `POST /api/ai3d/volumetrics` on the Companion Bridge with automatic deterministic SciPy/NumPy Bowyer-Watson Delaunay fallback when optional `open3d`/`trimesh` wheels are not installed.
+
+#### Under the Hood & Technical Details
+- **Surface & Volumetrics Worker (`tools/companion/ai_mesh_worker.py`, `tools/companion/ai_mesh_engine.js`, `tools/companion/server.js`, `tools/companion/ai_mesh_engine.test.js`)**:
+  - Added `collect_point_cloud()`, `filter_point_cloud_sor()`, `reconstruct_surface_mesh()`, `compute_stockpile_volumetrics()`, and `--output-volumetrics` CLI output in `ai_mesh_worker.py`, plus `runSurfaceAndVolumetricsWorker()` in `ai_mesh_engine.js`.
+  - Added Open3D and Trimesh (`MIT`) attributions in `CREDITS.md` and `#about-credits-section`.
+
 ## [1.257.0] - 2026-11-22
 
 Adds OpenCV visual feature matching (`SIFT` / `ORB`), Essential Matrix epipolar pose recovery (`cv2.findEssentialMat` + `cv2.recoverPose`), bounded compass yaw drift refinement, and true homography visual overlap percentage reporting to the 3D wireframe and 3DGS `transforms.json` / COLMAP pipelines.

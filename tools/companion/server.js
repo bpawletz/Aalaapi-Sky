@@ -6877,6 +6877,23 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/ai3d/volumetrics' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = aiMeshEngine.runSurfaceAndVolumetricsWorker(payload);
+          res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
     if (pathname === '/api/ai3d/mesh' && (req.method === 'GET' || req.method === 'HEAD')) {
       const format = (url.searchParams.get('format') || 'glb').toLowerCase();
       const filename = format === 'obj' ? 'latest_building.obj' : 'latest_building.glb';

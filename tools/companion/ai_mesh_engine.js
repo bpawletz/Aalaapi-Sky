@@ -14,7 +14,8 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const https = require('node:https');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const WORKER_SCRIPT = path.join(__dirname, 'ai_mesh_worker.py');
 
 const SCRATCH_DIR = path.resolve(__dirname, '../../scratch');
 const MODELS_DIR = path.join(SCRATCH_DIR, 'models');
@@ -728,6 +729,57 @@ function getActiveJobStatus() {
   return activeJob;
 }
 
+/**
+ * Executes tools/companion/ai_mesh_worker.py for Open3D / Trimesh / Delaunay
+ * surface reconstruction and stockpile Cut/Fill volumetric calculations (Issue #311).
+ */
+function runSurfaceAndVolumetricsWorker(payload = {}) {
+  const tmpId = `vol_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const tmpIn = path.join(os.tmpdir(), `${tmpId}_in.json`);
+  const outGlb = payload.outputGlb || path.join(MODELS_DIR, 'latest_building.glb');
+  const outObj = payload.outputObj || path.join(MODELS_DIR, 'latest_building.obj');
+  const outVol = payload.outputVolumetrics || path.join(MODELS_DIR, 'latest_volumetrics.json');
+
+  try {
+    fs.writeFileSync(tmpIn, JSON.stringify(payload), 'utf8');
+    const args = [
+      WORKER_SCRIPT,
+      '--input-json', tmpIn,
+      '--output-glb', outGlb,
+      '--output-obj', outObj,
+      '--output-volumetrics', outVol,
+      '--elevation-offset', String(typeof payload.elevationOffset === 'number' ? payload.elevationOffset : 0.0),
+      '--surface-method', String(payload.surfaceMethod || 'auto')
+    ];
+    if (typeof payload.baselineY === 'number' && !isNaN(payload.baselineY)) {
+      args.push('--baseline-y', String(payload.baselineY));
+    }
+    const pythonBins = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'];
+    let proc = null;
+    for (const bin of pythonBins) {
+      proc = spawnSync(bin, args, { encoding: 'utf8', timeout: 60000, windowsHide: true });
+      if (proc && proc.status === 0 && proc.stdout) break;
+    }
+    try { fs.unlinkSync(tmpIn); } catch (_) {}
+
+    if (proc && proc.status === 0 && proc.stdout) {
+      const parsed = JSON.parse(proc.stdout.trim());
+      return {
+        success: true,
+        ...parsed,
+        volumetricsPath: outVol
+      };
+    }
+    return {
+      success: false,
+      error: (proc && proc.stderr) ? proc.stderr.trim() : 'ai_mesh_worker.py execution failed'
+    };
+  } catch (err) {
+    try { if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn); } catch (_) {}
+    return { success: false, error: err.message };
+  }
+}
+
 module.exports = {
   getAi3dConfig,
   saveAi3dConfig,
@@ -737,6 +789,7 @@ module.exports = {
   generateGlbMesh,
   startReconstructionJob,
   getActiveJobStatus,
+  runSurfaceAndVolumetricsWorker,
   haversineMeters,
   calculateBearing
 };
