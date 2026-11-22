@@ -52,7 +52,17 @@ class VideoService {
       recordDurationSec: 0,
       recordFrames: 0,
       clientCount: 0,
-      engine: 'initializing'
+      engine: 'initializing',
+      cv: {
+        claheEnabled: false,
+        claheClipLimit: 2.5,
+        sarAnomalyEnabled: false,
+        sarZThreshold: 3.0,
+        anomalyCount: 0,
+        trackerActive: false,
+        trackerBackend: 'none',
+        trackerBbox: null
+      }
     };
 
     this.reconnectTimer = null;
@@ -464,6 +474,88 @@ class VideoService {
       } catch (_) {}
     }
     return this.getStatus();
+  }
+
+  /**
+   * Configures real-time OpenCV video overlays: CLAHE contrast/dehazing & SAR color anomaly detection (#307).
+   */
+  setCvConfig(options = {}) {
+    if (!this.status.cv) {
+      this.status.cv = {
+        claheEnabled: false, claheClipLimit: 2.5,
+        sarAnomalyEnabled: false, sarZThreshold: 3.0,
+        anomalyCount: 0, trackerActive: false, trackerBackend: 'none', trackerBbox: null
+      };
+    }
+    if (options.claheEnabled !== undefined) {
+      this.status.cv.claheEnabled = Boolean(options.claheEnabled);
+    }
+    if (options.claheClipLimit !== undefined) {
+      const val = Number(options.claheClipLimit);
+      if (Number.isFinite(val)) this.status.cv.claheClipLimit = Math.max(0.5, Math.min(10.0, val));
+    }
+    if (options.sarAnomalyEnabled !== undefined) {
+      this.status.cv.sarAnomalyEnabled = Boolean(options.sarAnomalyEnabled);
+    }
+    if (options.sarZThreshold !== undefined) {
+      const val = Number(options.sarZThreshold);
+      if (Number.isFinite(val)) this.status.cv.sarZThreshold = Math.max(1.5, Math.min(8.0, val));
+    }
+
+    if (this.workerProc && this.workerProc.stdin && this.workerProc.stdin.writable) {
+      try {
+        this.workerProc.stdin.write(JSON.stringify({
+          cmd: 'set_cv_config',
+          claheEnabled: this.status.cv.claheEnabled,
+          claheClipLimit: this.status.cv.claheClipLimit,
+          sarAnomalyEnabled: this.status.cv.sarAnomalyEnabled,
+          sarZThreshold: this.status.cv.sarZThreshold
+        }) + '\n');
+      } catch (_) {}
+    }
+    return this.getStatus();
+  }
+
+  /**
+   * Locks the interactive CSRT/KCF POI tracker onto a normalized bounding box [x, y, w, h] in [0..1] (#307).
+   */
+  lockTrackerRoi(roi) {
+    if (!Array.isArray(roi) || roi.length !== 4 || roi.some(v => typeof v !== 'number' || !Number.isFinite(v))) {
+      return { success: false, error: 'ROI must be a 4-element normalized numeric array [x, y, w, h].' };
+    }
+    const clamped = [
+      Math.max(0, Math.min(0.95, roi[0])),
+      Math.max(0, Math.min(0.95, roi[1])),
+      Math.max(0.02, Math.min(1.0, roi[2])),
+      Math.max(0.02, Math.min(1.0, roi[3]))
+    ];
+    if (!this.status.cv) this.status.cv = {};
+    this.status.cv.trackerActive = true;
+    this.status.cv.trackerBbox = clamped;
+
+    if (this.workerProc && this.workerProc.stdin && this.workerProc.stdin.writable) {
+      try {
+        this.workerProc.stdin.write(JSON.stringify({ cmd: 'lock_poi', roi: clamped }) + '\n');
+      } catch (_) {}
+    }
+    return { success: true, roi: clamped, status: this.getStatus() };
+  }
+
+  /**
+   * Clears any active POI tracker lock (#307).
+   */
+  clearTracker() {
+    if (!this.status.cv) this.status.cv = {};
+    this.status.cv.trackerActive = false;
+    this.status.cv.trackerBbox = null;
+    this.status.cv.trackerBackend = 'none';
+
+    if (this.workerProc && this.workerProc.stdin && this.workerProc.stdin.writable) {
+      try {
+        this.workerProc.stdin.write(JSON.stringify({ cmd: 'clear_poi' }) + '\n');
+      } catch (_) {}
+    }
+    return { success: true, status: this.getStatus() };
   }
 
   /**

@@ -1,3 +1,22 @@
+## [1.259.0] - 2026-11-22
+
+Extends `tools/companion/video_worker.py`, `tools/companion/video_service.js`, and the Live Video Cast panel (`#video-cast-panel`) with real-time OpenCV **CLAHE Contrast/Dehazing**, **SAR CIE LAB Color Anomaly Detection**, and interactive click-to-lock **CSRT POI Tracking** for live DJI RC 2 RTMP streams and `sar-search` missions.
+
+### Added
+
+#### Pilot & Operational Features
+- **Live RTMP Stream CLAHE Enhancement, SAR Color Anomaly Detection & CSRT POI Tracking (Closes #307)**:
+  - **CLAHE Dehaze (`#video-cast-clahe-btn`)**: Toggleable real-time CIE LAB luminance-channel CLAHE (`cv2.createCLAHE`) shadow and haze enhancement on live RTMP/UVC/test video feeds.
+  - **SAR Color Anomaly Detection (`#video-cast-sar-btn`)**: Real-time CIE LAB $(A, B)$ chrominance outlier detection ($Z$-score thresholding + morphological filtering + `cv2.findContours`) highlighting high-contrast clothing or rescue gear against terrain/canopy during Search & Rescue sweeps.
+  - **Interactive Click-to-Lock POI Tracker (`#video-cast-track-btn`)**: Arms crosshair selection on `#video-cast-canvas`; clicking any target locks a real-time OpenCV CSRT tracker (`cv2.TrackerCSRT_create`, with automatic KCF / normalized template-correlation fallback) onto the subject with a live tracking reticle.
+
+#### Under the Hood & Technical Details
+- **Video CV Pipeline & Companion Endpoints (`tools/companion/video_worker.py`, `tools/companion/video_service.js`, `tools/companion/server.js`, `tools/companion/video_service.test.js`)**:
+  - Added `apply_clahe_dehaze()`, `detect_sar_color_anomalies()`, `create_poi_tracker()`, `TemplateMatchTracker`, and `VideoWorker.process_cv_overlays()` with stdin commands `set_cv_config`, `lock_poi`, and `clear_poi`.
+  - Added `VideoService.setCvConfig()`, `lockTrackerRoi()`, `clearTracker()`, and Companion Bridge endpoints `POST /api/video/cv` and `POST /api/video/track`.
+- **Live Video Cast Client (`src/bridge/VideoCastClient.js`, `index_template.html`)**:
+  - Added `#video-cast-cv-bar` toolbar controls, `updateCvConfig()`, `sendTrackerCommand()`, `updateCvUI()`, and normalized click-to-ROI bounding box projection on `#video-cast-canvas`.
+
 ## [1.258.0] - 2026-11-22
 
 Upgrades `tools/companion/ai_mesh_worker.py` and the Companion Bridge AI 3D engine with **Open3D / Trimesh** (`MIT`) point cloud Statistical Outlier Removal (SOR), surface mesh reconstruction (Poisson / Alpha-shape / 2.5D Delaunay fallback), and automated stockpile volumetric cut/fill reporting ($\text{m}^3$ and $\text{yd}^3$).

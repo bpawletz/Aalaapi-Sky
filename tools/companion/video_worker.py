@@ -27,6 +27,147 @@ except ImportError:
     OPENCV_AVAILABLE = False
 
 
+class TemplateMatchTracker:
+    """Lightweight correlation tracker fallback when opencv-contrib CSRT/KCF is absent."""
+    def __init__(self):
+        self.template = None
+        self.bbox = None
+
+    def init(self, frame, bbox):
+        x, y, w, h = [int(round(v)) for v in bbox]
+        fh, fw = frame.shape[:2]
+        x = max(0, min(fw - 8, x))
+        y = max(0, min(fh - 8, y))
+        w = max(8, min(fw - x, w))
+        h = max(8, min(fh - y, h))
+        self.template = frame[y:y + h, x:x + w].copy()
+        self.bbox = (x, y, w, h)
+        return True
+
+    def update(self, frame):
+        if self.template is None or self.bbox is None:
+            return False, (0, 0, 0, 0)
+        x, y, w, h = self.bbox
+        fh, fw = frame.shape[:2]
+        pad_x = max(24, w)
+        pad_y = max(24, h)
+        sx0 = max(0, x - pad_x)
+        sy0 = max(0, y - pad_y)
+        sx1 = min(fw, x + w + pad_x)
+        sy1 = min(fh, y + h + pad_y)
+        roi = frame[sy0:sy1, sx0:sx1]
+        if roi.shape[0] < h or roi.shape[1] < w:
+            return False, self.bbox
+        res = cv2.matchTemplate(roi, self.template, cv2.TM_CCOEFF_NORMED)
+        _, max_val, _, max_loc = cv2.minMaxLoc(res)
+        if max_val < 0.30:
+            return False, self.bbox
+        nx = sx0 + int(max_loc[0])
+        ny = sy0 + int(max_loc[1])
+        self.bbox = (nx, ny, w, h)
+        # Gentle appearance adaptation
+        patch = frame[ny:ny + h, nx:nx + w]
+        if patch.shape == self.template.shape:
+            self.template = cv2.addWeighted(self.template, 0.85, patch, 0.15, 0)
+        return True, self.bbox
+
+
+def create_poi_tracker():
+    """Creates OpenCV CSRT tracker (preferred), falling back to KCF or TemplateMatchTracker."""
+    if not OPENCV_AVAILABLE:
+        return None, "none"
+    if hasattr(cv2, "TrackerCSRT_create"):
+        try:
+            return cv2.TrackerCSRT_create(), "csrt"
+        except Exception:
+            pass
+    if hasattr(cv2, "legacy") and hasattr(cv2.legacy, "TrackerCSRT_create"):
+        try:
+            return cv2.legacy.TrackerCSRT_create(), "csrt_legacy"
+        except Exception:
+            pass
+    if hasattr(cv2, "TrackerKCF_create"):
+        try:
+            return cv2.TrackerKCF_create(), "kcf"
+        except Exception:
+            pass
+    return TemplateMatchTracker(), "template_ncc"
+
+
+def apply_clahe_dehaze(frame, clip_limit=2.5, tile_grid=8):
+    """Applies CIE LAB luminance-channel CLAHE contrast enhancement / dehazing."""
+    if not OPENCV_AVAILABLE or frame is None or frame.size == 0:
+        return frame
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+    clahe = cv2.createCLAHE(clipLimit=max(0.5, float(clip_limit)), tileGridSize=(int(tile_grid), int(tile_grid)))
+    l_enh = clahe.apply(l_ch)
+    merged = cv2.merge((l_enh, a_ch, b_ch))
+    return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
+
+
+def detect_sar_color_anomalies(frame, z_threshold=3.0, min_area=60, max_detections=8, draw=True):
+    """
+    Detects high-contrast chrominance outliers in CIE LAB (A, B) color space to highlight
+    clothing, life vests, or rescue gear against terrain/canopy during SAR sweeps.
+    Returns (annotated_frame, detections_list).
+    """
+    if not OPENCV_AVAILABLE or frame is None or frame.size == 0:
+        return frame, []
+
+    fh, fw = frame.shape[:2]
+    scale = 0.5 if max(fw, fh) >= 640 else 1.0
+    small = cv2.resize(frame, (max(1, int(fw * scale)), max(1, int(fh * scale))), interpolation=cv2.INTER_AREA) if scale < 1.0 else frame
+    lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
+    a_ch = lab[:, :, 1]
+    b_ch = lab[:, :, 2]
+
+    mu_a, std_a = float(np.mean(a_ch)), max(4.0, float(np.std(a_ch)))
+    mu_b, std_b = float(np.mean(b_ch)), max(4.0, float(np.std(b_ch)))
+
+    z_map = np.sqrt(((a_ch - mu_a) / std_a) ** 2 + ((b_ch - mu_b) / std_b) ** 2)
+    mask = (z_map > float(z_threshold)).astype(np.uint8) * 255
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    min_scaled_area = max(12.0, float(min_area) * (scale * scale))
+    inv_s = 1.0 / scale
+
+    detections = []
+    for cnt in contours:
+        area = cv2.contourArea(cnt)
+        if area < min_scaled_area:
+            continue
+        x, y, w, h = cv2.boundingRect(cnt)
+        patch_z = z_map[y:y + h, x:x + w]
+        peak_z = float(np.max(patch_z)) if patch_z.size > 0 else float(z_threshold)
+        bx = int(round(x * inv_s))
+        by = int(round(y * inv_s))
+        bw = int(round(w * inv_s))
+        bh = int(round(h * inv_s))
+        detections.append({
+            "x": bx, "y": by, "w": bw, "h": bh,
+            "areaPx": int(round(area * inv_s * inv_s)),
+            "zScore": round(peak_z, 2)
+        })
+
+    detections.sort(key=lambda d: d["zScore"], reverse=True)
+    detections = detections[:int(max_detections)]
+
+    if draw and detections:
+        for idx, d in enumerate(detections):
+            x, y, w, h = d["x"], d["y"], d["w"], d["h"]
+            # High-visibility amber/magenta SAR callout box
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 165, 255), 2)
+            label = f"SAR #{idx + 1} (Z={d['zScore']:.1f})"
+            cv2.putText(frame, label, (x, max(18, y - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 215, 255), 1, cv2.LINE_AA)
+
+    return frame, detections
+
+
 class VideoWorker:
     def __init__(self):
         self.source = "test"
@@ -43,6 +184,17 @@ class VideoWorker:
         self.record_frame_count = 0
         self.lock = threading.Lock()
         self.synth_step = 0
+        # Real-time OpenCV overlay controls (Issue #307)
+        self.clahe_enabled = False
+        self.clahe_clip_limit = 2.5
+        self.sar_anomaly_enabled = False
+        self.sar_z_threshold = 3.0
+        self.last_anomaly_count = 0
+        self.tracker = None
+        self.tracker_active = False
+        self.tracker_backend = "none"
+        self.tracker_bbox = None
+        self.pending_roi_norm = None
 
     def log(self, msg):
         sys.stderr.write(f"LOG: {msg}\n")
@@ -57,12 +209,131 @@ class VideoWorker:
             "recording": self.recording,
             "recordPath": self.record_path,
             "recordDurationSec": round(time.time() - self.record_start_time, 1) if self.recording else 0,
-            "recordFrames": self.record_frame_count if self.recording else 0
+            "recordFrames": self.record_frame_count if self.recording else 0,
+            "cv": {
+                "claheEnabled": self.clahe_enabled,
+                "claheClipLimit": self.clahe_clip_limit,
+                "sarAnomalyEnabled": self.sar_anomaly_enabled,
+                "sarZThreshold": self.sar_z_threshold,
+                "anomalyCount": self.last_anomaly_count,
+                "trackerActive": self.tracker_active,
+                "trackerBackend": self.tracker_backend,
+                "trackerBbox": self.tracker_bbox
+            }
         }
         if extra:
             payload.update(extra)
         sys.stderr.write(f"STATUS: {json.dumps(payload)}\n")
         sys.stderr.flush()
+
+    def set_cv_config(self, cfg):
+        with self.lock:
+            if "claheEnabled" in cfg:
+                self.clahe_enabled = bool(cfg["claheEnabled"])
+            if "claheClipLimit" in cfg:
+                try:
+                    self.clahe_clip_limit = max(0.5, min(10.0, float(cfg["claheClipLimit"])))
+                except (TypeError, ValueError):
+                    pass
+            if "sarAnomalyEnabled" in cfg:
+                self.sar_anomaly_enabled = bool(cfg["sarAnomalyEnabled"])
+            if "sarZThreshold" in cfg:
+                try:
+                    self.sar_z_threshold = max(1.5, min(8.0, float(cfg["sarZThreshold"])))
+                except (TypeError, ValueError):
+                    pass
+        self.send_status({"event": "cv_updated"})
+
+    def lock_poi(self, roi_norm):
+        with self.lock:
+            if isinstance(roi_norm, (list, tuple)) and len(roi_norm) == 4:
+                self.pending_roi_norm = [float(v) for v in roi_norm]
+                self.tracker = None
+                self.tracker_active = False
+        self.send_status({"event": "poi_lock_requested"})
+
+    def clear_poi(self):
+        with self.lock:
+            self.pending_roi_norm = None
+            self.tracker = None
+            self.tracker_active = False
+            self.tracker_bbox = None
+            self.tracker_backend = "none"
+        self.send_status({"event": "poi_cleared"})
+
+    def process_cv_overlays(self, frame):
+        """Applies optional CLAHE dehazing, SAR color anomaly detection, and CSRT POI tracking."""
+        if not OPENCV_AVAILABLE or frame is None:
+            return frame
+
+        with self.lock:
+            do_clahe = self.clahe_enabled
+            clip_lim = self.clahe_clip_limit
+            do_sar = self.sar_anomaly_enabled
+            sar_z = self.sar_z_threshold
+            pending_roi = self.pending_roi_norm
+            if pending_roi is not None:
+                self.pending_roi_norm = None
+
+        if do_clahe:
+            frame = apply_clahe_dehaze(frame, clip_limit=clip_lim)
+
+        fh, fw = frame.shape[:2]
+
+        # Initialize POI tracker if requested
+        if pending_roi is not None:
+            rx = max(0, min(fw - 16, int(round(pending_roi[0] * fw))))
+            ry = max(0, min(fh - 16, int(round(pending_roi[1] * fh))))
+            rw = max(16, min(fw - rx, int(round(pending_roi[2] * fw))))
+            rh = max(16, min(fh - ry, int(round(pending_roi[3] * fh))))
+            tracker, backend = create_poi_tracker()
+            if tracker is not None:
+                try:
+                    ok = tracker.init(frame, (rx, ry, rw, rh))
+                    with self.lock:
+                        self.tracker = tracker
+                        self.tracker_active = bool(ok is not False)
+                        self.tracker_backend = backend
+                        self.tracker_bbox = [round(rx / fw, 4), round(ry / fh, 4), round(rw / fw, 4), round(rh / fh, 4)]
+                    self.send_status({"event": "poi_locked", "backend": backend})
+                except Exception as e:
+                    self.log(f"POI tracker init failed: {e}")
+
+        # Update active POI tracker
+        if self.tracker is not None and self.tracker_active:
+            try:
+                ok, bbox = self.tracker.update(frame)
+                if ok:
+                    tx, ty, tw, th = [int(round(v)) for v in bbox]
+                    self.tracker_bbox = [round(tx / fw, 4), round(ty / fh, 4), round(tw / fw, 4), round(th / fh, 4)]
+                    cv2.rectangle(frame, (tx, ty), (tx + tw, ty + th), (16, 185, 129), 2)
+                    cx, cy = tx + tw // 2, ty + th // 2
+                    cv2.drawMarker(frame, (cx, cy), (16, 185, 129), cv2.MARKER_CROSS, 14, 2)
+                    cv2.putText(frame, f"POI LOCK [{self.tracker_backend.upper()}]", (tx, max(18, ty - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (16, 185, 129), 1, cv2.LINE_AA)
+                else:
+                    cv2.putText(frame, "POI LOST - RE-ACQUIRING", (30, 75), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 165, 255), 2, cv2.LINE_AA)
+            except Exception:
+                pass
+
+        # SAR Color Anomaly Detection
+        if do_sar:
+            frame, detections = detect_sar_color_anomalies(frame, z_threshold=sar_z, draw=True)
+            self.last_anomaly_count = len(detections)
+        else:
+            self.last_anomaly_count = 0
+
+        # Compact CV status badge top-left
+        badges = []
+        if do_clahe:
+            badges.append("CLAHE")
+        if do_sar:
+            badges.append(f"SAR:{self.last_anomaly_count}")
+        if self.tracker_active:
+            badges.append("POI:LOCK")
+        if badges:
+            cv2.putText(frame, " | ".join(badges), (30, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (56, 189, 248), 1, cv2.LINE_AA)
+
+        return frame
 
     def set_source(self, new_source):
         with self.lock:
@@ -266,6 +537,10 @@ class VideoWorker:
                     time.sleep(target_interval)
                     continue
 
+            # Apply real-time OpenCV overlays (CLAHE / SAR Anomaly / CSRT POI Tracker)
+            if OPENCV_AVAILABLE:
+                frame = self.process_cv_overlays(frame)
+
             # Concurrent recording write
             with self.lock:
                 if self.recording and self.writer is not None:
@@ -327,6 +602,12 @@ class VideoWorker:
                     self.start_recording(cmd.get("filePath"))
                 elif action == "stop_record":
                     self.stop_recording()
+                elif action == "set_cv_config":
+                    self.set_cv_config(cmd)
+                elif action == "lock_poi":
+                    self.lock_poi(cmd.get("roi"))
+                elif action == "clear_poi":
+                    self.clear_poi()
                 elif action == "status":
                     self.send_status()
                 elif action == "quit":

@@ -28,6 +28,12 @@ class VideoCastClient {
     this.listenersAttached = false;
     this.hasReceivedSseRtmp = false;
     this.userSelectedManualSource = false;
+    this.cvState = {
+      claheEnabled: false,
+      sarAnomalyEnabled: false,
+      trackerArmed: false,
+      trackerActive: false
+    };
   }
 
   /**
@@ -231,8 +237,92 @@ class VideoCastClient {
         if (data.recording !== undefined) {
           this.setRecordingState(data.recording, data.recordDurationSec || 0);
         }
+        if (data.cv) {
+          this.cvState.claheEnabled = Boolean(data.cv.claheEnabled);
+          this.cvState.sarAnomalyEnabled = Boolean(data.cv.sarAnomalyEnabled);
+          this.cvState.trackerActive = Boolean(data.cv.trackerActive);
+          this.updateCvUI();
+        }
       }
     } catch (_) {}
+  }
+
+  /**
+   * Sends real-time OpenCV overlay config (CLAHE / SAR Anomaly) to companion bridge (#307).
+   */
+  async updateCvConfig(updates = {}) {
+    Object.assign(this.cvState, updates);
+    this.updateCvUI();
+    if (typeof fetch === 'undefined') return;
+    const base = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+    try {
+      await fetch(`${base}/api/video/cv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          claheEnabled: this.cvState.claheEnabled,
+          sarAnomalyEnabled: this.cvState.sarAnomalyEnabled
+        })
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Locks or clears the interactive CSRT POI tracker on the live RTMP stream (#307).
+   */
+  async sendTrackerCommand(payload = {}) {
+    if (payload.action === 'clear') {
+      this.cvState.trackerActive = false;
+      this.cvState.trackerArmed = false;
+    } else if (Array.isArray(payload.roi)) {
+      this.cvState.trackerActive = true;
+      this.cvState.trackerArmed = false;
+    }
+    this.updateCvUI();
+    if (typeof fetch === 'undefined') return;
+    const base = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+    try {
+      await fetch(`${base}/api/video/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (_) {}
+  }
+
+  updateCvUI() {
+    if (typeof document === 'undefined') return;
+    const claheBtn = document.getElementById('video-cast-clahe-btn');
+    const sarBtn = document.getElementById('video-cast-sar-btn');
+    const trackBtn = document.getElementById('video-cast-track-btn');
+    const canvas = document.getElementById('video-cast-canvas');
+
+    if (claheBtn) {
+      claheBtn.setAttribute('aria-pressed', String(this.cvState.claheEnabled));
+      claheBtn.style.borderColor = this.cvState.claheEnabled ? '#38bdf8' : '';
+      claheBtn.style.color = this.cvState.claheEnabled ? '#38bdf8' : '';
+    }
+    if (sarBtn) {
+      sarBtn.setAttribute('aria-pressed', String(this.cvState.sarAnomalyEnabled));
+      sarBtn.style.borderColor = this.cvState.sarAnomalyEnabled ? '#f59e0b' : '';
+      sarBtn.style.color = this.cvState.sarAnomalyEnabled ? '#fbbf24' : '';
+    }
+    if (trackBtn) {
+      const isLit = this.cvState.trackerActive || this.cvState.trackerArmed;
+      trackBtn.setAttribute('aria-pressed', String(isLit));
+      trackBtn.textContent = this.cvState.trackerActive
+        ? '🔓 Clear POI'
+        : (this.cvState.trackerArmed ? '🎯 Click Target' : '🔒 POI Track');
+      trackBtn.style.borderColor = this.cvState.trackerActive ? '#10b981' : (this.cvState.trackerArmed ? '#38bdf8' : '');
+      trackBtn.style.color = this.cvState.trackerActive ? '#34d399' : (this.cvState.trackerArmed ? '#38bdf8' : '');
+    }
+    if (canvas) {
+      canvas.style.cursor = this.cvState.trackerArmed ? 'crosshair' : 'default';
+    }
   }
 
   /**
@@ -877,6 +967,53 @@ class VideoCastClient {
         if (fpvCanvas) {
           fpvCanvas.style.display = this.fpvVideoEnabled ? 'block' : 'none';
         }
+      });
+    }
+
+    // Live OpenCV Overlays: CLAHE Dehaze, SAR Anomaly & Click-to-Lock POI Tracker (#307)
+    const claheBtn = document.getElementById('video-cast-clahe-btn');
+    if (claheBtn) {
+      claheBtn.addEventListener('click', () => {
+        this.updateCvConfig({ claheEnabled: !this.cvState.claheEnabled });
+      });
+    }
+
+    const sarBtn = document.getElementById('video-cast-sar-btn');
+    if (sarBtn) {
+      sarBtn.addEventListener('click', () => {
+        this.updateCvConfig({ sarAnomalyEnabled: !this.cvState.sarAnomalyEnabled });
+      });
+    }
+
+    const trackBtn = document.getElementById('video-cast-track-btn');
+    if (trackBtn) {
+      trackBtn.addEventListener('click', () => {
+        if (this.cvState.trackerActive) {
+          this.sendTrackerCommand({ action: 'clear' });
+        } else {
+          this.cvState.trackerArmed = !this.cvState.trackerArmed;
+          this.updateCvUI();
+        }
+      });
+    }
+
+    const castCanvas = document.getElementById('video-cast-canvas');
+    if (castCanvas) {
+      castCanvas.addEventListener('click', (e) => {
+        if (!this.cvState.trackerArmed) return;
+        const rect = castCanvas.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        const boxW = 0.12;
+        const boxH = 0.16;
+        const roi = [
+          Math.max(0, Math.min(1 - boxW, nx - boxW / 2)),
+          Math.max(0, Math.min(1 - boxH, ny - boxH / 2)),
+          boxW,
+          boxH
+        ];
+        this.sendTrackerCommand({ roi });
       });
     }
   }

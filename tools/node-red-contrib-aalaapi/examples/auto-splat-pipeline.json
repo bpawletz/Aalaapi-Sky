@@ -55,7 +55,7 @@
     "z": "tab_aalaapi_splat",
     "name": "Generate transforms.json + GLOMAP Priors",
     "bridge": "config_bridge_local",
-    "outputFormat": "glomap",
+    "outputFormat": "both",
     "sfmSolver": "glomap",
     "sfmMatcher": "spatial",
     "splatTrainer": "nerfstudio",

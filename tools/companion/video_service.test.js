@@ -263,4 +263,88 @@ describe('VideoService Tests (Issue #97)', () => {
     assert.ok(Array.isArray(status.devices));
     assert.ok(status.devices.length > 0);
   });
+
+  it('VideoService CV controls: setCvConfig, lockTrackerRoi & clearTracker (#307)', () => {
+    const updated = service.setCvConfig({
+      claheEnabled: true,
+      claheClipLimit: 3.5,
+      sarAnomalyEnabled: true,
+      sarZThreshold: 2.8
+    });
+    assert.strictEqual(updated.cv.claheEnabled, true);
+    assert.strictEqual(updated.cv.claheClipLimit, 3.5);
+    assert.strictEqual(updated.cv.sarAnomalyEnabled, true);
+    assert.strictEqual(updated.cv.sarZThreshold, 2.8);
+
+    const badLock = service.lockTrackerRoi([0.2, 0.3]);
+    assert.strictEqual(badLock.success, false);
+
+    const lockRes = service.lockTrackerRoi([0.4, 0.3, 0.12, 0.16]);
+    assert.strictEqual(lockRes.success, true);
+    assert.strictEqual(lockRes.status.cv.trackerActive, true);
+    assert.deepStrictEqual(lockRes.status.cv.trackerBbox, [0.4, 0.3, 0.12, 0.16]);
+
+    const clearRes = service.clearTracker();
+    assert.strictEqual(clearRes.success, true);
+    assert.strictEqual(clearRes.status.cv.trackerActive, false);
+    assert.strictEqual(clearRes.status.cv.trackerBbox, null);
+  });
+
+  it('video_worker.py OpenCV CLAHE, SAR LAB color anomaly detection & POI tracker (#307)', () => {
+    const { spawnSync } = require('node:child_process');
+    const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
+    const pyCode = `
+import sys, json
+sys.path.insert(0, ${JSON.stringify(__dirname)})
+import video_worker as vw
+
+if not vw.OPENCV_AVAILABLE:
+    print(json.dumps({"skipped": True}))
+    sys.exit(0)
+
+import cv2
+import numpy as np
+
+# 1. Synthetic low-contrast forest canopy frame (dark olive green) with a bright safety-orange SAR vest
+frame1 = np.full((360, 640, 3), (35, 65, 40), dtype=np.uint8)
+# Draw safety-orange SAR target at (200, 140, 40, 40) (BGR: bright orange = 10, 120, 255)
+cv2.rectangle(frame1, (200, 140), (240, 180), (10, 120, 255), -1)
+
+# Test CLAHE contrast enhancement
+clahe_out = vw.apply_clahe_dehaze(frame1, clip_limit=3.0)
+
+# Test SAR LAB color anomaly detection
+sar_frame, detections = vw.detect_sar_color_anomalies(frame1.copy(), z_threshold=3.0, draw=True)
+
+# Test POI tracker on a shifted frame (target moves +18px X, +10px Y)
+tracker, backend = vw.create_poi_tracker()
+init_ok = tracker.init(frame1, (195, 135, 50, 50))
+frame2 = np.full((360, 640, 3), (35, 65, 40), dtype=np.uint8)
+cv2.rectangle(frame2, (218, 150), (258, 190), (10, 120, 255), -1)
+track_ok, bbox2 = tracker.update(frame2)
+
+print(json.dumps({
+    "skipped": False,
+    "claheShape": list(clahe_out.shape),
+    "detections": detections,
+    "trackerBackend": backend,
+    "initOk": bool(init_ok is not False),
+    "trackOk": bool(track_ok),
+    "bbox2": [round(float(v), 1) for v in bbox2]
+}))
+`;
+    const proc = spawnSync(pythonBin, ['-c', pyCode], { encoding: 'utf8', timeout: 20000 });
+    assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
+    const out = JSON.parse(proc.stdout.trim());
+    if (out.skipped) return;
+
+    assert.deepStrictEqual(out.claheShape, [360, 640, 3]);
+    assert.ok(out.detections.length >= 1, 'Expected SAR anomaly detector to flag safety-orange vest in forest terrain');
+    const topDet = out.detections[0];
+    assert.ok(topDet.x >= 185 && topDet.x <= 215, `Expected detection near x=200, got ${topDet.x}`);
+    assert.ok(topDet.zScore >= 3.0, `Expected Z-score >= 3.0, got ${topDet.zScore}`);
+    assert.strictEqual(out.initOk, true);
+    assert.strictEqual(out.trackOk, true);
+    assert.ok(out.bbox2[0] > 205, `Expected tracked box to follow rightward motion (>205), got ${out.bbox2[0]}`);
+  });
 });

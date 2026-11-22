@@ -9517,7 +9517,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.258.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.259.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -17591,7 +17591,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.258.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.259.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17743,8 +17743,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
               <span style="color: var(--text-muted);">BSD 2-Clause &copy; Univ. of Michigan APRIL Lab &amp; Univ. of C&oacute;rdoba / OpenCV optical markers.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
-              <strong style="color: var(--text-main); display: block;">OpenCV, NumPy, Open3D, Trimesh, COLMAP, GLOMAP &amp; Nerfstudio</strong>
-              <span style="color: var(--text-muted);">Apache-2.0 / BSD-3 / MIT CV wireframe extraction, surface reconstruction &amp; stockpile volumetrics, GLOMAP Global SfM &amp; 3DGS priors.</span>
+              <strong style="color: var(--text-main); display: block;">OpenCV, NumPy &amp; Nerfstudio</strong>
+              <span style="color: var(--text-muted);">Apache-2.0 / BSD-3 CV wireframe extraction, live CLAHE/SAR/CSRT video overlays &amp; 3D Gaussian Splatting priors.</span>
+            </div>
+            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
+              <strong style="color: var(--text-main); display: block;">GLOMAP, Open3D &amp; Trimesh</strong>
+              <span style="color: var(--text-muted);">BSD-3 / MIT &copy; ETH Z&uuml;rich, Open3D &amp; Trimesh Contributors. Global SfM pose solving, surface reconstruction &amp; stockpile cut/fill volumetrics.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
               <strong style="color: var(--text-main); display: block;">OpenDroneMap, NodeODM &amp; WebODM</strong>
@@ -17786,6 +17790,13 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.259.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Live RTMP Stream CLAHE Enhancement, SAR Color Anomaly Detection &amp; CSRT Tracking (Closes #307):</strong> Added real-time OpenCV CIE LAB CLAHE dehazing (<code>#video-cast-clahe-btn</code>), SAR chrominance anomaly highlighting (<code>#video-cast-sar-btn</code>), and click-to-lock CSRT POI tracking (<code>#video-cast-track-btn</code>) across <code>video_worker.py</code>, <code>video_service.js</code>, <code>POST /api/video/cv</code>, <code>POST /api/video/track</code>, and <code>VideoCastClient.js</code>.</li>
+                </ul>
+              </li>
+              <br>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.258.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -24535,6 +24546,13 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <button id="video-cast-gallery-btn" type="button" class="btn-secondary" style="padding: 5px 8px; font-size: 0.72rem;" title="View &amp; Download Saved Local Recordings">📁 Clips</button>
             <button id="video-cast-fullscreen-btn" type="button" class="btn-secondary" style="padding: 5px 8px; font-size: 0.72rem;" title="Fullscreen View">⛶</button>
           </div>
+        </div>
+
+        <!-- OpenCV Live Stream Overlays: CLAHE Dehaze, SAR Color Anomaly & CSRT POI Tracker (Issue #307) -->
+        <div id="video-cast-cv-bar" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <button id="video-cast-clahe-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem;" title="Toggle OpenCV LAB CLAHE shadow/haze contrast enhancement">☀️ CLAHE Dehaze</button>
+          <button id="video-cast-sar-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem;" title="Toggle LAB chrominance outlier highlighting for Search &amp; Rescue">🎯 SAR Anomaly</button>
+          <button id="video-cast-track-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem;" title="Click to arm POI tracking, then click target on video feed to lock">🔒 POI Track</button>
         </div>
 
         <!-- Custom URL container (toggled when 'custom' is selected) -->
@@ -122641,6 +122659,12 @@ class VideoCastClient {
     this.listenersAttached = false;
     this.hasReceivedSseRtmp = false;
     this.userSelectedManualSource = false;
+    this.cvState = {
+      claheEnabled: false,
+      sarAnomalyEnabled: false,
+      trackerArmed: false,
+      trackerActive: false
+    };
   }
 
   /**
@@ -122844,8 +122868,92 @@ class VideoCastClient {
         if (data.recording !== undefined) {
           this.setRecordingState(data.recording, data.recordDurationSec || 0);
         }
+        if (data.cv) {
+          this.cvState.claheEnabled = Boolean(data.cv.claheEnabled);
+          this.cvState.sarAnomalyEnabled = Boolean(data.cv.sarAnomalyEnabled);
+          this.cvState.trackerActive = Boolean(data.cv.trackerActive);
+          this.updateCvUI();
+        }
       }
     } catch (_) {}
+  }
+
+  /**
+   * Sends real-time OpenCV overlay config (CLAHE / SAR Anomaly) to companion bridge (#307).
+   */
+  async updateCvConfig(updates = {}) {
+    Object.assign(this.cvState, updates);
+    this.updateCvUI();
+    if (typeof fetch === 'undefined') return;
+    const base = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+    try {
+      await fetch(`${base}/api/video/cv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          claheEnabled: this.cvState.claheEnabled,
+          sarAnomalyEnabled: this.cvState.sarAnomalyEnabled
+        })
+      });
+    } catch (_) {}
+  }
+
+  /**
+   * Locks or clears the interactive CSRT POI tracker on the live RTMP stream (#307).
+   */
+  async sendTrackerCommand(payload = {}) {
+    if (payload.action === 'clear') {
+      this.cvState.trackerActive = false;
+      this.cvState.trackerArmed = false;
+    } else if (Array.isArray(payload.roi)) {
+      this.cvState.trackerActive = true;
+      this.cvState.trackerArmed = false;
+    }
+    this.updateCvUI();
+    if (typeof fetch === 'undefined') return;
+    const base = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+    try {
+      await fetch(`${base}/api/video/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (_) {}
+  }
+
+  updateCvUI() {
+    if (typeof document === 'undefined') return;
+    const claheBtn = document.getElementById('video-cast-clahe-btn');
+    const sarBtn = document.getElementById('video-cast-sar-btn');
+    const trackBtn = document.getElementById('video-cast-track-btn');
+    const canvas = document.getElementById('video-cast-canvas');
+
+    if (claheBtn) {
+      claheBtn.setAttribute('aria-pressed', String(this.cvState.claheEnabled));
+      claheBtn.style.borderColor = this.cvState.claheEnabled ? '#38bdf8' : '';
+      claheBtn.style.color = this.cvState.claheEnabled ? '#38bdf8' : '';
+    }
+    if (sarBtn) {
+      sarBtn.setAttribute('aria-pressed', String(this.cvState.sarAnomalyEnabled));
+      sarBtn.style.borderColor = this.cvState.sarAnomalyEnabled ? '#f59e0b' : '';
+      sarBtn.style.color = this.cvState.sarAnomalyEnabled ? '#fbbf24' : '';
+    }
+    if (trackBtn) {
+      const isLit = this.cvState.trackerActive || this.cvState.trackerArmed;
+      trackBtn.setAttribute('aria-pressed', String(isLit));
+      trackBtn.textContent = this.cvState.trackerActive
+        ? '🔓 Clear POI'
+        : (this.cvState.trackerArmed ? '🎯 Click Target' : '🔒 POI Track');
+      trackBtn.style.borderColor = this.cvState.trackerActive ? '#10b981' : (this.cvState.trackerArmed ? '#38bdf8' : '');
+      trackBtn.style.color = this.cvState.trackerActive ? '#34d399' : (this.cvState.trackerArmed ? '#38bdf8' : '');
+    }
+    if (canvas) {
+      canvas.style.cursor = this.cvState.trackerArmed ? 'crosshair' : 'default';
+    }
   }
 
   /**
@@ -123490,6 +123598,53 @@ class VideoCastClient {
         if (fpvCanvas) {
           fpvCanvas.style.display = this.fpvVideoEnabled ? 'block' : 'none';
         }
+      });
+    }
+
+    // Live OpenCV Overlays: CLAHE Dehaze, SAR Anomaly & Click-to-Lock POI Tracker (#307)
+    const claheBtn = document.getElementById('video-cast-clahe-btn');
+    if (claheBtn) {
+      claheBtn.addEventListener('click', () => {
+        this.updateCvConfig({ claheEnabled: !this.cvState.claheEnabled });
+      });
+    }
+
+    const sarBtn = document.getElementById('video-cast-sar-btn');
+    if (sarBtn) {
+      sarBtn.addEventListener('click', () => {
+        this.updateCvConfig({ sarAnomalyEnabled: !this.cvState.sarAnomalyEnabled });
+      });
+    }
+
+    const trackBtn = document.getElementById('video-cast-track-btn');
+    if (trackBtn) {
+      trackBtn.addEventListener('click', () => {
+        if (this.cvState.trackerActive) {
+          this.sendTrackerCommand({ action: 'clear' });
+        } else {
+          this.cvState.trackerArmed = !this.cvState.trackerArmed;
+          this.updateCvUI();
+        }
+      });
+    }
+
+    const castCanvas = document.getElementById('video-cast-canvas');
+    if (castCanvas) {
+      castCanvas.addEventListener('click', (e) => {
+        if (!this.cvState.trackerArmed) return;
+        const rect = castCanvas.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        const boxW = 0.12;
+        const boxH = 0.16;
+        const roi = [
+          Math.max(0, Math.min(1 - boxW, nx - boxW / 2)),
+          Math.max(0, Math.min(1 - boxH, ny - boxH / 2)),
+          boxW,
+          boxH
+        ];
+        this.sendTrackerCommand({ roi });
       });
     }
   }
