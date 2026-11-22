@@ -1,3 +1,21 @@
+## [1.257.0] - 2026-11-22
+
+Adds OpenCV visual feature matching (`SIFT` / `ORB`), Essential Matrix epipolar pose recovery (`cv2.findEssentialMat` + `cv2.recoverPose`), bounded compass yaw drift refinement, and true homography visual overlap percentage reporting to the 3D wireframe and 3DGS `transforms.json` / COLMAP pipelines.
+
+### Added
+
+#### Pilot & Operational Features
+- **OpenCV Visual Feature Matching & Epipolar Pose Refinement (Closes #306)**:
+  - Extracts SIFT (with automatic ORB fallback) keypoints across overlapping stereo photo pairs, matches descriptors via FLANN / BFMatcher with Lowe's ratio test, and estimates relative camera rotation via `cv2.findEssentialMat` + `cv2.recoverPose` to correct $3^\circ\text{–}8^\circ$ compass yaw drift between survey passes.
+  - Computes true visual overlap percentages (`visualOverlapPct`) via RANSAC homography corner projection and surfaces average visual overlap and refined yaw counts in the Flight Diagnostics 3D Wireframe status badge (`#diag-stereo-pairs-badge`).
+  - Automatically propagates epipolar-refined yaw (`refinedYaw`) into Nerfstudio `transforms.json` and COLMAP / GLOMAP priors when available.
+
+#### Under the Hood & Technical Details
+- **OpenCV Epipolar Engine (`tools/companion/wireframe_extractor.py`, `tools/companion/wireframe_epipolar.test.js`)**:
+  - Added `extract_visual_features()`, `compute_homography_overlap_pct()`, `match_and_refine_stereo_pair()`, and `refine_poses_with_visual_epipolar()` integrated directly into Phase 2.5 of `unproject_authentic_architectural_lines()`.
+- **3DGS Camera Pose & Diagnostics UI (`tools/node-red-contrib-aalaapi/lib/camera-pose.js`, `src/3d/DigitalTwin.js`)**:
+  - Updated `resolvePhotoPose()` to prefer `refinedYaw` / `epipolarPose.refinedYaw` and expose `rawYaw`, `yawDriftDeg`, and `epipolarRefined` metadata.
+
 ## [1.256.0] - 2026-11-22
 
 Integrates the **GLOMAP** (`BSD-3-Clause`) Global Structure-from-Motion solver alongside COLMAP in `tools/node-red-contrib-aalaapi` to accelerate camera pose solving for 3D Gaussian Splatting (`dome-shell`, `target-splat`) with `nerfstudio` (`splatfacto`) and `gsplat`.

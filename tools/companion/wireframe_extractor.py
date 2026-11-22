@@ -978,6 +978,289 @@ def build_stereo_pair_graph(photo_meta, options=None):
     pairs.sort(key=lambda p: p["score"], reverse=True)
     return pairs[:max_pairs]
 
+
+def _load_gray_for_matching(photo, max_dim=960):
+    """Loads and resizes a photo to grayscale for fast SIFT/ORB feature matching."""
+    if not HAS_OPENCV or not isinstance(photo, dict):
+        return None, 1.0
+    img = None
+    image_data = photo.get("imageData") or photo.get("imageBuffer")
+    if image_data:
+        try:
+            raw_b = base64.b64decode(image_data) if isinstance(image_data, str) else bytes(image_data)
+            arr = np.frombuffer(raw_b, dtype=np.uint8)
+            img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
+        except Exception:
+            img = None
+    if img is None:
+        fpath = photo.get("filePath") or photo.get("rawPath") or photo.get("path")
+        if fpath and os.path.exists(fpath):
+            img = cv2.imread(fpath, cv2.IMREAD_GRAYSCALE)
+    if img is None or img.size == 0:
+        return None, 1.0
+    h, w = img.shape[:2]
+    scale = 1.0
+    if max(w, h) > max_dim:
+        scale = float(max_dim) / float(max(w, h))
+        img = cv2.resize(img, (max(1, int(round(w * scale))), max(1, int(round(h * scale)))), interpolation=cv2.INTER_AREA)
+    return img, scale
+
+
+def extract_visual_features(gray_img, method="auto", max_features=1200):
+    """
+    Extracts SIFT (preferred) or ORB keypoints and descriptors from a grayscale image.
+    Returns dict with keypoints (Nx2 float32), descriptors, descriptorType ('sift'|'orb'), width, height.
+    """
+    if not HAS_OPENCV or gray_img is None or gray_img.size == 0:
+        return None
+    h, w = gray_img.shape[:2]
+    use_sift = (method in ("auto", "sift")) and hasattr(cv2, "SIFT_create")
+    detector = None
+    desc_type = "orb"
+    if use_sift:
+        try:
+            detector = cv2.SIFT_create(nfeatures=int(max_features))
+            desc_type = "sift"
+        except Exception:
+            detector = None
+    if detector is None:
+        detector = cv2.ORB_create(nfeatures=int(max_features))
+        desc_type = "orb"
+
+    kps, desc = detector.detectAndCompute(gray_img, None)
+    if not kps or desc is None or len(kps) < 8:
+        return None
+    pts = np.array([kp.pt for kp in kps], dtype=np.float32)
+    return {
+        "pts": pts,
+        "desc": desc,
+        "type": desc_type,
+        "width": int(w),
+        "height": int(h),
+        "count": int(len(kps))
+    }
+
+
+def compute_homography_overlap_pct(pts_a, pts_b, w_a, h_a, w_b, h_b):
+    """
+    Computes true visual overlap percentage (0..100%) between two overlapping frames
+    via RANSAC homography corner projection and convex polygon intersection.
+    """
+    if not HAS_OPENCV or len(pts_a) < 4 or len(pts_b) < 4 or w_a <= 0 or h_a <= 0:
+        return 0.0
+    try:
+        H, h_mask = cv2.findHomography(pts_b, pts_a, cv2.RANSAC, 5.0)
+        if H is not None and np.isfinite(H).all():
+            corners_b = np.array([
+                [[0.0, 0.0]],
+                [[float(w_b), 0.0]],
+                [[float(w_b), float(h_b)]],
+                [[0.0, float(h_b)]]
+            ], dtype=np.float32)
+            proj_b = cv2.perspectiveTransform(corners_b, H).reshape(-1, 2).astype(np.float32)
+            frame_a = np.array([
+                [0.0, 0.0],
+                [float(w_a), 0.0],
+                [float(w_a), float(h_a)],
+                [0.0, float(h_a)]
+            ], dtype=np.float32)
+            hull_b = cv2.convexHull(proj_b)
+            inter_area, _ = cv2.intersectConvexConvex(frame_a, hull_b)
+            frame_area = float(w_a) * float(h_a)
+            if frame_area > 0 and inter_area > 0:
+                pct = (float(inter_area) / frame_area) * 100.0
+                return round(max(0.0, min(100.0, pct)), 1)
+    except Exception:
+        pass
+
+    # Fallback: matched inlier bounding-box coverage ratio
+    min_x, min_y = float(np.min(pts_a[:, 0])), float(np.min(pts_a[:, 1]))
+    max_x, max_y = float(np.max(pts_a[:, 0])), float(np.max(pts_a[:, 1]))
+    bbox_area = max(0.0, (max_x - min_x) * (max_y - min_y))
+    frame_area = float(w_a) * float(h_a)
+    if frame_area <= 0:
+        return 0.0
+    return round(max(0.0, min(100.0, (bbox_area / frame_area) * 100.0)), 1)
+
+
+def match_and_refine_stereo_pair(feat_a, feat_b, pm_a, pm_b, ratio_thresh=0.75, max_yaw_corr_deg=10.0):
+    """
+    Matches SIFT/ORB features between overlapping stereo frames A and B, estimates relative
+    camera rotation via cv2.findEssentialMat + cv2.recoverPose, computes compass yaw drift
+    correction (degrees), and measures true visual overlap percentage.
+    """
+    if not HAS_OPENCV or feat_a is None or feat_b is None:
+        return None
+    if feat_a["type"] != feat_b["type"]:
+        return None
+
+    desc_a, desc_b = feat_a["desc"], feat_b["desc"]
+    if desc_a is None or desc_b is None or len(desc_a) < 8 or len(desc_b) < 8:
+        return None
+
+    try:
+        if feat_a["type"] == "sift":
+            matcher = cv2.FlannBasedMatcher(dict(algorithm=1, trees=5), dict(checks=50))
+            knn = matcher.knnMatch(desc_a.astype(np.float32), desc_b.astype(np.float32), k=2)
+        else:
+            matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False)
+            knn = matcher.knnMatch(desc_a, desc_b, k=2)
+    except Exception:
+        return None
+
+    good = []
+    for pair in knn:
+        if len(pair) == 2 and pair[0].distance < ratio_thresh * pair[1].distance:
+            good.append(pair[0])
+
+    if len(good) < 10:
+        return {
+            "matched": False,
+            "descriptorType": feat_a["type"],
+            "rawMatches": len(good),
+            "inlierMatches": 0,
+            "visualOverlapPct": 0.0,
+            "yawCorrectionDeg": 0.0
+        }
+
+    pts_a = np.array([feat_a["pts"][m.queryIdx] for m in good], dtype=np.float64)
+    pts_b = np.array([feat_b["pts"][m.trainIdx] for m in good], dtype=np.float64)
+
+    w_a, h_a = float(feat_a["width"]), float(feat_a["height"])
+    w_b, h_b = float(feat_b["width"]), float(feat_b["height"])
+    K_a, R_a, _ = build_camera_matrices(pm_a, image_w=w_a, image_h=h_a)
+    _, R_b, _ = build_camera_matrices(pm_b, image_w=w_b, image_h=h_b)
+
+    E, mask_e = cv2.findEssentialMat(pts_a, pts_b, K_a, method=cv2.RANSAC, prob=0.999, threshold=1.5)
+    if E is None or E.shape != (3, 3):
+        overlap_pct = compute_homography_overlap_pct(pts_a, pts_b, w_a, h_a, w_b, h_b)
+        return {
+            "matched": False,
+            "descriptorType": feat_a["type"],
+            "rawMatches": len(good),
+            "inlierMatches": 0,
+            "visualOverlapPct": overlap_pct,
+            "yawCorrectionDeg": 0.0
+        }
+
+    inlier_count, R_vis, t_vis, mask_pose = cv2.recoverPose(E, pts_a, pts_b, K_a, mask=mask_e)
+    inlier_mask = (mask_pose.ravel() > 0) if mask_pose is not None else np.ones(len(pts_a), dtype=bool)
+    inlier_pts_a = pts_a[inlier_mask] if np.any(inlier_mask) else pts_a
+    inlier_pts_b = pts_b[inlier_mask] if np.any(inlier_mask) else pts_b
+
+    visual_overlap_pct = compute_homography_overlap_pct(inlier_pts_a, inlier_pts_b, w_a, h_a, w_b, h_b)
+
+    # Compare visual relative rotation R_vis (A -> B) with telemetry R_telem = R_b @ R_a^T
+    R_telem = R_b @ R_a.T
+    R_err = R_vis @ R_telem.T
+    rvec_cam, _ = cv2.Rodrigues(R_err)
+    rvec_world = R_b.T @ rvec_cam.reshape(3)
+    # In Three.js world space (+X East, +Y Up, +Z South), clockwise yaw is rotation about -Y
+    yaw_corr_deg = float(-math.degrees(rvec_world[1]))
+    # Wrap to [-180, 180] and clamp to physically plausible compass drift bounds
+    yaw_corr_deg = ((yaw_corr_deg + 180.0) % 360.0) - 180.0
+    if abs(yaw_corr_deg) > max_yaw_corr_deg:
+        yaw_corr_deg = 0.0
+
+    return {
+        "matched": int(inlier_count) >= 12,
+        "descriptorType": feat_a["type"],
+        "rawMatches": int(len(good)),
+        "inlierMatches": int(inlier_count),
+        "visualOverlapPct": visual_overlap_pct,
+        "yawCorrectionDeg": round(yaw_corr_deg, 3)
+    }
+
+
+def refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options=None):
+    """
+    Runs OpenCV SIFT/ORB visual feature matching and epipolar pose recovery across
+    overlapping stereo pairs to refine compass yaw drift (3-8 deg) and compute true
+    visual overlap percentages. Mutates photo_meta[k]['yaw'] in-place when refined.
+    """
+    options = options or {}
+    if not HAS_OPENCV or not photo_meta or not stereo_pairs:
+        return {"poseRefinements": {}, "pairOverlapMetrics": [], "avgVisualOverlapPct": None}
+    if options.get("enableEpipolarRefinement") is False:
+        return {"poseRefinements": {}, "pairOverlapMetrics": [], "avgVisualOverlapPct": None}
+
+    feat_method = str(options.get("featureMethod", "auto"))
+    max_features = int(options.get("maxVisualFeatures", 1200))
+    max_yaw_corr = float(options.get("maxYawCorrectionDeg", 10.0))
+
+    feat_cache = {}
+    pair_metrics = []
+    yaw_deltas_by_idx = {}
+
+    for pair in stereo_pairs:
+        i, j = pair["i"], pair["j"]
+        for idx in (i, j):
+            if idx not in feat_cache:
+                gray, _ = _load_gray_for_matching(photo_meta[idx]["photo"])
+                feat_cache[idx] = extract_visual_features(gray, method=feat_method, max_features=max_features) if gray is not None else None
+
+        feat_a = feat_cache.get(i)
+        feat_b = feat_cache.get(j)
+        if feat_a is None or feat_b is None:
+            continue
+
+        res = match_and_refine_stereo_pair(
+            feat_a, feat_b, photo_meta[i], photo_meta[j],
+            max_yaw_corr_deg=max_yaw_corr
+        )
+        if not res:
+            continue
+
+        pair["visualOverlapPct"] = res["visualOverlapPct"]
+        pair["inlierMatches"] = res["inlierMatches"]
+        pair_metrics.append({
+            "photoA": photo_meta[i]["pid"],
+            "photoB": photo_meta[j]["pid"],
+            "descriptorType": res["descriptorType"],
+            "rawMatches": res["rawMatches"],
+            "inlierMatches": res["inlierMatches"],
+            "visualOverlapPct": res["visualOverlapPct"],
+            "yawCorrectionDeg": res["yawCorrectionDeg"],
+            "matched": res["matched"]
+        })
+
+        if res["matched"] and abs(res["yawCorrectionDeg"]) >= 0.15:
+            # Distribute half correction symmetrically across the pair (weighted by inliers)
+            weight = float(res["inlierMatches"])
+            yaw_deltas_by_idx.setdefault(j, []).append((res["yawCorrectionDeg"] * 0.5, weight))
+            yaw_deltas_by_idx.setdefault(i, []).append((-res["yawCorrectionDeg"] * 0.5, weight))
+
+    pose_refinements = {}
+    for idx, entries in yaw_deltas_by_idx.items():
+        w_sum = sum(w for _, w in entries)
+        if w_sum <= 0:
+            continue
+        delta_yaw = sum(d * w for d, w in entries) / w_sum
+        delta_yaw = max(-max_yaw_corr, min(max_yaw_corr, delta_yaw))
+        pm = photo_meta[idx]
+        raw_yaw = float(pm["yaw"])
+        refined_yaw = (raw_yaw + delta_yaw) % 360.0
+        pm["rawYaw"] = raw_yaw
+        pm["yaw"] = refined_yaw
+        pm["refinedYaw"] = round(refined_yaw, 3)
+        pm["yawDriftDeg"] = round(delta_yaw, 3)
+        pm["epipolarRefined"] = True
+        pose_refinements[pm["pid"]] = {
+            "rawYaw": round(raw_yaw, 3),
+            "refinedYaw": round(refined_yaw, 3),
+            "yawDriftDeg": round(delta_yaw, 3),
+            "epipolarRefined": True
+        }
+
+    overlaps = [m["visualOverlapPct"] for m in pair_metrics if m["visualOverlapPct"] > 0]
+    avg_overlap = round(sum(overlaps) / len(overlaps), 1) if overlaps else None
+
+    return {
+        "poseRefinements": pose_refinements,
+        "pairOverlapMetrics": pair_metrics,
+        "avgVisualOverlapPct": avg_overlap
+    }
+
 def triangulate_stereo_lines(posA, r1a, r2a, posB, r1b, r2b, sensitivity=1.0):
     """
     Triangulates two 2D line segments from calibrated stereo photo poses into a 3D line segment.
@@ -1202,6 +1485,12 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
     # Phase 2: Build stereo pair graph
     stereo_pairs = build_stereo_pair_graph(photo_meta, options)
 
+    # Phase 2.5: OpenCV SIFT/ORB visual feature matching, Essential Matrix epipolar yaw refinement & visual overlap %
+    epipolar_summary = refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options)
+    pose_refinements = epipolar_summary.get("poseRefinements", {})
+    pair_overlap_metrics = epipolar_summary.get("pairOverlapMetrics", [])
+    avg_visual_overlap_pct = epipolar_summary.get("avgVisualOverlapPct")
+
     raw_3d = []
     line_planes_raw = []
     triangulated_pts = []
@@ -1367,6 +1656,9 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
         "planes": all_extracted_planes,
         "linePlanes": deduped_planes,
         "stereoPairsCount": len(stereo_pairs),
+        "poseRefinements": pose_refinements,
+        "pairOverlapMetrics": pair_overlap_metrics,
+        "avgVisualOverlapPct": avg_visual_overlap_pct,
         "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
         "error": err_msg,
         "diagnostics": {
@@ -1375,6 +1667,8 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
             "rejectedPitchCount": rejected_pitch_count,
             "zeroLines2dCount": zero_lines_2d_count,
             "stereoPairsCount": len(stereo_pairs),
+            "epipolarRefinedPhotos": len(pose_refinements),
+            "avgVisualOverlapPct": avg_visual_overlap_pct,
             "clippedByBoundaryCount": clipped_by_boundary_count,
             "boundarySkippedCrossSite": boundary_skipped_cross_site
         }
@@ -1476,6 +1770,9 @@ def main():
         planes_out = []
         line_planes_out = []
         stereo_pairs_count = 0
+        pose_refinements_out = {}
+        pair_overlap_out = []
+        avg_visual_overlap_out = None
         opencv_ver = cv2.__version__ if HAS_OPENCV else None
         err_out = None
         diag_out = None
@@ -1484,6 +1781,9 @@ def main():
             planes_out = authentic_res.get("planes", [])
             line_planes_out = authentic_res.get("linePlanes", [])
             stereo_pairs_count = authentic_res.get("stereoPairsCount", 0)
+            pose_refinements_out = authentic_res.get("poseRefinements", {})
+            pair_overlap_out = authentic_res.get("pairOverlapMetrics", [])
+            avg_visual_overlap_out = authentic_res.get("avgVisualOverlapPct")
             opencv_ver = authentic_res.get("opencvVersion", opencv_ver)
             err_out = authentic_res.get("error")
             diag_out = authentic_res.get("diagnostics")
@@ -1521,6 +1821,9 @@ def main():
             "planes": planes_out,
             "linePlanes": line_planes_out,
             "perPhotoLines": per_photo_lines,
+            "poseRefinements": pose_refinements_out,
+            "pairOverlapMetrics": pair_overlap_out,
+            "avgVisualOverlapPct": avg_visual_overlap_out,
             "count": len(final_3d_lines),
             "stereoPairsCount": stereo_pairs_count,
             "opencvVersion": opencv_ver,

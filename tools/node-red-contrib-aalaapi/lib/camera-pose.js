@@ -374,17 +374,24 @@ function resolvePhotoRtk(p) {
  */
 function resolvePhotoPose(p) {
   const x = p.xmp || {};
+  const epi = p.epipolarPose || p.poseRefinement || {};
   const pick = (...vals) => vals.find(v => typeof v === 'number' && !isNaN(v));
   const lat = pick(p.lat, x.lat, p.actual_lat);
   const lon = pick(p.lon, x.lon, p.actual_lon);
   if (lat === undefined || lon === undefined) return null;
+  const rawYaw = pick(p.gimbalYaw, x.gimbalYaw, p.actual_yaw, p.heading, x.heading, p.flightYaw, x.flightYaw) ?? 0;
+  const refinedYaw = pick(p.refinedYaw, epi.refinedYaw);
+  const hasRefinedYaw = refinedYaw !== undefined;
   return {
     lat,
     lon,
     alt: pick(p.altAgl, x.altAgl, p.alt, p.actual_alt_agl) ?? 0,
-    // Camera orientation comes from the stabilized gimbal, not the airframe.
-    yaw: pick(p.gimbalYaw, x.gimbalYaw, p.actual_yaw, p.heading, x.heading, p.flightYaw, x.flightYaw) ?? 0,
-    pitch: pick(p.gimbalPitch, x.gimbalPitch, p.actual_pitch, p.pitch) ?? -90,
+    // Prefer OpenCV epipolar-refined yaw when available; otherwise use stabilized gimbal yaw.
+    yaw: hasRefinedYaw ? refinedYaw : rawYaw,
+    rawYaw,
+    epipolarRefined: hasRefinedYaw,
+    yawDriftDeg: pick(p.yawDriftDeg, epi.yawDriftDeg) ?? (hasRefinedYaw ? Number((refinedYaw - rawYaw).toFixed(3)) : 0),
+    pitch: pick(p.refinedPitch, epi.refinedPitch, p.gimbalPitch, x.gimbalPitch, p.actual_pitch, p.pitch) ?? -90,
     roll: pick(p.gimbalRoll, x.gimbalRoll) ?? 0
   };
 }

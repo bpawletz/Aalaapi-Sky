@@ -891,7 +891,19 @@ const FlightDiagnostics = {
     const pairsBadge = document.getElementById('diag-stereo-pairs-badge');
     if (pairsBadge) {
       if (this.wireframeData && typeof this.wireframeData.stereoPairsCount === 'number' && this.wireframeData.stereoPairsCount > 0) {
-        pairsBadge.textContent = `${this.wireframeData.stereoPairsCount} Baselines`;
+        const refinedCount = this.wireframeData.poseRefinements && typeof this.wireframeData.poseRefinements === 'object'
+          ? Object.keys(this.wireframeData.poseRefinements).length
+          : 0;
+        const avgOverlap = typeof this.wireframeData.avgVisualOverlapPct === 'number'
+          ? this.wireframeData.avgVisualOverlapPct
+          : null;
+        const parts = [`${this.wireframeData.stereoPairsCount} Baselines`];
+        if (avgOverlap !== null) parts.push(`${avgOverlap.toFixed(0)}% Visual Overlap`);
+        if (refinedCount > 0) parts.push(`${refinedCount} Yaw Refined`);
+        pairsBadge.textContent = parts.join(' · ');
+        pairsBadge.title = refinedCount > 0
+          ? 'OpenCV SIFT/ORB visual feature matching & Essential Matrix epipolar compass yaw refinement active'
+          : 'Multi-View Stereo overlapping baseline pairs';
         pairsBadge.style.display = 'inline-block';
         pairsBadge.style.color = '#38bdf8';
         pairsBadge.style.borderColor = 'rgba(56, 189, 248, 0.3)';
