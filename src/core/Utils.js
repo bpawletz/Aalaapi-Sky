@@ -22,8 +22,7 @@ const M_TO_FT = 3.2808399;
 const FT_TO_M = 0.3048;
 const MPS_TO_MPH = 2.23693629;
 
-// Unit conversion helpers
-let cachedUnitSystem = null;
+// Unit conversion helpers (cachedUnitSystem encapsulated in MissionStore.state)
 
 function getUnitSystem() {
   if (cachedUnitSystem) return cachedUnitSystem;
@@ -31,7 +30,7 @@ function getUnitSystem() {
   // Fallback if not initialized (e.g. in tests)
   const el = typeof document !== 'undefined' ? document.getElementById('unit-system') : null;
   if (el) {
-    cachedUnitSystem = el.value;
+    MissionStore.state.cachedUnitSystem = el.value;
     return cachedUnitSystem;
   }
 
@@ -40,7 +39,7 @@ function getUnitSystem() {
 
 function setUnitSystem(newUnit) {
   if (newUnit !== 'imperial' && newUnit !== 'metric') return;
-  cachedUnitSystem = newUnit;
+  MissionStore.state.cachedUnitSystem = newUnit;
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('aalaapi_sky_unit_system', newUnit);

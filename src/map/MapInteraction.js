@@ -42,7 +42,7 @@ function bringMarkerToFront(targetMarker, idx = null) {
   if (idx !== null) {
     selectedWaypointIndex = idx;
     if (typeof fpvProgressIndex !== 'undefined') {
-      fpvProgressIndex = idx;
+      MissionStore.state.fpvProgressIndex = idx;
       if (typeof updateFPVEditorUI === 'function') {
         updateFPVEditorUI();
       }
@@ -280,7 +280,7 @@ function setGridCenter(lat, lng) {
       iconAnchor: [8, 8]
     });
 
-    centerMarker = L.marker([lat, lng], { draggable: true, icon: centerIcon }).addTo(map);
+    MissionStore.state.centerMarker = L.marker([lat, lng], { draggable: true, icon: centerIcon }).addTo(map);
     
     // Set pois[0]
     const poi0Id = `poi-center-${Date.now()}`;
@@ -634,7 +634,7 @@ function clearAllPois() {
       map.removeLayer(poi.marker);
     }
   });
-  pois = [];
+  MissionStore.state.pois = [];
   if (centerMarker) {
     pois[0] = {
       id: `poi-center-${Date.now()}`,
@@ -685,8 +685,8 @@ function clearAllPois() {
 
 function recalculateRoadOffsetPath(centerLat, centerLon) {
   if (!roadWaypoints || roadWaypoints.length === 0) {
-    generatedWaypoints = [];
-    generatedPhotos = [];
+    MissionStore.state.generatedWaypoints = [];
+    MissionStore.state.generatedPhotos = [];
     return;
   }
 
@@ -700,7 +700,7 @@ function recalculateRoadOffsetPath(centerLat, centerLon) {
 
   const targetList = (generatedWaypoints && generatedWaypoints.length >= roadWaypoints.length) ? generatedWaypoints : roadWaypoints;
 
-  generatedWaypoints = targetList.map((wp, idx) => {
+  MissionStore.state.generatedWaypoints = targetList.map((wp, idx) => {
     const roadNode = (roadWaypoints && roadWaypoints[idx]) ? roadWaypoints[idx] : (roadWaypoints ? roadWaypoints[Math.min(idx, roadWaypoints.length - 1)] : wp);
 
     // 1. Calculate stable tangent vector using lookahead/lookbehind (minimum 10.0m distance)
@@ -963,7 +963,7 @@ function recalculateRoadOffsetPath(centerLat, centerLon) {
     };
   });
 
-  generatedPhotos = generatedWaypoints.map(wp => ({
+  MissionStore.state.generatedPhotos = generatedWaypoints.map(wp => ({
     lat: wp.lat,
     lon: wp.lon,
     x: wp.x,
@@ -1001,8 +1001,8 @@ function updateGrid() {
   let actualRotation = rotation;
 
   if (importedWaypoints) {
-    generatedWaypoints = null;
-    generatedPhotos = null;
+    MissionStore.state.generatedWaypoints = null;
+    MissionStore.state.generatedPhotos = null;
 
     // Re-project local offsets in place relative to the new centerLatLng
     importedWaypoints.forEach(wp => {
@@ -1032,8 +1032,8 @@ function updateGrid() {
     photoLocations = compiled.photos;
     sLine = compiled.sLine;
     sPhoto = compiled.sPhoto;
-    generatedWaypoints = waypoints;
-    generatedPhotos = photoLocations;
+    MissionStore.state.generatedWaypoints = waypoints;
+    MissionStore.state.generatedPhotos = photoLocations;
   }
 
   // 4. Update Map Drawings

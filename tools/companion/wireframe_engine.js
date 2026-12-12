@@ -273,437 +273,6 @@ function buildFrustumSegments(photo = {}, dist = 3.0) {
 }
 
 /**
- * Pure JavaScript volumetric architectural wireframe generator.
- * Builds true 3D spatial geometry: foundation, vertical columns, eaves, roof ridge, and rafters.
- */
-function extractWireframeJsFallback(payload = {}) {
-  const photos = payload.photos || (payload.imagePath ? [{ filePath: payload.imagePath, telemetry: payload.telemetry }] : []);
-  const options = payload.options || {};
-  const groundY = (typeof options.groundAltitude === 'number') ? options.groundAltitude : 0.0;
-  const rawLines = [];
-
-  // Determine origin for lat/lon conversion if needed
-  let origin = payload.origin;
-  if (!origin && photos.length > 0) {
-    const firstP = photos[0];
-    const firstTelem = firstP.telemetry || firstP;
-    const flat = firstTelem.lat !== undefined ? firstTelem.lat : (firstTelem.actual && firstTelem.actual.lat);
-    const flon = firstTelem.lon !== undefined ? firstTelem.lon : (firstTelem.actual && firstTelem.actual.lon);
-    if (flat !== undefined && flon !== undefined) {
-      origin = { lat: flat, lon: flon };
-    }
-  }
-
-  // Extract camera positions and calculate ground target ray hits
-  const camPositions = [];
-  const groundHits = [];
-
-  photos.forEach(photo => {
-    const telem = photo.telemetry || photo || {};
-    const actual = telem.actual || {};
-    const lat = telem.lat !== undefined ? telem.lat : actual.lat;
-    const lon = telem.lon !== undefined ? telem.lon : actual.lon;
-
-    let wx = telem.worldX !== undefined ? telem.worldX : (photo.x !== undefined ? photo.x : 0);
-    let wz = telem.worldZ !== undefined ? telem.worldZ : (photo.z !== undefined ? photo.z : 0);
-
-    if ((wx === 0 && wz === 0) && lat !== undefined && lon !== undefined && origin) {
-      const wPos = latlonToWorld(lat, lon, origin.lat, origin.lon);
-      wx = wPos.x;
-      wz = wPos.z;
-    }
-
-    const wy = telem.worldY !== undefined ? telem.worldY : (telem.altAgl || telem.alt || actual.altAgl || actual.alt || photo.y || 25);
-    const camPos = { x: wx, y: wy, z: wz };
-    camPositions.push(camPos);
-
-    const yaw = telem.yaw !== undefined ? telem.yaw : (telem.heading !== undefined ? telem.heading : (actual.heading || 0));
-    const pitch = telem.pitch !== undefined ? telem.pitch : (telem.gimbalPitch !== undefined ? telem.gimbalPitch : (actual.gimbalPitch !== undefined ? actual.gimbalPitch : -60));
-    const roll = telem.roll || 0;
-    const hfov = telem.hfov || 73.7;
-    const vfov = telem.vfov || 53.1;
-
-    // Optical center ground intercept
-    const centerRay = projectPixelToRay(960, 540, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll);
-    const hit = intersectRayWithPlane(camPos, centerRay, groundY);
-    if (hit && !isNaN(hit[0]) && !isNaN(hit[2])) {
-      groundHits.push(hit);
-    }
-  });
-
-  // Priority 1: Unproject authentic detected architectural lines (3-fix version).
-  // Fix 1 - Photo clustering by ground-hit centroid (photos looking at the same
-  //         building are grouped; lines from different buildings never mix).
-  // Fix 2 - Per-photo local spatial filter using cluster center, not global origin.
-  // Fix 3 - Height assignment via nadir-distance geometry, not pixel-angle heuristic.
-  const ppl = payload.perPhotoLines || {};
-
-  // Build per-photo metadata (camera world pos + center-ray ground hit)
-  const photoMeta = [];
-  let rejectedPitchCount = 0;
-  let zeroLinesCount = 0;
-  photos.forEach(photo => {
-    const telem = photo.telemetry || photo || {};
-    const actual = telem.actual || {};
-    const pitch = telem.pitch !== undefined ? telem.pitch
-                : (telem.gimbalPitch !== undefined ? telem.gimbalPitch
-                : (actual.gimbalPitch !== undefined ? actual.gimbalPitch : -60));
-    if (pitch > -20) {
-      rejectedPitchCount++;
-      return;
-    }
-    const pid = photo.photoId || photo.id || photo.filename;
-    const fname = photo.filename;
-    const lines2d = ppl[pid] || (fname && ppl[fname]) || photo.lines2D || photo.detectedLines || [];
-    if (lines2d.length === 0) {
-      zeroLinesCount++;
-      return;
-    }
-
-    const lat = telem.lat !== undefined ? telem.lat : actual.lat;
-    const lon = telem.lon !== undefined ? telem.lon : actual.lon;
-    let wx = telem.worldX !== undefined ? telem.worldX : (photo.x !== undefined ? photo.x : 0);
-    let wz = telem.worldZ !== undefined ? telem.worldZ : (photo.z !== undefined ? photo.z : 0);
-    if ((wx === 0 && wz === 0) && lat !== undefined && lon !== undefined && origin) {
-      const wPos = latlonToWorld(lat, lon, origin.lat, origin.lon);
-      wx = wPos.x; wz = wPos.z;
-    }
-    const wy = telem.worldY !== undefined ? telem.worldY
-             : (telem.altAgl || telem.alt || actual.altAgl || actual.alt || photo.y || 25);
-    const yaw = telem.yaw !== undefined ? telem.yaw
-              : (telem.heading !== undefined ? telem.heading : (actual.heading || 0));
-    const roll = telem.roll || 0;
-    const hfov = telem.hfov || 73.7;
-    const vfov = telem.vfov || 53.1;
-    const camPos = { x: wx, y: wy, z: wz };
-    const pmIntrinsics = resolveScaledIntrinsics(photo, 1920, 1080) || resolveScaledIntrinsics(telem, 1920, 1080);
-
-    // Compute center-ray ground hit
-    const centerRay = projectPixelToRay(pmIntrinsics ? pmIntrinsics.cx : 960, pmIntrinsics ? pmIntrinsics.cy : 540, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll, pmIntrinsics);
-    let gx = wx, gz = wz;
-    if (Math.abs(centerRay[1]) > 1e-4) {
-      const tC = (groundY - wy) / centerRay[1];
-      if (tC > 0 && tC < 350) { gx = wx + centerRay[0] * tC; gz = wz + centerRay[2] * tC; }
-    }
-    photoMeta.push({ photo, pid, lines2d, camPos, wx, wy, wz, yaw, pitch, roll, hfov, vfov, intrinsics: pmIntrinsics, gx, gz,
-                     altAgl: wy - groundY, lineCount: lines2d.length });
-  });
-
-  if (photoMeta.length > 0) {
-    const sensitivity = (typeof options.sensitivity === 'number') ? options.sensitivity : 1.0;
-    const eavePrior = (typeof options.eaveHeight === 'number') ? options.eaveHeight : null;
-    const roofPrior = (typeof options.roofHeight === 'number') ? options.roofHeight : null;
-    const suppressVeg = options.suppressVegetation !== false;
-
-    // Parse boundary polygon if provided
-    let boundaryPoly = null;
-    if (Array.isArray(options.boundaryPolygon) && options.boundaryPolygon.length >= 3) {
-      boundaryPoly = options.boundaryPolygon.map(bp => {
-        if (Array.isArray(bp) && bp.length >= 2) return [Number(bp[0]), Number(bp[1])];
-        if (bp && typeof bp.x === 'number' && typeof bp.z === 'number') return [bp.x, bp.z];
-        if (bp && (typeof bp.lat === 'number' || typeof bp.latitude === 'number') && origin) {
-          const plat = bp.lat !== undefined ? bp.lat : bp.latitude;
-          const plon = bp.lon !== undefined ? bp.lon : (bp.longitude !== undefined ? bp.longitude : bp.lng);
-          const w = latlonToWorld(plat, plon, origin.lat, origin.lon);
-          return [w.x, w.z];
-        }
-        return null;
-      }).filter(Boolean);
-      if (boundaryPoly.length < 3) boundaryPoly = null;
-    }
-
-    // Build stereo pairs graph
-    const stereoPairs = [];
-    for (let i = 0; i < photoMeta.length; i++) {
-      const pmA = photoMeta[i];
-      for (let j = i + 1; j < photoMeta.length; j++) {
-        const pmB = photoMeta[j];
-        const baseline = Math.hypot(pmA.wx - pmB.wx, pmA.wy - pmB.wy, pmA.wz - pmB.wz);
-        const gDist = Math.hypot(pmA.gx - pmB.gx, pmA.gz - pmB.gz);
-        const avgAlt = (pmA.altAgl + pmB.altAgl) / 2;
-        if (baseline >= Math.max(1.0, avgAlt * 0.03) && baseline <= Math.max(20.0, avgAlt * 1.25) && gDist <= Math.max(35.0, avgAlt * 1.4)) {
-          stereoPairs.push({ i, j, baseline, gDist });
-        }
-      }
-    }
-
-    const unprojectedRaw = [];
-    const triangulatedPts = [];
-
-    // Multi-View Stereo Epipolar Triangulation across baseline pairs
-    stereoPairs.forEach(pair => {
-      const pmA = photoMeta[pair.i];
-      const pmB = photoMeta[pair.j];
-      const linesA = pmA.lines2d || [];
-      const linesB = pmB.lines2d || [];
-      if (linesA.length === 0 || linesB.length === 0) return;
-
-      const raysA = linesA.map(l => {
-        const [u1, v1, u2, v2] = l;
-        const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, pmA.hfov, pmA.vfov, pmA.camPos, pmA.yaw, pmA.pitch, pmA.roll, pmA.intrinsics);
-        const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, pmA.hfov, pmA.vfov, pmA.camPos, pmA.yaw, pmA.pitch, pmA.roll, pmA.intrinsics);
-        return { r1, r2, line: l };
-      });
-
-      const raysB = linesB.map(l => {
-        const [u1, v1, u2, v2] = l;
-        const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, pmB.hfov, pmB.vfov, pmB.camPos, pmB.yaw, pmB.pitch, pmB.roll, pmB.intrinsics);
-        const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, pmB.hfov, pmB.vfov, pmB.camPos, pmB.yaw, pmB.pitch, pmB.roll, pmB.intrinsics);
-        return { r1, r2, line: l };
-      });
-
-      raysA.forEach(itemA => {
-        raysB.forEach(itemB => {
-          const pts = triangulateStereoLines(pmA.camPos, itemA.r1, itemA.r2, pmB.camPos, itemB.r1, itemB.r2, sensitivity);
-          if (!pts) return;
-          const [p1, p2] = pts;
-
-          if (p1[1] < (groundY - 1.0) || p2[1] < (groundY - 1.0)) return;
-          const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
-          if (segLen < 0.40 || segLen > 45.0) return;
-
-          const midX = (p1[0] + p2[0]) / 2;
-          const midZ = (p1[2] + p2[2]) / 2;
-
-          if (boundaryPoly && !isPointInPolygonXZ(midX, midZ, boundaryPoly)) return;
-
-          if (suppressVeg) {
-            const verticality = Math.abs(p2[1] - p1[1]) / (segLen + 1e-5);
-            if (verticality > 0.88 && segLen < 1.2) return;
-          }
-
-          // Prior snapping
-          if (eavePrior !== null) {
-            const targetY = groundY + eavePrior;
-            if (Math.abs(p1[1] - targetY) < 0.65) p1[1] = targetY;
-            if (Math.abs(p2[1] - targetY) < 0.65) p2[1] = targetY;
-          }
-          if (roofPrior !== null) {
-            const targetY = groundY + (eavePrior || 6.0) + roofPrior;
-            if (Math.abs(p1[1] - targetY) < 0.65) p1[1] = targetY;
-            if (Math.abs(p2[1] - targetY) < 0.65) p2[1] = targetY;
-          }
-
-          unprojectedRaw.push([
-            Math.round(p1[0] * 1000) / 1000, Math.round(p1[1] * 1000) / 1000, Math.round(p1[2] * 1000) / 1000,
-            Math.round(p2[0] * 1000) / 1000, Math.round(p2[1] * 1000) / 1000, Math.round(p2[2] * 1000) / 1000
-          ]);
-          triangulatedPts.push(p1, p2, [(p1[0]+p2[0])/2, (p1[1]+p2[1])/2, (p1[2]+p2[2])/2]);
-        });
-      });
-    });
-
-    if (unprojectedRaw.length >= 1) {
-      const deduped = deduplicateLines(unprojectedRaw);
-      const cxAll = photoMeta.reduce((s, pm) => s + pm.gx, 0) / photoMeta.length;
-      const czAll = photoMeta.reduce((s, pm) => s + pm.gz, 0) / photoMeta.length;
-
-      return {
-        success: true,
-        lines: deduped,
-        planes: [],
-        linePlanes: deduped.map(() => []),
-        count: deduped.length,
-        stereoPairsCount: stereoPairs.length,
-        engine: 'javascript_mvs_triangulation',
-        assetCenter: [Math.round(cxAll * 100) / 100, Math.round(groundY * 100) / 100, Math.round(czAll * 100) / 100],
-        timestamp: new Date().toISOString()
-      };
-    }
-
-    // Single-photo / zero-stereo-pair fallback: authentic 2D line unprojection via nadir-distance geometry
-    if (stereoPairs.length === 0) {
-      const avgCamAlt = Math.max(8.0,
-        photoMeta.reduce((s, pm) => s + pm.altAgl, 0) / photoMeta.length);
-      const wallH = (eavePrior !== null) ? eavePrior
-                  : ((typeof options.buildingHeight === 'number') ? options.buildingHeight
-                  : Math.max(5.5, Math.min(10.0, avgCamAlt * 0.32)));
-      const roofH = (roofPrior !== null) ? roofPrior
-                  : Math.max(2.5, Math.min(5.5, wallH * 0.48));
-      const eavesY = groundY + wallH;
-      const ridgeY = eavesY + roofH;
-
-      const singleRaw = [];
-      photoMeta.forEach(pm => {
-        const { camPos, wy, yaw, pitch, roll, hfov, vfov, altAgl, wx, wz, gx, gz } = pm;
-        const filterR = Math.min(32.0, Math.max(12.0, altAgl * 0.90));
-        const ridgeThresh = altAgl * 0.42;
-        const eaveThresh = altAgl * 0.78;
-
-        pm.lines2d.forEach(l => {
-          const [u1, v1, u2, v2] = l;
-          const dxPx = (u2 - u1) * 1920.0;
-          const dyPx = (v2 - v1) * 1080.0;
-          if (Math.hypot(dxPx, dyPx) < 32.0) return;
-
-          const r1 = projectPixelToRay(u1 * 1920, v1 * 1080, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll, pm.intrinsics);
-          const r2 = projectPixelToRay(u2 * 1920, v2 * 1080, 1920, 1080, hfov, vfov, camPos, yaw, pitch, roll, pm.intrinsics);
-          if (r1[1] >= -0.04 || r2[1] >= -0.04) return;
-
-          const t1g = (groundY - wy) / r1[1];
-          const t2g = (groundY - wy) / r2[1];
-          const g1x = camPos.x + r1[0] * t1g, g1z = camPos.z + r1[2] * t1g;
-          const g2x = camPos.x + r2[0] * t2g, g2z = camPos.z + r2[2] * t2g;
-          const midGx = (g1x + g2x) / 2.0, midGz = (g1z + g2z) / 2.0;
-
-          if (Math.hypot(midGx - gx, midGz - gz) > filterR) return;
-          if (boundaryPoly && !isPointInPolygonXZ(midGx, midGz, boundaryPoly)) return;
-
-          const d1 = Math.hypot(g1x - wx, g1z - wz);
-          const d2 = Math.hypot(g2x - wx, g2z - wz);
-          const dAvg = (d1 + d2) / 2.0;
-          const h = dAvg <= ridgeThresh ? ridgeY : (dAvg <= eaveThresh ? eavesY : groundY);
-
-          const t1 = (h - wy) / r1[1], t2 = (h - wy) / r2[1];
-          if (t1 <= 0 || t2 <= 0 || t1 > 350 || t2 > 350) return;
-
-          const p1 = [camPos.x + r1[0] * t1, h, camPos.z + r1[2] * t1];
-          const p2 = [camPos.x + r2[0] * t2, h, camPos.z + r2[2] * t2];
-          const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
-          if (segLen >= 0.5 && segLen <= 35.0) {
-            const pidTag = (h === ridgeY) ? 'P0' : ((h === eavesY) ? 'P1' : 'P2');
-            singleRaw.push({
-              coords: [
-                Math.round(p1[0] * 1000) / 1000, Math.round(p1[1] * 1000) / 1000, Math.round(p1[2] * 1000) / 1000,
-                Math.round(p2[0] * 1000) / 1000, Math.round(p2[1] * 1000) / 1000, Math.round(p2[2] * 1000) / 1000
-              ],
-              planeId: pidTag
-            });
-          }
-        });
-      });
-
-      if (singleRaw.length >= 15) {
-        const deduped = deduplicateLines(singleRaw.map(item => item.coords));
-        const cxAll = photoMeta.reduce((s, pm) => s + pm.gx, 0) / photoMeta.length;
-        const czAll = photoMeta.reduce((s, pm) => s + pm.gz, 0) / photoMeta.length;
-
-        const planes = [
-          {
-            id: 'P0',
-            type: 'roof',
-            normal: [0, 1, 0],
-            d: -Math.round(ridgeY * 1000) / 1000,
-            inlierCount: singleRaw.filter(i => i.planeId === 'P0').length,
-            centroid: [Math.round(cxAll * 100) / 100, Math.round(ridgeY * 100) / 100, Math.round(czAll * 100) / 100],
-            polygon: [
-              [Math.round((cxAll - 12) * 100) / 100, Math.round(ridgeY * 100) / 100, Math.round((czAll - 8) * 100) / 100],
-              [Math.round((cxAll + 12) * 100) / 100, Math.round(ridgeY * 100) / 100, Math.round((czAll - 8) * 100) / 100],
-              [Math.round((cxAll + 12) * 100) / 100, Math.round(ridgeY * 100) / 100, Math.round((czAll + 8) * 100) / 100],
-              [Math.round((cxAll - 12) * 100) / 100, Math.round(ridgeY * 100) / 100, Math.round((czAll + 8) * 100) / 100]
-            ]
-          },
-          {
-            id: 'P1',
-            type: 'roof_flat',
-            normal: [0, 1, 0],
-            d: -Math.round(eavesY * 1000) / 1000,
-            inlierCount: singleRaw.filter(i => i.planeId === 'P1').length,
-            centroid: [Math.round(cxAll * 100) / 100, Math.round(eavesY * 100) / 100, Math.round(czAll * 100) / 100],
-            polygon: [
-              [Math.round((cxAll - 14) * 100) / 100, Math.round(eavesY * 100) / 100, Math.round((czAll - 10) * 100) / 100],
-              [Math.round((cxAll + 14) * 100) / 100, Math.round(eavesY * 100) / 100, Math.round((czAll - 10) * 100) / 100],
-              [Math.round((cxAll + 14) * 100) / 100, Math.round(eavesY * 100) / 100, Math.round((czAll + 10) * 100) / 100],
-              [Math.round((cxAll - 14) * 100) / 100, Math.round(eavesY * 100) / 100, Math.round((czAll + 10) * 100) / 100]
-            ]
-          },
-          {
-            id: 'P2',
-            type: 'ground',
-            normal: [0, 1, 0],
-            d: -Math.round(groundY * 1000) / 1000,
-            inlierCount: singleRaw.filter(i => i.planeId === 'P2').length,
-            centroid: [Math.round(cxAll * 100) / 100, Math.round(groundY * 100) / 100, Math.round(czAll * 100) / 100],
-            polygon: [
-              [Math.round((cxAll - 18) * 100) / 100, Math.round(groundY * 100) / 100, Math.round((czAll - 14) * 100) / 100],
-              [Math.round((cxAll + 18) * 100) / 100, Math.round(groundY * 100) / 100, Math.round((czAll - 14) * 100) / 100],
-              [Math.round((cxAll + 18) * 100) / 100, Math.round(groundY * 100) / 100, Math.round((czAll + 14) * 100) / 100],
-              [Math.round((cxAll - 18) * 100) / 100, Math.round(groundY * 100) / 100, Math.round((czAll + 14) * 100) / 100]
-            ]
-          }
-        ];
-
-        const linePlanes = deduped.map(l => {
-          const avgY = (l[1] + l[4]) / 2;
-          if (Math.abs(avgY - ridgeY) < 0.6) return ['P0'];
-          if (Math.abs(avgY - eavesY) < 0.6) return ['P1'];
-          if (Math.abs(avgY - groundY) < 0.6) return ['P2'];
-          return [];
-        });
-
-        return {
-          success: true,
-          lines: deduped,
-          planes,
-          linePlanes,
-          count: deduped.length,
-          stereoPairsCount: 0,
-          engine: 'javascript_authentic_unprojection',
-          assetCenter: [Math.round(cxAll * 100) / 100, Math.round(groundY * 100) / 100, Math.round(czAll * 100) / 100],
-          wallHeight: Math.round(wallH * 100) / 100,
-          roofHeight: Math.round(roofH * 100) / 100,
-          timestamp: new Date().toISOString()
-        };
-      }
-    }
-
-    let specificErr = 'Insufficient authentic architectural lines detected in downward survey imagery';
-    if (stereoPairs.length === 0) {
-      specificErr = `Processed ${photoMeta.length} downward photos, but 0 overlapping stereo baseline pairs were found (check waypoint spacing and overlap).`;
-    } else if (unprojectedRaw.length === 0) {
-      specificErr = `Evaluated ${stereoPairs.length} stereo baseline pairs across ${photoMeta.length} photos, but no matching 3D architectural edges converged.`;
-    }
-
-    return {
-      success: false,
-      error: specificErr,
-      lines: [],
-      planes: [],
-      linePlanes: [],
-      count: 0,
-      stereoPairsCount: stereoPairs.length,
-      engine: 'javascript_mvs_triangulation',
-      diagnostics: {
-        totalInputPhotos: photos.length,
-        validPitchPhotos: photoMeta.length,
-        rejectedPitchCount,
-        zeroLinesCount,
-        stereoPairsCount: stereoPairs.length
-      },
-      timestamp: new Date().toISOString()
-    };
-  }
-
-  let noMetaErr = 'Insufficient authentic architectural lines detected in downward survey imagery';
-  if (photos.length === 0) {
-    noMetaErr = 'No photos were supplied for 3D wireframe extraction (run on a flown mission with ingested photos).';
-  } else if (rejectedPitchCount > 0 && zeroLinesCount === 0) {
-    noMetaErr = `0 of ${photos.length} photos met downward gimbal pitch requirement (<= -20°; ${rejectedPitchCount} were too shallow).`;
-  } else if (zeroLinesCount > 0) {
-    noMetaErr = `Insufficient authentic architectural lines detected in downward survey imagery (0 2D edges found in ${zeroLinesCount} downward photo(s)).`;
-  }
-
-  return {
-    success: false,
-    error: noMetaErr,
-    lines: [],
-    planes: [],
-    linePlanes: [],
-    count: 0,
-    stereoPairsCount: 0,
-    engine: 'javascript_mvs_triangulation',
-    diagnostics: {
-      totalInputPhotos: photos.length,
-      validPitchPhotos: 0,
-      rejectedPitchCount,
-      zeroLinesCount,
-      stereoPairsCount: 0
-    },
-    timestamp: new Date().toISOString()
-  };
-}
-
-/**
  * Calculates 3D closest approach point between two camera rays.
  */
 function closestPointsBetweenRays(p1, r1, p2, r2) {
@@ -886,36 +455,58 @@ function extractWireframe(payload = {}) {
     if (proc && proc.status === 0 && proc.stdout) {
       try {
         const parsed = JSON.parse(proc.stdout.trim());
-        if (parsed.success && Array.isArray(parsed.lines) && parsed.lines.length > 0) {
+        const hasLines = Array.isArray(parsed.lines) && parsed.lines.length > 0;
+        const hasSplats = Array.isArray(parsed.splatPoints) && parsed.splatPoints.length > 0;
+        if (parsed.success && (hasLines || hasSplats)) {
           parsed.executionTimeMs = Date.now() - startTime;
-          parsed.engine = 'opencv_python';
+          parsed.engine = parsed.source === 'rough_3d_ply' ? 'rough_3d_ply' : 'opencv_python';
           return parsed;
         }
         pythonDiagnostic = parsed;
       } catch (jsonErr) {
-        // Fall through to JS fallback
+        // Invalid JSON output from Python worker
       }
     }
 
-    // Fall back to JS engine if python fails or returned error
-    const fallbackRes = extractWireframeJsFallback(payload);
-    if (!fallbackRes.success) {
-      if (pythonTimeoutOccurred) {
-        fallbackRes.error = `OpenCV Python 3D wireframe extraction timed out after ${Math.round(timeoutMs / 1000)}s while processing ${photoCount} photos. Try reducing photo count or processing preview imagery.`;
-      } else if (pythonDiagnostic && pythonDiagnostic.error) {
-        fallbackRes.error = pythonDiagnostic.error;
-        if (pythonDiagnostic.diagnostics) fallbackRes.diagnostics = pythonDiagnostic.diagnostics;
-        if (pythonDiagnostic.opencvVersion) fallbackRes.opencvVersion = pythonDiagnostic.opencvVersion;
-      }
-    }
-    fallbackRes.executionTimeMs = Date.now() - startTime;
-    return fallbackRes;
+    const errMessage = pythonTimeoutOccurred
+      ? `OpenCV Python 3D wireframe extraction timed out after ${Math.round(timeoutMs / 1000)}s while processing ${photoCount} photos. Try reducing photo count or processing preview imagery.`
+      : (pythonDiagnostic && pythonDiagnostic.error)
+        ? pythonDiagnostic.error
+        : 'OpenCV Python 3D wireframe & splat extraction failed or Python/OpenCV is unavailable on Companion Bridge.';
+
+    return {
+      success: false,
+      engine: 'opencv_python',
+      lines: [],
+      planes: [],
+      linePlanes: [],
+      splatPoints: [],
+      splatSummary: { count: 0, rawCount: 0, pairsTriangulated: 0, avgReprojErrPx: null },
+      count: 0,
+      splatCount: 0,
+      stereoPairsCount: pythonDiagnostic?.stereoPairsCount || 0,
+      opencvVersion: pythonDiagnostic?.opencvVersion || null,
+      diagnostics: pythonDiagnostic?.diagnostics || null,
+      error: errMessage,
+      executionTimeMs: Date.now() - startTime,
+      timestamp: new Date().toISOString()
+    };
   } catch (err) {
     try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch (_) {}
-    const fallbackRes = extractWireframeJsFallback(payload);
-    fallbackRes.executionTimeMs = Date.now() - startTime;
-    fallbackRes.note = `Python execution note: ${err.message}`;
-    return fallbackRes;
+    return {
+      success: false,
+      engine: 'opencv_python',
+      lines: [],
+      planes: [],
+      linePlanes: [],
+      splatPoints: [],
+      count: 0,
+      splatCount: 0,
+      stereoPairsCount: 0,
+      error: `OpenCV Python execution error: ${err.message}`,
+      executionTimeMs: Date.now() - startTime,
+      timestamp: new Date().toISOString()
+    };
   }
 }
 
@@ -1309,15 +900,57 @@ function computeConvexHull2D(pts) {
   return lower.concat(upper);
 }
 
+/**
+ * Converts OpenCV triangulated RGB splat points to standard ASCII PLY format
+ * compatible with CloudCompare, MeshLab, Blender, and 3DGS viewers.
+ */
+function splatsToPly(splatPoints = [], options = {}) {
+  const elevOffset = typeof options.elevationOffset === 'number' ? options.elevationOffset : 0.0;
+  const valid = (Array.isArray(splatPoints) ? splatPoints : []).filter(
+    p => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) && Number.isFinite(Number(p.z))
+  );
+  const lines = [
+    'ply',
+    'format ascii 1.0',
+    'comment Generated by Aalaapi Sky OpenCV cv2.triangulatePoints RGB Splat Preview',
+    `element vertex ${valid.length}`,
+    'property float x',
+    'property float y',
+    'property float z',
+    'property float nx',
+    'property float ny',
+    'property float nz',
+    'property uchar red',
+    'property uchar green',
+    'property uchar blue',
+    'property float scale',
+    'end_header'
+  ];
+  for (const p of valid) {
+    const x = Number(p.x).toFixed(4);
+    const y = (Number(p.y) + elevOffset).toFixed(4);
+    const z = Number(p.z).toFixed(4);
+    const nx = Number.isFinite(Number(p.nx)) ? Number(p.nx).toFixed(4) : '0.0000';
+    const ny = Number.isFinite(Number(p.ny)) ? Number(p.ny).toFixed(4) : '1.0000';
+    const nz = Number.isFinite(Number(p.nz)) ? Number(p.nz).toFixed(4) : '0.0000';
+    const r = Math.max(0, Math.min(255, Math.round(Number(p.r) || 0)));
+    const g = Math.max(0, Math.min(255, Math.round(Number(p.g) || 0)));
+    const b = Math.max(0, Math.min(255, Math.round(Number(p.b) || 0)));
+    const scale = Number.isFinite(Number(p.scale)) ? Number(p.scale).toFixed(4) : '0.2500';
+    lines.push(`${x} ${y} ${z} ${nx} ${ny} ${nz} ${r} ${g} ${b} ${scale}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 module.exports = {
   latlonToWorld,
   resolveScaledIntrinsics,
   projectPixelToRay,
   intersectRayWithPlane,
   extractWireframe,
-  extractWireframeJsFallback,
   wireframeToObj,
   wireframeToThreeJson,
+  splatsToPly,
   computeConvexHull2D,
   deduplicateLines,
   buildFrustumSegments,

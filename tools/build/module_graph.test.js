@@ -46,5 +46,36 @@ describe('Module Graph & Bundler Integrity Tests (Issue #116)', () => {
     assert.ok(bundleContent.includes('function validateWpmlMission('), 'validateWpmlMission must be defined');
     assert.ok(bundleContent.includes('function validateAndFixWpml('), 'validateAndFixWpml must be defined');
     assert.ok(bundleContent.includes('function haversineDistance('), 'haversineDistance must be defined');
+    assert.ok(bundleContent.includes('const MissionStore ='), 'MissionStore singleton must be defined');
+  });
+
+  test('AST lint gate enforces zero cross-module direct variable mutations in src/ (Issue #117)', () => {
+    const { auditModules } = require('./check_modules.js');
+    const result = auditModules(srcDir);
+    assert.strictEqual(result.ok, true, `Expected clean audit, got errors: ${result.errors.join('; ')}`);
+    assert.strictEqual(result.crossModuleMutations.length, 0, 'Must have 0 cross-module variable mutations');
+  });
+
+  test('AST lint gate rejects synthetic cross-module direct variable assignment and update (Issue #117)', () => {
+    const os = require('node:os');
+    const { auditModules } = require('./check_modules.js');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-esm-gate-'));
+    try {
+      fs.writeFileSync(path.join(tmpDir, 'main.js'), "import './a.js';\nimport './b.js';\n", 'utf8');
+      fs.writeFileSync(path.join(tmpDir, 'a.js'), 'let sharedCounter = 0;\nlet shadowedLocal = 1;\n', 'utf8');
+      fs.writeFileSync(path.join(tmpDir, 'b.js'), [
+        'function badMutate() { sharedCounter = 42; sharedCounter++; }',
+        'function okShadow() { let shadowedLocal = 10; shadowedLocal = 20; }'
+      ].join('\n'), 'utf8');
+
+      const result = auditModules(tmpDir, { skipMissionStoreCheck: true });
+      assert.strictEqual(result.ok, false, 'Synthetic cross-module mutation must fail audit');
+      assert.strictEqual(result.crossModuleMutations.length, 2, 'Should flag both = and ++ on sharedCounter, ignoring shadowedLocal');
+      assert.strictEqual(result.crossModuleMutations[0].variable, 'sharedCounter');
+      assert.strictEqual(result.crossModuleMutations[0].declaredIn, 'a.js');
+      assert.strictEqual(result.crossModuleMutations[0].mutatedIn, 'b.js');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

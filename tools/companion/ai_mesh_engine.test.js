@@ -286,4 +286,133 @@ describe('AI 3D Reconstruction Architecture Suite (Issue #96 / v1.186.0)', () =>
     }
   });
 
+  test('Surface Reconstruction from RGB splatPoints prunes long shard edges and emits vertex-colored OBJ (#326)', () => {
+    const os = require('node:os');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-splatmesh-'));
+    try {
+      const splatPoints = [];
+      // Cluster 1: 4x4 grid around origin (spacing 1.0m) with roof red/brown color
+      for (let ix = 0; ix < 4; ix++) {
+        for (let iz = 0; iz < 4; iz++) {
+          splatPoints.push({ x: ix * 1.0, y: 5.0, z: iz * 1.0, r: 200, g: 100, b: 80 });
+        }
+      }
+      // Cluster 2: distant separate cluster 25m away (should NOT be bridged by 25m shard triangles!)
+      for (let ix = 0; ix < 3; ix++) {
+        for (let iz = 0; iz < 3; iz++) {
+          splatPoints.push({ x: 25.0 + ix * 1.0, y: 2.0, z: 25.0 + iz * 1.0, r: 60, g: 180, b: 90 });
+        }
+      }
+
+      const outGlb = path.join(tmpDir, 'splat_mesh.glb');
+      const outObj = path.join(tmpDir, 'splat_mesh.obj');
+      const res = aiMeshEngine.runSurfaceAndVolumetricsWorker({
+        wireframe: { splatPoints },
+        surfaceMethod: 'delaunay',
+        maxEdgeLength: 3.0,
+        outputGlb: outGlb,
+        outputObj: outObj
+      });
+
+      assert.strictEqual(res.success, true, `Worker failed: ${res.error}`);
+      assert.strictEqual(res.hasVertexColors, true, 'Must report hasVertexColors: true');
+      assert.ok(res.triangleCount >= 12, `Expected >=12 valid local triangles, got ${res.triangleCount}`);
+
+      const objText = fs.readFileSync(outObj, 'utf8');
+      // Verify OBJ vertices contain normalized RGB color components (v x y z r g b)
+      const coloredVertLines = objText.split('\n').filter(l => /^v\s+[-0-9.]+\s+[-0-9.]+\s+[-0-9.]+\s+[0-9.]+\s+[0-9.]+\s+[0-9.]+/.test(l));
+      assert.ok(coloredVertLines.length >= 16, `Expected vertex-colored OBJ lines, got ${coloredVertLines.length}`);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test('Dense Rough 3D Preview Binary PLY -> Edge-Preserving DSM Mesh with Island Pruning, Smooth Normals & COLOR_0 GLB (#341)', () => {
+    const os = require('node:os');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-dsmmesh-'));
+    try {
+      // Build synthetic binary_little_endian .ply: 16x16m yard + 6x6m raised house + detached floating noise island
+      const pts = [];
+      for (let ix = 0; ix < 40; ix++) {
+        for (let iz = 0; iz < 40; iz++) {
+          const x = -8.0 + ix * 0.4;
+          const z = -8.0 + iz * 0.4;
+          const isHouse = Math.abs(x) <= 3.0 && Math.abs(z) <= 3.0;
+          const baseY = isHouse ? 5.5 : 0.2;
+          const r = isHouse ? 190 : 75;
+          const g = isHouse ? 120 : 165;
+          const b = isHouse ? 95 : 80;
+          // 2 samples per cell + occasional upward noise spike (to verify 70th-pct rejects spikes)
+          pts.push([x, baseY, z, r, g, b]);
+          pts.push([x + 0.05, baseY + 0.05, z + 0.05, r, g, b]);
+        }
+      }
+      // Add an isolated 2-point floating noise island 12m away (should be pruned)
+      pts.push([14.0, 9.0, 14.0, 255, 255, 255]);
+      pts.push([14.1, 9.1, 14.1, 255, 255, 255]);
+
+      const header = [
+        'ply',
+        'format binary_little_endian 1.0',
+        `element vertex ${pts.length}`,
+        'property float x',
+        'property float y',
+        'property float z',
+        'property uchar red',
+        'property uchar green',
+        'property uchar blue',
+        'end_header\n'
+      ].join('\n');
+      const headerBuf = Buffer.from(header, 'ascii');
+      const bodyBuf = Buffer.alloc(pts.length * 15);
+      pts.forEach((p, i) => {
+        const off = i * 15;
+        bodyBuf.writeFloatLE(p[0], off);
+        bodyBuf.writeFloatLE(p[1], off + 4);
+        bodyBuf.writeFloatLE(p[2], off + 8);
+        bodyBuf.writeUInt8(p[3], off + 12);
+        bodyBuf.writeUInt8(p[4], off + 13);
+        bodyBuf.writeUInt8(p[5], off + 14);
+      });
+      const plyPath = path.join(tmpDir, 'preview.ply');
+      fs.writeFileSync(plyPath, Buffer.concat([headerBuf, bodyBuf]));
+
+      const outGlb = path.join(tmpDir, 'dsm.glb');
+      const outObj = path.join(tmpDir, 'dsm.obj');
+      const res = aiMeshEngine.runSurfaceAndVolumetricsWorker({
+        depthPlyPath: plyPath,
+        surfaceMethod: 'auto',
+        gridResolution: 0.4,
+        smoothing: 'medium',
+        outputGlb: outGlb,
+        outputObj: outObj
+      });
+
+      assert.strictEqual(res.success, true, `DSM worker failed: ${res.error}`);
+      assert.strictEqual(res.pointSource, 'rough_3d_preview', 'Must report pointSource: rough_3d_preview');
+      assert.ok(String(res.surfaceEngine).startsWith('grid_dsm'), `Expected grid_dsm engine, got ${res.surfaceEngine}`);
+      assert.strictEqual(res.hasVertexColors, true, 'Must preserve RGB vertex colors from PLY');
+      assert.ok(res.triangleCount >= 1000, `Expected dense DSM mesh (>=1000 tris), got ${res.triangleCount}`);
+
+      // Verify smooth vertex normals (vn) and indexed faces (f a//a b//b c//c) in OBJ
+      const objText = fs.readFileSync(outObj, 'utf8');
+      assert.ok(objText.includes('\nvn '), 'OBJ must emit smooth vertex normals');
+      assert.ok(/\nf \d+\/\/\d+ \d+\/\/\d+ \d+\/\/\d+/.test(objText), 'OBJ faces must reference smooth vertex normals');
+
+      // Verify indexed GLB includes COLOR_0 attribute and matte PBR material
+      const glbBuf = fs.readFileSync(outGlb);
+      assert.strictEqual(glbBuf.readUInt32LE(0), 0x46546C67, 'Valid glTF magic');
+      const jsonLen = glbBuf.readUInt32LE(12);
+      const gltf = JSON.parse(glbBuf.slice(20, 20 + jsonLen).toString('utf8').trim());
+      const prim = gltf.meshes[0].primitives[0];
+      assert.ok(prim.attributes.POSITION !== undefined, 'GLB must include POSITION');
+      assert.ok(prim.attributes.NORMAL !== undefined, 'GLB must include NORMAL');
+      assert.ok(prim.attributes.COLOR_0 !== undefined, 'GLB must include COLOR_0 vertex colors');
+      assert.strictEqual(gltf.materials[0].pbrMetallicRoughness.metallicFactor, 0.0, 'GLB material must be non-metallic');
+      assert.ok(gltf.materials[0].pbrMetallicRoughness.roughnessFactor >= 0.9, 'GLB material must be matte');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
 });

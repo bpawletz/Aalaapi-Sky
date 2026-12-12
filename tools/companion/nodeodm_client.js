@@ -18,6 +18,7 @@ const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
+const { execFileSync } = require('node:child_process');
 
 const SCRATCH_DIR = path.resolve(__dirname, '../../scratch');
 const DEFAULT_ARCHIVES_DIR = path.join(SCRATCH_DIR, 'mission_archives');
@@ -26,6 +27,7 @@ const PERSISTENT_CONFIG_DIR = path.join(os.homedir(), '.aalaapi');
 const PERSISTENT_CONFIG_FILE = path.join(PERSISTENT_CONFIG_DIR, 'companion_config.json');
 
 const DEFAULT_NODEODM_URL = 'http://127.0.0.1:3000';
+const DEFAULT_WEBODM_URL = 'http://127.0.0.1:8000';
 
 // NodeODM Task Status Codes (per OpenDroneMap/NodeODM specification)
 const NODEODM_STATUS = Object.freeze({
@@ -38,41 +40,127 @@ const NODEODM_STATUS = Object.freeze({
 
 const NODEODM_PRESETS = Object.freeze({
   'fast-ortho': {
-    label: 'Fast Orthomosaic + DSM',
+    label: 'Fast Orthomosaic + DSM (3cm COG)',
     options: [
       { name: 'dsm', value: true },
       { name: 'dtm', value: false },
       { name: 'fast-orthophoto', value: true },
       { name: 'auto-boundary', value: true },
+      { name: 'cog', value: true },
+      { name: 'build-overviews', value: true },
+      { name: 'orthophoto-compression', value: 'DEFLATE' },
       { name: 'pc-quality', value: 'low' },
       { name: 'orthophoto-resolution', value: 3.0 },
       { name: 'dem-resolution', value: 5.0 }
     ]
   },
   'survey-dsm-dtm': {
-    label: 'Survey Orthomosaic + DSM + DTM',
+    label: 'Survey Ortho + DSM + DTM (2cm COG)',
     options: [
       { name: 'dsm', value: true },
       { name: 'dtm', value: true },
       { name: 'auto-boundary', value: true },
+      { name: 'cog', value: true },
+      { name: 'build-overviews', value: true },
+      { name: 'orthophoto-compression', value: 'DEFLATE' },
+      { name: 'orthophoto-cutline', value: true },
+      { name: 'pc-classify', value: true },
+      { name: 'pc-rectify', value: true },
       { name: 'pc-quality', value: 'medium' },
       { name: 'orthophoto-resolution', value: 2.0 },
       { name: 'dem-resolution', value: 3.0 }
     ]
   },
   'full-3d-survey': {
-    label: 'Full 3D Mesh + High-Res Ortho + DSM/DTM',
+    label: 'Full 3D Mesh + High-Res Ortho/DEM (1.5cm GLB)',
     options: [
       { name: 'dsm', value: true },
       { name: 'dtm', value: true },
       { name: 'use-3dmesh', value: true },
+      { name: 'gltf', value: true },
       { name: 'auto-boundary', value: true },
+      { name: 'cog', value: true },
+      { name: 'build-overviews', value: true },
+      { name: 'orthophoto-compression', value: 'DEFLATE' },
+      { name: 'orthophoto-cutline', value: true },
+      { name: 'pc-classify', value: true },
+      { name: 'pc-rectify', value: true },
       { name: 'pc-quality', value: 'high' },
       { name: 'orthophoto-resolution', value: 1.5 },
       { name: 'dem-resolution', value: 2.0 }
     ]
+  },
+  'ultra-1cm-ortho': {
+    label: 'Ultra-Res 1cm Ortho + 3D GLB + DEM (1.0cm)',
+    options: [
+      { name: 'dsm', value: true },
+      { name: 'dtm', value: true },
+      { name: 'use-3dmesh', value: true },
+      { name: 'gltf', value: true },
+      { name: 'auto-boundary', value: true },
+      { name: 'cog', value: true },
+      { name: 'build-overviews', value: true },
+      { name: 'orthophoto-compression', value: 'DEFLATE' },
+      { name: 'orthophoto-cutline', value: true },
+      { name: 'pc-classify', value: true },
+      { name: 'pc-rectify', value: true },
+      { name: 'pc-quality', value: 'medium' },
+      { name: 'orthophoto-resolution', value: 1.0 },
+      { name: 'dem-resolution', value: 2.0 }
+    ]
+  },
+  'native-05cm-survey': {
+    label: 'Native Sub-cm Survey + 3D GLB (0.5cm)',
+    options: [
+      { name: 'dsm', value: true },
+      { name: 'dtm', value: true },
+      { name: 'use-3dmesh', value: true },
+      { name: 'gltf', value: true },
+      { name: 'auto-boundary', value: true },
+      { name: 'cog', value: true },
+      { name: 'build-overviews', value: true },
+      { name: 'orthophoto-compression', value: 'DEFLATE' },
+      { name: 'orthophoto-cutline', value: true },
+      { name: 'pc-classify', value: true },
+      { name: 'pc-rectify', value: true },
+      { name: 'pc-quality', value: 'high' },
+      { name: 'orthophoto-resolution', value: 0.5 },
+      { name: 'dem-resolution', value: 1.0 }
+    ]
   }
 });
+
+function cleanFlightDisplayName(rawName, fallback = '') {
+  let base = String(rawName || '').trim();
+  if (base) {
+    base = base
+      .replace(/^[^\p{L}\p{N}]+/u, '')
+      .replace(/\s*[•|].*$/, '')
+      .replace(/\s*\(\d+\s*[KMG]?B\)\s*$/i, '')
+      .trim();
+  }
+  return base || String(fallback || '').trim();
+}
+
+/**
+ * Build a human-readable NodeODM / WebODM task name combining the Flight # or mission name
+ * from Aalaapi Sky with the selected photogrammetry build preset.
+ */
+function buildNodeOdmTaskName(opts = {}) {
+  const explicit = String(opts.taskName || '').trim();
+  const presetKey = NODEODM_PRESETS[opts.preset] ? opts.preset : null;
+  const presetLabel = presetKey ? NODEODM_PRESETS[presetKey].label : '';
+
+  if (explicit) {
+    if (presetLabel && !explicit.toLowerCase().includes(presetLabel.toLowerCase())) {
+      return `${explicit} — ${presetLabel}`;
+    }
+    return explicit;
+  }
+
+  const base = cleanFlightDisplayName(opts.flightName, opts.missionUuid || 'Aalaapi Sky Mission');
+  return presetLabel ? `${base} — ${presetLabel}` : base;
+}
 
 // Active in-memory job state
 let activeJob = {
@@ -137,6 +225,9 @@ function getNodeOdmConfig(options = {}) {
   const merged = Object.assign({}, userCfg, scratchCfg);
   const envUrl = options.ignoreEnv ? '' : (process.env.NODEODM_URL || '');
   const envToken = options.ignoreEnv ? '' : (process.env.NODEODM_TOKEN || '');
+  const envWebOdmUrl = options.ignoreEnv ? '' : (process.env.WEBODM_URL || '');
+  const envWebOdmToken = options.ignoreEnv ? '' : (process.env.WEBODM_TOKEN || '');
+  const envWebOdmUser = options.ignoreEnv ? '' : (process.env.WEBODM_USERNAME || '');
 
   return {
     nodeodmUrl: normalizeNodeOdmUrl(envUrl || merged.nodeodmUrl || DEFAULT_NODEODM_URL),
@@ -144,12 +235,22 @@ function getNodeOdmConfig(options = {}) {
     preset: merged.nodeodmPreset || 'survey-dsm-dtm',
     orthophotoResolution: Number(merged.nodeodmOrthoRes) || 2.0,
     demResolution: Number(merged.nodeodmDemRes) || 3.0,
-    demType: merged.nodeodmDemType === 'dsm' ? 'dsm' : 'dtm'
+    demType: merged.nodeodmDemType === 'dsm' ? 'dsm' : 'dtm',
+    webodmUrl: normalizeNodeOdmUrl(envWebOdmUrl || merged.webodmUrl || DEFAULT_WEBODM_URL),
+    webodmUsername: String(envWebOdmUser || merged.webodmUsername || '').trim(),
+    webodmToken: String(envWebOdmToken || merged.webodmToken || '').trim(),
+    webodmProjectId: merged.webodmProjectId !== undefined && merged.webodmProjectId !== null && merged.webodmProjectId !== ''
+      ? Number(merged.webodmProjectId) || String(merged.webodmProjectId)
+      : null,
+    autoImportWebOdm: Boolean(merged.autoImportWebOdm),
+    rollingShutter: merged.nodeodmRollingShutter !== undefined ? Boolean(merged.nodeodmRollingShutter) : true,
+    autoTuneMemory: merged.nodeodmAutoTuneMemory !== undefined ? Boolean(merged.nodeodmAutoTuneMemory) : true,
+    pruneLocalZipAfterWebOdm: Boolean(merged.pruneLocalZipAfterWebOdm)
   };
 }
 
 /**
- * Persist NodeODM configuration to gitignored local config files.
+ * Persist NodeODM & WebODM configuration to gitignored local config files.
  * Raw tokens are isolated on the host and never sent back to browser clients.
  */
 function saveNodeOdmConfig(updates = {}, options = {}) {
@@ -169,13 +270,57 @@ function saveNodeOdmConfig(updates = {}, options = {}) {
     if (t.length > 0) nextToken = t;
   }
 
+  const nextWebOdmUrl = updates.webodmUrl !== undefined
+    ? normalizeNodeOdmUrl(updates.webodmUrl)
+    : current.webodmUrl;
+
+  let nextWebOdmToken = current.webodmToken;
+  if (updates.clearWebOdmToken === true) {
+    nextWebOdmToken = '';
+  } else if (updates.webodmToken !== undefined && updates.webodmToken !== null) {
+    const wt = String(updates.webodmToken).trim();
+    if (wt.length > 0) nextWebOdmToken = wt;
+  }
+
+  const nextWebOdmUsername = updates.webodmUsername !== undefined
+    ? String(updates.webodmUsername || '').trim()
+    : current.webodmUsername;
+
+  const nextWebOdmProjectId = updates.webodmProjectId !== undefined
+    ? (updates.webodmProjectId === null || updates.webodmProjectId === '' ? null : updates.webodmProjectId)
+    : current.webodmProjectId;
+
+  const nextAutoImportWebOdm = updates.autoImportWebOdm !== undefined
+    ? Boolean(updates.autoImportWebOdm)
+    : current.autoImportWebOdm;
+
+  const nextRollingShutter = updates.rollingShutter !== undefined
+    ? Boolean(updates.rollingShutter)
+    : current.rollingShutter;
+
+  const nextAutoTuneMemory = updates.autoTuneMemory !== undefined
+    ? Boolean(updates.autoTuneMemory)
+    : current.autoTuneMemory;
+
+  const nextPruneLocalZipAfterWebOdm = updates.pruneLocalZipAfterWebOdm !== undefined
+    ? Boolean(updates.pruneLocalZipAfterWebOdm)
+    : current.pruneLocalZipAfterWebOdm;
+
   const patch = {
     nodeodmUrl: nextUrl,
     nodeodmToken: nextToken,
     nodeodmPreset: updates.preset || current.preset,
     nodeodmOrthoRes: Number(updates.orthophotoResolution) || current.orthophotoResolution,
     nodeodmDemRes: Number(updates.demResolution) || current.demResolution,
-    nodeodmDemType: updates.demType === 'dsm' ? 'dsm' : (updates.demType === 'dtm' ? 'dtm' : current.demType)
+    nodeodmDemType: updates.demType === 'dsm' ? 'dsm' : (updates.demType === 'dtm' ? 'dtm' : current.demType),
+    webodmUrl: nextWebOdmUrl,
+    webodmUsername: nextWebOdmUsername,
+    webodmToken: nextWebOdmToken,
+    webodmProjectId: nextWebOdmProjectId,
+    autoImportWebOdm: nextAutoImportWebOdm,
+    nodeodmRollingShutter: nextRollingShutter,
+    nodeodmAutoTuneMemory: nextAutoTuneMemory,
+    pruneLocalZipAfterWebOdm: nextPruneLocalZipAfterWebOdm
   };
 
   if (!options.skipUserConfig) {
@@ -204,7 +349,7 @@ function saveNodeOdmConfig(updates = {}, options = {}) {
 }
 
 /**
- * Sanitized configuration safe for client browser inspection (never exposes raw token).
+ * Sanitized configuration safe for client browser inspection (never exposes raw tokens).
  */
 function getClientSafeNodeOdmConfig(options = {}) {
   const cfg = getNodeOdmConfig(options);
@@ -215,7 +360,16 @@ function getClientSafeNodeOdmConfig(options = {}) {
     demResolution: cfg.demResolution,
     demType: cfg.demType,
     hasToken: Boolean(cfg.token && cfg.token.length > 0),
-    maskedToken: maskToken(cfg.token)
+    maskedToken: maskToken(cfg.token),
+    webodmUrl: cfg.webodmUrl,
+    webodmUsername: cfg.webodmUsername,
+    hasWebOdmToken: Boolean(cfg.webodmToken && cfg.webodmToken.length > 0),
+    maskedWebOdmToken: maskToken(cfg.webodmToken),
+    webodmProjectId: cfg.webodmProjectId,
+    autoImportWebOdm: cfg.autoImportWebOdm,
+    rollingShutter: cfg.rollingShutter,
+    autoTuneMemory: cfg.autoTuneMemory,
+    pruneLocalZipAfterWebOdm: cfg.pruneLocalZipAfterWebOdm
   };
 }
 
@@ -239,6 +393,14 @@ function buildNodeOdmOptionsArray(opts = {}) {
   }
   if (opts.pcQuality) baseMap.set('pc-quality', String(opts.pcQuality));
   if (opts.autoBoundary !== undefined) baseMap.set('auto-boundary', Boolean(opts.autoBoundary));
+  if (opts.rollingShutter === true) {
+    baseMap.set('rolling-shutter', true);
+  } else if (opts.rollingShutter === false) {
+    baseMap.delete('rolling-shutter');
+  }
+  if (Number.isFinite(Number(opts.gpsAccuracy)) && Number(opts.gpsAccuracy) > 0) {
+    baseMap.set('gps-accuracy', Number(opts.gpsAccuracy));
+  }
 
   if (Array.isArray(opts.extraOptions)) {
     opts.extraOptions.forEach(item => {
@@ -247,6 +409,207 @@ function buildNodeOdmOptionsArray(opts = {}) {
   }
 
   return Array.from(baseMap.entries()).map(([name, value]) => ({ name, value }));
+}
+
+/**
+ * Automatically tune OpenDroneMap concurrency and image resize-to when the target
+ * NodeODM container has limited RAM relative to its CPU core count, preventing
+ * Linux OOM kills ("Not enough memory") during parallel OpenSfM undistortion.
+ */
+function applyLowMemoryTuning(optionsArray = [], serverInfo = null, payload = {}) {
+  if (payload && payload.autoTuneMemory === false) {
+    return { options: optionsArray, tuned: false, summary: null };
+  }
+  if (!serverInfo || typeof serverInfo !== 'object') {
+    return { options: optionsArray, tuned: false, summary: null };
+  }
+
+  const availBytes = Number(serverInfo.availableMemory) || Number(serverInfo.totalMemory) || 0;
+  const totalBytes = Number(serverInfo.totalMemory) || availBytes;
+  if (!(availBytes > 0)) {
+    return { options: optionsArray, tuned: false, summary: null };
+  }
+
+  const GIB = 1024 * 1024 * 1024;
+  const availGb = availBytes / GIB;
+  const totalGb = totalBytes / GIB;
+  const cpuCores = Math.max(1, Number(serverInfo.cpuCores) || 4);
+
+  const map = new Map();
+  (Array.isArray(optionsArray) ? optionsArray : []).forEach(item => {
+    if (item && item.name) map.set(String(item.name), item.value);
+  });
+
+  const changes = [];
+  const isFastOrtho = map.get('fast-orthophoto') === true;
+  const is3dMesh = !isFastOrtho && (map.get('use-3dmesh') === true || map.get('gltf') === true);
+  if (availGb < 10 || totalGb < 12) {
+    // Full dense depthmap/3D mesh presets (0.5cm/1.0cm/1.5cm/2.0cm) need extra headroom under 8 GB free RAM
+    const safeConcurrency = (!isFastOrtho && availGb < 8)
+      ? 1
+      : Math.max(1, Math.min(cpuCores, Math.floor(availGb / 2.2)));
+    if (!map.has('max-concurrency') && safeConcurrency < cpuCores) {
+      map.set('max-concurrency', safeConcurrency);
+      changes.push(`max-concurrency=${safeConcurrency}`);
+    }
+    if (!map.has('resize-to')) {
+      const safeResize = availGb < 4.5 ? 1600 : 2048;
+      map.set('resize-to', safeResize);
+      changes.push(`resize-to=${safeResize}`);
+    }
+  } else if (availGb < 16 && cpuCores > 8) {
+    const safeConcurrency = Math.min(cpuCores, Math.max(4, Math.floor(availGb / 2.0)));
+    if (!map.has('max-concurrency') && safeConcurrency < cpuCores) {
+      map.set('max-concurrency', safeConcurrency);
+      changes.push(`max-concurrency=${safeConcurrency}`);
+    }
+  }
+
+  // Guard mvstex texture-atlas packing against Linux OOM kills (exit 137) on 3D mesh / GLB runs
+  if (is3dMesh) {
+    if (availGb < 10 || totalGb < 12) {
+      if (!map.has('mesh-size')) {
+        map.set('mesh-size', 100000);
+        changes.push('mesh-size=100000');
+      }
+      if (!map.has('mesh-octree-depth')) {
+        map.set('mesh-octree-depth', 10);
+        changes.push('mesh-octree-depth=10');
+      }
+      if (availGb < 8 && !map.has('texturing-skip-global-seam-leveling')) {
+        map.set('texturing-skip-global-seam-leveling', true);
+        changes.push('texturing-skip-global-seam-leveling=true');
+      }
+    } else if (availGb < 14 || totalGb < 16) {
+      if (!map.has('mesh-size')) {
+        map.set('mesh-size', 150000);
+        changes.push('mesh-size=150000');
+      }
+    }
+  }
+
+  if (changes.length === 0) {
+    return { options: optionsArray, tuned: false, summary: null, resizeToApplied: null, meshSizeApplied: null };
+  }
+
+  const tunedOptions = Array.from(map.entries()).map(([name, value]) => ({ name, value }));
+  const resizeToApplied = changes.some(c => c.startsWith('resize-to=')) ? Number(map.get('resize-to')) : null;
+  const meshSizeApplied = changes.some(c => c.startsWith('mesh-size=')) ? Number(map.get('mesh-size')) : null;
+  return {
+    options: tunedOptions,
+    tuned: true,
+    resizeToApplied,
+    meshSizeApplied,
+    summary: `Low-RAM auto-tune (${availGb.toFixed(1)} GB free / ${cpuCores} cores): ${changes.join(', ')}`
+  };
+}
+
+/**
+ * Write a Buffer to a Node.js ClientRequest in 64 KB slices with backpressure
+ * to avoid Windows Winsock `write ENOBUFS` errors on large payloads.
+ */
+function writeBufferChunked(req, buffer, chunkSize = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    let offset = 0;
+    let settled = false;
+
+    const onError = (err) => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+    };
+    const onClose = () => {
+      if (!settled && offset < buf.length) {
+        settled = true;
+        cleanup();
+        reject(new Error('Socket closed before upload finished'));
+      }
+    };
+    const cleanup = () => {
+      req.removeListener('error', onError);
+      req.removeListener('close', onClose);
+      req.removeListener('drain', writeNext);
+    };
+
+    const writeNext = () => {
+      while (!settled && offset < buf.length) {
+        const end = Math.min(offset + chunkSize, buf.length);
+        const slice = buf.subarray(offset, end);
+        offset = end;
+        const ok = req.write(slice);
+        if (!ok && offset < buf.length) {
+          req.once('drain', writeNext);
+          return;
+        }
+      }
+      if (!settled) {
+        settled = true;
+        cleanup();
+        resolve();
+      }
+    };
+
+    req.once('error', onError);
+    req.once('close', onClose);
+    writeNext();
+  });
+}
+
+/**
+ * Pipe a file from disk into an HTTP ClientRequest in 64 KB chunks with backpressure.
+ */
+function pipeFileToRequest(req, filePath, chunkSize = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const rs = fs.createReadStream(filePath, { highWaterMark: chunkSize });
+    let settled = false;
+
+    const fail = (err) => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        rs.destroy();
+        reject(err);
+      }
+    };
+    const onReqClose = () => {
+      if (!settled) {
+        fail(new Error('Socket closed during file upload'));
+      }
+    };
+    const onData = (chunk) => {
+      if (settled) return;
+      const ok = req.write(chunk);
+      if (!ok) {
+        rs.pause();
+        req.once('drain', () => {
+          if (!settled) rs.resume();
+        });
+      }
+    };
+    const onEnd = () => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        resolve();
+      }
+    };
+    const cleanup = () => {
+      req.removeListener('error', fail);
+      req.removeListener('close', onReqClose);
+      rs.removeListener('error', fail);
+      rs.removeListener('data', onData);
+      rs.removeListener('end', onEnd);
+    };
+
+    req.once('error', fail);
+    req.once('close', onReqClose);
+    rs.on('error', fail);
+    rs.on('data', onData);
+    rs.on('end', onEnd);
+  });
 }
 
 /**
@@ -272,32 +635,274 @@ function httpRequestBuffer(targetUrl, options = {}) {
       port: parsed.port || (isHttps ? 443 : 80),
       path: `${parsed.pathname}${parsed.search}`,
       method: options.method || 'GET',
-      headers: Object.assign({}, options.headers || {}),
+      headers: Object.assign({ Connection: 'close' }, options.headers || {}),
+      agent: false,
       timeout: timeoutMs
     };
+
+    let settled = false;
+    const doneResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const doneReject = (err) => { if (!settled) { settled = true; reject(err); } };
 
     const req = transport.request(reqOpts, (res) => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
       res.on('end', () => {
-        resolve({
+        doneResolve({
           statusCode: res.statusCode || 0,
           headers: res.headers || {},
           body: Buffer.concat(chunks)
         });
       });
+      res.on('error', doneReject);
     });
 
     req.on('timeout', () => {
       req.destroy(new Error(`Request timed out after ${timeoutMs}ms`));
     });
-    req.on('error', reject);
+    req.on('error', doneReject);
 
     if (options.body) {
-      req.write(options.body);
+      writeBufferChunked(req, options.body)
+        .then(() => req.end())
+        .catch(doneReject);
+    } else {
+      req.end();
     }
+  });
+}
+
+/**
+ * Stream an RFC 7578 multipart/form-data request directly from disk/buffers
+ * without concatenating all files into RAM or overflowing OS socket buffers (ENOBUFS).
+ */
+function httpUploadMultipartStream(targetUrl, fields = {}, files = [], options = {}) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(targetUrl);
+    } catch (err) {
+      reject(new Error(`Invalid URL: ${targetUrl}`));
+      return;
+    }
+
+    const boundary = `----AalaapiNodeOdmBoundary${crypto.randomBytes(10).toString('hex')}`;
+    const segments = [];
+    let totalLength = 0;
+
+    Object.entries(fields || {}).forEach(([key, val]) => {
+      if (val === undefined || val === null) return;
+      const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+      const buf = Buffer.from(
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="${key}"\r\n\r\n` +
+        `${strVal}\r\n`,
+        'utf8'
+      );
+      segments.push({ type: 'buffer', buffer: buf });
+      totalLength += buf.length;
+    });
+
+    (Array.isArray(files) ? files : []).forEach(file => {
+      if (!file) return;
+      const hasFilePath = typeof file.filePath === 'string' && fs.existsSync(file.filePath);
+      const hasBuf = Boolean(file.buffer);
+      if (!hasFilePath && !hasBuf) return;
+
+      const fieldName = file.fieldName || 'images';
+      const filename = String(file.filename || 'image.jpg').replace(/"/g, '_');
+      const contentType = file.contentType || 'application/octet-stream';
+      const headerBuf = Buffer.from(
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="${fieldName}"; filename="${filename}"\r\n` +
+        `Content-Type: ${contentType}\r\n\r\n`,
+        'utf8'
+      );
+      const trailerBuf = Buffer.from('\r\n', 'utf8');
+
+      let payloadLen = 0;
+      if (hasFilePath) {
+        payloadLen = fs.statSync(file.filePath).size;
+      } else {
+        const b = Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer);
+        payloadLen = b.length;
+      }
+
+      segments.push({ type: 'buffer', buffer: headerBuf });
+      totalLength += headerBuf.length;
+
+      if (hasFilePath) {
+        segments.push({ type: 'file', filePath: file.filePath });
+      } else {
+        segments.push({ type: 'buffer', buffer: Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer) });
+      }
+      totalLength += payloadLen;
+
+      segments.push({ type: 'buffer', buffer: trailerBuf });
+      totalLength += trailerBuf.length;
+    });
+
+    const closingBuf = Buffer.from(`--${boundary}--\r\n`, 'utf8');
+    segments.push({ type: 'buffer', buffer: closingBuf });
+    totalLength += closingBuf.length;
+
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const timeoutMs = Number(options.timeoutMs) || 120000;
+
+    const reqOpts = {
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: `${parsed.pathname}${parsed.search}`,
+      method: options.method || 'POST',
+      headers: Object.assign({}, options.headers || {}, {
+        Connection: 'close',
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': String(totalLength)
+      }),
+      agent: false,
+      timeout: timeoutMs
+    };
+
+    let settled = false;
+    const doneResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const doneReject = (err) => { if (!settled) { settled = true; reject(err); } };
+
+    const req = transport.request(reqOpts, (res) => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => {
+        doneResolve({
+          statusCode: res.statusCode || 0,
+          headers: res.headers || {},
+          body: Buffer.concat(chunks)
+        });
+      });
+      res.on('error', doneReject);
+    });
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Upload timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', doneReject);
+
+    (async () => {
+      try {
+        for (const seg of segments) {
+          if (settled) return;
+          if (seg.type === 'file') {
+            await pipeFileToRequest(req, seg.filePath);
+          } else {
+            await writeBufferChunked(req, seg.buffer);
+          }
+        }
+        if (!settled) req.end();
+      } catch (err) {
+        try { req.destroy(err); } catch (_) {}
+        doneReject(err);
+      }
+    })();
+  });
+}
+
+/**
+ * Stream an HTTP/HTTPS download directly to a file on disk without buffering
+ * multi-hundred-MB GeoTIFF assets in RAM.
+ */
+function httpDownloadToFile(targetUrl, destPath, options = {}) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(targetUrl);
+    } catch (err) {
+      reject(new Error(`Invalid URL: ${targetUrl}`));
+      return;
+    }
+
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const timeoutMs = Number(options.timeoutMs) || 300000;
+
+    const reqOpts = {
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'GET',
+      headers: Object.assign({ Connection: 'close' }, options.headers || {}),
+      agent: false,
+      timeout: timeoutMs
+    };
+
+    let settled = false;
+    const doneResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const doneReject = (err) => { if (!settled) { settled = true; reject(err); } };
+
+    const req = transport.request(reqOpts, (res) => {
+      const statusCode = res.statusCode || 0;
+      const respContentType = String(res.headers['content-type'] || '').toLowerCase();
+      if (statusCode < 200 || statusCode >= 300 || (options.rejectJson !== false && respContentType.includes('application/json'))) {
+        res.resume();
+        doneResolve({ statusCode, bytesWritten: 0, ok: false, contentType: respContentType });
+        return;
+      }
+
+      const tmpPath = `${destPath}.tmp_${Date.now()}`;
+      const ws = fs.createWriteStream(tmpPath);
+      let bytesWritten = 0;
+
+      res.on('data', chunk => { bytesWritten += chunk.length; });
+      res.on('error', (err) => {
+        ws.destroy();
+        try { fs.unlinkSync(tmpPath); } catch (_) {}
+        doneReject(err);
+      });
+      ws.on('error', (err) => {
+        res.destroy();
+        try { fs.unlinkSync(tmpPath); } catch (_) {}
+        doneReject(err);
+      });
+      ws.on('finish', () => {
+        if (bytesWritten <= 16) {
+          try { fs.unlinkSync(tmpPath); } catch (_) {}
+          doneResolve({ statusCode, bytesWritten, ok: false });
+          return;
+        }
+        try {
+          fs.renameSync(tmpPath, destPath);
+          doneResolve({ statusCode, bytesWritten, ok: true });
+        } catch (err) {
+          try { fs.unlinkSync(tmpPath); } catch (_) {}
+          doneReject(err);
+        }
+      });
+
+      res.pipe(ws);
+    });
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Download timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', doneReject);
     req.end();
   });
+}
+
+function isTransientSocketError(err) {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNABORTED', 'ECONNREFUSED'].includes(code) ||
+    /socket hang up|timed out|ECONNRESET|ETIMEDOUT|EPIPE|Socket closed/i.test(msg);
+}
+
+function isUnreachableNetworkError(err) {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'].includes(code) ||
+    /\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\b/.test(msg);
 }
 
 function appendTokenQuery(urlStr, token) {
@@ -819,22 +1424,28 @@ function resolveMissionSubmissionInputs(payload = {}) {
       path.join(prevDir, filename)
     ].filter(Boolean);
 
-    let fileBuf = null;
+    let resolvedPath = null;
+    let fileSize = 0;
     for (const c of candidates) {
       try {
-        if (fs.existsSync(c) && fs.statSync(c).isFile()) {
-          fileBuf = fs.readFileSync(c);
-          break;
+        if (fs.existsSync(c)) {
+          const st = fs.statSync(c);
+          if (st.isFile() && st.size > 0) {
+            resolvedPath = c;
+            fileSize = st.size;
+            break;
+          }
         }
       } catch (_) {}
     }
 
-    if (fileBuf) {
+    if (resolvedPath) {
       uploadFiles.push({
         fieldName: 'images',
         filename,
         contentType: filename.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg',
-        buffer: fileBuf
+        filePath: resolvedPath,
+        size: fileSize
       });
     }
   });
@@ -889,21 +1500,51 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
   const nodeodmUrl = normalizeNodeOdmUrl(payload.nodeodmUrl || cfg.nodeodmUrl);
   const token = payload.token !== undefined ? String(payload.token).trim() : cfg.token;
   const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
-  const pollIntervalMs = Math.max(50, Number(payload.pollIntervalMs) || 1200);
-  const maxPollAttempts = Math.max(2, Number(payload.maxPollAttempts) || 1200);
+  const pollIntervalMs = Math.max(50, Number(payload.pollIntervalMs) || 2500);
+  const maxPollAttempts = Math.max(2, Number(payload.maxPollAttempts) || 2400);
+  const maxConsecutivePollErrors = Math.max(1, Number(payload.maxConsecutivePollErrors) || 20);
 
   const inputs = resolveMissionSubmissionInputs(payload);
   const geo = computeMissionGeoBounds(inputs.cleanPhotos);
-  const optionsArray = buildNodeOdmOptionsArray({
+  const effectiveRollingShutter = payload.rollingShutter !== undefined ? Boolean(payload.rollingShutter) : cfg.rollingShutter;
+  const effectiveAutoTuneMemory = payload.autoTuneMemory !== undefined ? Boolean(payload.autoTuneMemory) : cfg.autoTuneMemory;
+  let optionsArray = buildNodeOdmOptionsArray({
     preset: payload.preset || cfg.preset,
-    orthophotoResolution: payload.orthophotoResolution ?? cfg.orthophotoResolution,
-    demResolution: payload.demResolution ?? cfg.demResolution,
-    dsm: payload.dsm !== undefined ? payload.dsm : true,
-    dtm: payload.dtm !== undefined ? payload.dtm : true,
+    orthophotoResolution: payload.orthophotoResolution,
+    demResolution: payload.demResolution,
+    dsm: payload.dsm,
+    dtm: payload.dtm,
     pcQuality: payload.pcQuality,
     autoBoundary: payload.autoBoundary,
+    rollingShutter: effectiveRollingShutter,
+    gpsAccuracy: payload.gpsAccuracy,
     extraOptions: payload.extraOptions
   });
+
+  // Probe server memory/CPU capacity and auto-tune concurrency/resize-to for low-RAM containers
+  let lowMemoryTuningSummary = null;
+  let lowMemoryTuning = { tuned: false, summary: null, resizeToApplied: null };
+  if (!payload.simulate && effectiveAutoTuneMemory !== false) {
+    let serverInfo = payload.serverInfo || null;
+    if (!serverInfo) {
+      try {
+        const probe = await probeNodeOdmServer({ nodeodmUrl, token, timeoutMs: 3000 });
+        if (probe && probe.online) serverInfo = probe;
+      } catch (_) {}
+    }
+    if (serverInfo) {
+      const tuned = applyLowMemoryTuning(optionsArray, serverInfo, { ...payload, autoTuneMemory: effectiveAutoTuneMemory });
+      if (tuned.tuned) {
+        optionsArray = tuned.options;
+        lowMemoryTuningSummary = tuned.summary;
+        lowMemoryTuning = {
+          tuned: true,
+          summary: tuned.summary,
+          resizeToApplied: tuned.resizeToApplied || null
+        };
+      }
+    }
+  }
 
   const jobId = `nodeodm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
   const outDir = path.join(inputs.missionDir, 'nodeodm');
@@ -935,7 +1576,10 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
     }
   };
 
-  emitProgress({ progress: 8, stage: `Packaging ${inputs.cleanPhotos.length} clean photo(s)${inputs.gcpObservationCount > 0 ? ` + ${inputs.gcpObservationCount} GCP obs` : ''}...` });
+  emitProgress({
+    progress: 8,
+    stage: `Packaging ${inputs.cleanPhotos.length} clean photo(s)${inputs.gcpObservationCount > 0 ? ` + ${inputs.gcpObservationCount} GCP obs` : ''}${lowMemoryTuningSummary ? ` • ${lowMemoryTuningSummary}` : ''}...`
+  });
 
   // Persist gcp_list.txt copy inside nodeodm job folder if present
   if (inputs.gcpListTxt) {
@@ -944,13 +1588,68 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
 
   let liveModeSucceeded = false;
   let remoteTaskUuid = null;
-  let downloadedFiles = { orthophoto: null, dsm: null, dtm: null, preview: null };
+  let downloadedFiles = { orthophoto: null, dsm: null, dtm: null, preview: null, report: null, stats: null, glb: null, glbWebGl: null, pointCloudLaz: null, pointCloudPreview: null };
+  let pointCloudMeta = null;
+  let extractedObstacleStats = null;
   let liveError = null;
+
+/**
+ * Group files into small upload batches (maxBatchFiles or maxBatchBytes) so NodeODM
+ * /task/new/upload/:uuid never hits OS socket buffer limits (ENOBUFS) or memory spikes.
+ */
+function partitionUploadBatches(files = [], maxBatchFiles = 4, maxBatchBytes = 12 * 1024 * 1024) {
+  const batches = [];
+  let current = [];
+  let currentBytes = 0;
+
+  for (const file of files) {
+    if (!file) continue;
+    const size = Number(file.size) || (file.buffer ? file.buffer.length : 0);
+    if (current.length > 0 && (current.length >= maxBatchFiles || (currentBytes + size) > maxBatchBytes)) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(file);
+    currentBytes += size;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+}
+
+/**
+ * Safely inspect a GeoTIFF file on disk without OOMing on multi-hundred-MB rasters.
+ */
+function inspectGeoTiffFile(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 16) return null;
+    if (stat.size <= 64 * 1024 * 1024) {
+      return inspectGeoTiffHeader(fs.readFileSync(filePath));
+    }
+    // Large GeoTIFF (>64 MB): read header prefix safely without loading full raster into RAM
+    const prefixLen = Math.min(stat.size, 1024 * 1024);
+    const fd = fs.openSync(filePath, 'r');
+    const prefixBuf = Buffer.alloc(prefixLen);
+    try {
+      fs.readSync(fd, prefixBuf, 0, prefixLen, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const meta = inspectGeoTiffHeader(prefixBuf);
+    if (meta) {
+      meta.fileBytes = stat.size;
+      return meta;
+    }
+    return { fileBytes: stat.size };
+  } catch (_) {
+    return null;
+  }
+}
 
   if (!payload.simulate) {
     try {
-      // Submit via NodeODM POST /task/new
-      const submitUrl = appendTokenQuery(`${nodeodmUrl}/task/new`, token);
       const multipartFiles = inputs.uploadFiles.length > 0
         ? inputs.uploadFiles
         : [{
@@ -960,116 +1659,338 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
           buffer: Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAAgAEABAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
         }];
 
-      const mp = buildMultipartFormData({
-        name: payload.taskName || `Aalaapi_Sky_${inputs.missionUuid}`,
-        options: JSON.stringify(optionsArray)
-      }, multipartFiles);
-
-      emitProgress({ progress: 12, stage: `Uploading to NodeODM (${nodeodmUrl}/task/new)...` });
-      const createRes = await httpRequestBuffer(submitUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': mp.contentType,
-          'Content-Length': String(mp.body.length)
-        },
-        body: mp.body,
-        timeoutMs: Number(payload.uploadTimeoutMs) || 30000
+      const resolvedPreset = payload.preset || cfg.preset;
+      const resolvedTaskName = buildNodeOdmTaskName({
+        taskName: payload.taskName,
+        flightName: payload.flightName,
+        missionUuid: inputs.missionUuid,
+        preset: resolvedPreset
       });
+      const taskFields = {
+        name: resolvedTaskName,
+        options: JSON.stringify(optionsArray)
+      };
+      const uploadTimeoutMs = Math.max(60000, Number(payload.uploadTimeoutMs) || 180000);
+      const totalFiles = multipartFiles.length;
+      const restartUuid = payload.restartTaskUuid ? String(payload.restartTaskUuid).trim() : '';
 
-      if (createRes.statusCode >= 200 && createRes.statusCode < 300) {
-        const parsed = JSON.parse(createRes.body.toString('utf8'));
-        if (!parsed.uuid) {
-          throw new Error(parsed.error || 'NodeODM /task/new response missing task uuid');
-        }
-        remoteTaskUuid = String(parsed.uuid);
+      let usedChunkedApi = false;
+      if (restartUuid) {
+        // Zero-reupload reprocessing: reuse photos already stored on NodeODM via POST /task/restart
+        const restartUrl = appendTokenQuery(`${nodeodmUrl}/task/restart`, token);
+        const restartBody = JSON.stringify({ uuid: restartUuid, options: optionsArray });
         emitProgress({
-          taskUuid: remoteTaskUuid,
-          status: 'running',
-          statusCode: NODEODM_STATUS.RUNNING,
-          progress: 15,
-          stage: `NodeODM task ${remoteTaskUuid.slice(0, 8)} queued & running...`
+          taskUuid: restartUuid,
+          status: 'queued',
+          statusCode: NODEODM_STATUS.QUEUED,
+          progress: 12,
+          stage: `Restarting existing NodeODM task ${restartUuid.slice(0, 8)} with new preset (no re-upload)...`
+        });
+        const restartRes = await httpRequestBuffer(restartUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(Buffer.byteLength(restartBody))
+          },
+          body: restartBody,
+          timeoutMs: 30000
+        });
+        if (restartRes.statusCode < 200 || restartRes.statusCode >= 300) {
+          let errDetail = `HTTP ${restartRes.statusCode}`;
+          try {
+            const errJson = JSON.parse(restartRes.body.toString('utf8'));
+            if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
+          } catch (_) {}
+          throw new Error(`NodeODM /task/restart failed (${errDetail}) — task may have been cleaned up; use Submit Job instead.`);
+        }
+        remoteTaskUuid = restartUuid;
+        usedChunkedApi = true;
+      } else {
+        // Prefer NodeODM's 3-step chunked upload API (/task/new/init -> /upload/:uuid -> /commit/:uuid)
+        // to prevent ENOBUFS and memory spikes on large photo sets, falling back to streamed /task/new.
+        const initUrl = appendTokenQuery(`${nodeodmUrl}/task/new/init`, token);
+        emitProgress({ progress: 10, stage: `Initializing NodeODM task (${totalFiles} file${totalFiles === 1 ? '' : 's'})...` });
+        const initRes = await httpUploadMultipartStream(initUrl, taskFields, [], {
+          method: 'POST',
+          timeoutMs: 30000
         });
 
-        // Monitor /task/:uuid/info until terminal state
-        let attempts = 0;
-        while (attempts < maxPollAttempts) {
-          if (cancelRequestedIds.has(jobId) || cancelRequestedIds.has(remoteTaskUuid)) {
-            await cancelNodeOdmTask(remoteTaskUuid, { nodeodmUrl, token });
-            emitProgress({
-              status: 'canceled',
-              statusCode: NODEODM_STATUS.CANCELED,
-              stage: 'NodeODM task canceled by pilot'
-            });
-            return { success: false, canceled: true, taskUuid: remoteTaskUuid, job: { ...activeJob } };
+        if (initRes.statusCode >= 200 && initRes.statusCode < 300) {
+          const initParsed = JSON.parse(initRes.body.toString('utf8'));
+          if (!initParsed.uuid) {
+            throw new Error(initParsed.error || 'NodeODM /task/new/init response missing task uuid');
           }
+          remoteTaskUuid = String(initParsed.uuid);
+          usedChunkedApi = true;
 
-          const infoUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(remoteTaskUuid)}/info`, token);
-          const infoRes = await httpRequestBuffer(infoUrl, { method: 'GET', timeoutMs: 8000 });
-          if (infoRes.statusCode >= 200 && infoRes.statusCode < 300) {
-            const info = JSON.parse(infoRes.body.toString('utf8'));
-            const code = Number(info?.status?.code || info?.status || 0);
-            const pct = Math.max(15, Math.min(92, Math.round(Number(info.progress) || 0)));
+          const batches = partitionUploadBatches(
+            multipartFiles,
+            Math.max(1, Number(payload.uploadBatchFiles) || 4),
+            Math.max(256 * 1024, Number(payload.uploadBatchBytes) || (12 * 1024 * 1024))
+          );
+          let uploadedCount = 0;
 
-            if (code === NODEODM_STATUS.COMPLETED) {
-              emitProgress({
-                status: 'downloading',
-                statusCode: code,
-                progress: 94,
-                stage: 'NodeODM processing complete — downloading GeoTIFF Orthomosaic & DSM/DTM...'
-              });
-              break;
-            } else if (code === NODEODM_STATUS.FAILED) {
-              throw new Error(info?.status?.errorMessage || 'NodeODM processing failed');
-            } else if (code === NODEODM_STATUS.CANCELED) {
+          for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+            if (cancelRequestedIds.has(jobId) || cancelRequestedIds.has(remoteTaskUuid)) {
+              await cancelNodeOdmTask(remoteTaskUuid, { nodeodmUrl, token });
               emitProgress({
                 status: 'canceled',
-                statusCode: code,
-                stage: 'NodeODM task canceled'
+                statusCode: NODEODM_STATUS.CANCELED,
+                stage: 'NodeODM upload canceled by pilot'
               });
               return { success: false, canceled: true, taskUuid: remoteTaskUuid, job: { ...activeJob } };
-            } else {
-              emitProgress({
-                status: code === NODEODM_STATUS.QUEUED ? 'queued' : 'running',
-                statusCode: code,
-                progress: pct,
-                stage: code === NODEODM_STATUS.QUEUED
-                  ? `NodeODM queued (${pct}%)...`
-                  : `NodeODM processing SfM / MVS / Ortho (${pct}%)...`
-              });
             }
+
+            const batch = batches[bIdx];
+            const uploadPct = 10 + Math.round((uploadedCount / Math.max(1, totalFiles)) * 14);
+            const nextEnd = Math.min(totalFiles, uploadedCount + batch.length);
+            emitProgress({
+              taskUuid: remoteTaskUuid,
+              status: 'queued',
+              statusCode: NODEODM_STATUS.QUEUED,
+              progress: uploadPct,
+              stage: `Uploading files ${uploadedCount + 1}–${nextEnd} of ${totalFiles} to NodeODM...`
+            });
+
+            const uploadUrl = appendTokenQuery(`${nodeodmUrl}/task/new/upload/${encodeURIComponent(remoteTaskUuid)}`, token);
+            let upRes = null;
+            let lastUpErr = null;
+            for (let upTry = 0; upTry < 3; upTry++) {
+              try {
+                upRes = await httpUploadMultipartStream(uploadUrl, {}, batch, {
+                  method: 'POST',
+                  timeoutMs: uploadTimeoutMs
+                });
+                lastUpErr = null;
+                break;
+              } catch (upErr) {
+                lastUpErr = upErr;
+                if (!isTransientSocketError(upErr) || upTry === 2) throw upErr;
+                await new Promise(r => setTimeout(r, 600 * (upTry + 1)));
+              }
+            }
+            if (lastUpErr) throw lastUpErr;
+            if (upRes.statusCode < 200 || upRes.statusCode >= 300) {
+              let errDetail = `HTTP ${upRes.statusCode}`;
+              try {
+                const errJson = JSON.parse(upRes.body.toString('utf8'));
+                if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
+              } catch (_) {}
+              throw new Error(`NodeODM /task/new/upload failed (${errDetail})`);
+            }
+            uploadedCount = nextEnd;
           }
 
-          attempts++;
-          await new Promise(r => setTimeout(r, pollIntervalMs));
-        }
+          emitProgress({
+            taskUuid: remoteTaskUuid,
+            status: 'queued',
+            statusCode: NODEODM_STATUS.QUEUED,
+            progress: 25,
+            stage: `Committing NodeODM task ${remoteTaskUuid.slice(0, 8)} (${totalFiles} files uploaded)...`
+          });
 
-        // Download finished GeoTIFF deliverables
-        const assetList = [
-          { key: 'orthophoto', remote: 'orthophoto.tif', local: 'orthophoto.tif' },
-          { key: 'dsm', remote: 'dsm.tif', local: 'dsm.tif' },
-          { key: 'dtm', remote: 'dtm.tif', local: 'dtm.tif' }
-        ];
-        for (const item of assetList) {
+          const commitUrl = appendTokenQuery(`${nodeodmUrl}/task/new/commit/${encodeURIComponent(remoteTaskUuid)}`, token);
+          const commitRes = await httpRequestBuffer(commitUrl, {
+            method: 'POST',
+            timeoutMs: 30000
+          });
+          if (commitRes.statusCode < 200 || commitRes.statusCode >= 300) {
+            let errDetail = `HTTP ${commitRes.statusCode}`;
+            try {
+              const errJson = JSON.parse(commitRes.body.toString('utf8'));
+              if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
+            } catch (_) {}
+            throw new Error(`NodeODM /task/new/commit failed (${errDetail})`);
+          }
+        } else if (initRes.statusCode === 404 || initRes.statusCode === 405 || initRes.statusCode === 501) {
+          // Older NodeODM or minimal server: stream directly to POST /task/new without buffering in RAM
+          const submitUrl = appendTokenQuery(`${nodeodmUrl}/task/new`, token);
+          emitProgress({ progress: 12, stage: `Streaming ${totalFiles} file(s) to NodeODM (${nodeodmUrl}/task/new)...` });
+          const createRes = await httpUploadMultipartStream(submitUrl, taskFields, multipartFiles, {
+            method: 'POST',
+            timeoutMs: Math.max(uploadTimeoutMs, 300000)
+          });
+          if (createRes.statusCode < 200 || createRes.statusCode >= 300) {
+            let errDetail = `HTTP ${createRes.statusCode}`;
+            try {
+              const errJson = JSON.parse(createRes.body.toString('utf8'));
+              if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
+            } catch (_) {}
+            throw new Error(`NodeODM /task/new failed (${errDetail})`);
+          }
+          const parsed = JSON.parse(createRes.body.toString('utf8'));
+          if (!parsed.uuid) {
+            throw new Error(parsed.error || 'NodeODM /task/new response missing task uuid');
+          }
+          remoteTaskUuid = String(parsed.uuid);
+        } else {
+          let errDetail = `HTTP ${initRes.statusCode}`;
           try {
-            const dlUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(remoteTaskUuid)}/download/${item.remote}`, token);
-            const dlRes = await httpRequestBuffer(dlUrl, { method: 'GET', timeoutMs: 60000 });
-            if (dlRes.statusCode >= 200 && dlRes.statusCode < 300 && dlRes.body && dlRes.body.length > 16) {
-              const destPath = path.join(outDir, item.local);
-              fs.writeFileSync(destPath, dlRes.body);
-              downloadedFiles[item.key] = destPath;
-            }
+            const errJson = JSON.parse(initRes.body.toString('utf8'));
+            if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
           } catch (_) {}
+          throw new Error(`NodeODM /task/new/init failed (${errDetail})`);
+        }
+      }
+
+      emitProgress({
+        taskUuid: remoteTaskUuid,
+        status: 'running',
+        statusCode: NODEODM_STATUS.RUNNING,
+        progress: usedChunkedApi ? 26 : 15,
+        stage: `NodeODM task ${remoteTaskUuid.slice(0, 8)} queued & running...`
+      });
+
+      // Monitor /task/:uuid/info until terminal state with transient socket retry resilience
+      let attempts = 0;
+      let consecutivePollErrors = 0;
+      let lastKnownPct = usedChunkedApi ? 26 : 15;
+      while (attempts < maxPollAttempts) {
+        if (cancelRequestedIds.has(jobId) || cancelRequestedIds.has(remoteTaskUuid)) {
+          await cancelNodeOdmTask(remoteTaskUuid, { nodeodmUrl, token });
+          emitProgress({
+            status: 'canceled',
+            statusCode: NODEODM_STATUS.CANCELED,
+            stage: 'NodeODM task canceled by pilot'
+          });
+          return { success: false, canceled: true, taskUuid: remoteTaskUuid, job: { ...activeJob } };
         }
 
-        liveModeSucceeded = true;
-      } else {
-        liveError = `NodeODM returned HTTP ${createRes.statusCode}`;
+        const infoUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(remoteTaskUuid)}/info`, token);
+        let infoRes = null;
+        try {
+          infoRes = await httpRequestBuffer(infoUrl, { method: 'GET', timeoutMs: 20000 });
+          consecutivePollErrors = 0;
+        } catch (pollErr) {
+          if (isTransientSocketError(pollErr) && consecutivePollErrors < maxConsecutivePollErrors) {
+            consecutivePollErrors++;
+            const retryWaitMs = Math.min(10000, pollIntervalMs * Math.min(4, consecutivePollErrors));
+            emitProgress({
+              status: 'running',
+              statusCode: NODEODM_STATUS.RUNNING,
+              progress: lastKnownPct,
+              stage: `NodeODM busy (${pollErr.message || 'socket reset'}) — retrying status (${consecutivePollErrors}/${maxConsecutivePollErrors})...`
+            });
+            attempts++;
+            await new Promise(r => setTimeout(r, retryWaitMs));
+            continue;
+          }
+          throw pollErr;
+        }
+
+        if (infoRes.statusCode >= 200 && infoRes.statusCode < 300) {
+          const info = JSON.parse(infoRes.body.toString('utf8'));
+          const code = Number(info?.status?.code || info?.status || 0);
+          const pct = Math.max(15, Math.min(92, Math.round(Number(info.progress) || 0)));
+          lastKnownPct = pct;
+
+          if (code === NODEODM_STATUS.COMPLETED) {
+            emitProgress({
+              status: 'downloading',
+              statusCode: code,
+              progress: 94,
+              stage: 'NodeODM processing complete — downloading GeoTIFF Orthomosaic & DSM/DTM...'
+            });
+            break;
+          } else if (code === NODEODM_STATUS.FAILED) {
+            throw new Error(info?.status?.errorMessage || 'NodeODM processing failed');
+          } else if (code === NODEODM_STATUS.CANCELED) {
+            emitProgress({
+              status: 'canceled',
+              statusCode: code,
+              stage: 'NodeODM task canceled'
+            });
+            return { success: false, canceled: true, taskUuid: remoteTaskUuid, job: { ...activeJob } };
+          } else {
+            emitProgress({
+              status: code === NODEODM_STATUS.QUEUED ? 'queued' : 'running',
+              statusCode: code,
+              progress: pct,
+              stage: code === NODEODM_STATUS.QUEUED
+                ? `NodeODM queued (${pct}%)...`
+                : `NodeODM processing SfM / MVS / Ortho (${pct}%)...`
+            });
+          }
+        }
+
+        attempts++;
+        await new Promise(r => setTimeout(r, pollIntervalMs));
       }
+
+      // Stream finished GeoTIFF deliverables directly to disk, validating TIFF magic bytes.
+      // Live NodeODM 2.x/ODX returns {"error":"Invalid asset"} for direct .tif URLs and packages
+      // deliverables inside /download/all.zip, so fall back to all.zip extraction when needed.
+      const assetList = [
+        { key: 'orthophoto', remote: 'orthophoto.tif', local: 'orthophoto.tif' },
+        { key: 'dsm', remote: 'dsm.tif', local: 'dsm.tif' },
+        { key: 'dtm', remote: 'dtm.tif', local: 'dtm.tif' }
+      ];
+      for (const item of assetList) {
+        try {
+          const dlUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(remoteTaskUuid)}/download/${item.remote}`, token);
+          const destPath = path.join(outDir, item.local);
+          const dlRes = await httpDownloadToFile(dlUrl, destPath, { timeoutMs: 300000 });
+          if (dlRes.ok && isValidTiffFile(destPath)) {
+            downloadedFiles[item.key] = destPath;
+          } else if (fs.existsSync(destPath) && !isValidTiffFile(destPath)) {
+            try { fs.unlinkSync(destPath); } catch (_) {}
+          }
+        } catch (_) {}
+      }
+
+      if (!downloadedFiles.orthophoto || !downloadedFiles.dsm) {
+        try {
+          emitProgress({
+            status: 'downloading',
+            statusCode: NODEODM_STATUS.COMPLETED,
+            progress: 96,
+            stage: 'Downloading NodeODM all.zip bundle & extracting GeoTIFFs...'
+          });
+          const zipUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(remoteTaskUuid)}/download/all.zip`, token);
+          const zipPath = path.join(outDir, 'all.zip');
+          const zipRes = await httpDownloadToFile(zipUrl, zipPath, { timeoutMs: 600000 });
+          if (zipRes.ok && fs.existsSync(zipPath)) {
+            downloadedFiles.allZip = zipPath;
+            const extracted = extractGeoTiffsFromAllZip(zipPath, outDir);
+            if (extracted.orthophoto) downloadedFiles.orthophoto = extracted.orthophoto;
+            if (extracted.dsm) downloadedFiles.dsm = extracted.dsm;
+            if (extracted.dtm) downloadedFiles.dtm = extracted.dtm;
+            if (extracted.preview) downloadedFiles.preview = extracted.preview;
+            if (extracted.report) downloadedFiles.report = extracted.report;
+            if (extracted.stats) downloadedFiles.stats = extracted.stats;
+            if (extracted.glb) downloadedFiles.glb = extracted.glb;
+            if (extracted.glbWebGl) downloadedFiles.glbWebGl = extracted.glbWebGl;
+            if (extracted.pointCloudLaz) downloadedFiles.pointCloudLaz = extracted.pointCloudLaz;
+            if (extracted.pointCloudPreview) downloadedFiles.pointCloudPreview = extracted.pointCloudPreview;
+            if (extracted.pointCloudMeta) pointCloudMeta = extracted.pointCloudMeta;
+            if (extracted.obstacleHeightStats) extractedObstacleStats = extracted.obstacleHeightStats;
+          }
+        } catch (_) {}
+      }
+
+      liveModeSucceeded = true;
     } catch (err) {
       liveError = err.message || 'NodeODM connection failed';
-      if (payload.allowSimulationFallback === false) {
-        emitProgress({ status: 'failed', statusCode: NODEODM_STATUS.FAILED, error: liveError, stage: `Failed: ${liveError}` });
-        throw err;
+      const canFallback = isUnreachableNetworkError(err) && payload.allowSimulationFallback !== false;
+      if (!canFallback) {
+        emitProgress({
+          status: 'failed',
+          statusCode: NODEODM_STATUS.FAILED,
+          error: liveError,
+          stage: `❌ NodeODM failed: ${liveError}`
+        });
+        if (payload.allowSimulationFallback === false) {
+          throw err;
+        }
+        return {
+          success: false,
+          mode: 'live',
+          error: liveError,
+          taskUuid: remoteTaskUuid,
+          missionUuid: inputs.missionUuid,
+          nodeodmUrl,
+          job: { ...activeJob }
+        };
       }
     }
   }
@@ -1117,21 +2038,25 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
   }
   downloadedFiles.preview = previewPath;
 
-  // Inspect GeoTIFF headers to extract exact georeferenced bounds and elevation statistics
-  const orthoMeta = downloadedFiles.orthophoto && fs.existsSync(downloadedFiles.orthophoto)
-    ? inspectGeoTiffHeader(fs.readFileSync(downloadedFiles.orthophoto))
-    : null;
-  const dsmMeta = downloadedFiles.dsm && fs.existsSync(downloadedFiles.dsm)
-    ? inspectGeoTiffHeader(fs.readFileSync(downloadedFiles.dsm))
-    : null;
-  const dtmMeta = downloadedFiles.dtm && fs.existsSync(downloadedFiles.dtm)
-    ? inspectGeoTiffHeader(fs.readFileSync(downloadedFiles.dtm))
-    : null;
+  // Inspect GeoTIFF headers safely (without OOM on large rasters)
+  const orthoMeta = inspectGeoTiffFile(downloadedFiles.orthophoto);
+  const dsmMeta = inspectGeoTiffFile(downloadedFiles.dsm);
+  const dtmMeta = inspectGeoTiffFile(downloadedFiles.dtm);
+  const qualityReport = parseOdmStatsFile(downloadedFiles.stats);
+  const obstacleHeightStats = extractedObstacleStats || computeObstacleHeightStats(dsmMeta, dtmMeta);
 
   const finalBounds = orthoMeta?.bounds || dsmMeta?.bounds || dtmMeta?.bounds || geo.bounds;
   const encMission = encodeURIComponent(inputs.missionUuid);
   const ts = Date.now();
   const assetUrl = (name) => `${hostBase}/api/process/nodeodm/asset?missionUuid=${encMission}&asset=${encodeURIComponent(name)}&t=${ts}`;
+
+  const finalPreset = payload.preset || cfg.preset;
+  const finalTaskName = buildNodeOdmTaskName({
+    taskName: payload.taskName,
+    flightName: payload.flightName,
+    missionUuid: inputs.missionUuid,
+    preset: finalPreset
+  });
 
   const result = {
     success: true,
@@ -1139,12 +2064,18 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
     mode: liveModeSucceeded ? 'live' : 'simulated',
     liveFallbackReason: liveModeSucceeded ? null : (liveError || 'Simulation requested'),
     taskUuid: remoteTaskUuid,
+    taskName: finalTaskName,
+    flightName: cleanFlightDisplayName(payload.flightName, ''),
+    preset: finalPreset,
     missionUuid: inputs.missionUuid,
     nodeodmUrl,
     photoCount: inputs.cleanPhotos.length,
     hasGcpList: inputs.gcpObservationCount > 0,
     gcpObservationCount: inputs.gcpObservationCount,
     options: optionsArray,
+    lowMemoryTuning,
+    qualityReport,
+    obstacleHeightStats,
     bounds: finalBounds,
     boundsObj: Array.isArray(finalBounds) && finalBounds.length === 2 ? {
       south: finalBounds[0][0],
@@ -1175,6 +2106,43 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
         filename: 'gcp_list.txt',
         url: assetUrl('gcp_list.txt'),
         observationCount: inputs.gcpObservationCount
+      } : null,
+      report: (downloadedFiles.report && fs.existsSync(downloadedFiles.report)) ? {
+        filename: 'report.pdf',
+        url: assetUrl('report.pdf'),
+        fileBytes: fs.statSync(downloadedFiles.report).size
+      } : null,
+      stats: (downloadedFiles.stats && fs.existsSync(downloadedFiles.stats)) ? {
+        filename: 'odm_stats.json',
+        url: assetUrl('odm_stats.json')
+      } : null,
+      glb: (downloadedFiles.glb && fs.existsSync(downloadedFiles.glb)) ? {
+        filename: 'textured_model.glb',
+        url: assetUrl('textured_model.glb'),
+        fileBytes: fs.statSync(downloadedFiles.glb).size
+      } : null,
+      glbWebGl: (downloadedFiles.glbWebGl && fs.existsSync(downloadedFiles.glbWebGl)) ? {
+        filename: 'textured_model_webgl.glb',
+        url: assetUrl('textured_model_webgl.glb'),
+        fileBytes: fs.statSync(downloadedFiles.glbWebGl).size
+      } : null,
+      pointCloudLaz: (downloadedFiles.pointCloudLaz && fs.existsSync(downloadedFiles.pointCloudLaz)) ? {
+        filename: 'pointcloud.laz',
+        url: assetUrl('pointcloud.laz'),
+        fileBytes: fs.statSync(downloadedFiles.pointCloudLaz).size
+      } : null,
+      pointCloudPreview: (downloadedFiles.pointCloudPreview && fs.existsSync(downloadedFiles.pointCloudPreview)) ? {
+        filename: 'pointcloud_preview.ply',
+        url: assetUrl('pointcloud_preview.ply'),
+        fileBytes: fs.statSync(downloadedFiles.pointCloudPreview).size,
+        pointCount: pointCloudMeta?.pointCount || null,
+        originalPointCount: pointCloudMeta?.originalPointCount || null,
+        hasClassification: Boolean(pointCloudMeta?.hasClassification)
+      } : null,
+      allZip: (downloadedFiles.allZip && fs.existsSync(downloadedFiles.allZip)) ? {
+        filename: 'all.zip',
+        url: assetUrl('all.zip'),
+        fileBytes: fs.statSync(downloadedFiles.allZip).size
       } : null
     },
     timestamp: new Date().toISOString()
@@ -1202,7 +2170,82 @@ async function submitNodeOdmTask(payload = {}, onProgress = null) {
     result
   });
 
+  // Optional auto-clean from NodeODM disk after deliverables are saved locally
+  if (payload.autoCleanNodeOdm === true && liveModeSucceeded && remoteTaskUuid && !String(remoteTaskUuid).startsWith('sim-')) {
+    try {
+      const rem = await removeNodeOdmTask(remoteTaskUuid, { nodeodmUrl, token });
+      result.nodeodmCleaned = Boolean(rem && rem.success);
+    } catch (_) {}
+  }
+
   return result;
+}
+
+/**
+ * Reprocess an existing NodeODM task UUID with new preset/options without re-uploading photos.
+ */
+async function restartNodeOdmTask(payload = {}, onProgress = null) {
+  const targetUuid = String(payload.taskUuid || payload.uuid || payload.restartTaskUuid || activeJob.taskUuid || '').trim();
+  if (!targetUuid || targetUuid.startsWith('sim-')) {
+    return { success: false, error: 'No live NodeODM task UUID available to reprocess.' };
+  }
+  return submitNodeOdmTask({
+    ...payload,
+    restartTaskUuid: targetUuid,
+    allowSimulationFallback: false
+  }, onProgress);
+}
+
+/**
+ * Remove a task from NodeODM (POST /task/remove) to immediately free container disk space.
+ */
+async function removeNodeOdmTask(taskUuid, options = {}) {
+  const targetUuid = String(taskUuid || options.taskUuid || options.uuid || '').trim();
+  if (!targetUuid || targetUuid.startsWith('sim-')) {
+    return { success: false, error: 'No live NodeODM task UUID specified for removal.' };
+  }
+
+  const cfg = getNodeOdmConfig(options);
+  const nodeodmUrl = normalizeNodeOdmUrl(options.nodeodmUrl || cfg.nodeodmUrl);
+  const token = options.token !== undefined ? String(options.token).trim() : cfg.token;
+  const removeUrl = appendTokenQuery(`${nodeodmUrl}/task/remove`, token);
+  const bodyStr = JSON.stringify({ uuid: targetUuid });
+
+  const res = await httpRequestBuffer(removeUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(bodyStr))
+    },
+    body: bodyStr,
+    timeoutMs: 12000
+  });
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    let errDetail = `HTTP ${res.statusCode}`;
+    try {
+      const errJson = JSON.parse(res.body.toString('utf8'));
+      if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
+    } catch (_) {}
+    return { success: false, taskUuid: targetUuid, error: `NodeODM /task/remove failed (${errDetail})` };
+  }
+  return { success: true, taskUuid: targetUuid };
+}
+
+/**
+ * List tasks currently retained on NodeODM (GET /task/list).
+ */
+async function listNodeOdmTasks(options = {}) {
+  const cfg = getNodeOdmConfig(options);
+  const nodeodmUrl = normalizeNodeOdmUrl(options.nodeodmUrl || cfg.nodeodmUrl);
+  const token = options.token !== undefined ? String(options.token).trim() : cfg.token;
+  const listUrl = appendTokenQuery(`${nodeodmUrl}/task/list`, token);
+  const res = await httpRequestBuffer(listUrl, { method: 'GET', timeoutMs: 8000 });
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    return { success: false, tasks: [], error: `NodeODM /task/list returned HTTP ${res.statusCode}` };
+  }
+  const parsed = JSON.parse(res.body.toString('utf8'));
+  return { success: true, tasks: Array.isArray(parsed) ? parsed : [] };
 }
 
 /**
@@ -1256,7 +2299,21 @@ function getMissionNodeOdmManifest(missionUuid, archivesRootDir = DEFAULT_ARCHIV
 }
 
 function resolveNodeOdmAssetPath(missionUuid, assetName, archivesRootDir = DEFAULT_ARCHIVES_DIR) {
-  const allowed = new Set(['orthophoto.tif', 'dsm.tif', 'dtm.tif', 'orthophoto_preview.png', 'gcp_list.txt', 'nodeodm_manifest.json']);
+  const allowed = new Set([
+    'orthophoto.tif',
+    'dsm.tif',
+    'dtm.tif',
+    'orthophoto_preview.png',
+    'gcp_list.txt',
+    'nodeodm_manifest.json',
+    'report.pdf',
+    'odm_stats.json',
+    'textured_model.glb',
+    'textured_model_webgl.glb',
+    'pointcloud.laz',
+    'pointcloud_preview.ply',
+    'all.zip'
+  ]);
   const cleanAsset = path.basename(String(assetName || ''));
   if (!allowed.has(cleanAsset) || !missionUuid) return null;
   const safeMission = String(missionUuid).replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -1265,6 +2322,1004 @@ function resolveNodeOdmAssetPath(missionUuid, assetName, archivesRootDir = DEFAU
 }
 
 function getActiveNodeOdmJob() {
+  return { ...activeJob };
+}
+
+/**
+ * Verify a file starts with valid TIFF 6.0 / BigTIFF magic bytes (II 42/43 or MM 42/43).
+ */
+function isValidTiffFile(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return false;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 16) return false;
+    const fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(4);
+    try {
+      fs.readSync(fd, hdr, 0, 4, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const le = hdr[0] === 0x49 && hdr[1] === 0x49 && (hdr[2] === 0x2a || hdr[2] === 0x2b) && hdr[3] === 0x00;
+    const be = hdr[0] === 0x4d && hdr[1] === 0x4d && hdr[2] === 0x00 && (hdr[3] === 0x2a || hdr[3] === 0x2b);
+    return le || be;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Parse OpenDroneMap odm_report/stats.json into a normalized Photogrammetry QA Scorecard summary.
+ */
+function parseOdmStatsFile(statsPath) {
+  if (!statsPath || !fs.existsSync(statsPath)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+    if (!raw || typeof raw !== 'object') return null;
+
+    const reconStats = raw.reconstruction_statistics || {};
+    const pointStats = raw.point_cloud_statistics || {};
+    const odmStats = raw.odm_processing_statistics || {};
+    const gpsStats = raw.gps_errors || raw.gcp_errors || {};
+
+    const totalImages = Number(reconStats.components ? raw.input_images : (raw.input_images ?? reconStats.total_images ?? odmStats.images_count)) || 0;
+    const reconstructedImages = Number(reconStats.reconstructed_points_count !== undefined
+      ? (reconStats.reconstructed_images_count ?? reconStats.reconstructed_shots ?? totalImages)
+      : (raw.reconstructed_images ?? reconStats.reconstructed_images_count ?? odmStats.reconstructed_images)) || 0;
+    const avgGsdCm = Number(odmStats.average_gsd ?? raw.average_gsd ?? reconStats.average_gsd);
+    const areaSqm = Number(odmStats.area ?? raw.area ?? reconStats.area);
+    const pointCount = Number(
+      pointStats?.stats?.statistic?.[0]?.count
+      ?? pointStats.point_count
+      ?? raw.point_count
+      ?? reconStats.reconstructed_points_count
+    );
+    const reprojPx = Number(
+      reconStats.reprojection_error_pixels
+      ?? reconStats.average_reprojection_error
+      ?? raw.reprojection_error_pixels
+    );
+    const gpsErrM = Number(
+      gpsStats.ce90
+      ?? gpsStats.average_error
+      ?? raw.gps_error_meters
+    );
+    const hasGcp = Boolean(raw.gcp_errors || (Array.isArray(raw.gcps) && raw.gcps.length > 0));
+    const georeferencing = hasGcp
+      ? 'GCP'
+      : (raw.georeferencing || (Number.isFinite(gpsErrM) || raw.gps_errors ? 'GPS' : 'GPS'));
+
+    const alignmentPct = (totalImages > 0 && reconstructedImages > 0)
+      ? Math.min(100, Math.round((reconstructedImages / totalImages) * 1000) / 10)
+      : null;
+
+    return {
+      averageGsdCm: Number.isFinite(avgGsdCm) && avgGsdCm > 0 ? Math.round(avgGsdCm * 100) / 100 : null,
+      areaSqm: Number.isFinite(areaSqm) && areaSqm > 0 ? Math.round(areaSqm * 100) / 100 : null,
+      pointCount: Number.isFinite(pointCount) && pointCount > 0 ? Math.round(pointCount) : null,
+      reconstructedImages: reconstructedImages > 0 ? reconstructedImages : null,
+      totalImages: totalImages > 0 ? totalImages : null,
+      alignmentPct,
+      reprojectionErrorPx: Number.isFinite(reprojPx) && reprojPx >= 0 ? Math.round(reprojPx * 100) / 100 : null,
+      gpsErrorMeters: Number.isFinite(gpsErrM) && gpsErrM >= 0 ? Math.round(gpsErrM * 100) / 100 : null,
+      georeferencing: String(georeferencing || 'GPS')
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Fallback DSM - DTM obstacle/canopy height summary from GeoTIFF min/max elevation metadata
+ * when pixel-wise raster subtraction is unavailable.
+ */
+function computeObstacleHeightStats(dsmMeta, dtmMeta) {
+  if (!dsmMeta || !dtmMeta) return null;
+  const dsmMax = Number(dsmMeta.maxElev);
+  const dtmMax = Number(dtmMeta.maxElev);
+  const dsmMin = Number(dsmMeta.minElev);
+  const dtmMin = Number(dtmMeta.minElev);
+  if (!Number.isFinite(dsmMax) || !Number.isFinite(dtmMax)) return null;
+  const maxDiff = Math.max(0, Math.round((dsmMax - dtmMax) * 100) / 100);
+  const minDiff = (Number.isFinite(dsmMin) && Number.isFinite(dtmMin))
+    ? Math.max(0, Math.round((dsmMin - dtmMin) * 100) / 100)
+    : 0;
+  return {
+    source: 'metadata-bounds',
+    maxObstacleHeightM: maxDiff,
+    p95ObstacleHeightM: maxDiff,
+    meanObstacleHeightM: Math.round(((maxDiff + minDiff) / 2) * 100) / 100
+  };
+}
+
+/**
+ * Downscale any oversized embedded textures (> maxTexDim, e.g. 24576x24576 atlases from ODM)
+ * inside a binary glTF 2.0 (.glb) into a WebGL-safe textured_model_webgl.glb (<= 4096px JPEG Q=88)
+ * so WebGL MAX_TEXTURE_SIZE never rejects the texture and renders black.
+ */
+function buildWebGlOptimizedGlb(srcGlbPath, destGlbPath, maxTexDim = 4096) {
+  if (!srcGlbPath || !fs.existsSync(srcGlbPath) || !destGlbPath) {
+    return { success: false, error: 'Source .glb file not found' };
+  }
+  const safeMax = Math.max(512, Math.min(8192, Number(maxTexDim) || 4096));
+  const pyScript = [
+    'import io, json, os, struct, sys',
+    'from PIL import Image',
+    'Image.MAX_IMAGE_PIXELS = None',
+    'src_path, dest_path, max_dim = sys.argv[1], sys.argv[2], int(sys.argv[3])',
+    'with open(src_path, "rb") as f:',
+    '  hdr = f.read(12)',
+    '  if len(hdr) < 12:',
+    '    print(json.dumps({"success": False, "error": "Truncated GLB header"}))',
+    '    sys.exit(0)',
+    '  magic, ver, _ = struct.unpack("<III", hdr)',
+    '  if magic != 0x46546c67 or ver != 2:',
+    '    print(json.dumps({"success": False, "error": "Invalid GLB 2.0 magic"}))',
+    '    sys.exit(0)',
+    '  clen, ctype = struct.unpack("<II", f.read(8))',
+    '  if ctype != 0x4e4f534a:',
+    '    print(json.dumps({"success": False, "error": "Missing JSON chunk"}))',
+    '    sys.exit(0)',
+    '  gltf = json.loads(f.read(clen).decode("utf-8"))',
+    '  bin_hdr = f.read(8)',
+    '  if len(bin_hdr) < 8:',
+    '    print(json.dumps({"success": False, "error": "Missing BIN chunk"}))',
+    '    sys.exit(0)',
+    '  blen, btype = struct.unpack("<II", bin_hdr)',
+    '  bin_data = f.read(blen)',
+    'img_bv_map = {}',
+    'for idx, im in enumerate(gltf.get("images", [])):',
+    '  if "bufferView" in im:',
+    '    img_bv_map[im["bufferView"]] = idx',
+    'new_bin = bytearray()',
+    'resized_count = 0',
+    'for bv_idx, bv in enumerate(gltf.get("bufferViews", [])):',
+    '  off = bv.get("byteOffset", 0)',
+    '  ln = bv["byteLength"]',
+    '  chunk = bin_data[off:off + ln]',
+    '  if bv_idx in img_bv_map:',
+    '    try:',
+    '      pil = Image.open(io.BytesIO(chunk))',
+    '      w, h = pil.size',
+    '      if w > max_dim or h > max_dim:',
+    '        scale = min(max_dim / float(w), max_dim / float(h))',
+    '        nw, nh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))',
+    '        pil = pil.convert("RGB").resize((nw, nh), Image.Resampling.LANCZOS if hasattr(Image, "Resampling") else Image.LANCZOS)',
+    '        buf = io.BytesIO()',
+    '        pil.save(buf, format="JPEG", quality=88, optimize=True)',
+    '        chunk = buf.getvalue()',
+    '        gltf["images"][img_bv_map[bv_idx]]["mimeType"] = "image/jpeg"',
+    '        resized_count += 1',
+    '    except Exception:',
+    '      pass',
+    '  while len(new_bin) % 4 != 0:',
+    '    new_bin.append(0)',
+    '  bv["byteOffset"] = len(new_bin)',
+    '  bv["byteLength"] = len(chunk)',
+    '  new_bin.extend(chunk)',
+    'while len(new_bin) % 4 != 0:',
+    '  new_bin.append(0)',
+    'if gltf.get("buffers"):',
+    '  gltf["buffers"][0]["byteLength"] = len(new_bin)',
+    'json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")',
+    'while len(json_bytes) % 4 != 0:',
+    '  json_bytes += b" "',
+    'total_len = 12 + 8 + len(json_bytes) + 8 + len(new_bin)',
+    'with open(dest_path, "wb") as out:',
+    '  out.write(struct.pack("<III", 0x46546c67, 2, total_len))',
+    '  out.write(struct.pack("<II", len(json_bytes), 0x4e4f534a))',
+    '  out.write(json_bytes)',
+    '  out.write(struct.pack("<II", len(new_bin), 0x004e4942))',
+    '  out.write(new_bin)',
+    'print(json.dumps({"success": True, "resizedCount": resized_count, "origBytes": os.path.getsize(src_path), "fileBytes": os.path.getsize(dest_path)}))'
+  ].join('\n');
+
+  const pyCandidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
+  let lastErr = 'Python Pillow GLB optimizer unavailable';
+  for (const pyBin of pyCandidates) {
+    try {
+      const stdout = execFileSync(pyBin, ['-c', pyScript, srcGlbPath, destGlbPath, String(safeMax)], {
+        encoding: 'utf8',
+        timeout: 180000,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      const parsed = JSON.parse(String(stdout || '').trim());
+      if (parsed && parsed.success) return parsed;
+      if (parsed && parsed.error) lastErr = parsed.error;
+    } catch (err) {
+      const stderr = String(err?.stderr || err?.message || '').trim();
+      if (stderr) lastErr = stderr.split(/\r?\n/).slice(-1)[0];
+    }
+  }
+  return { success: false, error: lastErr };
+}
+
+/**
+ * Prepare a WebGL-safe textured_model_webgl.glb on demand for an existing mission archive.
+ */
+function prepareNodeOdmWebGlGlb(payload = {}) {
+  const archivesRootDir = payload.archivesRootDir || DEFAULT_ARCHIVES_DIR;
+  const missionUuid = String(payload.missionUuid || activeJob.missionUuid || '').trim();
+  const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
+  const maxTexDim = Math.max(512, Math.min(8192, Number(payload.maxTexDim) || 4096));
+  if (!missionUuid) {
+    return { success: false, error: 'missionUuid is required to prepare WebGL .glb' };
+  }
+  const safeMission = missionUuid.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const outDir = path.join(archivesRootDir, safeMission, 'nodeodm');
+  const srcGlb = path.join(outDir, 'textured_model.glb');
+  const destGlb = path.join(outDir, 'textured_model_webgl.glb');
+  if (!fs.existsSync(srcGlb)) {
+    return { success: false, error: 'No textured_model.glb found in local NodeODM archive.' };
+  }
+  const opt = buildWebGlOptimizedGlb(srcGlb, destGlb, maxTexDim);
+  if (!opt.success || !fs.existsSync(destGlb)) {
+    return { success: false, error: opt.error || 'Failed to optimize GLB textures for WebGL' };
+  }
+  const encMission = encodeURIComponent(missionUuid);
+  const url = `${hostBase}/api/process/nodeodm/asset?missionUuid=${encMission}&asset=textured_model_webgl.glb&t=${Date.now()}`;
+  const glbWebGlAsset = {
+    filename: 'textured_model_webgl.glb',
+    url,
+    fileBytes: opt.fileBytes,
+    resizedCount: opt.resizedCount
+  };
+  const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const mObj = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      mObj.assets = mObj.assets || {};
+      mObj.assets.glbWebGl = glbWebGlAsset;
+      fs.writeFileSync(manifestPath, JSON.stringify(mObj, null, 2), 'utf8');
+    } catch (_) {}
+  }
+  return { success: true, glbWebGl: glbWebGlAsset, resizedCount: opt.resizedCount, origBytes: opt.origBytes, fileBytes: opt.fileBytes };
+}
+
+/**
+ * Convert an OpenDroneMap LAZ/LAS (via laspy+lazrs) or binary PLY point cloud into a compact,
+ * local-origin Three.js Y-up binary little-endian PLY (x, y, z, red, green, blue, classification)
+ * uniformly downsampled to maxPoints for smooth 60 FPS WebGL rendering.
+ */
+function buildWebGlPointCloudPly(srcPath, destPlyPath, maxPoints = 500000) {
+  if (!srcPath || !fs.existsSync(srcPath) || !destPlyPath) {
+    return { success: false, error: 'Source point cloud file not found' };
+  }
+  const safeMax = Math.max(1000, Math.min(2000000, Number(maxPoints) || 500000));
+  const pyScript = [
+    'import json, os, sys',
+    'import numpy as np',
+    'src_path, dest_path, max_pts = sys.argv[1], sys.argv[2], int(sys.argv[3])',
+    'ext = os.path.splitext(src_path)[1].lower()',
+    'xs = ys = zs = rs = gs = bs = cls = None',
+    'orig_count = 0',
+    'has_class = False',
+    'if ext in (".laz", ".las"):',
+    '  import laspy',
+    '  las = laspy.read(src_path)',
+    '  orig_count = int(len(las.points))',
+    '  if orig_count == 0:',
+    '    print(json.dumps({"success": False, "error": "Empty LAZ/LAS file"}))',
+    '    sys.exit(0)',
+    '  step = max(1, orig_count // max_pts)',
+    '  idx = np.arange(0, orig_count, step, dtype=np.int64)[:max_pts]',
+    '  xs = np.asarray(las.x[idx], dtype=np.float64)',
+    '  ys = np.asarray(las.y[idx], dtype=np.float64)',
+    '  zs = np.asarray(las.z[idx], dtype=np.float64)',
+    '  dims = set(las.point_format.dimension_names)',
+    '  if {"red", "green", "blue"}.issubset(dims):',
+    '    r_raw = np.asarray(las.red[idx], dtype=np.uint32)',
+    '    g_raw = np.asarray(las.green[idx], dtype=np.uint32)',
+    '    b_raw = np.asarray(las.blue[idx], dtype=np.uint32)',
+    '    max_c = int(max(r_raw.max(initial=0), g_raw.max(initial=0), b_raw.max(initial=0)))',
+    '    shift = 8 if max_c > 255 else 0',
+    '    rs = np.clip(r_raw >> shift, 0, 255).astype(np.uint8)',
+    '    gs = np.clip(g_raw >> shift, 0, 255).astype(np.uint8)',
+    '    bs = np.clip(b_raw >> shift, 0, 255).astype(np.uint8)',
+    '  else:',
+    '    rs = np.full(len(idx), 180, dtype=np.uint8)',
+    '    gs = np.full(len(idx), 215, dtype=np.uint8)',
+    '    bs = np.full(len(idx), 240, dtype=np.uint8)',
+    '  if "classification" in dims:',
+    '    cls = np.asarray(las.classification[idx], dtype=np.uint8)',
+    '    has_class = bool(np.any(cls != 0))',
+    '  else:',
+    '    cls = np.zeros(len(idx), dtype=np.uint8)',
+    'elif ext == ".ply":',
+    '  with open(src_path, "rb") as f:',
+    '    raw = f.read()',
+    '  marker = b"end_header\\n"',
+    '  m_idx = raw.find(marker)',
+    '  if m_idx == -1:',
+    '    marker = b"end_header\\r\\n"',
+    '    m_idx = raw.find(marker)',
+    '  if m_idx == -1:',
+    '    print(json.dumps({"success": False, "error": "Invalid PLY header"}))',
+    '    sys.exit(0)',
+    '  hdr = raw[:m_idx].decode("ascii", errors="ignore").splitlines()',
+    '  vcount = 0',
+    '  in_v = False',
+    '  tmap = {"char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1", "short": "<i2", "int16": "<i2", "ushort": "<u2", "uint16": "<u2", "int": "<i4", "int32": "<i4", "uint": "<u4", "uint32": "<u4", "float": "<f4", "float32": "<f4", "double": "<f8", "float64": "<f8"}',
+    '  fields = []',
+    '  for ln in hdr:',
+    '    p = ln.strip().split()',
+    '    if len(p) >= 3 and p[0] == "element":',
+    '      in_v = (p[1] == "vertex")',
+    '      if in_v: vcount = int(p[2])',
+    '    elif in_v and len(p) >= 3 and p[0] == "property" and p[1] in tmap:',
+    '      fields.append((p[2], tmap[p[1]]))',
+    '  dt = np.dtype(fields)',
+    '  arr = np.frombuffer(raw, dtype=dt, count=vcount, offset=m_idx + len(marker))',
+    '  orig_count = int(len(arr))',
+    '  step = max(1, orig_count // max_pts)',
+    '  sub = arr[::step][:max_pts]',
+    '  xs = sub["x"].astype(np.float64)',
+    '  ys = sub["y"].astype(np.float64)',
+    '  zs = sub["z"].astype(np.float64)',
+    '  names = set(sub.dtype.names or ())',
+    '  rs = sub["red"].astype(np.uint8) if "red" in names else np.full(len(sub), 180, dtype=np.uint8)',
+    '  gs = sub["green"].astype(np.uint8) if "green" in names else np.full(len(sub), 215, dtype=np.uint8)',
+    '  bs = sub["blue"].astype(np.uint8) if "blue" in names else np.full(len(sub), 240, dtype=np.uint8)',
+    '  if "classification" in names:',
+    '    cls = sub["classification"].astype(np.uint8)',
+    '    has_class = bool(np.any(cls != 0))',
+    '  else:',
+    '    cls = np.zeros(len(sub), dtype=np.uint8)',
+    'else:',
+    '  print(json.dumps({"success": False, "error": f"Unsupported point cloud extension: {ext}"}))',
+    '  sys.exit(0)',
+    'n = int(len(xs))',
+    'if n == 0:',
+    '  print(json.dumps({"success": False, "error": "No valid points"}))',
+    '  sys.exit(0)',
+    'cx = float(0.5 * (xs.min() + xs.max()))',
+    'cy = float(0.5 * (ys.min() + ys.max()))',
+    'min_z = float(np.percentile(zs, 1.0)) if n > 100 else float(zs.min())',
+    '# Convert geospatial Z-up (+X=East, +Y=North, +Z=Up) -> Three.js Y-up (+X=East, +Y=Up, -Z=North)',
+    'out_dt = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("red", "u1"), ("green", "u1"), ("blue", "u1"), ("classification", "u1")])',
+    'out_arr = np.empty(n, dtype=out_dt)',
+    'out_arr["x"] = (xs - cx).astype(np.float32)',
+    'out_arr["y"] = (zs - min_z).astype(np.float32)',
+    'out_arr["z"] = (-(ys - cy)).astype(np.float32)',
+    'out_arr["red"] = rs',
+    'out_arr["green"] = gs',
+    'out_arr["blue"] = bs',
+    'out_arr["classification"] = cls',
+    'header = (',
+    '  "ply\\n"',
+    '  "format binary_little_endian 1.0\\n"',
+    '  f"element vertex {n}\\n"',
+    '  "property float x\\n"',
+    '  "property float y\\n"',
+    '  "property float z\\n"',
+    '  "property uchar red\\n"',
+    '  "property uchar green\\n"',
+    '  "property uchar blue\\n"',
+    '  "property uchar classification\\n"',
+    '  "end_header\\n"',
+    ').encode("ascii")',
+    'with open(dest_path, "wb") as f:',
+    '  f.write(header)',
+    '  f.write(out_arr.tobytes())',
+    'print(json.dumps({"success": True, "pointCount": n, "originalPointCount": orig_count, "hasClassification": has_class, "fileBytes": os.path.getsize(dest_path)}))'
+  ].join('\n');
+
+  const pyCandidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
+  let lastErr = 'Python laspy/numpy converter unavailable';
+  for (const pyBin of pyCandidates) {
+    try {
+      const stdout = execFileSync(pyBin, ['-c', pyScript, srcPath, destPlyPath, String(safeMax)], {
+        encoding: 'utf8',
+        timeout: 120000,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      const parsed = JSON.parse(String(stdout || '').trim());
+      if (parsed && parsed.success) return parsed;
+      if (parsed && parsed.error) lastErr = parsed.error;
+    } catch (err) {
+      const stderr = String(err?.stderr || err?.message || '').trim();
+      if (stderr) lastErr = stderr.split(/\r?\n/).slice(-1)[0];
+    }
+  }
+  return { success: false, error: lastErr };
+}
+
+/**
+ * Prepare (extract + downsample) a WebGL-ready pointcloud_preview.ply on demand for an existing
+ * completed NodeODM mission archive (from pointcloud.laz or all.zip) without reprocessing.
+ */
+function prepareNodeOdmPointCloud(payload = {}) {
+  const archivesRootDir = payload.archivesRootDir || DEFAULT_ARCHIVES_DIR;
+  const missionUuid = String(payload.missionUuid || activeJob.missionUuid || '').trim();
+  const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
+  const maxPoints = Math.max(10000, Math.min(2000000, Number(payload.maxPoints) || 500000));
+  if (!missionUuid) {
+    return { success: false, error: 'missionUuid is required to prepare NodeODM point cloud.' };
+  }
+  const safeMission = missionUuid.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const outDir = path.join(archivesRootDir, safeMission, 'nodeodm');
+  if (!fs.existsSync(outDir)) {
+    return { success: false, error: 'No local NodeODM deliverables folder found for this mission.' };
+  }
+
+  const lazPath = path.join(outDir, 'pointcloud.laz');
+  const allZipPath = path.join(outDir, 'all.zip');
+  const previewPlyPath = path.join(outDir, 'pointcloud_preview.ply');
+
+  // Extract pointcloud.laz from all.zip if not yet extracted
+  if (!fs.existsSync(lazPath) && fs.existsSync(allZipPath)) {
+    const pyExtract = [
+      'import os, sys, zipfile',
+      'zp, dest = sys.argv[1], sys.argv[2]',
+      'with zipfile.ZipFile(zp, "r") as zf:',
+      '  names = zf.namelist()',
+      '  m = "odm_georeferencing/odm_georeferenced_model.laz" if "odm_georeferencing/odm_georeferenced_model.laz" in names else next((n for n in names if n.lower().endswith("odm_georeferenced_model.laz") or n.lower().endswith("odm_georeferenced_model.ply")), None)',
+      '  if m:',
+      '    with zf.open(m) as src, open(dest, "wb") as dst:',
+      '      while True:',
+      '        c = src.read(1024 * 1024)',
+      '        if not c: break',
+      '        dst.write(c)'
+    ].join('\n');
+    const pyCandidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
+    for (const pyBin of pyCandidates) {
+      try {
+        execFileSync(pyBin, ['-c', pyExtract, allZipPath, lazPath], { timeout: 60000, stdio: 'ignore' });
+        if (fs.existsSync(lazPath)) break;
+      } catch (_) {}
+    }
+  }
+
+  if (!fs.existsSync(lazPath)) {
+    return { success: false, error: 'No odm_georeferenced_model.laz found in local archive or all.zip.' };
+  }
+
+  const conv = buildWebGlPointCloudPly(lazPath, previewPlyPath, maxPoints);
+  if (!conv.success || !fs.existsSync(previewPlyPath)) {
+    return { success: false, error: conv.error || 'Failed to convert pointcloud.laz to WebGL .ply' };
+  }
+
+  const encMission = encodeURIComponent(missionUuid);
+  const ts = Date.now();
+  const assetUrl = (name) => `${hostBase}/api/process/nodeodm/asset?missionUuid=${encMission}&asset=${encodeURIComponent(name)}&t=${ts}`;
+  const pcPreviewAsset = {
+    filename: 'pointcloud_preview.ply',
+    url: assetUrl('pointcloud_preview.ply'),
+    fileBytes: conv.fileBytes,
+    pointCount: conv.pointCount,
+    originalPointCount: conv.originalPointCount,
+    hasClassification: Boolean(conv.hasClassification)
+  };
+  const pcLazAsset = {
+    filename: 'pointcloud.laz',
+    url: assetUrl('pointcloud.laz'),
+    fileBytes: fs.statSync(lazPath).size
+  };
+
+  // Update nodeodm_manifest.json so future opens immediately know pointCloudPreview is ready
+  const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const mObj = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      mObj.assets = mObj.assets || {};
+      mObj.assets.pointCloudPreview = pcPreviewAsset;
+      mObj.assets.pointCloudLaz = pcLazAsset;
+      fs.writeFileSync(manifestPath, JSON.stringify(mObj, null, 2), 'utf8');
+    } catch (_) {}
+  }
+
+  return {
+    success: true,
+    pointCloudPreview: pcPreviewAsset,
+    pointCloudLaz: pcLazAsset
+  };
+}
+
+/**
+ * Extract odm_orthophoto.tif, dsm.tif, dtm.tif, odm_report/stats.json, odm_report/report.pdf,
+ * odm_texturing/*.glb, and odm_georeferencing/odm_georeferenced_model.laz from NodeODM all.zip,
+ * render orthophoto_preview.png, build WebGL pointcloud_preview.ply, and compute DSM - DTM stats.
+ */
+function extractGeoTiffsFromAllZip(zipPath, outDir) {
+  const result = {
+    orthophoto: null,
+    dsm: null,
+    dtm: null,
+    preview: null,
+    report: null,
+    stats: null,
+    glb: null,
+    pointCloudLaz: null,
+    pointCloudPreview: null,
+    pointCloudMeta: null,
+    obstacleHeightStats: null
+  };
+  if (!zipPath || !fs.existsSync(zipPath)) return result;
+
+  const pyScript = [
+    'import json, os, sys, zipfile',
+    'zip_path, out_dir = sys.argv[1], sys.argv[2]',
+    'out = {"orthophoto": None, "dsm": None, "dtm": None, "preview": None, "report": None, "stats": None, "glb": None, "pointCloudLaz": None, "obstacleHeightStats": None}',
+    'targets = {',
+    '  "orthophoto": ("odm_orthophoto/odm_orthophoto.tif", "orthophoto.tif"),',
+    '  "dsm": ("odm_dem/dsm.tif", "dsm.tif"),',
+    '  "dtm": ("odm_dem/dtm.tif", "dtm.tif"),',
+    '  "report": ("odm_report/report.pdf", "report.pdf"),',
+    '  "stats": ("odm_report/stats.json", "odm_stats.json"),',
+    '  "glb": ("odm_texturing/odm_textured_model_geo.glb", "textured_model.glb"),',
+    '  "pointCloudLaz": ("odm_georeferencing/odm_georeferenced_model.laz", "pointcloud.laz")',
+    '}',
+    'with zipfile.ZipFile(zip_path, "r") as zf:',
+    '  names = zf.namelist()',
+    '  names_set = set(names)',
+    '  for key, (member, dest_name) in targets.items():',
+    '    matched = member if member in names_set else next((n for n in names if n.endswith("/" + os.path.basename(member)) or n == os.path.basename(member)), None)',
+    '    if not matched and key == "glb":',
+    '      matched = next((n for n in names if n.lower().endswith(".glb")), None)',
+    '    if matched:',
+    '      dest = os.path.join(out_dir, dest_name)',
+    '      with zf.open(matched) as src, open(dest, "wb") as dst:',
+    '        while True:',
+    '          chunk = src.read(1024 * 1024)',
+    '          if not chunk: break',
+    '          dst.write(chunk)',
+    '      out[key] = dest',
+    'if out["orthophoto"]:',
+    '  preview_path = os.path.join(out_dir, "orthophoto_preview.png")',
+    '  try:',
+    '    import cv2',
+    '    img = cv2.imread(out["orthophoto"], cv2.IMREAD_UNCHANGED)',
+    '    if img is not None and img.size > 0:',
+    '      h, w = img.shape[:2]',
+    '      max_dim = 2048',
+    '      if max(h, w) > max_dim:',
+    '        scale = max_dim / float(max(h, w))',
+    '        img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)',
+    '      cv2.imwrite(preview_path, img)',
+    '      out["preview"] = preview_path',
+    '  except Exception:',
+    '    try:',
+    '      from PIL import Image',
+    '      Image.MAX_IMAGE_PIXELS = None',
+    '      im = Image.open(out["orthophoto"])',
+    '      im.thumbnail((2048, 2048))',
+    '      im.save(preview_path, "PNG")',
+    '      out["preview"] = preview_path',
+    '    except Exception:',
+    '      pass',
+    'if out["dsm"] and out["dtm"]:',
+    '  try:',
+    '    import cv2, numpy as np',
+    '    dsm = cv2.imread(out["dsm"], cv2.IMREAD_UNCHANGED)',
+    '    dtm = cv2.imread(out["dtm"], cv2.IMREAD_UNCHANGED)',
+    '    if dsm is not None and dtm is not None and dsm.size > 0 and dtm.size > 0:',
+    '      dsm = dsm.astype(np.float32)',
+    '      dtm = dtm.astype(np.float32)',
+    '      if dsm.shape != dtm.shape:',
+    '        dtm = cv2.resize(dtm, (dsm.shape[1], dsm.shape[0]), interpolation=cv2.INTER_LINEAR)',
+    '      valid = np.isfinite(dsm) & np.isfinite(dtm) & (dsm > -5000.0) & (dtm > -5000.0) & (dsm < 10000.0) & (dtm < 10000.0)',
+    '      if np.any(valid):',
+    '        diff = np.clip(dsm[valid] - dtm[valid], 0.0, 500.0)',
+    '        out["obstacleHeightStats"] = {',
+    '          "source": "dsm-dtm-raster",',
+    '          "maxObstacleHeightM": round(float(np.max(diff)), 2),',
+    '          "p95ObstacleHeightM": round(float(np.percentile(diff, 95)), 2),',
+    '          "meanObstacleHeightM": round(float(np.mean(diff)), 2)',
+    '        }',
+    '  except Exception:',
+    '    pass',
+    'print(json.dumps(out))'
+  ].join('\n');
+
+  const pyCandidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
+  for (const pyBin of pyCandidates) {
+    try {
+      const stdout = execFileSync(pyBin, ['-c', pyScript, zipPath, outDir], {
+        encoding: 'utf8',
+        timeout: 120000,
+        stdio: ['ignore', 'pipe', 'ignore']
+      });
+      const parsed = JSON.parse(String(stdout || '').trim());
+      if (parsed.orthophoto && isValidTiffFile(parsed.orthophoto)) result.orthophoto = parsed.orthophoto;
+      if (parsed.dsm && isValidTiffFile(parsed.dsm)) result.dsm = parsed.dsm;
+      if (parsed.dtm && isValidTiffFile(parsed.dtm)) result.dtm = parsed.dtm;
+      if (parsed.preview && fs.existsSync(parsed.preview)) result.preview = parsed.preview;
+      if (parsed.report && fs.existsSync(parsed.report)) result.report = parsed.report;
+      if (parsed.stats && fs.existsSync(parsed.stats)) result.stats = parsed.stats;
+      if (parsed.glb && fs.existsSync(parsed.glb)) {
+        result.glb = parsed.glb;
+        const webglGlbPath = path.join(outDir, 'textured_model_webgl.glb');
+        const opt = buildWebGlOptimizedGlb(parsed.glb, webglGlbPath, 4096);
+        if (opt && opt.success && fs.existsSync(webglGlbPath)) {
+          result.glbWebGl = webglGlbPath;
+        }
+      }
+      if (parsed.pointCloudLaz && fs.existsSync(parsed.pointCloudLaz)) {
+        result.pointCloudLaz = parsed.pointCloudLaz;
+        const previewPlyPath = path.join(outDir, 'pointcloud_preview.ply');
+        const conv = buildWebGlPointCloudPly(parsed.pointCloudLaz, previewPlyPath, 500000);
+        if (conv && conv.success && fs.existsSync(previewPlyPath)) {
+          result.pointCloudPreview = previewPlyPath;
+          result.pointCloudMeta = conv;
+        }
+      }
+      if (parsed.obstacleHeightStats && typeof parsed.obstacleHeightStats === 'object') {
+        result.obstacleHeightStats = parsed.obstacleHeightStats;
+      }
+      return result;
+    } catch (_) {}
+  }
+  return result;
+}
+
+/**
+ * Fetch recent console stdout lines from a running or completed NodeODM task.
+ */
+async function getNodeOdmTaskOutput(options = {}) {
+  const cfg = getNodeOdmConfig(options);
+  const nodeodmUrl = normalizeNodeOdmUrl(options.nodeodmUrl || cfg.nodeodmUrl);
+  const token = options.token !== undefined ? String(options.token).trim() : cfg.token;
+  const taskUuid = options.taskUuid || activeJob.taskUuid;
+  const line = Number.isFinite(Number(options.line)) ? Number(options.line) : -50;
+
+  if (!taskUuid || String(taskUuid).startsWith('sim-')) {
+    return { success: true, taskUuid: taskUuid || null, lines: [] };
+  }
+
+  const outUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(taskUuid)}/output?line=${line}`, token);
+  const res = await httpRequestBuffer(outUrl, { method: 'GET', timeoutMs: 12000 });
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    return { success: false, taskUuid, error: `NodeODM /output returned HTTP ${res.statusCode}`, lines: [] };
+  }
+  let lines = [];
+  try {
+    const parsed = JSON.parse(res.body.toString('utf8'));
+    if (Array.isArray(parsed)) lines = parsed.map(String);
+    else if (typeof parsed === 'string') lines = parsed.split(/\r?\n/);
+  } catch (_) {
+    lines = res.body.toString('utf8').split(/\r?\n/);
+  }
+  return { success: true, taskUuid, lines };
+}
+
+/**
+ * Authenticate with WebODM (:8000) via POST /api/token-auth/, persist token host-only,
+ * and return available projects.
+ */
+async function authenticateWebOdm(payload = {}, configOpts = {}) {
+  const cfg = getNodeOdmConfig(configOpts);
+  const webodmUrl = normalizeNodeOdmUrl(payload.webodmUrl || cfg.webodmUrl || DEFAULT_WEBODM_URL);
+  const username = String(payload.username || cfg.webodmUsername || '').trim();
+  const password = String(payload.password || '');
+
+  if (!username || !password) {
+    return { success: false, error: 'WebODM username and password are required.' };
+  }
+
+  const bodyStr = JSON.stringify({ username, password });
+  const authRes = await httpRequestBuffer(`${webodmUrl}/api/token-auth/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(bodyStr))
+    },
+    body: bodyStr,
+    timeoutMs: 12000
+  });
+
+  if (authRes.statusCode < 200 || authRes.statusCode >= 300) {
+    let errMsg = `WebODM authentication failed (HTTP ${authRes.statusCode})`;
+    try {
+      const errJson = JSON.parse(authRes.body.toString('utf8'));
+      if (errJson.non_field_errors?.[0]) errMsg = errJson.non_field_errors[0];
+      else if (errJson.detail) errMsg = errJson.detail;
+      else if (errJson.error) errMsg = errJson.error;
+    } catch (_) {}
+    return { success: false, error: errMsg };
+  }
+
+  const parsed = JSON.parse(authRes.body.toString('utf8'));
+  const token = String(parsed.token || '').trim();
+  if (!token) {
+    return { success: false, error: 'WebODM /api/token-auth/ did not return a token.' };
+  }
+
+  const safeConfig = saveNodeOdmConfig({
+    webodmUrl,
+    webodmUsername: username,
+    webodmToken: token,
+    autoImportWebOdm: payload.autoImportWebOdm !== undefined ? Boolean(payload.autoImportWebOdm) : cfg.autoImportWebOdm
+  }, configOpts);
+
+  let projects = [];
+  try {
+    const pRes = await listWebOdmProjects({ webodmUrl, webodmToken: token }, configOpts);
+    if (pRes.success && Array.isArray(pRes.projects)) projects = pRes.projects;
+  } catch (_) {}
+
+  return { success: true, config: safeConfig, projects };
+}
+
+/**
+ * List projects on WebODM (:8000) via GET /api/projects/.
+ */
+async function listWebOdmProjects(options = {}, configOpts = {}) {
+  const cfg = getNodeOdmConfig(configOpts);
+  const webodmUrl = normalizeNodeOdmUrl(options.webodmUrl || cfg.webodmUrl || DEFAULT_WEBODM_URL);
+  const token = String(options.webodmToken !== undefined ? options.webodmToken : cfg.webodmToken).trim();
+
+  if (!token) {
+    return { success: false, authRequired: true, error: 'WebODM token not configured. Sign in first.', projects: [] };
+  }
+
+  const res = await httpRequestBuffer(`${webodmUrl}/api/projects/`, {
+    method: 'GET',
+    headers: { Authorization: `JWT ${token}` },
+    timeoutMs: 12000
+  });
+
+  if (res.statusCode === 401 || res.statusCode === 403) {
+    return { success: false, authRequired: true, error: 'WebODM session expired or invalid token. Please reconnect.', projects: [] };
+  }
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    return { success: false, error: `WebODM /api/projects/ returned HTTP ${res.statusCode}`, projects: [] };
+  }
+
+  const parsed = JSON.parse(res.body.toString('utf8'));
+  const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.results) ? parsed.results : []);
+  const projects = rawList.map(p => ({
+    id: p.id,
+    name: p.name || `Project ${p.id}`,
+    tasksCount: Array.isArray(p.tasks) ? p.tasks.length : (Number(p.tasks_count) || 0)
+  }));
+
+  return { success: true, webodmUrl, projects };
+}
+
+/**
+ * Ensure a target WebODM (:8000) project exists (using selected projectId or auto-creating "Aalaapi Sky Missions").
+ */
+async function ensureWebOdmProject(options = {}, configOpts = {}) {
+  const cfg = getNodeOdmConfig(configOpts);
+  const webodmUrl = normalizeNodeOdmUrl(options.webodmUrl || cfg.webodmUrl || DEFAULT_WEBODM_URL);
+  const token = String(options.webodmToken !== undefined ? options.webodmToken : cfg.webodmToken).trim();
+  const rawDesired = options.projectId !== undefined && options.projectId !== null && options.projectId !== ''
+    ? String(options.projectId)
+    : (cfg.webodmProjectId !== null && cfg.webodmProjectId !== undefined ? String(cfg.webodmProjectId) : '');
+
+  const isAutoFlight = rawDesired === '__auto_flight__';
+  const isAutoShared = rawDesired === '' || rawDesired === '__auto_shared__';
+  const explicitProjectId = (!isAutoFlight && !isAutoShared) ? rawDesired : null;
+
+  if (explicitProjectId) {
+    return { id: explicitProjectId, mode: 'explicit', created: false };
+  }
+
+  const targetName = isAutoFlight
+    ? (cleanFlightDisplayName(options.flightName, '') || options.projectName || 'Aalaapi Sky Missions')
+    : (options.projectName || 'Aalaapi Sky Missions');
+
+  const listed = await listWebOdmProjects({ webodmUrl, webodmToken: token }, configOpts);
+  if (listed && listed.authRequired) {
+    return { authRequired: true, error: listed.error || 'WebODM session expired — please sign in again.' };
+  }
+  if (listed.success && Array.isArray(listed.projects)) {
+    const existing = listed.projects.find(p => String(p.name).toLowerCase() === targetName.toLowerCase());
+    if (existing) {
+      return { id: existing.id, name: existing.name, mode: isAutoFlight ? 'flight' : 'shared', created: false };
+    }
+  }
+
+  const bodyStr = JSON.stringify({ name: targetName, description: 'Imported automatically from Aalaapi Sky' });
+  const createRes = await httpRequestBuffer(`${webodmUrl}/api/projects/`, {
+    method: 'POST',
+    headers: {
+      Authorization: `JWT ${token}`,
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(bodyStr))
+    },
+    body: bodyStr,
+    timeoutMs: 12000
+  });
+  if (createRes.statusCode === 401 || createRes.statusCode === 403) {
+    return { authRequired: true, error: 'WebODM session expired — please sign in again.' };
+  }
+  if (createRes.statusCode < 200 || createRes.statusCode >= 300) {
+    throw new Error(`Failed to create WebODM project (HTTP ${createRes.statusCode})`);
+  }
+  const created = JSON.parse(createRes.body.toString('utf8'));
+  return { id: created.id, name: created.name || targetName, mode: isAutoFlight ? 'flight' : 'shared', created: true };
+}
+
+/**
+ * Import a completed NodeODM task's all.zip into a WebODM (:8000) project via
+ * POST /api/projects/{id}/tasks/import/.
+ */
+async function importTaskToWebOdm(payload = {}, configOpts = {}) {
+  const cfg = getNodeOdmConfig(configOpts);
+  const archivesRootDir = payload.archivesRootDir || DEFAULT_ARCHIVES_DIR;
+  const missionUuid = String(payload.missionUuid || activeJob.missionUuid || '').trim();
+  const safeMission = missionUuid.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const outDir = path.join(archivesRootDir, safeMission || 'mission_nodeodm', 'nodeodm');
+  if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+
+  const manifest = missionUuid ? getMissionNodeOdmManifest(missionUuid, archivesRootDir) : null;
+  const taskUuid = String(payload.taskUuid || manifest?.taskUuid || activeJob.taskUuid || '').trim();
+  const nodeodmUrl = normalizeNodeOdmUrl(payload.nodeodmUrl || manifest?.nodeodmUrl || cfg.nodeodmUrl);
+  const nodeodmToken = payload.nodeodmToken !== undefined ? String(payload.nodeodmToken).trim() : cfg.token;
+  const webodmUrl = normalizeNodeOdmUrl(payload.webodmUrl || cfg.webodmUrl || DEFAULT_WEBODM_URL);
+  const webodmToken = String(payload.webodmToken !== undefined ? payload.webodmToken : cfg.webodmToken).trim();
+
+  if (!webodmToken) {
+    return { success: false, authRequired: true, error: 'WebODM (:8000) is not connected. Enter your WebODM credentials first.' };
+  }
+
+  // Ensure all.zip is present locally (download on-demand from NodeODM if needed)
+  const allZipPath = path.join(outDir, 'all.zip');
+  if (!fs.existsSync(allZipPath) || fs.statSync(allZipPath).size < 64) {
+    if (!taskUuid || taskUuid.startsWith('sim-')) {
+      return { success: false, error: 'No live NodeODM all.zip bundle available to import into WebODM.' };
+    }
+    const zipUrl = appendTokenQuery(`${nodeodmUrl}/task/${encodeURIComponent(taskUuid)}/download/all.zip`, nodeodmToken);
+    const dlRes = await httpDownloadToFile(zipUrl, allZipPath, { timeoutMs: 600000 });
+    if (!dlRes.ok || !fs.existsSync(allZipPath)) {
+      return { success: false, error: `Failed to download all.zip from NodeODM (HTTP ${dlRes.statusCode || 0}).` };
+    }
+  }
+
+  const resolvedFlightName = cleanFlightDisplayName(payload.flightName || manifest?.flightName, '');
+  const resolvedPreset = payload.preset || manifest?.preset;
+
+  const project = await ensureWebOdmProject({
+    webodmUrl,
+    webodmToken,
+    projectId: payload.projectId,
+    flightName: resolvedFlightName || missionUuid
+  }, configOpts);
+  if (project && project.authRequired) {
+    return { success: false, authRequired: true, error: project.error || 'WebODM session expired — please sign in again.' };
+  }
+
+  // WebODM Task Assets Import endpoint does NOT have a trailing slash (/tasks/import);
+  // a trailing slash matches Django's Task Instance route (/tasks/<pk>/) which returns 405 on POST.
+  const importUrl = `${webodmUrl}/api/projects/${encodeURIComponent(project.id)}/tasks/import`;
+  // Inside a flight-matched project, use the concise build preset label for the Task name;
+  // inside a shared or explicit project, include both the Flight #/mission name and preset.
+  const presetLabel = (resolvedPreset && NODEODM_PRESETS[resolvedPreset]) ? NODEODM_PRESETS[resolvedPreset].label : '';
+  const taskName = (project.mode === 'flight' && presetLabel)
+    ? presetLabel
+    : buildNodeOdmTaskName({
+        taskName: payload.taskName || manifest?.taskName,
+        flightName: resolvedFlightName,
+        missionUuid: missionUuid || taskUuid,
+        preset: resolvedPreset
+      });
+  const upRes = await httpUploadMultipartStream(
+    importUrl,
+    { name: taskName },
+    [{ fieldName: 'file', filename: 'all.zip', contentType: 'application/zip', filePath: allZipPath }],
+    {
+      method: 'POST',
+      headers: { Authorization: `JWT ${webodmToken}` },
+      timeoutMs: 600000
+    }
+  );
+
+  if (upRes.statusCode === 401 || upRes.statusCode === 403) {
+    return { success: false, authRequired: true, error: 'WebODM session expired — please sign in again.' };
+  }
+  if (upRes.statusCode < 200 || upRes.statusCode >= 300) {
+    let errDetail = `HTTP ${upRes.statusCode}`;
+    try {
+      const errJson = JSON.parse(upRes.body.toString('utf8'));
+      if (errJson.error) errDetail = `${errDetail}: ${errJson.error}`;
+      else if (errJson.detail) errDetail = `${errDetail}: ${errJson.detail}`;
+    } catch (_) {}
+    return { success: false, error: `WebODM import failed (${errDetail})` };
+  }
+
+  const imported = JSON.parse(upRes.body.toString('utf8'));
+  const webodmTaskId = String(imported.id || imported.uuid || '');
+  const webodmTaskUrl = webodmTaskId
+    ? `${webodmUrl}/dashboard/?project_task_open=${encodeURIComponent(webodmTaskId)}`
+    : `${webodmUrl}/dashboard/`;
+
+  const shouldPruneLocalZip = payload.pruneLocalZipAfterWebOdm !== undefined
+    ? Boolean(payload.pruneLocalZipAfterWebOdm)
+    : Boolean(cfg.pruneLocalZipAfterWebOdm);
+  let localZipPruned = false;
+  if (shouldPruneLocalZip && webodmTaskId && fs.existsSync(allZipPath)) {
+    try {
+      fs.unlinkSync(allZipPath);
+      localZipPruned = true;
+    } catch (_) {}
+  }
+
+  const webodmInfo = {
+    projectId: project.id,
+    taskId: webodmTaskId,
+    url: webodmTaskUrl,
+    importedAt: new Date().toISOString(),
+    localZipPruned
+  };
+
+  // Persist link into nodeodm_manifest.json
+  const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const mObj = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      mObj.webodm = webodmInfo;
+      if (localZipPruned && mObj.assets) {
+        mObj.assets.allZip = null;
+      }
+      fs.writeFileSync(manifestPath, JSON.stringify(mObj, null, 2), 'utf8');
+    } catch (_) {}
+  }
+
+  return { success: true, webodm: webodmInfo, localZipPruned };
+}
+
+/**
+ * Launch submitNodeOdmTask asynchronously in the background so HTTP clients can
+ * immediately receive 202 Accepted and track progress via SSE /api/stream.
+ */
+function startNodeOdmTaskBackground(payload = {}, onProgress = null, onComplete = null, onError = null) {
+  const startedAt = Date.now();
+  const initialJob = {
+    id: `nodeodm_${startedAt}_${crypto.randomBytes(3).toString('hex')}`,
+    missionUuid: payload.missionUuid || null,
+    status: 'queued',
+    statusCode: NODEODM_STATUS.QUEUED,
+    progress: 5,
+    stage: 'Queued background NodeODM job...',
+    startedAt,
+    updatedAt: startedAt
+  };
+  Object.assign(activeJob, initialJob);
+
+  setImmediate(async () => {
+    try {
+      const result = await submitNodeOdmTask(payload, onProgress);
+      if (result && result.success) {
+        const cfg = getNodeOdmConfig(payload);
+        const shouldAutoWebOdm = payload.autoImportWebOdm !== undefined
+          ? Boolean(payload.autoImportWebOdm)
+          : Boolean(cfg.autoImportWebOdm);
+        if (shouldAutoWebOdm && result.mode === 'live' && cfg.webodmToken) {
+          try {
+            if (typeof onProgress === 'function') {
+              onProgress({
+                ...activeJob,
+                status: 'downloading',
+                progress: 98,
+                stage: 'Importing finished all.zip into WebODM (:8000) dashboard...'
+              });
+            }
+            const imp = await importTaskToWebOdm({
+              missionUuid: result.missionUuid,
+              taskUuid: result.taskUuid,
+              nodeodmUrl: result.nodeodmUrl,
+              projectId: payload.webodmProjectId,
+              pruneLocalZipAfterWebOdm: payload.pruneLocalZipAfterWebOdm,
+              archivesRootDir: payload.archivesRootDir
+            }, payload);
+            if (imp && imp.success && imp.webodm) {
+              result.webodm = imp.webodm;
+              if (imp.localZipPruned && result.assets) {
+                result.assets.allZip = null;
+              }
+            }
+          } catch (_) {}
+        }
+        if (typeof onComplete === 'function') onComplete(result);
+      } else if (result && !result.canceled) {
+        if (typeof onError === 'function') onError(new Error(result.error || 'NodeODM job failed'), result);
+      }
+    } catch (err) {
+      if (typeof onError === 'function') onError(err, null);
+    }
+  });
+
   return { ...activeJob };
 }
 
@@ -1277,6 +3332,8 @@ module.exports = {
   saveNodeOdmConfig,
   getClientSafeNodeOdmConfig,
   buildNodeOdmOptionsArray,
+  buildNodeOdmTaskName,
+  applyLowMemoryTuning,
   buildMultipartFormData,
   probeNodeOdmServer,
   computeMissionGeoBounds,
@@ -1284,7 +3341,24 @@ module.exports = {
   inspectGeoTiffHeader,
   createSyntheticOrthomosaicPng,
   resolveMissionSubmissionInputs,
+  isValidTiffFile,
+  parseOdmStatsFile,
+  computeObstacleHeightStats,
+  buildWebGlOptimizedGlb,
+  prepareNodeOdmWebGlGlb,
+  buildWebGlPointCloudPly,
+  prepareNodeOdmPointCloud,
+  extractGeoTiffsFromAllZip,
+  getNodeOdmTaskOutput,
+  authenticateWebOdm,
+  listWebOdmProjects,
+  ensureWebOdmProject,
+  importTaskToWebOdm,
+  startNodeOdmTaskBackground,
   submitNodeOdmTask,
+  restartNodeOdmTask,
+  removeNodeOdmTask,
+  listNodeOdmTasks,
   cancelNodeOdmTask,
   getMissionNodeOdmManifest,
   resolveNodeOdmAssetPath,

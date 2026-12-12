@@ -6,20 +6,17 @@ function getCurrentPhotos() {
   return importedPhotos || generatedPhotos;
 }
 
-// Camera specifications and Aspect Ratio settings (v1.85.0)
-let CAMERA_ASPECT_RATIO = '4:3'; // Default '4:3' (Photo standard) or '16:9' (Video / Wide Crop)
-let CAMERA_HFOV = 69.7; // Horizontal field of view in degrees (4:3 default)
-let CAMERA_VFOV = 55.2; // Vertical field of view in degrees (4:3 default)
+// Camera specifications and Aspect Ratio settings (v1.85.0) — encapsulated in MissionStore.state
 
 function setCameraAspectRatio(ratio, skipUpdate = false) {
   const normRatio = (ratio === '16:9') ? '16:9' : '4:3';
-  CAMERA_ASPECT_RATIO = normRatio;
+  MissionStore.state.CAMERA_ASPECT_RATIO = normRatio;
   if (normRatio === '16:9') {
-    CAMERA_HFOV = 69.7;
-    CAMERA_VFOV = 44.2;
+    MissionStore.state.CAMERA_HFOV = 69.7;
+    MissionStore.state.CAMERA_VFOV = 44.2;
   } else {
-    CAMERA_HFOV = 69.7;
-    CAMERA_VFOV = 55.2;
+    MissionStore.state.CAMERA_HFOV = 69.7;
+    MissionStore.state.CAMERA_VFOV = 55.2;
   }
   if (typeof localStorage !== 'undefined') {
     try { localStorage.setItem('aalaapi_camera_aspect_ratio', normRatio); } catch (e) {}
@@ -124,24 +121,15 @@ const POWER_LINES_MIN_ZOOM = 11; // only load power lines at this zoom level or 
 // Remote ID Airspace Overlay
 let remoteIdAirspaceLayer;
 
-// FAA Temporary Flight Restrictions (TFR) & NOTAM Ingestion State
+// FAA Temporary Flight Restrictions (TFR) & NOTAM Ingestion State (shared fields in MissionStore.state)
 let tfrAirspaceLayer = null;
 let tfrEnabled = false;
-let tfrActiveFeatures = [];
-let tfrActiveNotams = [];
-let tfrLastFetchCenter = null;
-let tfrFilterRadiusNM = 30;
 
-// NOAA Weather Overlays
+// NOAA Weather Overlays (shared weather station fields in MissionStore.state)
 let weatherRadarLayer;
 let weatherWarningsLayer;
 let weatherStationLayer;
 let cloudCoverLayer;
-let weatherStationMarker = null;
-let weatherStationMarkers = [];
-let weatherStationLine = null;
-let currentWeatherDirections = null;
-let activeWeatherStationIndex = 0;
 
 // Initialize the application when the DOM is fully loaded
 document.addEventListener("DOMContentLoaded", () => {
@@ -186,7 +174,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const unitSystemEl = document.getElementById('unit-system');
   if (unitSystemEl) {
     unitSystemEl.value = savedUnit;
-    cachedUnitSystem = savedUnit;
+    MissionStore.state.cachedUnitSystem = savedUnit;
   }
 
   // Restore all range sliders and configurations from localStorage
@@ -206,7 +194,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (typeof updateSolarEphemeris === 'function') {
     updateSolarEphemeris();
     if (typeof setInterval === 'function' && !solarEphemerisTickerInterval) {
-      solarEphemerisTickerInterval = setInterval(() => {
+      MissionStore.state.solarEphemerisTickerInterval = setInterval(() => {
         if (typeof updateSolarEphemeris === 'function') {
           updateSolarEphemeris();
         }
@@ -234,7 +222,7 @@ function initMap() {
   } catch (e) { /* ignore — fall back to default */ }
 
   // Initialize Map
-  map = L.map('map', {
+  MissionStore.state.map = L.map('map', {
     zoomControl: false // We will add zoom control on top-left instead of default top-left
   }).setView([startLat, startLng], 17);
   if (typeof window !== 'undefined') window.map = map;
@@ -655,10 +643,10 @@ function initMap() {
 
   // Photo Inspection & Ground Coverage Footprint Overlays (2D)
   if (!photoFootprintsGroup) {
-    photoFootprintsGroup = L.layerGroup();
+    MissionStore.state.photoFootprintsGroup = L.layerGroup();
   }
   if (!photoInspectionGroup) {
-    photoInspectionGroup = L.layerGroup().addTo(map);
+    MissionStore.state.photoInspectionGroup = L.layerGroup().addTo(map);
   }
 
   // By default, 2D Photo Coverage Footprints start OFF unless user explicitly enabled them in localStorage
@@ -678,13 +666,13 @@ function initMap() {
 
   // Solar & Lunar Ephemeris & Shadow Vector Overlay (2D) (v1.157.0 - Issue #141, v1.161.0 - Issue #143)
   if (!solarOverlaysGroup) {
-    solarOverlaysGroup = L.layerGroup().addTo(map);
+    MissionStore.state.solarOverlaysGroup = L.layerGroup().addTo(map);
   }
   overlays["☀️/🌙 Celestial Vector & Shadow Casting (2D)"] = solarOverlaysGroup;
 
   // Ground Observer Acoustic Contours Overlay (2D) (v1.164.0)
   if (!acousticOverlaysGroup) {
-    acousticOverlaysGroup = L.layerGroup();
+    MissionStore.state.acousticOverlaysGroup = L.layerGroup();
   }
   if (typeof window !== 'undefined') {
     window.acousticOverlaysGroup = acousticOverlaysGroup;
@@ -1022,20 +1010,20 @@ function initMap() {
   });
 
   // Layer groups for flight paths and markers
-  flightPathPolyline = L.layerGroup().addTo(map);
-  exclusionZonesGroup = L.layerGroup().addTo(map);
-  boundaryLayersGroup = L.layerGroup().addTo(map);
-  fiducialMarkersGroup = L.layerGroup().addTo(map);
-  waypointMarkersGroup = L.layerGroup().addTo(map);
-  pitchLabelsGroup = L.layerGroup().addTo(map); // Above waypointMarkersGroup
-  photoMarkersGroup = L.layerGroup().addTo(map);
-  roadPathGroup = L.layerGroup().addTo(map);
-  targetPolygonGroup = L.layerGroup().addTo(map);
-  if (!solarOverlaysGroup) solarOverlaysGroup = L.layerGroup().addTo(map);
-  if (!acousticOverlaysGroup) acousticOverlaysGroup = L.layerGroup();
-  if (!photoInspectionGroup) photoInspectionGroup = L.layerGroup().addTo(map);
-  if (!photoFootprintsGroup) photoFootprintsGroup = L.layerGroup();
-  if (!singlePhotoFootprintGroup) singlePhotoFootprintGroup = L.layerGroup().addTo(map);
+  MissionStore.state.flightPathPolyline = L.layerGroup().addTo(map);
+  MissionStore.state.exclusionZonesGroup = L.layerGroup().addTo(map);
+  MissionStore.state.boundaryLayersGroup = L.layerGroup().addTo(map);
+  MissionStore.state.fiducialMarkersGroup = L.layerGroup().addTo(map);
+  MissionStore.state.waypointMarkersGroup = L.layerGroup().addTo(map);
+  MissionStore.state.pitchLabelsGroup = L.layerGroup().addTo(map); // Above waypointMarkersGroup
+  MissionStore.state.photoMarkersGroup = L.layerGroup().addTo(map);
+  MissionStore.state.roadPathGroup = L.layerGroup().addTo(map);
+  MissionStore.state.targetPolygonGroup = L.layerGroup().addTo(map);
+  if (!solarOverlaysGroup) MissionStore.state.solarOverlaysGroup = L.layerGroup().addTo(map);
+  if (!acousticOverlaysGroup) MissionStore.state.acousticOverlaysGroup = L.layerGroup();
+  if (!photoInspectionGroup) MissionStore.state.photoInspectionGroup = L.layerGroup().addTo(map);
+  if (!photoFootprintsGroup) MissionStore.state.photoFootprintsGroup = L.layerGroup();
+  if (!singlePhotoFootprintGroup) MissionStore.state.singlePhotoFootprintGroup = L.layerGroup().addTo(map);
   if (!stitchedOrthomosaicGroup) stitchedOrthomosaicGroup = L.layerGroup().addTo(map);
 
   // Issue #123: Initialize 2D Flight Replay Engine
@@ -1047,10 +1035,10 @@ function initMap() {
 
   // Track popup open/close state globally
   map.on('popupopen', () => {
-    isAnyPopupOpen = true;
+    MissionStore.state.isAnyPopupOpen = true;
   });
   map.on('popupclose', () => {
-    isAnyPopupOpen = false;
+    MissionStore.state.isAnyPopupOpen = false;
   });
 
   // Update OpenSky link when map moves

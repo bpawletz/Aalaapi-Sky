@@ -60,6 +60,6 @@ Write-Host "Committing changes..." -ForegroundColor Cyan
 git commit -m "$CommitMsg"
 
 Write-Host "Pushing to remote repository..." -ForegroundColor Cyan
-git push
+git push -u origin HEAD
 
 Write-Host "Successfully built, tested, committed, and pushed!" -ForegroundColor Green

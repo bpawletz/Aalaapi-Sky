@@ -428,7 +428,7 @@ async function fetchAndProcessTFRs(centerLat, centerLon, force = false) {
     }
   }
 
-  tfrLastFetchCenter = { lat: centerLat, lon: centerLon };
+  MissionStore.state.tfrLastFetchCenter = { lat: centerLat, lon: centerLon };
   updateTfrPanelUI(null, "Checking FAA NOTAMs...", true);
 
   let notamList = [];
@@ -664,8 +664,8 @@ function processTfrData(geojson, notamList, centerLat, centerLon) {
     }
   }
 
-  tfrActiveFeatures = features;
-  tfrActiveNotams = processed;
+  MissionStore.state.tfrActiveFeatures = features;
+  MissionStore.state.tfrActiveNotams = processed;
 
   // Update Leaflet layer if available
   if (tfrAirspaceLayer) {

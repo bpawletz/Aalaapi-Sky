@@ -5684,6 +5684,15 @@ body.modal-drag-active {
   justify-content: flex-start;
 }
 
+.diag-hud-controls button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.diag-hud-controls button:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
 .diag-hud-controls button.active {
   background: rgba(6, 182, 212, 0.2);
   border-color: rgba(6, 182, 212, 0.5);
@@ -5700,6 +5709,13 @@ body.modal-drag-active {
   flex-shrink: 0;
   align-self: center;
   margin-left: auto;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.diag-indicator.active,
+.diag-hud-controls button.active .diag-indicator {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
 }
 
 .diag-hud-controls > button {
@@ -9422,4 +9438,16 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 .diag-photo-quarantine-btn:hover {
   border-color: rgba(251, 146, 60, 0.6);
   color: #fed7aa;
+}
+
+/* ─── Distributed Bridge Connection Pool Footer & Dashboard (Issue #93) ─── */
+.bridge-pool-footer-bar {
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.bridge-pool-footer-bar:hover {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  background: rgba(6, 182, 212, 0.12) !important;
+}
+.bridge-pool-dashboard-panel.hidden {
+  display: none !important;
 }

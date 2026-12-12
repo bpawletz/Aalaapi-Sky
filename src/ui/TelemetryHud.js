@@ -257,7 +257,7 @@ function calculateStats(waypoints, photoLocations, speed, sLine, sPhoto, capture
 
 /**
  * Precalculates whether a planned flight mission (or correlated photo set) satisfies
- * OpenCV 5 Multi-View Stereo (MVS) 3D wireframe triangulation requirements.
+ * OpenCV Multi-View Stereo (MVS) 3D wireframe triangulation requirements.
  */
 function evaluateFlightPlanWireframeReadiness(waypoints, photoLocations = null, options = {}) {
   const wfLatLonToWorld = (lat, lon, origLat, origLon) => {
@@ -534,7 +534,7 @@ function evaluateFlightPlanWireframeReadiness(waypoints, photoLocations = null, 
   }
 
   if (rejectedShallowPhotos > 0) {
-    reasons.push(`${rejectedShallowPhotos} of ${totalPlannedPhotos} photos have shallow gimbal pitch (> -20°) and will be ignored by OpenCV 5 MVS.`);
+    reasons.push(`${rejectedShallowPhotos} of ${totalPlannedPhotos} photos have shallow gimbal pitch (> -20°) and will be ignored by OpenCV MVS.`);
     recommendations.push('Tilt gimbal pitch to -45° to -60° (oblique) or -90° (nadir).');
     canAutoOptimize = true;
   } else if (marginalPitchPhotos > 0 && validPoses.length > 0 && marginalPitchPhotos === validPoses.length) {
@@ -636,7 +636,7 @@ function evaluateFlightPlanWireframeReadiness(waypoints, photoLocations = null, 
 
 /**
  * One-click optimizer that adjusts the active layer's capture mode, gimbal pitch,
- * and grid overlap so the flight plan satisfies OpenCV 5 MVS 3D wireframe requirements.
+ * and grid overlap so the flight plan satisfies OpenCV MVS 3D wireframe requirements.
  */
 function optimizeLayerForWireframe() {
   if (typeof isRestoringUndoState === 'undefined' || !isRestoringUndoState) {
@@ -807,7 +807,7 @@ function updateStatsPanel(stats) {
     if (wf) {
       statWireframeReadiness.textContent = wf.badgeText;
       statWireframeReadiness.style.color = wf.status === 'ready' ? '#34d399' : (wf.status === 'marginal' ? '#fbbf24' : '#f87171');
-      statWireframeReadiness.title = wf.reasons && wf.reasons.length > 0 ? wf.reasons.join(' ') : 'OpenCV 5 MVS 3D Wireframe stereo baseline readiness';
+      statWireframeReadiness.title = wf.reasons && wf.reasons.length > 0 ? wf.reasons.join(' ') : 'OpenCV MVS 3D Wireframe stereo baseline readiness';
     } else {
       statWireframeReadiness.textContent = '-';
       statWireframeReadiness.style.color = '';
@@ -907,35 +907,6 @@ function updateStatsPanel(stats) {
       div.appendChild(strong);
       const names = stats.intersectingTfrs.map(t => `${t.notamId}`).slice(0, 3).join(', ');
       div.appendChild(document.createTextNode(` Flight path intersects active FAA Temporary Flight Restriction (${names})!`));
-      warningsEl.appendChild(div);
-      hasWarnings = true;
-    }
-
-    // Check 3D Wireframe / MVS Stereo Readiness
-    if (stats.wireframeReadiness && stats.wireframeReadiness.status !== 'ready') {
-      const wf = stats.wireframeReadiness;
-      const div = document.createElement('div');
-      div.id = 'stats-wireframe-warning';
-      div.style.marginTop = '4px';
-      const strong = document.createElement('strong');
-      strong.textContent = '3D Wireframe Readiness:';
-      div.appendChild(document.createTextNode(wf.status === 'marginal' ? '⚠️ ' : '🏗️ '));
-      div.appendChild(strong);
-      const reasonText = (wf.reasons && wf.reasons.length > 0) ? wf.reasons[0] : 'Insufficient stereo baselines for 3D wireframe.';
-      div.appendChild(document.createTextNode(` ${reasonText}`));
-
-      if (wf.canAutoOptimize && typeof document.createElement === 'function') {
-        const optBtn = document.createElement('button');
-        optBtn.id = 'btn-optimize-wireframe-plan';
-        optBtn.type = 'button';
-        optBtn.textContent = '✨ Optimize for 3D Wireframe';
-        optBtn.style.cssText = 'display: inline-block; margin-top: 4px; margin-left: 6px; padding: 2px 7px; font-size: 0.68rem; font-weight: 600; border-radius: 4px; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); color: #38bdf8; cursor: pointer;';
-        optBtn.addEventListener('click', () => {
-          if (typeof optimizeLayerForWireframe === 'function') optimizeLayerForWireframe();
-        });
-        div.appendChild(optBtn);
-      }
-
       warningsEl.appendChild(div);
       hasWarnings = true;
     }

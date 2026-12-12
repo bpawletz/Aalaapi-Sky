@@ -424,7 +424,7 @@ function initUIEventListeners() {
   const globalDetourModeEl = document.getElementById('global-exclusion-detour-mode');
   if (globalDetourModeEl) {
     globalDetourModeEl.addEventListener('change', () => {
-      globalExclusionDetourMode = globalDetourModeEl.value;
+      MissionStore.state.globalExclusionDetourMode = globalDetourModeEl.value;
       updateInheritOptionLabels();
       updateGrid();
       saveAllSettingsToLocalStorage();
@@ -434,7 +434,7 @@ function initUIEventListeners() {
   const globalClearanceEl = document.getElementById('global-exclusion-clearance-buffer');
   if (globalClearanceEl) {
     globalClearanceEl.addEventListener('input', () => {
-      globalExclusionClearanceBuffer = parseFloat(globalClearanceEl.value) || 5;
+      MissionStore.state.globalExclusionClearanceBuffer = parseFloat(globalClearanceEl.value) || 5;
       syncDisplayValues();
       updateGrid();
       saveAllSettingsToLocalStorage();
@@ -854,7 +854,7 @@ function initUIEventListeners() {
     tilingPageSelect.addEventListener('change', () => {
       const idx = parseInt(tilingPageSelect.value, 10);
       if (!isNaN(idx)) {
-        currentTilingSheetIndex = idx;
+        MissionStore.state.currentTilingSheetIndex = idx;
         renderTargetGeneratorPreview();
       }
     });
@@ -864,7 +864,7 @@ function initUIEventListeners() {
   if (tilingPrevBtn) {
     tilingPrevBtn.addEventListener('click', () => {
       if (currentTilingSheetIndex > 0) {
-        currentTilingSheetIndex--;
+        MissionStore.state.currentTilingSheetIndex--;
         renderTargetGeneratorPreview();
       }
     });
@@ -873,7 +873,7 @@ function initUIEventListeners() {
   const tilingNextBtn = document.getElementById('gen-tiling-next-page-btn');
   if (tilingNextBtn) {
     tilingNextBtn.addEventListener('click', () => {
-      currentTilingSheetIndex++;
+      MissionStore.state.currentTilingSheetIndex++;
       renderTargetGeneratorPreview();
     });
   }
@@ -1322,7 +1322,7 @@ function initUIEventListeners() {
         const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
         if (activeLayer) {
           activeLayer.corridorCenterline = [];
-          if (typeof corridorCenterline !== 'undefined') corridorCenterline = [];
+          if (typeof corridorCenterline !== 'undefined') MissionStore.state.corridorCenterline = [];
           updateGrid();
           if (typeof renderCorridorNodeTable === 'function') renderCorridorNodeTable();
         }
@@ -2611,6 +2611,14 @@ function initUIEventListeners() {
   const bufferCloseBtn = document.getElementById('buffer-popover-close-btn');
   const bufferFlushBtn = document.getElementById('buffer-flush-btn');
   const bufferSnapshotBtn = document.getElementById('buffer-snapshot-btn');
+  const openDbSyncModalBtn = document.getElementById('open-db-sync-modal-btn');
+  if (openDbSyncModalBtn) {
+    openDbSyncModalBtn.addEventListener('click', () => {
+      if (typeof ClientSyncManager !== 'undefined' && typeof ClientSyncManager.openModal === 'function') {
+        ClientSyncManager.openModal();
+      }
+    });
+  }
 
   function dismissActivePopovers(exceptId = null) {
     if (exceptId !== 'bridge-status-popover') {
@@ -2816,7 +2824,7 @@ function initUIEventListeners() {
     popRefreshWeather.addEventListener('click', (e) => {
       e.stopPropagation();
       if (typeof centerMarker !== 'undefined' && centerMarker) {
-        lastWeatherFetchCenter = null;
+        MissionStore.state.lastWeatherFetchCenter = null;
         fetchAndProcessWeather(centerMarker.getLatLng().lat, centerMarker.getLatLng().lng, true);
       }
     });
@@ -2831,14 +2839,14 @@ function initUIEventListeners() {
   if (popRefreshTfr) {
     popRefreshTfr.addEventListener('click', () => {
       if (typeof centerMarker !== 'undefined' && centerMarker) {
-        tfrLastFetchCenter = null;
+        MissionStore.state.tfrLastFetchCenter = null;
         fetchAndProcessTFRs(centerMarker.getLatLng().lat, centerMarker.getLatLng().lng, true);
       }
     });
   }
   if (popTfrRadius) {
     popTfrRadius.addEventListener('change', () => {
-      tfrFilterRadiusNM = parseFloat(popTfrRadius.value) || 30;
+      MissionStore.state.tfrFilterRadiusNM = parseFloat(popTfrRadius.value) || 30;
       if (typeof centerMarker !== 'undefined' && centerMarker) {
         filterAndUpdateTfrUI(centerMarker.getLatLng().lat, centerMarker.getLatLng().lng);
       }
@@ -3928,9 +3936,9 @@ function initUIEventListeners() {
     const savedUnit = localStorage.getItem('aalaapi_sky_unit_system');
     if (savedUnit) {
       unitSystemEl.value = savedUnit;
-      cachedUnitSystem = savedUnit;
+      MissionStore.state.cachedUnitSystem = savedUnit;
     } else {
-      cachedUnitSystem = unitSystemEl.value;
+      MissionStore.state.cachedUnitSystem = unitSystemEl.value;
     }
     syncDisplayValues();
     unitSystemEl.addEventListener('change', () => {
@@ -4269,7 +4277,7 @@ function initUIEventListeners() {
   const btnAutoRotate = document.getElementById('btn-3d-autorotate');
   if (btnAutoRotate) {
     btnAutoRotate.addEventListener('click', () => {
-      autoRotate3D = !autoRotate3D;
+      MissionStore.state.autoRotate3D = !autoRotate3D;
       if (threeControls) threeControls.autoRotate = autoRotate3D;
       const indicator = document.getElementById('indicator-3d-autorotate');
       if (indicator) {
@@ -4288,7 +4296,7 @@ function initUIEventListeners() {
   const btnToggleCones = document.getElementById('btn-3d-toggle-cones');
   if (btnToggleCones) {
     btnToggleCones.addEventListener('click', () => {
-      showCones = !showCones;
+      MissionStore.state.showCones = !showCones;
       coneGroups.forEach(g => g.visible = showCones);
       const indicator = document.getElementById('indicator-3d-cones');
       if (indicator) {
@@ -4300,7 +4308,7 @@ function initUIEventListeners() {
   const btnToggleFootprints = document.getElementById('btn-3d-toggle-footprints');
   if (btnToggleFootprints) {
     btnToggleFootprints.addEventListener('click', () => {
-      showFootprints = !showFootprints;
+      MissionStore.state.showFootprints = !showFootprints;
       if (fpvActive) {
         const hp = getWaypointHeadingAndPitch(fpvProgressIndex, getCurrentWaypoints());
         redrawGroundPlane(hp.heading, hp.pitch);
@@ -4317,7 +4325,7 @@ function initUIEventListeners() {
   const btnToggleDrones = document.getElementById('btn-3d-toggle-drones');
   if (btnToggleDrones) {
     btnToggleDrones.addEventListener('click', () => {
-      showDroneModels = !showDroneModels;
+      MissionStore.state.showDroneModels = !showDroneModels;
       recreate3DWaypointsAndPaths();
       const indicator = document.getElementById('indicator-3d-drones');
       if (indicator) {
@@ -4516,7 +4524,7 @@ export function initFloatingBoxesCollapseToggles() {
     { btnId: 'three-instructions-toggle-btn', panelId: 'three-instructions', bodyId: 'three-instructions-body' },
     { btnId: 'diag-hud-overlay-toggle-btn', panelId: 'diag-hud-overlay', bodyId: 'diag-hud-overlay-body' },
     { btnId: 'diag-hud-controls-toggle-btn', panelId: 'diag-hud-controls', bodyId: 'diag-hud-controls-body' },
-    { btnId: 'diag-wireframe-toggle-btn', panelId: 'diag-wireframe-panel', bodyId: 'diag-wireframe-body' },
+    { btnId: 'diag-mesh-splat-toggle-btn', panelId: 'diag-mesh-splat-panel', bodyId: 'diag-mesh-splat-body' },
     { btnId: 'diag-path-legend-toggle-btn', panelId: 'diag-path-legend', bodyId: 'diag-path-legend-body' },
   ];
 

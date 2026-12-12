@@ -663,7 +663,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
     const polyColor = activeLayer.color || '#06b6d4';
     const latlngs = activeLayer.boundaryPolygon.map(p => [p.lat, p.lon]);
     if (typeof L !== 'undefined' && typeof L.polygon === 'function' && typeof map !== 'undefined' && map) {
-      gridBoundsPolygon = L.polygon(latlngs, {
+      MissionStore.state.gridBoundsPolygon = L.polygon(latlngs, {
         color: polyColor,
         weight: 2.5,
         dashArray: '6, 6',
@@ -676,7 +676,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   } else if (gridType === 'photo-sphere') {
     const sphereRadius = Math.max(8, (waypoints[0]?.alt || 30) * 0.4);
     if (typeof L !== 'undefined' && typeof L.circle === 'function' && typeof map !== 'undefined' && map) {
-      gridBoundsPolygon = L.circle([activeCenterLat, activeCenterLon], {
+      MissionStore.state.gridBoundsPolygon = L.circle([activeCenterLat, activeCenterLon], {
         radius: sphereRadius,
         color: '#06b6d4',
         weight: 2,
@@ -688,7 +688,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   } else if (gridType === 'orbit' || gridType === 'multi-orbit' || gridType === 'grid-orbit-combo' || gridType === 'grid-multi-orbit-combo') {
     const maxRadius = (gridType === 'multi-orbit' || gridType === 'grid-multi-orbit-combo') ? gridWidth * 1.1 : gridWidth;
     if (typeof L !== 'undefined' && typeof L.circle === 'function' && typeof map !== 'undefined' && map) {
-      gridBoundsPolygon = L.circle([activeCenterLat, activeCenterLon], {
+      MissionStore.state.gridBoundsPolygon = L.circle([activeCenterLat, activeCenterLon], {
         radius: maxRadius,
         color: '#f59e0b',
         weight: 2,
@@ -703,7 +703,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
     const guyBuf = activeLayer ? (activeLayer.towerGuyWireBuffer !== undefined ? Math.max(0, activeLayer.towerGuyWireBuffer) : 15) : 15;
     const effRadius = Math.max(1, towerRad + guyBuf);
     if (typeof L !== 'undefined' && typeof L.circle === 'function' && typeof map !== 'undefined' && map) {
-      gridBoundsPolygon = L.circle([activeCenterLat, activeCenterLon], {
+      MissionStore.state.gridBoundsPolygon = L.circle([activeCenterLat, activeCenterLon], {
         radius: effRadius,
         color: '#f59e0b',
         weight: 2,
@@ -725,7 +725,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
     
     const polygonLatLngs = corners.map(c => [c.lat, c.lon]);
     if (typeof L !== 'undefined' && L && typeof L.polygon === 'function' && typeof map !== 'undefined' && map) {
-      gridBoundsPolygon = L.polygon(polygonLatLngs, {
+      MissionStore.state.gridBoundsPolygon = L.polygon(polygonLatLngs, {
         color: '#f59e0b',
         weight: 2,
         dashArray: '5, 5',
@@ -1327,7 +1327,7 @@ function updateMapLegend() {
         if (toggleBtn) {
           toggleBtn.addEventListener('click', () => {
             div.classList.toggle('collapsed');
-            isLegendCollapsed = div.classList.contains('collapsed');
+            MissionStore.state.isLegendCollapsed = div.classList.contains('collapsed');
           });
         }
         if (typeof window !== 'undefined' && typeof window.initModalDraggable === 'function') {
@@ -1516,7 +1516,7 @@ function updateMapLegend() {
       if (toggleBtn) {
         toggleBtn.addEventListener('click', () => {
           div.classList.toggle('collapsed');
-          isLegendCollapsed = div.classList.contains('collapsed');
+          MissionStore.state.isLegendCollapsed = div.classList.contains('collapsed');
         });
       }
       if (typeof window !== 'undefined' && typeof window.initModalDraggable === 'function') {
@@ -2095,7 +2095,7 @@ function splitWaypointsIntoParts(waypoints, maxFlightTimeMinutes, speed, capture
 }
 
 function recalculateSplitStarts() {
-  activeSplitStartIndices = new Set();
+  MissionStore.state.activeSplitStartIndices = new Set();
 }
 
 function addFreeformWaypoint(lat, lng) {
@@ -2296,9 +2296,9 @@ function addRoadWaypoint(lat, lng) {
 
   if (activeLayer) {
     if (!activeLayer.roadWaypoints) activeLayer.roadWaypoints = [];
-    roadWaypoints = activeLayer.roadWaypoints;
+    MissionStore.state.roadWaypoints = activeLayer.roadWaypoints;
   } else {
-    if (!roadWaypoints) roadWaypoints = [];
+    if (!roadWaypoints) MissionStore.state.roadWaypoints = [];
   }
 
   if (roadWaypoints.length === 0 || !snapToRoad) {
@@ -2333,7 +2333,7 @@ function addRoadWaypoint(lat, lng) {
   }
 
   const lastWp = roadWaypoints[roadWaypoints.length - 1];
-  isRouting = true;
+  MissionStore.state.isRouting = true;
 
   const freeformInstructions = document.getElementById('freeform-instructions');
   let originalAlertText = "";
@@ -2351,7 +2351,7 @@ function addRoadWaypoint(lat, lng) {
   fetch(url)
     .then(res => res.json())
     .then(data => {
-      isRouting = false;
+      MissionStore.state.isRouting = false;
       
       if (freeformInstructions) {
         const span = freeformInstructions.querySelector('span');
@@ -2395,7 +2395,7 @@ function addRoadWaypoint(lat, lng) {
             roadWaypoints.push(wp);
           }
           
-          roadWaypoints = removeBacktrackingSpurs(roadWaypoints);
+          MissionStore.state.roadWaypoints = removeBacktrackingSpurs(roadWaypoints);
           if (activeLayer) activeLayer.roadWaypoints = roadWaypoints;
           updateGrid();
           return;
@@ -2406,7 +2406,7 @@ function addRoadWaypoint(lat, lng) {
       fallbackDirectLine();
     })
     .catch(err => {
-      isRouting = false;
+      MissionStore.state.isRouting = false;
       if (freeformInstructions) {
         const span = freeformInstructions.querySelector('span');
         if (span) span.textContent = originalAlertText;
@@ -2444,7 +2444,7 @@ function addRoadWaypoint(lat, lng) {
       origIsModified: false
     };
     roadWaypoints.push(wp);
-    roadWaypoints = removeBacktrackingSpurs(roadWaypoints);
+    MissionStore.state.roadWaypoints = removeBacktrackingSpurs(roadWaypoints);
     if (activeLayer) activeLayer.roadWaypoints = roadWaypoints;
     updateGrid();
   }
@@ -2470,7 +2470,7 @@ function addCorridorPoint(lat, lng) {
     if (!activeLayer.corridorCenterline) activeLayer.corridorCenterline = [];
     corrList = activeLayer.corridorCenterline;
   } else {
-    if (typeof corridorCenterline === 'undefined' || !corridorCenterline) corridorCenterline = [];
+    if (typeof corridorCenterline === 'undefined' || !corridorCenterline) MissionStore.state.corridorCenterline = [];
     corrList = corridorCenterline;
   }
 
@@ -2483,7 +2483,7 @@ function addCorridorPoint(lat, lng) {
     isModified: true
   };
   corrList.push(pt);
-  if (typeof corridorCenterline !== 'undefined') corridorCenterline = corrList;
+  if (typeof corridorCenterline !== 'undefined') MissionStore.state.corridorCenterline = corrList;
   if (activeLayer) activeLayer.corridorCenterline = corrList;
   if (typeof updateGrid === 'function') updateGrid();
   if (typeof renderCorridorNodeTable === 'function') renderCorridorNodeTable();

@@ -47614,6 +47614,552 @@ describe('Android 14+ PendingIntent, Standalone Diagnostics & Screen Keep-Awake 
     });
   });
 
+  describe('METAR Present Weather Icons & UAS Readiness Escalation (Issue #342)', () => {
+    test('parseMetar preserves FAA VFR while extracting -RA BR phenomena and icons for KOSU METAR', () => {
+      const parseMetar = vm.runInThisContext('parseMetar');
+      const parsed = parseMetar('METAR KOSU 261253Z 04013KT 6SM -RA BR FEW019 BKN060 OVC075 05/03 A2998 RMK AO2 SLP158 P0003 T00500028');
+      assert.ok(parsed, 'METAR must parse');
+      assert.strictEqual(parsed.icao, 'KOSU');
+      assert.strictEqual(parsed.visSM, 6);
+      assert.strictEqual(parsed.ceilingFt, 6000);
+      assert.strictEqual(parsed.fltCat, 'VFR', 'Official FAA flight category must remain VFR for 6SM and BKN060');
+      assert.strictEqual(parsed.hasPrecipitation, true, '-RA must flag active precipitation');
+      assert.strictEqual(parsed.wxSeverity, 'nogo', 'Active light rain must escalate wxSeverity to nogo');
+      assert.strictEqual(parsed.wxIcon, '🌧️');
+      assert.strictEqual(parsed.wxShortTag, 'Light Rain');
+      assert.strictEqual(parsed.weatherPhenomena.length, 2);
+      assert.strictEqual(parsed.weatherPhenomena[0].code, '-RA');
+      assert.strictEqual(parsed.weatherPhenomena[0].icon, '🌧️');
+      assert.strictEqual(parsed.weatherPhenomena[0].label, 'Light Rain');
+      assert.strictEqual(parsed.weatherPhenomena[1].code, 'BR');
+      assert.strictEqual(parsed.weatherPhenomena[1].icon, '🌫️');
+      assert.strictEqual(parsed.weatherPhenomena[1].label, 'Mist');
+    });
+
+    test('parseMetar maps distinct weather activity icons and severities across FMH-1 phenomena', () => {
+      const parseMetar = vm.runInThisContext('parseMetar');
+
+      const tsra = parseMetar('KORD 261300Z 22018G28KT 6SM +TSRA BKN045 22/19 A2980 RMK RAB10');
+      assert.strictEqual(tsra.fltCat, 'VFR');
+      assert.strictEqual(tsra.wxSeverity, 'nogo');
+      assert.strictEqual(tsra.wxIcon, '⛈️');
+      assert.strictEqual(tsra.hasPrecipitation, true);
+      assert.strictEqual(tsra.weatherPhenomena.length, 1, 'RMK tokens like RAB10 must not be parsed as active weather');
+
+      const fzra = parseMetar('KDEN 261300Z 01010KT 7SM FZRA OVC050 M01/M02 A3010');
+      assert.strictEqual(fzra.wxSeverity, 'nogo');
+      assert.strictEqual(fzra.wxIcon, '🧊');
+      assert.strictEqual(fzra.wxShortTag, 'Freezing Rain');
+
+      const snow = parseMetar('KMSP 261300Z 34008KT 8SM -SN BKN040 M04/M06 A3020');
+      assert.strictEqual(snow.wxSeverity, 'nogo');
+      assert.strictEqual(snow.wxIcon, '❄️');
+      assert.strictEqual(snow.wxShortTag, 'Light Snow');
+
+      const vcsh = parseMetar('KCMH 261300Z 18008KT 10SM VCSH SCT045 18/14 A2995');
+      assert.strictEqual(vcsh.fltCat, 'VFR');
+      assert.strictEqual(vcsh.hasPrecipitation, false, 'Vicinity showers are not active on-station precip');
+      assert.strictEqual(vcsh.wxSeverity, 'caution');
+      assert.strictEqual(vcsh.wxIcon, '🌦️');
+      assert.strictEqual(vcsh.wxShortTag, 'Showers in Vicinity');
+
+      const vcts = parseMetar('KATL 261300Z 20010KT 10SM VCTS SCT050 26/20 A2990');
+      assert.strictEqual(vcts.wxSeverity, 'nogo', 'Thunderstorm in vicinity must be nogo');
+      assert.strictEqual(vcts.wxIcon, '⛈️');
+
+      const fog = parseMetar('KSFO 261300Z 28006KT 6SM FG FEW010 14/13 A3002');
+      assert.strictEqual(fog.wxSeverity, 'caution');
+      assert.strictEqual(fog.wxIcon, '🌫️');
+
+      const mistOnly = parseMetar('KLAX 261300Z 25005KT 6SM BR FEW025 17/15 A2999');
+      assert.strictEqual(mistOnly.wxSeverity, 'info');
+      assert.strictEqual(mistOnly.wxIcon, '🌫️');
+
+      const clear = parseMetar('KTZR 261300Z 01004KT 10SM CLR 17/10 A3004 RMK P0003');
+      assert.strictEqual(clear.wxSeverity, 'none');
+      assert.strictEqual(clear.hasPrecipitation, false);
+      assert.strictEqual(clear.weatherPhenomena.length, 0);
+    });
+
+    test('evaluateWeatherFlightStatus & updateWeatherPanelUI escalate VFR rain to Not Recommended and VCSH to Caution', () => {
+      const evaluateWeatherFlightStatus = vm.runInThisContext('evaluateWeatherFlightStatus');
+      const rainEval = evaluateWeatherFlightStatus({
+        icaoId: 'KOSU',
+        fltCat: 'VFR',
+        visibilitySM: 6,
+        ceilingFt: 6000,
+        raw: 'METAR KOSU 261253Z 04013KT 6SM -RA BR FEW019 BKN060 OVC075 05/03 A2998 RMK AO2'
+      });
+      assert.strictEqual(rainEval.isAllowed, false);
+      assert.strictEqual(rainEval.level, 'nogo');
+      assert.strictEqual(rainEval.statusText, '🔴 Not Recommended (VFR • 🌧️ Light Rain)');
+      assert.strictEqual(rainEval.pillLabel, 'VFR • 🌧️ Light Rain');
+
+      const vcshEval = evaluateWeatherFlightStatus({
+        icaoId: 'KCMH',
+        fltCat: 'VFR',
+        visibilitySM: 10,
+        ceilingFt: null,
+        raw: 'KCMH 261300Z 18008KT 10SM VCSH SCT045 18/14 A2995'
+      });
+      assert.strictEqual(vcshEval.level, 'caution');
+      assert.strictEqual(vcshEval.statusText, '🟡 Caution (VFR • 🌦️ Showers in Vicinity)');
+
+      const cleanEval = evaluateWeatherFlightStatus({
+        icaoId: 'KTZR',
+        fltCat: 'VFR',
+        visibilitySM: 10,
+        ceilingFt: null,
+        raw: 'KTZR 261300Z 01004KT 10SM CLR 17/10 A3004'
+      });
+      assert.strictEqual(cleanEval.level, 'go');
+      assert.strictEqual(cleanEval.statusText, '🟢 Allowed (VFR)');
+
+      // Verify updateWeatherPanelUI renders escalated status, pill, and checklist weather row
+      let windowChildren = [];
+      let headerPill = { textContent: '', style: {} };
+      let dirsRoot = null;
+      const originalGetElementById = global.document.getElementById;
+      global.document.getElementById = (id) => {
+        if (id === 'stat-weather-window') {
+          return {
+            style: {},
+            replaceChildren: () => { windowChildren = []; },
+            appendChild: (c) => { windowChildren.push(c); }
+          };
+        }
+        if (id === 'stat-weather-dirs') {
+          return {
+            replaceChildren: () => { dirsRoot = null; },
+            appendChild: (c) => { dirsRoot = c; },
+            classList: { add: () => {}, remove: () => {} }
+          };
+        }
+        if (id === 'header-weather-summary') return headerPill;
+        return null;
+      };
+
+      try {
+        const rainDirs = {
+          closest: {
+            icaoId: 'KOSU',
+            name: 'Ohio State Univ',
+            distance: 11.1,
+            fltCat: 'VFR',
+            visibilitySM: 6,
+            ceilingFt: 6000,
+            windSpeedKmH: 24.1,
+            raw: 'METAR KOSU 261253Z 04013KT 6SM -RA BR FEW019 BKN060 OVC075 05/03 A2998 RMK AO2'
+          }
+        };
+        vm.runInThisContext(`global.testRainDirs = ${JSON.stringify(rainDirs)};`);
+        vm.runInThisContext('updateWeatherPanelUI(global.testRainDirs, null, false)');
+
+        assert.strictEqual(windowChildren[0].textContent, '🔴 Not Recommended (VFR • 🌧️ Light Rain)');
+        assert.strictEqual(headerPill.textContent, '🔴 VFR • 🌧️ Light Rain (KOSU)');
+        assert.ok(dirsRoot, 'Checklist container must be rendered');
+      } finally {
+        global.document.getElementById = originalGetElementById;
+      }
+    });
+  });
+
+  describe('Issue #344, #345 & #346: Rough 3D Preview Live Height Scale, Fuller Splats, Roof Ghost & Sky Floater Fix (v1.271.2)', () => {
+    test('Version consistency: v1.271.2 across package.json, CHANGELOG.md, index_template.html, index.html, and build.gradle.kts', () => {
+      assertVersionConsistency('1.271.2');
+    });
+
+    test('updateRough3dHeightScale clamps scale, scales cloud Y axis, and propagates to elevated point extraction', () => {
+      const result = vm.runInThisContext(`(() => {
+        const origMesh = FlightDiagnostics.rough3dCloudMesh;
+        const origScale = FlightDiagnostics.rough3dHeightScale;
+        const origSize = FlightDiagnostics.rough3dPointSize;
+        try {
+          const mockScale = { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+          const mockPos = new Float32Array([0, 0.2, 0, 1, 4.0, 1, 2, 6.0, 2]);
+          FlightDiagnostics.rough3dCloudMesh = {
+            scale: mockScale,
+            material: { map: {}, opacity: 1.0, transparent: false, alphaTest: 0.08, needsUpdate: false },
+            geometry: { getAttribute: (name) => (name === 'position' ? { array: mockPos } : null) }
+          };
+
+          const clampedLow = FlightDiagnostics.updateRough3dHeightScale(0.1);
+          const clampedHigh = FlightDiagnostics.updateRough3dHeightScale(9.9);
+          const active = FlightDiagnostics.updateRough3dHeightScale(2.0);
+          const elevated = FlightDiagnostics._collectDigitalTwinElevatedPoints(1.8, 55.0);
+
+          FlightDiagnostics.updateRough3dOpacity(1.0);
+          const alphaTestAtFull = FlightDiagnostics.rough3dCloudMesh.material.alphaTest;
+
+          return {
+            defaultPointSize: origSize,
+            clampedLow,
+            clampedHigh,
+            active,
+            meshScaleY: mockScale.y,
+            maxElevatedY: Math.max(...elevated.map(p => p.y)),
+            alphaTestAtFull
+          };
+        } finally {
+          FlightDiagnostics.rough3dCloudMesh = origMesh;
+          FlightDiagnostics.rough3dHeightScale = origScale;
+        }
+      })()`);
+
+      assert.strictEqual(result.defaultPointSize, 0.55, 'Default Rough 3D point size should be 0.55m');
+      assert.strictEqual(result.clampedLow, 0.5, 'Height scale must clamp minimum at 0.5x');
+      assert.strictEqual(result.clampedHigh, 3.0, 'Height scale must clamp maximum at 3.0x');
+      assert.strictEqual(result.active, 2.0, 'Height scale should set 2.0x');
+      assert.strictEqual(result.meshScaleY, 2.0, 'rough3dCloudMesh.scale.y must match 2.0x');
+      assert.strictEqual(result.maxElevatedY, 12.0, 'Elevated points must scale Y by mesh.scale.y (6m * 2.0 = 12m)');
+      assert.ok(Math.abs(result.alphaTestAtFull - 0.08) < 1e-6, `Relaxed alphaTest must be 0.08 at full opacity, got ${result.alphaTestAtFull}`);
+    });
+  });
+
+  describe('Issue #355: WebODM / NodeODM QA Scorecard & Three.js Binary GLB Parser (v1.275.0)', () => {
+    test('UI includes native-05cm-survey preset, Rolling Shutter / Full Photo Res / Prune ZIP toggles, and QA Scorecard renders metrics & deliverable links', () => {
+      const htmlContent = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      assert.ok(htmlContent.includes('value="native-05cm-survey"'), 'native-05cm-survey preset must be present in index.html');
+      assert.ok(htmlContent.includes('id="diag-nodeodm-rolling-shutter" type="checkbox" checked'), 'Rolling Shutter Fix must be checked by default');
+      assert.ok(htmlContent.includes('id="diag-nodeodm-no-resize"'), 'Keep Full Photo Res checkbox must exist');
+      assert.ok(htmlContent.includes('id="diag-webodm-prune-zip"'), 'Prune local all.zip checkbox must exist');
+      assert.ok(htmlContent.includes('id="diag-nodeodm-qa-strip"'), 'QA Scorecard strip container must exist');
+      assert.ok(htmlContent.includes('id="diag-btn-nodeodm-view-glb"'), 'View 3D Mesh (.GLB) button must exist');
+
+      const res = vm.runInThisContext(`(() => {
+        const origGetById = document.getElementById;
+        const makeEl = () => {
+          const classes = new Set(['hidden']);
+          return {
+            innerHTML: '',
+            href: '',
+            classList: {
+              add: (c) => classes.add(c),
+              remove: (c) => classes.delete(c),
+              toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+              contains: (c) => classes.has(c)
+            }
+          };
+        };
+        const els = {
+          'diag-nodeodm-qa-strip': makeEl(),
+          'diag-link-nodeodm-report': makeEl(),
+          'diag-link-nodeodm-glb': makeEl(),
+          'diag-btn-nodeodm-view-glb': makeEl()
+        };
+        document.getElementById = (id) => els[id] || origGetById.call(document, id);
+        try {
+          FlightDiagnostics.renderNodeOdmQaScorecard({
+            qualityReport: {
+              averageGsdCm: 0.47,
+              areaSqm: 2017.29,
+              pointCount: 8427070,
+              reconstructedImages: 58,
+              totalImages: 60,
+              alignmentPct: 96.7,
+              reprojectionErrorPx: 0.64,
+              georeferencing: 'GCP'
+            },
+            obstacleHeightStats: { maxObstacleHeightM: 12.4, p95ObstacleHeightM: 9.8 },
+            lowMemoryTuning: { tuned: true, resizeToApplied: 2048 },
+            assets: {
+              report: { url: 'http://127.0.0.1:8765/api/process/nodeodm/asset?asset=report.pdf' },
+              glb: { url: 'http://127.0.0.1:8765/api/process/nodeodm/asset?asset=textured_model.glb' }
+            }
+          });
+          return {
+            qaHtml: els['diag-nodeodm-qa-strip'].innerHTML,
+            qaVisible: !els['diag-nodeodm-qa-strip'].classList.contains('hidden'),
+            reportVisible: !els['diag-link-nodeodm-report'].classList.contains('hidden'),
+            glbVisible: !els['diag-link-nodeodm-glb'].classList.contains('hidden'),
+            viewGlbVisible: !els['diag-btn-nodeodm-view-glb'].classList.contains('hidden')
+          };
+        } finally {
+          document.getElementById = origGetById;
+        }
+      })()`);
+
+      assert.strictEqual(res.qaVisible, true, 'QA Scorecard strip must become visible');
+      assert.ok(res.qaHtml.includes('0.47 cm'), 'QA strip must display GSD');
+      assert.ok(res.qaHtml.includes('8.43M'), 'QA strip must display formatted point count');
+      assert.ok(res.qaHtml.includes('96.7%'), 'QA strip must display alignment percentage');
+      assert.ok(res.qaHtml.includes('0.64 px'), 'QA strip must display RMS error');
+      assert.ok(res.qaHtml.includes('GCP'), 'QA strip must display georeferencing mode');
+      assert.ok(res.qaHtml.includes('12.4m'), 'QA strip must display DSM-DTM max obstacle height');
+      assert.ok(res.qaHtml.includes('resize-to=2048px'), 'QA strip must surface low-RAM resize warning');
+      assert.strictEqual(res.reportVisible, true, 'QA Report PDF link must be shown');
+      assert.strictEqual(res.glbVisible, true, 'GLB download link must be shown');
+      assert.strictEqual(res.viewGlbVisible, true, 'View 3D Mesh (.GLB) button must be shown');
+    });
+
+    test('FlightDiagnostics.parseGlbBinary decodes valid binary glTF 2.0 (.glb) triangle geometry and rejects bad headers', () => {
+      const parsed = vm.runInThisContext(`(() => {
+        // Construct a minimal valid binary glTF 2.0 (.glb) with 1 triangle (3 float32 positions + 3 uint16 indices)
+        const positions = new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0]); // 36 bytes
+        const indices = new Uint16Array([0, 1, 2, 0]); // 8 bytes (padded to 4-byte boundary)
+        const binBuf = new Uint8Array(positions.byteLength + indices.byteLength);
+        binBuf.set(new Uint8Array(positions.buffer), 0);
+        binBuf.set(new Uint8Array(indices.buffer), 36);
+
+        const gltf = {
+          asset: { version: '2.0' },
+          buffers: [{ byteLength: binBuf.byteLength }],
+          bufferViews: [
+            { buffer: 0, byteOffset: 0, byteLength: 36 },
+            { buffer: 0, byteOffset: 36, byteLength: 6 }
+          ],
+          accessors: [
+            { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' },
+            { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }
+          ],
+          meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+          nodes: [{ mesh: 0 }],
+          scenes: [{ nodes: [0] }],
+          scene: 0
+        };
+        let jsonStr = JSON.stringify(gltf);
+        while (jsonStr.length % 4 !== 0) jsonStr += ' ';
+        const jsonBytes = new TextEncoder().encode(jsonStr);
+        const totalLen = 12 + 8 + jsonBytes.byteLength + 8 + binBuf.byteLength;
+        const glb = new ArrayBuffer(totalLen);
+        const dv = new DataView(glb);
+        const out = new Uint8Array(glb);
+        dv.setUint32(0, 0x46546c67, true);
+        dv.setUint32(4, 2, true);
+        dv.setUint32(8, totalLen, true);
+        dv.setUint32(12, jsonBytes.byteLength, true);
+        dv.setUint32(16, 0x4e4f534a, true);
+        out.set(jsonBytes, 20);
+        const binHdrOff = 20 + jsonBytes.byteLength;
+        dv.setUint32(binHdrOff, binBuf.byteLength, true);
+        dv.setUint32(binHdrOff + 4, 0x004e4942, true);
+        out.set(binBuf, binHdrOff + 8);
+
+        const ok = FlightDiagnostics.parseGlbBinary(glb);
+        let rejectedBad = false;
+        try { FlightDiagnostics.parseGlbBinary(new ArrayBuffer(24)); } catch (_) { rejectedBad = true; }
+        return { meshCount: ok.meshCount, vertexCount: ok.vertexCount, triangleCount: ok.triangleCount, rejectedBad };
+      })()`);
+
+      assert.strictEqual(parsed.meshCount, 1);
+      assert.strictEqual(parsed.vertexCount, 3);
+      assert.strictEqual(parsed.triangleCount, 1);
+      assert.strictEqual(parsed.rejectedBad, true, 'Invalid GLB magic header must throw');
+    });
+
+    test('Local 3DGS Splat Service UI, 32-byte .splat parser, and camera scale alignment (v1.277.0, Issue #361)', () => {
+      const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      assert.ok(html.includes('id="diag-btn-splat-panel"'), 'Toolbar must include 3DGS Splat button');
+      assert.ok(html.includes('id="diag-splat-panel"'), 'Template must include #diag-splat-panel');
+      assert.ok(html.includes('id="splat-viewer-modal"'), 'Template must include embedded #splat-viewer-modal');
+      assert.ok(html.includes('id="diag-splat-3d-controls"'), 'Digital Twin HUD must include #diag-splat-3d-controls');
+      assert.ok(html.includes('value="http://127.0.0.1:8100"'), 'Default Splat API URL must be :8100 (offset from WebODM :8000)');
+      assert.ok(html.includes('value="http://127.0.0.1:3100"'), 'Default Splat Viewer URL must be :3100 (offset from NodeODM :3000)');
+
+      const result = vm.runInThisContext(`(() => {
+        // Build 2 synthetic 32-byte Gaussians
+        const buf = new ArrayBuffer(64);
+        const dv = new DataView(buf);
+        // Splat 0: (2, -4, -6) -> Three.js (2, 4, 6)
+        dv.setFloat32(0, 2.0, true);
+        dv.setFloat32(4, -4.0, true);
+        dv.setFloat32(8, -6.0, true);
+        dv.setFloat32(12, 0.25, true);
+        dv.setFloat32(16, 0.25, true);
+        dv.setFloat32(20, 0.25, true);
+        dv.setUint8(24, 255);
+        dv.setUint8(25, 128);
+        dv.setUint8(26, 64);
+        dv.setUint8(27, 255);
+        // Splat 1: (4, -8, -10) -> Three.js (4, 8, 10)
+        dv.setFloat32(32, 4.0, true);
+        dv.setFloat32(36, -8.0, true);
+        dv.setFloat32(40, -10.0, true);
+        dv.setFloat32(44, 0.25, true);
+        dv.setFloat32(48, 0.25, true);
+        dv.setFloat32(52, 0.25, true);
+        dv.setUint8(56, 64);
+        dv.setUint8(57, 255);
+        dv.setUint8(58, 128);
+        dv.setUint8(59, 255);
+
+        const parsed = FlightDiagnostics.parseSplatBinaryBuffer(buf);
+        let rejectedEmpty = false;
+        try { FlightDiagnostics.parseSplatBinaryBuffer(new ArrayBuffer(12)); } catch (_) { rejectedEmpty = true; }
+
+        // Test camera scale estimation
+        FlightDiagnostics.missionPhotos = [
+          { filename: 'DJI_0001.JPG', lat: 41.3215, lon: -88.9950, alt: 30 },
+          { filename: 'DJI_0002.JPG', lat: 41.3216, lon: -88.9950, alt: 30 } // ~11.132m north
+        ];
+        const scale = FlightDiagnostics.computeSplatCameraScale([
+          { img_name: 'DJI_0001.JPG', position: [0, 0, 0] },
+          { img_name: 'DJI_0002.JPG', position: [0, 0, 2.0] } // 2 COLMAP units -> scale ~5.566
+        ]);
+        FlightDiagnostics.missionPhotos = [];
+
+        return {
+          count: parsed.count,
+          totalCount: parsed.totalCount,
+          y0: parsed.positions[1],
+          y1: parsed.positions[4],
+          rejectedEmpty,
+          scale
+        };
+      })()`);
+
+      assert.strictEqual(result.count, 2);
+      assert.strictEqual(result.totalCount, 2);
+      assert.strictEqual(result.y0, 0, 'Lowest Gaussian must be grounded at Y=0');
+      assert.strictEqual(result.y1, 4, 'Second Gaussian must be +4 units above ground');
+      assert.strictEqual(result.rejectedEmpty, true, 'Buffers < 32 bytes must throw');
+      assert.ok(result.scale > 5.0 && result.scale < 6.2, `Expected metric scale ~5.57, got ${result.scale}`);
+
+      // Regression (v1.277.1): submitSplatJob must resolve missionUuid & photos via resolveCurrentMissionUuid() and getActiveTriagePhotoList()
+      const dtSrc = fs.readFileSync(path.join(__dirname, 'src', '3d', 'DigitalTwin.js'), 'utf8');
+      const submitIdx = dtSrc.indexOf('async submitSplatJob()');
+      assert.ok(submitIdx !== -1, 'submitSplatJob must exist');
+      const submitBlock = dtSrc.slice(submitIdx, submitIdx + 1200);
+      assert.ok(submitBlock.includes('resolveCurrentMissionUuid()'), 'submitSplatJob must call resolveCurrentMissionUuid()');
+      assert.ok(submitBlock.includes('getActiveTriagePhotoList()'), 'submitSplatJob must call getActiveTriagePhotoList()');
+    });
+  });
+
+});
+
+describe('Universal Pre-Capture Gimbal Setup Waypoint (v1.277.2, Issue #364)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.277.2', () => {
+    assertVersionConsistency('1.277.2');
+  });
+
+  test('vertical-facade with tilted gimbal pitch (-25°) prepends 1.5m setback WP 0 (skipPhoto) and compiles without mid-slew photo', () => {
+    const prevLayers = flightLayers.slice();
+    try {
+      const layer = createDefaultLayer('vf-setup-test', 'Facade -25', 0, 'vertical-facade', 41.3215, -88.9950);
+      layer.facadeWidth = 20;
+      layer.facadeMinAlt = 10;
+      layer.facadeMaxAlt = 20;
+      layer.facadeStandoff = 15;
+      layer.gimbalPitch = -25;
+      layer.captureMode = 'stopAndShoot';
+      layer.autoSettlingEnabled = true;
+      flightLayers = [layer];
+
+      const compiled = compileMultiLayerMission(41.3215, -88.9950);
+      assert.ok(compiled.waypoints.length === compiled.photos.length + 1, 'Should prepend exactly 1 non-photo setup waypoint');
+      const wp0 = compiled.waypoints[0];
+      const wp1 = compiled.waypoints[1];
+      assert.strictEqual(wp0.isPreCaptureSetup, true, 'WP 0 must be marked isPreCaptureSetup');
+      assert.strictEqual(wp0.skipPhoto, true, 'WP 0 must have skipPhoto: true');
+      assert.strictEqual(wp0.cameraAction, 'none', 'WP 0 must have cameraAction: none');
+      assert.strictEqual(wp0.pitch, -25, 'WP 0 must target -25° gimbal pitch');
+      assert.strictEqual(wp0.alt, wp1.alt, 'WP 0 horizontal setback must stay at WP 1 altitude');
+      assert.ok(wp0.hoverTime >= 2, 'WP 0 must include >= 2s settling hover');
+
+      const distM = haversineDistance(wp0.lat, wp0.lon, wp1.lat, wp1.lon);
+      assert.ok(distM >= 1.3 && distM <= 1.7, `Expected ~1.5m setback distance, got ${distM.toFixed(2)}m`);
+      // Facade faces North (heading 0°), so setback 180° must be South of WP 1
+      assert.ok(wp0.lat < wp1.lat, 'Setback WP 0 must be further South (away from North-facing facade wall)');
+
+      const xml = buildWaylinesWpml(compiled.waypoints, 20, 4, 'smoothTransition', 'goHome', -25, 'stopAndShoot', 'curved', {
+        flightLayers: [layer]
+      });
+      const pms = xml.split('<Placemark>');
+      assert.strictEqual(pms.length - 1, compiled.waypoints.length, '1-to-1 Placemark count must be preserved');
+      assert.ok(pms[1].includes('<wpml:actionActuatorFunc>gimbalRotate</wpml:actionActuatorFunc>'), 'WP 0 must emit gimbalRotate');
+      assert.ok(pms[1].includes('<wpml:gimbalPitchRotateAngle>-25</wpml:gimbalPitchRotateAngle>'), 'WP 0 must rotate gimbal to -25°');
+      assert.ok(pms[1].includes('<wpml:actionActuatorFunc>hover</wpml:actionActuatorFunc>'), 'WP 0 must emit hover');
+      assert.ok(!pms[1].includes('<wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc>'), 'WP 0 must NOT emit takePhoto');
+      assert.ok(pms[2].includes('<wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc>'), 'WP 1 must be the first photo waypoint');
+    } finally {
+      flightLayers = prevLayers;
+    }
+  });
+
+  test('vertical-facade at horizon (0°) does NOT inject an unnecessary setup waypoint', () => {
+    const prevLayers = flightLayers.slice();
+    try {
+      const layer = createDefaultLayer('vf-horizon-test', 'Facade 0', 0, 'vertical-facade', 41.3215, -88.9950);
+      layer.facadeWidth = 20;
+      layer.facadeMinAlt = 10;
+      layer.facadeMaxAlt = 20;
+      layer.gimbalPitch = 0;
+      layer.captureMode = 'stopAndShoot';
+      flightLayers = [layer];
+
+      const compiled = compileMultiLayerMission(41.3215, -88.9950);
+      assert.strictEqual(compiled.waypoints[0].isPreCaptureSetup, undefined, 'Horizon 0° facade must not inject setup waypoint');
+      assert.strictEqual(compiled.waypoints.length, compiled.photos.length);
+    } finally {
+      flightLayers = prevLayers;
+    }
+  });
+
+  test('multi-orbit with -60° pitch receives universal 1.5m setback setup waypoint; single grid with turnaround does NOT duplicate', () => {
+    const prevLayers = flightLayers.slice();
+    try {
+      const orbitLayer = createDefaultLayer('mo-setup-test', 'Multi-Orbit', 0, 'multi-orbit', 41.3215, -88.9950);
+      orbitLayer.gimbalPitch = -60;
+      orbitLayer.captureMode = 'stopAndShoot';
+      flightLayers = [orbitLayer];
+
+      const orbitCompiled = compileMultiLayerMission(41.3215, -88.9950);
+      assert.strictEqual(orbitCompiled.waypoints[0].isPreCaptureSetup, true, 'multi-orbit must receive Pre-Capture Setup WP 0');
+      assert.strictEqual(orbitCompiled.waypoints[0].skipPhoto, true);
+      const dOrbit = haversineDistance(orbitCompiled.waypoints[0].lat, orbitCompiled.waypoints[0].lon, orbitCompiled.waypoints[1].lat, orbitCompiled.waypoints[1].lon);
+      assert.ok(dOrbit >= 1.3 && dOrbit <= 1.7, `Expected ~1.5m setback on multi-orbit, got ${dOrbit.toFixed(2)}m`);
+
+      // Single grid already starts with turnaround skipPhoto: true -> must NOT duplicate
+      const gridLayer = createDefaultLayer('sg-setup-test', 'Single Grid', 0, 'single', 41.3215, -88.9950);
+      gridLayer.gimbalPitch = -90;
+      gridLayer.captureMode = 'stopAndShoot';
+      gridLayer.turnaroundOvershoot = 5;
+      flightLayers = [gridLayer];
+
+      const gridCompiled = compileMultiLayerMission(41.3215, -88.9950);
+      assert.ok(gridCompiled.waypoints[0].skipPhoto === true, 'Single grid WP 0 is already turnaround skipPhoto');
+      assert.strictEqual(gridCompiled.waypoints[0].isPreCaptureSetup, undefined, 'Must not inject duplicate setup WP when WP 0 already skips photo');
+    } finally {
+      flightLayers = prevLayers;
+    }
+  });
+
+  test('exclusion zone blocking 1.5m horizontal setback automatically falls back to +1.5m vertical setup waypoint', () => {
+    const wp0 = {
+      lat: 41.3215,
+      lon: -88.9950,
+      alt: 20,
+      pitch: -25,
+      heading: 0, // setback 180° is South (41.3215 - 1.5m)
+      headingMode: 'smoothTransition',
+      gridType: 'vertical-facade',
+      layerPattern: 'vertical-facade',
+      isVerticalFacade: true,
+      layerId: 'vf-excl-1'
+    };
+    const fakeLayer = { id: 'vf-excl-1', pattern: 'vertical-facade', captureMode: 'stopAndShoot', gimbalPitch: -25, autoSettlingEnabled: true };
+    // Box exclusion zone centered 2m South of wp0 covering the 1.5m setback point
+    const exclZone = {
+      id: 'excl-south',
+      enabled: true,
+      isExclusionZone: true,
+      pattern: 'exclusion-box',
+      centerLat: 41.3215 - (2.0 / 111320),
+      centerLon: -88.9950,
+      width: 10,
+      length: 3,
+      gridRotation: 0,
+      allAltitudes: true
+    };
+
+    const result = ensurePreCaptureGimbalSetupWaypoint([wp0], [fakeLayer], [exclZone], 41.3215, -88.9950);
+    assert.strictEqual(result.length, 2, 'Must still inject setup waypoint via vertical fallback');
+    assert.strictEqual(result[0].isPreCaptureSetup, true);
+    assert.strictEqual(result[0].isPreCaptureVerticalFallback, true, 'Must flag vertical fallback when setback is blocked');
+    assert.strictEqual(result[0].lat, wp0.lat, 'Vertical fallback must keep exact WP 0 lat');
+    assert.strictEqual(result[0].lon, wp0.lon, 'Vertical fallback must keep exact WP 0 lon');
+    assert.strictEqual(result[0].alt, 21.5, 'Vertical fallback must be +1.5m above WP 0');
+  });
 });
 });
 

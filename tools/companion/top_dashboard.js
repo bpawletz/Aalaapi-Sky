@@ -471,6 +471,14 @@ function renderFrame(state, options = {}) {
   const tcStr = `${ANSI.bold}TILE CACHE${ANSI.reset} ${tc.totalFiles.toLocaleString()} files  ${tc.sizeMb} / ${tc.maxMb} MB  [${ANSI.cyan}${tcBar}${ANSI.reset}]  hit ${tc.hitRatePercent}%  evict ${tc.evictions}  bypass ${tc.bypassCount}`;
   lines.push(padRight(` ${tcStr}`, cols));
 
+  // Optional Companion DB Storage Line
+  if (state.db) {
+    const db = state.db;
+    const syncWarn = db.isCloudSynced ? `  ${ANSI.yellow}[CLOUD-SYNCED DIR!]${ANSI.reset}` : '';
+    const dbStr = `${ANSI.bold}COMPANION DB${ANSI.reset} ${db.formattedTotalSize || '0 B'}  missions:${db.missionsCount || 0}  photos:${db.photosCount || 0}  checklists:${db.checklistsCount || 0}${syncWarn}`;
+    lines.push(padRight(` ${dbStr}`, cols));
+  }
+
   // Line 11: Divider
   lines.push(ANSI.gray + '─'.repeat(cols) + ANSI.reset);
 
@@ -537,6 +545,7 @@ class Dashboard {
       wifi: { active: false, pending: false, mode: 'passive', intervalMs: 15000, packets: 0 }
     }));
     this.getTileCacheStats = options.getTileCacheStats || (() => ({ totalFiles: 0, sizeMb: 0, maxSizeMb: 2048, hitRatePercent: 0, lruPruneCount: 0, bypassCount: 0 }));
+    this.getDbStats = options.getDbStats || (() => null);
     this.getClientCounts = options.getClientCounts || (() => ({ sseTotal: 0, sseStatus: 0, sseUnified: 0, sseAirspace: 0, sseRemoteId: 0, mcpCount: 0 }));
   }
 
@@ -615,6 +624,7 @@ class Dashboard {
         bypassCount: tcStats.bypassCount || 0
       },
       scanners: this.getScannerStatus(),
+      db: this.getDbStats(),
       clients: cliStats
     };
 

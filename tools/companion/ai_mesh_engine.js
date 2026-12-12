@@ -587,45 +587,90 @@ function generateGlbMesh(options = {}) {
 async function executeCloudRunner(payload, onProgress) {
   const cfg = getAi3dConfig();
   if (!cfg.apiKey && !cfg.apiUrl) {
-    throw new Error('Cloud AI 3D reconstruction requires an API Key (configured in Companion Settings or AI_3D_API_KEY environment variable)');
+    throw new Error('Cloud AI 3D reconstruction requires an API Key and endpoint URL (configured in Companion Settings or AI_3D_API_KEY / AI_3D_API_URL environment variables)');
+  }
+  if (!cfg.apiUrl) {
+    throw new Error('Cloud AI 3D endpoint URL (AI_3D_API_URL) is not configured. Switch AI 3D engine to Local Surface Reconstruction or configure a cloud endpoint.');
   }
 
-  onProgress({ progress: 25, stage: 'Connecting to Cloud AI Reconstruction API...' });
-
-  // Simulate or execute outbound HTTP streaming
-  return new Promise((resolve) => {
-    let p = 30;
-    const interval = setInterval(() => {
-      p += 15;
-      if (p < 85) {
-        onProgress({ progress: p, stage: `Processing neural multi-view synthesis (${p}%)...` });
-      } else {
-        clearInterval(interval);
-        onProgress({ progress: 90, stage: 'Compiling downloaded 3D asset into local static cache...' });
-        resolve({
-          success: true,
-          provider: cfg.provider || 'cloud',
-          model: cfg.model
-        });
-      }
-    }, 400);
+  onProgress({ progress: 35, stage: `Submitting job to Cloud AI 3D endpoint (${cfg.provider || 'custom'})...` });
+  const targetUrl = new URL(cfg.apiUrl);
+  const transport = targetUrl.protocol === 'https:' ? https : http;
+  const reqBody = JSON.stringify({
+    model: cfg.model,
+    missionUuid: payload.missionUuid,
+    views: payload.views || null
   });
+
+  return new Promise((resolve, reject) => {
+    const req = transport.request(targetUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(reqBody),
+        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {})
+      },
+      timeout: 30000
+    }, (res) => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          onProgress({ progress: 85, stage: 'Cloud AI 3D response received...' });
+          resolve({ success: true, provider: cfg.provider || 'cloud', model: cfg.model, raw: data });
+        } else {
+          reject(new Error(`Cloud AI 3D endpoint returned HTTP ${res.statusCode}`));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Cloud AI 3D request timed out')); });
+    req.write(reqBody);
+    req.end();
+  });
+}
+
+const DETAIL_TO_GRID_RES = {
+  fast: 0.50,
+  balanced: 0.28,
+  high: 0.16
+};
+
+function getCandidatePythonBins() {
+  const bins = [];
+  const depthVenvPy = process.platform === 'win32'
+    ? path.resolve(__dirname, '../depth-preview/.venv/Scripts/python.exe')
+    : path.resolve(__dirname, '../depth-preview/.venv/bin/python');
+  if (fs.existsSync(depthVenvPy)) {
+    bins.push(depthVenvPy);
+  }
+  if (process.platform === 'win32') {
+    bins.push('python', 'python3');
+  } else {
+    bins.push('python3', 'python');
+  }
+  return bins;
 }
 
 /**
  * Main reconstruction controller: orchestrates multi-view selection,
  * engine dispatch (cloud or local), and asset saving.
  */
-async function startReconstructionJob(payload = {}) {
+async function startReconstructionJob(payload = {}, onProgress = null) {
   const missionUuid = payload.missionUuid || `mission_${Date.now()}`;
   const cfg = getAi3dConfig();
   const engine = payload.engine || cfg.engine || 'auto';
+  const notify = (jobSnapshot) => {
+    if (typeof onProgress === 'function') {
+      try { onProgress({ ...jobSnapshot }); } catch (_) {}
+    }
+  };
 
   activeJob = {
     id: `ai3d_${Date.now()}`,
     status: 'processing',
     progress: 5,
-    stage: 'Analyzing flight telemetry and drone photos...',
+    stage: 'Analyzing flight telemetry and 3D point data...',
     missionUuid,
     engine,
     views: null,
@@ -634,69 +679,105 @@ async function startReconstructionJob(payload = {}) {
     startedAt: Date.now(),
     updatedAt: Date.now()
   };
+  notify(activeJob);
 
-  // Run asynchronously so API returns job immediately
-  (async () => {
+  // Run asynchronously so API returns job immediately with status 'processing'
+  setImmediate(async () => {
     try {
       const photos = Array.isArray(payload.photos) ? payload.photos : [];
       activeJob.progress = 15;
       activeJob.stage = 'Selecting 4 orthogonal facade perspectives (North, South, East, West)...';
       activeJob.updatedAt = Date.now();
+      notify(activeJob);
 
       // 1. Multi-view Ingestion
       const viewResult = selectOrthogonalViews(photos, { center: payload.origin });
       activeJob.views = viewResult.selected;
 
       activeJob.progress = 30;
-      activeJob.stage = 'Normalizing camera poses and building facade contours...';
+      activeJob.stage = 'Normalizing camera poses and preparing surface geometry...';
       activeJob.updatedAt = Date.now();
+      notify(activeJob);
 
       // Determine whether to use Cloud or Local
-      const useCloud = engine === 'cloud' || (engine === 'auto' && Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0));
+      const useCloud = engine === 'cloud' || (engine === 'auto' && Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0 && cfg.apiUrl && cfg.apiUrl.trim().length > 0));
 
-      if (useCloud) {
-        await executeCloudRunner(payload, (update) => {
-          activeJob.progress = update.progress;
-          activeJob.stage = update.stage;
-          activeJob.updatedAt = Date.now();
-        });
-      } else {
-        // Fast Local Pipeline
-        activeJob.progress = 50;
-        activeJob.stage = 'Running local visual hull & neural geometry compilation...';
-        activeJob.updatedAt = Date.now();
-        await new Promise(r => setTimeout(r, 600));
-
-        activeJob.progress = 75;
-        activeJob.stage = 'Fitting roof gables, eaves, and facade planes...';
-        activeJob.updatedAt = Date.now();
-        await new Promise(r => setTimeout(r, 400));
-      }
-
-      // Generate static assets
-      activeJob.progress = 90;
-      activeJob.stage = 'Saving static .glb and .obj assets for browser streaming...';
-      activeJob.updatedAt = Date.now();
-
+      const latestObjPath = path.join(MODELS_DIR, 'latest_building.obj');
+      const latestGlbPath = path.join(MODELS_DIR, 'latest_building.glb');
+      const latestVolPath = path.join(MODELS_DIR, 'latest_volumetrics.json');
       const elevOffset = typeof payload.elevationOffset === 'number' ? payload.elevationOffset : 0.0;
       const wf = payload.wireframe || null;
       const meshPlanes = (wf && Array.isArray(wf.planes)) ? wf.planes : (payload.planes || []);
-      const objContent = generateObjMesh({ elevationOffset: elevOffset, planes: meshPlanes });
-      const glbBuffer = generateGlbMesh({ elevationOffset: elevOffset, planes: meshPlanes });
+      const splatPoints = (wf && Array.isArray(wf.splatPoints)) ? wf.splatPoints : (Array.isArray(payload.splatPoints) ? payload.splatPoints : []);
+      const depthPlyPath = (payload.depthPlyPath && fs.existsSync(payload.depthPlyPath)) ? payload.depthPlyPath : null;
 
-      // Save to global scratch models directory
-      const latestObjPath = path.join(MODELS_DIR, 'latest_building.obj');
-      const latestGlbPath = path.join(MODELS_DIR, 'latest_building.glb');
-      fs.writeFileSync(latestObjPath, objContent, 'utf8');
-      fs.writeFileSync(latestGlbPath, glbBuffer);
+      const detailKey = String(payload.detail || payload.options?.detail || 'balanced').toLowerCase();
+      const gridResolution = (typeof payload.gridResolution === 'number' && payload.gridResolution > 0)
+        ? payload.gridResolution
+        : (DETAIL_TO_GRID_RES[detailKey] || DETAIL_TO_GRID_RES.balanced);
+      const smoothing = String(payload.smoothing || payload.options?.smoothing || 'medium').toLowerCase();
+      const maxTriangles = (typeof payload.maxTriangles === 'number' && payload.maxTriangles > 0)
+        ? payload.maxTriangles
+        : (detailKey === 'high' ? 160000 : (detailKey === 'fast' ? 40000 : 120000));
+
+      let workerResult = null;
+      if (useCloud) {
+        await executeCloudRunner({ ...payload, views: viewResult.selected }, (update) => {
+          activeJob.progress = update.progress;
+          activeJob.stage = update.stage;
+          activeJob.updatedAt = Date.now();
+          notify(activeJob);
+        });
+      } else {
+        // Real Local Surface Reconstruction via ai_mesh_worker.py (Dense PLY DSM / SOR + Smooth Normals + RGB)
+        activeJob.progress = 45;
+        activeJob.stage = depthPlyPath
+          ? `Meshing dense Rough 3D Preview point cloud (${detailKey} detail, ${smoothing} smoothing)...`
+          : (splatPoints.length >= 6
+            ? `Reconstructing RGB 3D surface mesh from ${splatPoints.length} triangulated splats...`
+            : 'Running local 3D surface reconstruction worker (ai_mesh_worker.py)...');
+        activeJob.updatedAt = Date.now();
+        notify(activeJob);
+
+        workerResult = runSurfaceAndVolumetricsWorker({
+          depthPlyPath,
+          wireframe: wf,
+          splatPoints,
+          pointCloud: payload.pointCloud || payload.points || undefined,
+          planes: meshPlanes,
+          elevationOffset: elevOffset,
+          surfaceMethod: payload.surfaceMethod || 'auto',
+          gridResolution,
+          smoothing,
+          maxTriangles,
+          maxEdgeLength: typeof payload.maxEdgeLength === 'number' ? payload.maxEdgeLength : 8.0,
+          outputGlb: latestGlbPath,
+          outputObj: latestObjPath,
+          outputVolumetrics: latestVolPath
+        });
+      }
+
+      // Generate static assets (use worker output when successful; fallback to parametric OBJ/GLB only if worker failed)
+      activeJob.progress = 90;
+      activeJob.stage = 'Finalizing .glb and .obj assets for browser streaming...';
+      activeJob.updatedAt = Date.now();
+      notify(activeJob);
+
+      const workerSucceeded = Boolean(workerResult && workerResult.success && fs.existsSync(latestObjPath) && fs.existsSync(latestGlbPath));
+      if (!workerSucceeded) {
+        const objContent = generateObjMesh({ elevationOffset: elevOffset, planes: meshPlanes });
+        const glbBuffer = generateGlbMesh({ elevationOffset: elevOffset, planes: meshPlanes });
+        fs.writeFileSync(latestObjPath, objContent, 'utf8');
+        fs.writeFileSync(latestGlbPath, glbBuffer);
+      }
 
       // Save to mission archive directory if mission exists
       const missionDir = path.join(ARCHIVE_DIR, missionUuid);
       const missionModelsDir = path.join(missionDir, 'models');
       if (fs.existsSync(missionDir)) {
         if (!fs.existsSync(missionModelsDir)) fs.mkdirSync(missionModelsDir, { recursive: true });
-        fs.writeFileSync(path.join(missionModelsDir, 'latest_building.obj'), objContent, 'utf8');
-        fs.writeFileSync(path.join(missionModelsDir, 'latest_building.glb'), glbBuffer);
+        fs.copyFileSync(latestObjPath, path.join(missionModelsDir, 'latest_building.obj'));
+        fs.copyFileSync(latestGlbPath, path.join(missionModelsDir, 'latest_building.glb'));
       }
 
       const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
@@ -706,21 +787,35 @@ async function startReconstructionJob(payload = {}) {
         glbUrl: `${hostBase}/scratch/models/latest_building.glb`,
         objUrl: `${hostBase}/scratch/models/latest_building.obj`,
         directStreamUrl: `${hostBase}/api/ai3d/mesh?format=glb&t=${Date.now()}`,
+        triangleCount: workerResult?.triangleCount || null,
+        surfaceEngine: workerResult?.surfaceEngine || (useCloud ? 'cloud' : 'parametric_fallback'),
+        pointSource: workerResult?.pointSource || (depthPlyPath ? 'rough_3d_preview' : 'parametric_fallback'),
+        pointCountInput: workerResult?.pointCountInput || 0,
+        gridResolutionM: workerResult?.gridResolutionM || null,
+        smoothing: workerResult?.smoothing || null,
+        islandsPruned: workerResult?.islandsPruned || 0,
+        holesFilled: workerResult?.holesFilled || 0,
+        hasVertexColors: Boolean(workerResult?.hasVertexColors),
+        volumetrics: workerResult?.volumetrics || null,
         updatedAt: new Date().toISOString()
       };
 
       activeJob.status = 'completed';
       activeJob.progress = 100;
-      activeJob.stage = 'Reconstruction complete. Streaming 3D mesh to browser...';
+      activeJob.stage = workerSucceeded
+        ? `Reconstruction complete (${assets.triangleCount || 0} triangles via ${assets.surfaceEngine}).`
+        : 'Reconstruction complete. Streaming 3D mesh to browser...';
       activeJob.assets = assets;
       activeJob.updatedAt = Date.now();
+      notify(activeJob);
     } catch (err) {
       activeJob.status = 'error';
       activeJob.error = err.message || 'AI 3D reconstruction encountered an error';
       activeJob.stage = `Failed: ${activeJob.error}`;
       activeJob.updatedAt = Date.now();
+      notify(activeJob);
     }
-  })();
+  });
 
   return activeJob;
 }
@@ -730,8 +825,8 @@ function getActiveJobStatus() {
 }
 
 /**
- * Executes tools/companion/ai_mesh_worker.py for Open3D / Trimesh / Delaunay
- * surface reconstruction and stockpile Cut/Fill volumetric calculations (Issue #311).
+ * Executes tools/companion/ai_mesh_worker.py for Open3D / Trimesh / Grid DSM / Delaunay
+ * surface reconstruction and stockpile Cut/Fill volumetric calculations (Issues #311, #341).
  */
 function runSurfaceAndVolumetricsWorker(payload = {}) {
   const tmpId = `vol_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -749,12 +844,25 @@ function runSurfaceAndVolumetricsWorker(payload = {}) {
       '--output-obj', outObj,
       '--output-volumetrics', outVol,
       '--elevation-offset', String(typeof payload.elevationOffset === 'number' ? payload.elevationOffset : 0.0),
-      '--surface-method', String(payload.surfaceMethod || 'auto')
+      '--surface-method', String(payload.surfaceMethod || 'auto'),
+      '--max-edge-length', String(typeof payload.maxEdgeLength === 'number' ? payload.maxEdgeLength : 8.0)
     ];
+    if (payload.depthPlyPath && typeof payload.depthPlyPath === 'string' && fs.existsSync(payload.depthPlyPath)) {
+      args.push('--input-ply', payload.depthPlyPath);
+    }
+    if (typeof payload.gridResolution === 'number' && !isNaN(payload.gridResolution) && payload.gridResolution > 0) {
+      args.push('--grid-resolution', String(payload.gridResolution));
+    }
+    if (typeof payload.smoothing === 'string' && ['none', 'light', 'medium', 'strong'].includes(payload.smoothing)) {
+      args.push('--smoothing', payload.smoothing);
+    }
+    if (typeof payload.maxTriangles === 'number' && !isNaN(payload.maxTriangles) && payload.maxTriangles > 0) {
+      args.push('--max-triangles', String(Math.round(payload.maxTriangles)));
+    }
     if (typeof payload.baselineY === 'number' && !isNaN(payload.baselineY)) {
       args.push('--baseline-y', String(payload.baselineY));
     }
-    const pythonBins = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'];
+    const pythonBins = getCandidatePythonBins();
     let proc = null;
     for (const bin of pythonBins) {
       proc = spawnSync(bin, args, { encoding: 'utf8', timeout: 60000, windowsHide: true });

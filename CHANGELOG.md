@@ -1,3 +1,776 @@
+## [1.277.2] - 2026-12-10
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **First-Shot Mid-Gimbal-Slew Prevention via Universal Pre-Capture Setup Waypoint (Closes #364)**:
+  - Fixed DJI Fly consumer firmware (Mini 4 Pro / Air 3 / RC 2) firing `takePhoto` ~0.5–0.9s after `gimbalRotate` before running `hover` on the first waypoint—which caused mid-slew first shots (e.g., `-13.3°` instead of `-25.0°` on `vertical-facade`, and `-55.6°` instead of `-60.0°` on `multi-orbit`).
+  - Automatically prepends a transparent **Pre-Capture Gimbal Setup Waypoint (`WP 0`, No Photo)** `1.5m` horizontally back away from the facade or target structure (with automatic `+1.5m` vertical fallback if blocked by an exclusion zone) whenever a `stopAndShoot` / `photo-sphere` mission's first waypoint captures a photo and requires a gimbal pitch slew (`|pitch| >= 5°`).
+  - Preserves `0°` horizon missions and patterns that already begin with a `skipPhoto: true` lead-in/turnaround waypoint (`single`, `double`, `boundary-polygon`, `corridor`) without adding duplicate waypoints.
+
+#### Under the Hood & Technical Details
+- **Mission Compiler & WPML Pipeline (`src/layers/LayerManager.js`, `src/export/WpmlCompiler.js`, `src/ui/ActionFlowModal.js`)**:
+  - Added `ensurePreCaptureGimbalSetupWaypoint()` in `compileMultiLayerMission()` to compute the `1.5m` reverse-sightline setback (or `+1.5m` vertical fallback) with `isPreCaptureSetup: true`, `skipPhoto: true`, `cameraAction: 'none'`, and `2–3s` settling hover while keeping `photos.length` unchanged.
+  - Updated `WpmlCompiler.js` to exempt `isPreCaptureSetup` from horizontal micro-cluster sanitization, preserve its fallback altitude via `isWpVariableAlt`, and enforce its settling `hover` after `gimbalRotate`.
+  - Labeled `isPreCaptureSetup` nodes in `ActionFlowModal.js` (`Setup: Gimbal Pre-Position (No Photo)`) and added comprehensive unit regression tests in `index.test.js`.
+
+## [1.277.1] - 2026-12-09
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3DGS Splat Photo & Mission Resolution Fix (Refs #361)**:
+  - Fixed `submitSplatJob()`, `restoreSplatMissionState()`, and `computeSplatCameraScale()` reporting `found 0 photos` on flights with ingested photos by resolving the active mission UUID and photo list via `resolveCurrentMissionUuid()`, `getActiveFlightDisplayName()`, and `getActiveTriagePhotoList()` (matching `submitNodeOdmJob()`).
+
+#### Under the Hood & Technical Details
+- **Flight Diagnostics Splat Payload Mapping (`src/3d/DigitalTwin.js`)**:
+  - Mapped `getActiveTriagePhotoList()` entries (including `filename`, `filePath`, `rawPath`, `includedIn3d`, `quarantined`, and `actual.{lat,lon,altAgl}`) into `/api/process/splat/task` submissions and added a unit regression test in `index.test.js`.
+
+## [1.277.0] - 2026-12-09
+
+Integrates Aalaapi Sky with the local **Aalaapi-Sky Splat Service** (`:8100` API / `:3100` Viewer) for one-click 3D Gaussian Splatting (3DGS) training directly from Flight Diagnostics, complete with live SSE progress/log streaming, an embedded `@sparkjsdev/spark` viewer modal, and native `.splat` 3DGS overlays inside the Three.js 3D Digital Twin.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Local 3DGS Splat Service Integration & Embedded Viewer (Closes #361)**:
+  - Added a **✨ 3DGS Splat** toolbar button (`#diag-btn-splat-panel`) and collapsible panel (`#diag-splat-panel`) in Flight Diagnostics Photos to probe the local Splat Service (`http://127.0.0.1:8100` / `http://127.0.0.1:3100`), configure Quality Presets (`fast` / `balanced` / `high`), GPU VRAM Profiles (`low_4gb` through `ultra_24gb`), and Trainer Backends (`gsplat` / `opensplat`), and submit mission photos directly to the CUDA worker.
+  - **Automatic Quarantined Photo Exclusion & Local Asset Caching**: Excludes frames quarantined by the OpenCV Quality Triage Gate by default and automatically caches `.spz`, `.splat`, `cameras.json`, and `thumbnail.jpg` into the local mission archive upon completion, with proxied one-click downloads for `.SPZ`, `.SPLAT`, `.PLY`, `cameras.json`, and `training.zip`.
+  - **Phase 1 Embedded `@sparkjsdev/spark` Viewer Modal (`#splat-viewer-modal`)**: Inspect completed 3D Gaussian Splats in-app with theme synchronization (`viewer:theme`), one-click **Reset View** (`viewer:reset`), and pop-out tab support.
+  - **Phase 2 Native 3DGS Overlay in Three.js Digital Twin (`#diag-splat-3d-controls`)**: Overlay trained `.splat` reconstructions directly alongside planned/actual drone flight paths in the 3D Digital Twin with automatic `cameras.json` ↔ EXIF GPS scale estimation and live **Splat Size**, **Opacity**, **Ground Offset**, **Scale**, and **Yaw Align** controls.
+
+#### Under the Hood & Technical Details
+- **Companion Bridge Splat Client & SSE Relay (`tools/companion/splat_client.js`, `tools/companion/server.js`)**:
+  - Implemented zero-dependency REST + SSE client with host-only API key persistence (`~/.aalaapi/companion_config.json` / `scratch/companion_config.json`), chunked RFC 7578 multipart photo uploads, live `/api/v1/tasks/:id/events` SSE consumption relayed over `/api/status/stream` (`splat-progress`, `splat-log`, `splat-complete`), and authenticated asset download proxying (`/api/process/splat/asset/:taskId/:filename`).
+- **Platform Adapter, SSE Client & Pure-JS `.splat` Parser (`src/platform/BasePlatformAdapter.js`, `src/bridge/ApiClient.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `probeSplatServer`, `saveSplatConfig`, `submitSplatTask`, `getSplatTaskStatus`, `cancelSplatTask`, and `deleteSplatTask` platform methods, zero-polling SSE listeners, and `parseSplatBinaryBuffer()` (32-byte `.splat` binary format) + `computeSplatCameraScale()` for Three.js r128 rendering.
+- **Regression Tests**: Added `tools/companion/splat_client.test.js` plus DOM/parser unit tests in `index.test.js` and Playwright E2E tests in `index.e2e.test.js`.
+
+## [1.276.2] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Per-Flight NodeODM 3D Mesh & Point Cloud Isolation on Flight Switch (Closes #360)**:
+  - Switching flights in Flight Diagnostics (`#diag-flight-selector`) now automatically disposes any active NodeODM `.GLB` 3D mesh and classified point cloud from the previous flight, resets the deliverables bar and QA Scorecard, and rehydrates NodeODM deliverables for the newly selected flight so one flight's 3D reconstruction never bleeds into another flight.
+
+#### Under the Hood & Technical Details
+- **Flight Switch Lifecycle (`src/3d/DigitalTwin.js`)**:
+  - Added `resetNodeOdmFlightState()` called on `prevFlightId !== flightId` and invoked `rehydrateNodeOdmMissionState({ silent: true })` upon completing flight load.
+
+## [1.276.1] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **ODM `.GLB` Black Texture & Floating Elevation Fix in Three.js Digital Twin (Closes #359)**:
+  - Fixed large OpenDroneMap `.glb` texture atlases (e.g., `24,576 × 24,576` px) exceeding WebGL `MAX_TEXTURE_SIZE` and rendering pure black by automatically generating a cached WebGL-safe `textured_model_webgl.glb` (`<= 4096 px` JPEG Q=88, reducing 122 MB models to ~10–15 MB) while preserving the full-resolution `textured_model.glb` for downloads.
+  - Fixed floating `.glb` elevation caused by low perimeter outlier vertices by snapping the 5th-percentile mesh ground height flush to the satellite ground plane, and added an **ODM 3D Mesh (.GLB)** control block (`#diag-odm-glb-controls`) with Show/Hide toggle and **Ground Offset (`-10m` to `+10m`)** slider.
+
+#### Under the Hood & Technical Details
+- **WebGL `.GLB` Optimizer & Browser Texture Guard (`tools/companion/nodeodm_client.js`, `tools/companion/server.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `buildWebGlOptimizedGlb()`, `prepareNodeOdmWebGlGlb()`, and `POST /api/process/nodeodm/glb/prepare`.
+  - Added an offscreen `<canvas>` `maxTextureSize` fallback and `generateMipmaps = false` inside `parseGlbBinary()`, plus 5th-percentile vertex-Y ground snapping in `loadNodeOdmGlbInto3dViewer()`.
+  - Added unit regression test for Issue #359 in `tools/companion/nodeodm_client.test.js`.
+
+## [1.276.0] - 2026-12-08
+
+Brings OpenDroneMap's dense RGB + ASPRS-classified point cloud (`odm_georeferenced_model.laz` / `.ply`) directly into Aalaapi Sky's Three.js 3D Digital Twin with 500k-point WebGL downsampling, on-demand `.laz` conversion for existing missions, and live Photo RGB / ASPRS Classification / Elevation Heatmap shading modes.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **OpenDroneMap Classified RGB Point Cloud in Three.js 3D Digital Twin (Closes #358)**:
+  - Added **`☁️ View Point Cloud`** (`#diag-btn-nodeodm-view-pc`) and **`⬇ .LAZ`** (`#diag-link-nodeodm-pc`) controls in the NodeODM deliverables bar to load OpenDroneMap's georeferenced RGB + ASPRS-classified point cloud directly alongside your flight trajectory and `.GLB` 3D mesh.
+  - Added an **ODM Point Cloud** control panel (`#diag-odm-pc-controls`) inside the 3D Telemetry Replay Controls card with Show/Hide toggle, Point Size (`0.08m–0.80m`), Opacity (`20%–100%`), and live Shading Mode switching (**Photo RGB**, **ASPRS Classification** for Ground/Vegetation/Buildings, and **Elevation Heatmap**).
+  - Supports one-click on-demand conversion of existing completed `.laz` archives (no NodeODM reprocessing required).
+
+#### Under the Hood & Technical Details
+- **Companion Point Cloud Pipeline (`tools/companion/nodeodm_client.js`, `tools/companion/server.js`)**:
+  - Added `buildWebGlPointCloudPly()` and `prepareNodeOdmPointCloud()` using optional `laspy` (`BSD-2-Clause`) + `lazrs` (`MIT`) and pure-NumPy binary PLY reading to uniformly downsample `.laz`/`.ply` clouds to local-origin Three.js Y-up `pointcloud_preview.ply` (`16 bytes/pt`: `float32 x,y,z` + `uint8 r,g,b,classification`).
+  - Added `POST /api/process/nodeodm/pointcloud/prepare`, expanded `resolveNodeOdmAssetPath()` allowlist (`pointcloud_preview.ply`, `pointcloud.laz`), and updated `/api/process/nodeodm/asset` MIME types.
+- **Three.js Point Cloud Renderer & Credits (`src/3d/DigitalTwin.js`, `index_template.html`, `CREDITS.md`)**:
+  - Extended `parseBinaryPly()` to decode optional `uchar classification` bytes; added `loadNodeOdmPointCloudInto3dViewer()`, `toggleNodeOdmPointCloudIn3dViewer()`, `updateNodeOdmPointCloudStyle()`, and `disposeNodeOdmPointCloud()`.
+  - Documented `laspy` (`BSD-2-Clause`) and `lazrs` (`MIT`) in `CREDITS.md` and `#about-credits-section`.
+
+## [1.275.2] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **ODM `.GLB` 90° Z-Up Orientation, Flight-Origin Centering & Unlit Texture Brightness (Closes #357)**:
+  - Fixed OpenDroneMap `textured_model.glb` rendering 90° vertical to the ground in the Three.js Digital Twin viewport by auto-detecting Z-up geospatial models (`+Z = Up`) and rotating `-90°` around X into Three.js Y-up (`+X = East, +Y = Up, -Z = North`).
+  - Centered the loaded `.glb` mesh directly over the flight origin `(0, 0, 0)` (underneath the waypoint trajectory) instead of the satellite tile offset, and switched textured `.glb` primitives to unlit `MeshBasicMaterial` so baked drone photo colors render bright and true-to-life.
+
+#### Under the Hood & Technical Details
+- **Three.js GLB Loader (`src/3d/DigitalTwin.js`)**:
+  - Updated `parseGlbBinary()` to use `THREE.MeshBasicMaterial` when a `baseColorTexture` map is attached, and updated `loadNodeOdmGlbInto3dViewer()` to apply Z-up-to-Y-up rotation and flight-origin centering.
+
+## [1.275.1] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Low-RAM `mvstex` OOM Guard (Exit 137) for 3D Mesh / `.GLB` NodeODM Runs (Closes #356)**:
+  - Automatically caps 3D mesh density and texture-atlas memory when NodeODM runs on low-RAM Docker/WSL2 containers (`mesh-size=100000`, `mesh-octree-depth=10`, and `texturing-skip-global-seam-leveling=true` under 8–10 GB free RAM; `mesh-size=150000` under 14 GB free RAM), preventing Linux OOM kills (`Child returned 137`) during `mvstex` texture atlas packing.
+
+#### Under the Hood & Technical Details
+- **Memory Auto-Tuner (`tools/companion/nodeodm_client.js`, `tools/companion/nodeodm_client.test.js`)**:
+  - Extended `applyLowMemoryTuning()` with 3D mesh/glTF detection (`use-3dmesh` / `gltf`) and `meshSizeApplied` telemetry, while leaving `fast-ortho` untouched and respecting `autoTuneMemory: false`.
+  - Added unit regression test for Issue #356 in `tools/companion/nodeodm_client.test.js`.
+
+## [1.275.0] - 2026-12-08
+
+Upgrades OpenDroneMap / NodeODM / WebODM photogrammetry outputs with lossless Cloud-Optimized GeoTIFFs (COG/DEFLATE), seamline cutlines, point cloud classification & noise rectification, textured `.glb` 3D mesh export, a Native Sub-cm (`0.5cm`) preset, an in-app Photogrammetry QA Scorecard, and direct Three.js `.glb` 3D viewport rendering.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Upgraded WebODM / NodeODM Photogrammetry Outputs & Native `0.5cm` Preset (Closes #355)**:
+  - Permanently upgraded all NodeODM presets with lossless Cloud-Optimized GeoTIFFs (`cog: true`, `build-overviews: true`, `orthophoto-compression: 'DEFLATE'`), seamline cutlines (`orthophoto-cutline: true` on non-fast presets), point cloud ground/building/vegetation classification & outlier rectification (`pc-classify: true`, `pc-rectify: true` on DSM+DTM / 3D presets), and binary glTF 2.0 3D meshes (`gltf: true` on 3D / Ultra / Native presets).
+  - Added the **Native Sub-cm Survey + 3D GLB (0.5cm)** (`native-05cm-survey`) preset so low-altitude sub-centimeter flights retain full native detail.
+  - Added three opt-in hardware/memory/storage toggles in `#diag-nodeodm-panel`: **Rolling Shutter Fix** (`rolling-shutter: true`, default ON for electronic-shutter DJI drones), **Keep Full Photo Res** (disables low-RAM `resize-to` downscaling), and **Prune local `all.zip` after WebODM import** (saves duplicate disk space while preserving extracted deliverables).
+- **Photogrammetry QA Scorecard, DSM−DTM Obstacle Height & Three.js `.GLB` Viewer (Closes #355)**:
+  - Automatically extracts `odm_report/stats.json`, `odm_report/report.pdf`, and `textured_model.glb` from `all.zip`, displaying a live **QA Scorecard Strip** (`#diag-nodeodm-qa-strip`) with GSD, area, point count, photo alignment %, reprojection RMS, georeferencing mode (`GCP` vs `GPS`), `DSM − DTM` max/p95 obstacle height, and low-RAM resize warnings.
+  - Added **🧊 View 3D Mesh (.GLB)** (`#diag-btn-nodeodm-view-glb`), **⬇ .GLB**, and **📄 QA Report** buttons to render ODM's textured 3D mesh directly inside Aalaapi Sky's Three.js Digital Twin viewport.
+
+#### Under the Hood & Technical Details
+- **Companion Photogrammetry Pipeline (`tools/companion/nodeodm_client.js`, `tools/companion/server.js`)**:
+  - Added `parseOdmStatsFile()` and `computeObstacleHeightStats()`, extended `extractGeoTiffsFromAllZip()` to extract `report.pdf`, `odm_stats.json`, and `textured_model.glb` plus compute pixel-wise `DSM − DTM` height percentiles, updated `resolveNodeOdmAssetPath()` allowlist and `/api/process/nodeodm/asset` MIME types (`application/pdf`, `model/gltf-binary`), and added `localZipPruned` support in `importTaskToWebOdm()`.
+- **Zero-Dependency Three.js Binary glTF 2.0 Renderer (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Implemented `parseGlbBinary()`, `loadNodeOdmGlbInto3dViewer()`, `toggleNodeOdmGlbIn3dViewer()`, `disposeNodeOdmGlbMesh()`, and `renderNodeOdmQaScorecard()`.
+  - Added comprehensive unit tests in `tools/companion/nodeodm_client.test.js` and `index.test.js`.
+
+## [1.274.0] - 2026-12-08
+
+Groups multiple NodeODM builds of the same flight/mission as separate Tasks inside a single Flight/Mission Project in WebODM (`:8000`) by default, enabling project-level 2D map comparison without cluttering the dashboard.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Flight-Matched WebODM (`:8000`) Project Grouping (Closes #354)**:
+  - Defaulted the WebODM project selector (`#diag-webodm-project-select`) to **Auto: Match Flight / Mission Name** (`__auto_flight__`), which automatically creates or reuses one WebODM project named after the active Flight # or mission (e.g. `Flight 60 — 2026-11-16 16:38:27`) and imports each build preset (`3cm`, `2cm`, `1.5cm`, `1.0cm`) as a separate clearly labeled Task inside it.
+  - Preserved **Auto: Aalaapi Sky Missions (Shared)** (`__auto_shared__`) and all existing WebODM projects in the dropdown.
+
+#### Under the Hood & Technical Details
+- **Project Mode Resolution (`tools/companion/nodeodm_client.js`, `src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Added `cleanFlightDisplayName()`, updated `ensureWebOdmProject()` and `importTaskToWebOdm()` to support `__auto_flight__`, `__auto_shared__`, and explicit project IDs, and persisted `flightName` in `nodeodm_manifest.json`.
+  - Added unit regression test in `tools/companion/nodeodm_client.test.js` verifying that multiple presets for the same flight reuse a single WebODM project with separate Tasks.
+
+## [1.273.2] - 2026-12-08
+
+### 🚀 Changed
+
+#### Pilot & Operational Features
+- **Descriptive Flight # / Mission Name + Build Type for NodeODM & WebODM Tasks (Closes #353)**:
+  - NodeODM (`:3000`) jobs and WebODM (`:8000`) imported tasks are now automatically named using the active Flight # or mission name from Aalaapi Sky together with the selected build preset (e.g., `Flight 60 — 2026-11-16 16:38:27 — Ultra-Res 1cm Ortho + 3D Mesh + DEM (1.0cm)`).
+
+#### Under the Hood & Technical Details
+- **Task Name Builder & Manifest Persistence (`tools/companion/nodeodm_client.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `buildNodeOdmTaskName()` and `FlightDiagnostics.getActiveFlightDisplayName()`, persisted `taskName` and `preset` in `nodeodm_manifest.json`, and passed them through `submitNodeOdmJob()`, `restartNodeOdmJob()`, and `sendNodeOdmResultToWebOdm()`.
+  - Added unit regression tests in `tools/companion/nodeodm_client.test.js`.
+
+## [1.273.1] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **WebODM (`:8000`) Task Import `POST` 405 Fix & Expired Session Login Prompt (Closes #352)**:
+  - Fixed `HTTP 405: Method "POST" not allowed` when clicking **🌐 Send to WebODM (`:8000`)** by posting to WebODM's exact Task Assets Import route (`/api/projects/{id}/tasks/import` without a trailing slash).
+  - Automatically opens, scrolls to, and focuses the **🌐 WebODM :8000** sign-in drawer with a `🔒 Sign In Required` badge whenever a saved WebODM JWT token has expired (`HTTP 403: Signature has expired.`).
+
+#### Under the Hood & Technical Details
+- **WebODM Import URL & `authRequired` Propagation (`tools/companion/nodeodm_client.js`, `src/3d/DigitalTwin.js`)**:
+  - Updated `importTaskToWebOdm()` to target `/api/projects/${id}/tasks/import` (no trailing slash) and propagate `authRequired: true` from `ensureWebOdmProject()` and upload responses on HTTP 401/403.
+  - Added regression assertions in `tools/companion/nodeodm_client.test.js` rejecting trailing-slash `/tasks/import/` (405) and verifying `authRequired: true` on expired JWTs.
+
+## [1.273.0] - 2026-12-08
+
+Adds a 1.0 cm Ultra-Res NodeODM preset with low-RAM dense-mode protection, one-click zero-reupload task reprocessing (`POST /task/restart`), and NodeODM container disk cleanup (`POST /task/remove` + optional auto-clean).
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **1.0 cm Ultra-Res Preset & Zero-Reupload Task Reprocessing (Closes #351)**:
+  - Added **Ultra-Res 1cm Ortho + 3D Mesh + DEM (1.0cm)** (`ultra-1cm-ortho`) to the NodeODM preset dropdown, with automatic `max-concurrency=1` protection on containers with `< 8 GB` free RAM.
+  - Added **🔄 Reprocess (No Re-Upload)** (`#diag-btn-nodeodm-restart`) to re-run an existing NodeODM task UUID with a newly selected preset (e.g. upgrading a 3 cm run to 1 cm) without re-transferring any photos.
+- **NodeODM Disk Cleanup Controls (Closes #351)**:
+  - Added **🗑️ Free NodeODM Space** (`#diag-btn-nodeodm-remove`) in the Deliverables row and an optional **Auto-Clean NodeODM after download** (`#diag-nodeodm-auto-clean`, off by default) checkbox to immediately free container disk space after Aalaapi Sky saves `all.zip` and GeoTIFFs locally.
+
+#### Under the Hood & Technical Details
+- **Restart & Cleanup APIs (`tools/companion/nodeodm_client.js`, `tools/companion/server.js`, `src/platform/BasePlatformAdapter.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `restartNodeOdmTask()`, `removeNodeOdmTask()`, `listNodeOdmTasks()`, `POST /api/process/nodeodm/restart`, `POST /api/process/nodeodm/remove`, and `GET /api/process/nodeodm/tasks`.
+  - Added unit regression tests in `tools/companion/nodeodm_client.test.js` verifying `ultra-1cm-ortho` options, `max-concurrency=1` low-RAM dense throttling, zero-reupload `/task/restart`, and `autoCleanNodeOdm` `/task/remove`.
+
+## [1.272.0] - 2026-12-08
+
+Adds non-blocking background NodeODM job execution with a persistent floating progress pill and reload rehydration, real `all.zip` GeoTIFF extraction and orthomosaic preview rendering, a live NodeODM console log viewer, and direct WebODM (`:8000`) dashboard import inside the Aalaapi Sky GUI.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Non-Blocking Background NodeODM Jobs & Floating Progress Pill (Closes #350)**:
+  - Submitting a NodeODM job now returns immediately (`202 Accepted`) so pilots can close Flight Diagnostics and keep planning missions while NodeODM runs in the background.
+  - Added a persistent floating progress pill (`#global-nodeodm-pill`) in the main workspace showing live `🛰️ NodeODM XX%` progress (click to jump back to the NodeODM panel) plus automatic rehydration of active jobs and completed deliverables on page refresh.
+- **WebODM (`:8000`) Dashboard Integration & Live Console Viewer (Closes #350)**:
+  - Added a collapsible **🌐 WebODM :8000** drawer inside the NodeODM panel to connect to WebODM (`:8000`) with host-only JWT token storage, choose a target project (or auto-create `"Aalaapi Sky Missions"`), and either auto-import on completion or click **🌐 Send to WebODM (`:8000`)** to push `all.zip` and get a direct **↗ Open in WebODM** dashboard link.
+  - Added a **🖥️ Live Log** drawer (`#diag-nodeodm-console-drawer`) displaying the last 50 lines of OpenDroneMap stdout and a **📦 all.zip** download button in the Deliverables row.
+
+#### Under the Hood & Technical Details
+- **Companion Bridge Async Runner, `all.zip` Extractor & WebODM REST Endpoints (`tools/companion/nodeodm_client.js`, `tools/companion/server.js`, `src/platform/BasePlatformAdapter.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `isValidTiffFile()`, `extractGeoTiffsFromAllZip()`, `getNodeOdmTaskOutput()`, `authenticateWebOdm()`, `listWebOdmProjects()`, `ensureWebOdmProject()`, `importTaskToWebOdm()`, and `startNodeOdmTaskBackground()`.
+  - Added Companion Bridge routes `GET /api/process/nodeodm/output`, `POST /api/process/webodm/auth`, `GET /api/process/webodm/projects`, and `POST /api/process/webodm/import`, plus `async: true` (`202 Accepted`) support on `POST /api/process/nodeodm/task` and `application/zip` streaming for `all.zip` on `GET /api/process/nodeodm/asset`.
+  - Added unit regression tests in `tools/companion/nodeodm_client.test.js` covering `Invalid asset` JSON rejection, `all.zip` GeoTIFF extraction, background execution, live console output, and mock WebODM `:8000` authentication + task import.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Real NodeODM `all.zip` Deliverable Extraction (Closes #350)**:
+  - Fixed live NodeODM 2.4 / ODX 3.8.7 returning `{"error":"Invalid asset"}` on direct `.tif` download URLs by validating TIFF magic bytes, automatically downloading `/download/all.zip`, extracting `odm_orthophoto/odm_orthophoto.tif`, `odm_dem/dsm.tif`, and `odm_dem/dtm.tif`, and rendering a real `orthophoto_preview.png` for the 2D Leaflet map.
+
+## [1.271.5] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Automatic Low-RAM NodeODM Tuning & `Fast Orthomosaic` Preset Fidelity (Closes #349)**:
+  - Automatically probes NodeODM's available memory and CPU cores before job submission and caps `max-concurrency` and `resize-to` on low-RAM containers (e.g. `max-concurrency=2`, `resize-to=2048` on ~6 GB free / 16-core Docker/WSL2 instances) to prevent OpenDroneMap OOM kills (`Not enough memory`) during parallel image undistortion.
+  - Fixed the **Fast Orthomosaic + DSM (3cm)** (`fast-ortho`) preset so its lighter `dtm: false`, `orthophoto-resolution: 3.0`, and `dem-resolution: 5.0` defaults are no longer overwritten by higher-memory global settings.
+
+#### Under the Hood & Technical Details
+- **Memory-Aware Option Tuning (`tools/companion/nodeodm_client.js`)**:
+  - Added `applyLowMemoryTuning(optionsArray, serverInfo, payload)` and integrated automatic pre-submit `probeNodeOdmServer()` memory inspection into `submitNodeOdmTask()`, surfacing applied low-RAM adjustments in the SSE progress banner.
+  - Updated `submitNodeOdmTask()` to forward `orthophotoResolution`, `demResolution`, `dsm`, and `dtm` only when explicitly provided in `payload` so `NODEODM_PRESETS` values remain intact.
+  - Added unit regression tests in `tools/companion/nodeodm_client.test.js` covering low-RAM concurrency/resize tuning, high-RAM passthrough, and `fast-ortho` preset fidelity.
+
+## [1.271.4] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Resilient NodeODM Status Polling & Upload Batch Retries on `socket hang up` (Closes #348)**:
+  - Fixed live NodeODM jobs aborting with `❌ socket hang up` when a busy NodeODM container temporarily resets a status check or keep-alive socket under heavy CPU/RAM load.
+  - Added automatic retry with backoff during `/task/:uuid/info` polling (up to 20 consecutive transient drops) and `/task/new/upload/:uuid` batches, displaying non-fatal retry progress instead of dropping the job monitor.
+
+#### Under the Hood & Technical Details
+- **Fresh-Socket HTTP Requests & Transient Poll Guard (`tools/companion/nodeodm_client.js`)**:
+  - Disabled Node.js default keep-alive socket reuse (`agent: false`, `Connection: close`) in `httpRequestBuffer()`, `httpUploadMultipartStream()`, and `httpDownloadToFile()` to eliminate stale keep-alive `socket hang up` errors against NodeODM's Express server.
+  - Added `isTransientSocketError()`, wrapped `/task/:uuid/info` polling with `maxConsecutivePollErrors` (default `20`), increased default poll timeout to `20s`, softened default poll cadence to `2.5s` (`maxPollAttempts: 2400`), and added 3-attempt transient retry around chunked upload batches.
+  - Added regression test in `tools/companion/nodeodm_client.test.js` verifying recovery from repeated `socket hang up` drops during live polling.
+
+## [1.271.3] - 2026-12-08
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **NodeODM Large-Batch Photo Upload (`write ENOBUFS`) & Explicit Live Error Reporting (Closes #347)**:
+  - Fixed real mission photo batches (e.g., 70+ high-resolution frames) failing with `write ENOBUFS` on Windows when submitted to a live NodeODM / WebODM server and silently falling back to the synthetic Local Fallback simulator.
+  - Added live per-batch upload progress (`Uploading files X–Y of N to NodeODM...`) and explicit error reporting whenever a reachable NodeODM server rejects or fails a task, plus clear fallback reason notices when running offline.
+
+#### Under the Hood & Technical Details
+- **Chunked Streaming NodeODM Client (`tools/companion/nodeodm_client.js`, `tools/companion/server.js`, `src/3d/DigitalTwin.js`)**:
+  - Implemented NodeODM's 3-step chunked upload API (`POST /task/new/init` → `POST /task/new/upload/:uuid` in batches of up to 4 files / 12 MB → `POST /task/new/commit/:uuid`) with seamless fallback to streamed `POST /task/new` for servers without `/task/new/init`.
+  - Added `writeBufferChunked()`, `pipeFileToRequest()`, `httpUploadMultipartStream()`, `httpDownloadToFile()`, and `inspectGeoTiffFile()` to stream photos from disk and GeoTIFF assets to disk in 64 KB backpressured slices instead of concatenating full photo batches in RAM.
+  - Restricted automatic Local Fallback to unreachable network errors (`ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH`) and disabled HTTP socket timeouts on `POST /api/process/nodeodm/task` for long-running live photogrammetry jobs.
+  - Added regression tests in `tools/companion/nodeodm_client.test.js` covering 3-step chunked batch uploads and non-silent live server error handling.
+
+## [1.271.2] - 2026-12-06
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Eliminate Remaining Sky Floaters & Remove Hardcoded Height Ceilings in Rough 3D Preview (Closes #346)**:
+  - Removed faint isolated floating sky dots above rooflines at high density (**Ultra 1036px / 500k pts**) while keeping rooftops crisp and trees full.
+  - Removed hardcoded upper elevation caps (`28m` relief ceiling, `22m` nadir anchor cap, `8m` sparse-column cutoff) so taller buildings, towers, and tall trees scale naturally with flight altitude.
+
+#### Under the Hood & Technical Details
+- **Vectorized 3D Voxel Floater Filter & Altitude-Relative Bounds (`tools/depth-preview/generate_preview.py`)**:
+  - Added `filter_isolated_3d_floaters()` using `1.0m³` 3D voxel `3×3×3` neighborhood density and `2.0m` vertical below-support continuity to drop isolated sky wisps at any elevation without affecting dense roofs or tall connected canopies.
+  - Replaced `max_relief_h = min(alt * 0.65, 28.0)` with `max(4.0, min(alt * 0.85, alt - 2.5))` and removed the `22.0m` cap on `nadir_target_relief_h`.
+
+## [1.271.1] - 2026-12-06
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Eliminate Duplicate Stacked Rooftops & Floating Sky Outliers in Rough 3D Preview (Closes #345)**:
+  - Fixed planar rooftops splitting into two vertically stacked sheets when combining oblique and nadir survey photos, while keeping tall volumetric 3D tree canopies intact.
+  - Eliminated faint scattered floating sky dots above rooflines.
+
+#### Under the Hood & Technical Details
+- **Cross-Frame Nadir Alignment & Volumetric-Only Ghost Filter (`tools/depth-preview/generate_preview.py`)**:
+  - Updated `run_pipeline()` to process oblique frames (`gimbalPitch > -82°`) before nadir frames and pass the median oblique `P98` height as `nadir_target_relief_h` into `calibrate_depth_to_ground_plane()` (fallback `min(max_relief_h, max(5.0, alt * 0.30))` for nadir-only missions).
+  - Removed thin-sheet `is_supported_elevated` retention in `filter_height_column_ghosts()`, tightened `gap_thresh_m` from `1.60m` to `1.00m`, required true 3D volumetric canopy spread (`clen >= 5`, `span >= 1.8m`, `std >= 0.65m`), and dropped sparse high-altitude sky outliers (`c <= 2`, `y > 8.0m`).
+  - Tightened `unproject_depth_frame()` `grad_rel` threshold from `0.085` to `0.055`.
+
+## [1.271.0] - 2026-12-06
+
+Preserves full volumetric tree canopies in the Rough 3D Preview depth-unprojection pipeline and adds a live **Height Scale** (`Y Scale`) slider with fuller Gaussian splat sprite rendering in the 3D Digital Twin viewer.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Live Rough 3D Height Scale (`Y Scale`) Control (Closes #344)**:
+  - Added a **Height Scale** (`0.5x–3.0x`) slider inside the **Rough 3D Preview** controls card (`#diag-rough-3d-controls-card`) so pilots can immediately adjust vertical relief anchored at the `Y = 0` ground plane at 60 FPS without regenerating the `.ply` point cloud.
+  - Raised default Rough 3D point size from `0.45m` to `0.55m` and relaxed Gaussian splat edge clipping so tree canopies render fuller and less grainy out of the box.
+
+#### Under the Hood & Technical Details
+- **Digital Twin 3D Renderer (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Added `rough3dHeightScale`, `updateRough3dHeightScale()`, and DOM bindings for `#diag-rough-3d-height-scale-slider` / `#diag-rough-3d-height-scale-val`.
+  - Lowered `THREE.PointsMaterial.alphaTest` on `Rough_3D_Preview_Cloud` from `0.22 * opacity` to `0.08 * opacity` (preserving ~75% of Gaussian sprite radius instead of 58%).
+  - Updated `_collectDigitalTwinElevatedPoints()` to apply `mesh.scale.y` so the Digital Twin Flight Plan Advisor reflects active vertical scaling.
+- **Depth Preview CLI & Companion Bridge (`tools/depth-preview/generate_preview.py`, `tools/companion/depth_preview_engine.js`)**:
+  - Added optional `--relief-scale` CLI argument (`0.5–3.0`, default `1.0`) and `reliefScale` job option in `startPreviewJob()`.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Squashed & Sparsely Rendered 3D Tree Canopies in Rough 3D Preview (Closes #344)**:
+  - Fixed multi-view ghost filtering shaving tall tree crowns down into flat mounds whenever ground or lower branches appeared in the same `(X, Z)` column.
+  - Removed the `14.0m` hard height cap and nadir `0.55×` relief attenuation that compressed mature trees, and prevented wooded areas from pulling the ground-plane detrender upward.
+
+#### Under the Hood & Technical Details
+- **Canopy-Aware Depth Unprojection & Ghost Filtering (`tools/depth-preview/generate_preview.py`)**:
+  - Replaced single-median `±1.15m` trimming in `filter_height_column_ghosts()` with 1D gap-based vertical clustering (`gap_thresh_m = 1.60`) that preserves supported volumetric canopies (`max_y >= 1.8m`) while still rejecting detached low-support ghost sheets.
+  - Raised `max_relief_h` in `calibrate_depth_to_ground_plane()` from `min(alt * 0.45, 14.0)` to `min(alt * 0.65, 28.0)`, replaced nadir `0.55×` scaling with `(P98 - P20)` span calibration, switched 6×6 quadratic detrending to `q10` cells filtered by `global_p15 + 1.5`, and relaxed `unproject_depth_frame()` `grad_rel` threshold from `0.045` to `0.085`.
+
+## [1.270.1] - 2026-11-26
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **METAR Present Weather Parsing, Activity Icons & UAS Readiness Escalation (Closes #342)**:
+  - **Official FAA Flight Categories Preserved**: Continues reporting official FAA/NOAA visibility-and-ceiling flight categories (`VFR`, `MVFR`, `IFR`, `LIFR`) accurately so station badges match AviationWeather.gov and ForeFlight.
+  - **Weather Activity Icons & Precipitation Override**: Parses FAA/WMO FMH-1 present weather tokens (`-RA`, `RA`, `+RA`, `DZ`, `SN`, `FZRA`, `PL`, `GR`, `TS`, `VCTS`, `VCSH`, `FG`, `BR`, `FU`, `HZ`, `SQ`, `FC`, etc.) with distinct activity icons (`🌧️`, `🌦️`, `⛈️`, `❄️`, `🧊`, `🌫️`, `🌪️`, `🌋`). When active precipitation or severe convective weather occurs during VFR visibility/ceilings, UAS readiness now escalates from `Allowed` to **Not Recommended** (red) or **Caution** (amber) for vicinity showers/obscurations across the sidebar, topbar pill, weather popover, map station markers, and Preflight Auto-Checks.
+  - **Flight Conditions Checklist Weather Row**: Added a dedicated Weather / Precipitation row to the Flight Conditions Checklist showing decoded phenomena, raw METAR codes, and an explanatory note whenever active weather overrides FAA VFR readiness.
+
+#### Under the Hood & Technical Details
+- **FMH-1 Present Weather Parser & Evaluator (`src/patterns/AutoPlan.js`)**:
+  - Added `parseMetarWeatherToken()`, `summarizeWeatherPhenomena()`, and `evaluateWeatherFlightStatus()`, extending `parseMetar()` and `fetchWeatherData()` (including NWS `presentWeather` fallback) to emit `weatherPhenomena`, `hasPrecipitation`, `wxSeverity`, `wxIcon`, `wxShortTag`, and `wxSummary`.
+  - Unified `updateWeatherPanelUI()` and `updateWeatherStationMarker()` to render status colors, activity icons, station switcher dots, and popups from `evaluateWeatherFlightStatus()`.
+- **Standalone Preflight Weather Check (`src/bridge/Rc2LogExplorer.js`)**:
+  - Updated `runPreflightAutoChecks()` to evaluate client-side `currentWeatherDirections.closest` via `evaluateWeatherFlightStatus()`, triggering `WEATHER ADVISORY WARNING` and the pilot acknowledgement gate even when Companion Bridge is offline.
+
+## [1.270.0] - 2026-11-25
+
+Overhauls the AI 3D Mesh reconstruction and rendering pipeline to mesh directly from the dense Rough 3D Preview point cloud using a vectorized NumPy + OpenCV edge-preserving DSM mesher with smooth matte shading, shading mode switching, and colored `.glb`/`.obj` export.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **High-Quality AI 3D Mesh Overhaul (Closes #341)**:
+  - **Automatic Rough 3D Preview Point Cloud Meshing**: Clicking **Reconstruct AI 3D Mesh** now automatically ingests the mission's dense 250k-point Depth-Anything-V2 `.ply` point cloud (when available) instead of sparse fallback points, eliminating coarse 2k-triangle "crumpled-foil" surfaces and detached shard peninsulas.
+  - **Detail & Edge-Preserving Smoothing Controls**: Added **Detail** (`Fast 0.5m`, `Balanced 0.28m`, `High 0.16m`) and **Smoothing** (`Off`, `Light`, `Medium Edge-Safe`, `Strong`) selectors in the **AI 3D Mesh Tools** panel so pilots can balance detail and smoothness while keeping vertical building walls crisp.
+  - **Instant Shading Modes & One-Click Export**: Added **Shading** selector (**Photo RGB**, **Clay Geometry**, **Elevation Heatmap**, **Wireframe**) and **⬇ .GLB** / **⬇ .OBJ** export buttons with full RGB vertex colors and smooth normals.
+
+#### Under the Hood & Technical Details
+- **Vectorized DSM Mesher & Indexed Binary glTF (`tools/companion/ai_mesh_worker.py`)**:
+  - Added fast NumPy binary PLY loader (`load_binary_ply`), `reconstruct_grid_dsm_mesh` (robust 70th-percentile cell elevation, surface-weighted RGB aggregation, OpenCV connected-component island pruning, 1-cell interior pinhole inpainting, masked edge-preserving `cv2.bilateralFilter`, diagonal-optimal quad triangulation, and smooth area-weighted vertex normals), and compact indexed `generate_glb_indexed` with `COLOR_0` and matte PBR (`metallicFactor: 0.0`, `roughnessFactor: 0.92`).
+- **Companion PLY Resolution & SSE Progress (`tools/companion/ai_mesh_engine.js`, `tools/companion/server.js`, `src/bridge/ApiClient.js`)**:
+  - Updated `/api/ai3d/generate` to auto-resolve `depthPreviewEngine.getPreviewPlyPath()`, prefer `tools/depth-preview/.venv` Python, and broadcast live `ai3d-progress` SSE events over `/api/stream` (zero continuous polling when SSE is active).
+- **Indexed Smooth Matte Rendering (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Refactored `loadAiMeshGeometry()` to construct indexed `THREE.BufferGeometry` with smooth vertex normals and matte PBR (`metalness: 0.0`, `roughness: 0.92`), added `setAiMeshShadingMode()` and `downloadAiMesh()`, and expanded `#diag-mesh-splat-panel` with Detail, Smoothing, Shading, Export, and non-truncated source/triangle metadata.
+
+## [1.269.0] - 2026-11-25
+
+Retires the redundant legacy OpenCV Splat Cloud button and controls from Flight Diagnostics in favor of the dense Depth-Anything-V2 Rough 3D Preview Map, simplifying the floating panel to AI 3D Mesh Tools.
+
+### 🗑️ Removed
+
+#### Pilot & Operational Features
+- **Legacy Splat Cloud UI Retired (Closes #340)**:
+  - Removed the redundant **Splat Cloud** toggle button (`#diag-btn-toggle-splats`) from the Flight Diagnostics 3D Controls panel and removed the legacy OpenCV splat controls card (`#diag-splat-controls-card`) from the floating panel, leaving **Rough 3D Preview** as the single unified 3D point cloud / splat map.
+  - Simplified the floating panel header to **AI 3D Mesh Tools** and wired its visibility exclusively to the **AI Mesh** toggle.
+
+#### Under the Hood & Technical Details
+- **Template & DigitalTwin Cleanup (`index_template.html`, `src/3d/DigitalTwin.js`)**:
+  - Removed `#diag-btn-toggle-splats`, `#diag-indicator-splats`, and `#diag-splat-controls-card` along with their dead DOM event bindings in `DigitalTwin.js`, while preserving `getGaussianSplatTexture()` for `renderRough3dPointCloud()` and keeping Companion Bridge OpenCV/AI Mesh endpoints intact.
+  - Updated `toggleAiMesh()` so `#diag-mesh-splat-panel` visibility is driven solely by `diagShowAiMesh`.
+  - Updated unit and Playwright E2E tests in `index.test.js` and `index.e2e.test.js` to assert retirement of the legacy Splat Cloud UI.
+
+## [1.268.0] - 2026-11-25
+
+Decoupled Camera Cones from Ground Footprints, unified Diagnostics 3D Controls pill/indicator styling, and added dedicated 3D visibility toggles for the Planned Flight Plan and Actual Flight Log Path.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Flight Plan & Flight Log Path 3D Toggles (Closes #339)**:
+  - Added **Flight Plan** (`#diag-btn-toggle-planned-path`) and **Flight Log Path** (`#diag-btn-toggle-actual-path`) controls to the **Flight Diagnostics → 3D Telemetry Replay** Controls panel so pilots can independently show or hide the cyan planned route and amber/red flown telemetry track.
+  - Toggle states persist cleanly when switching flights or rebuilding trajectories.
+
+#### Under the Hood & Technical Details
+- **Path Visibility State (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Added `diagShowPlannedPath` and `diagShowActualPath` flags and `applyFlightPathVisibility()` controlling `plannedLineMesh.visible` and `actualLineMesh.visible` on toggle and inside `build3DTrajectory()`.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Independent Camera Cones & Ground Footprints (Closes #339)**:
+  - Decoupled **Camera Cones** from **Footprints** in 3D Telemetry Replay so pilots can inspect 3D camera frustum angles and variance ghost cones even when 2D ground coverage footprints are turned off (and vice versa).
+  - Clickable photo capture spheres remain visible whenever either Camera Cones or Footprints is enabled, and hide cleanly when both are disabled.
+- **Unified Diagnostics 3D Controls Pill & Indicator Audit (Closes #339)**:
+  - Fixed mismatched cyan-highlighted pills with red indicator dots (`Eco GPU`, `AI Mesh`, `Splat Cloud`), dark pills with green indicator dots (`Camera Cones`, `Footprints`, `3D Drones`), and the permanent red status dot on the one-shot **Reset** action button.
+  - Every toggle button now stays strictly synchronized: **ON** = cyan pill + glowing green dot; **OFF** = dark pill + red dot; one-shot actions (`Reset`, `Clear Footprints`) have no status dot.
+
+#### Under the Hood & Technical Details
+- **Single-Source-of-Truth Toggle Helper & CSS (`src/3d/DigitalTwin.js`, `index.css`, `index_template.html`)**:
+  - Added `.diag-indicator.active` and `.diag-hud-controls button.active .diag-indicator` CSS rules and `:focus-visible` ring styling in `index.css`.
+  - Replaced local out-of-scope `_setDiagIndicator` calls with class methods `setDiagToggleState()`, `syncAllDiagControlsUi()`, and `applyPhotoMarkerVisibility()` on `FlightDiagnostics`.
+  - Removed `#diag-indicator-reset` from `#diag-btn-reset` and added unit + Playwright E2E regression tests in `index.test.js` and `index.e2e.test.js`.
+
+## [1.267.2] - 2026-11-25
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Splat Cloud Extraction Bypassed by Rough 3D Preview Shortcut Fixed (Closes #338)**:
+  - Fixed a bug where clicking **Splat Cloud** (`#diag-btn-toggle-splats`) on a flight with an existing **Rough 3D Preview** (`.ply`) ran the retired `rough_3d_ply` wireframe shortcut, returned `0` RGB splats, left the Splat Cloud indicator red and the **AI Mesh & Splat Tools** panel hidden, and displayed a misleading `3D Wireframe extracted` toast.
+  - Clicking **Splat Cloud** now displays a live `Extracting Splats...` busy state on the button, runs OpenCV Multi-View Stereo RGB splat triangulation directly, immediately turns the Splat Cloud layer ON, opens the **AI Mesh & Splat Tools** panel (with Splat Size, Opacity, and Export `.ply` controls), and repaints immediately even in **Eco GPU** mode.
+
+#### Under the Hood & Technical Details
+- **Dedicated `splatOnly` OpenCV MVS Fast Path (`tools/companion/server.js`, `tools/companion/wireframe_extractor.py`)**:
+  - Updated `POST /api/process/wireframe` to skip auto-attaching `depthPlyPath` when `options.splatOnly` or `options.forceMvsOnly` is enabled, while preserving previously cached wireframe lines/planes in `wireframe.json` when updating `splatPoints`.
+  - Updated `wireframe_extractor.py` to recognize `options.splatOnly`, bypass `extract_wireframe_from_ply`, skip the unused per-photo 2D Canny/Hough loop, return immediately after Phase 2.5 (`refine_poses_with_visual_epipolar`) with `source: "opencv_mvs_splat"`, and return `success: false` with a clear diagnostic error when `0` splats are triangulated.
+- **DigitalTwin Splat Cloud UX & Eco GPU Dirty Flag (`src/3d/DigitalTwin.js`)**:
+  - Updated `toggleSplatCloud()` and `extractWireframeFromCurrentPhotos()` to pass `{ splatOnly: true, forceMvsOnly: true }`, guard against concurrent requests (`_extractingWireframe`), toggle busy feedback on `#diag-btn-toggle-splats`, force `diagShowSplatCloud = true` on success, emit Splat Cloud-specific toasts, and mark `_threeDirty = true` in `rebuildSplatCloudMesh()`, `toggleSplatCloud()`, `updateSplatSize()`, and `updateSplatOpacity()`.
+  - Added regression tests in `tools/companion/wireframe_epipolar.test.js` and `index.test.js`.
+
+## [1.267.1] - 2026-11-25
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Rough 3D Preview Point Size Distance Wipe & Low-Opacity Vanish Fixed (Closes #337)**:
+  - Fixed an unintended depth-plane "wipe" effect where lowering the **Point Size** slider in **Flight Diagnostics → 3D Telemetry Replay → Rough 3D Preview** caused distant points to disappear past a camera-distance cutoff.
+  - Fixed an issue where lowering the **Opacity** slider below `22%` discarded the entire point cloud instead of smoothly fading it.
+
+#### Under the Hood & Technical Details
+- **Splat Sprite Mipmapping & AlphaTest Scaling (`src/3d/DigitalTwin.js`)**:
+  - Disabled mipmap generation (`tex.generateMipmaps = false`, `tex.minFilter = THREE.LinearFilter`, `tex.magFilter = THREE.LinearFilter`) in `FlightDiagnostics.getGaussianSplatTexture()` so sub-3px perspective-attenuated point sprites sample the full-resolution Gaussian center instead of the diluted ~`0.173` mipmap average that fell below `alphaTest: 0.22`.
+  - Scaled `material.alphaTest` proportionally to `opacity` (`Math.max(0.01, 0.22 * opacity)`) in `renderRough3dPointCloud()` and `updateRough3dOpacity()`.
+  - Added regression unit test in `index.test.js` asserting mipmap-disabled splat filtering and opacity-scaled `alphaTest`.
+
+## [1.267.0] - 2026-11-25
+
+Retires the 3D Architectural Wireframe UI from Flight Diagnostics and Flight Statistics in favor of the Depth-Anything-V2 Rough 3D Preview Map, and moves AI Mesh and Splat Cloud controls into a compact standalone panel while preserving Photo Inspector's Detect House Lines.
+
+### 🗑️ Removed
+
+#### Pilot & Operational Features
+- **3D Wireframe UI & Readiness Clutter Retired (Closes #336)**:
+  - Removed the **Wireframe** toggle (`#diag-btn-toggle-wireframe`), **Extract Wireframe from 3D Map** button, **Project 3D Wireframe** toolbar button, **3D Wireframe** path legend entry, and the bulky floating **3D Wireframe Toolkit** from Flight Diagnostics 3D Telemetry Replay.
+  - Removed the **3D Wireframe (MVS)** readiness row (`#stat-wireframe-readiness`) and **Optimize for 3D Wireframe** warning banner from Flight Statistics.
+  - Disabled automatic 3D wireframe generation during post-flight ingestion in Companion Bridge (saving CPU time and archive clutter).
+  - Preserved Photo Inspector's **Detect House Lines** feature for single-photo 2D architectural edge inspection.
+
+### ✨ Changed
+
+#### Pilot & Operational Features
+- **Standalone AI Mesh & Splat Tools Panel (Closes #336)**:
+  - Moved **OpenCV 3D Splat Preview** and **AI 3D Mesh Reconstruction** controls into a compact standalone draggable panel (`#diag-mesh-splat-panel`) that stays hidden until the user toggles **AI Mesh** or **Splat Cloud**.
+
+#### Under the Hood & Technical Details
+- **UI & Bridge Cleanup (`index_template.html`, `src/3d/DigitalTwin.js`, `src/ui/TelemetryHud.js`, `src/ui/EventBindings.js`, `src/ui/ModalDragManager.js`, `tools/companion/server.js`)**:
+  - Replaced `#diag-wireframe-panel` with `#diag-mesh-splat-panel`, updated `toggleAiMesh()`, `toggleSplatCloud()`, and `loadAiMeshGeometry()` to drive `#diag-mesh-splat-panel` visibility, stopped auto-fetching `/api/process/wireframe` on flight load, and made Companion ingest wireframe extraction opt-in (`options.extractWireframe === true`).
+
+## [1.266.1] - 2026-11-25
+
+### ✨ Changed
+
+#### Pilot & Operational Features
+- **Crisp 90° Orthogonal Wireframe Regularization, Autumn/Winter Tree Rejection & Focal-Structure Isolation (Closes #335)**:
+  - Upgraded 3D-Map-Anchored Wireframe extraction to snap noisy point-cloud contours into crisp 90° orthogonal building footprints (rectangles, L-shapes, and T-shapes) aligned to each building's dominant orientation, drastically reducing jagged wall columns.
+  - Raised minimum structure area to `25 m²` and added geometric RANSAC roof-planarity filtering so bumpy orange/brown autumn trees and bare winter canopies are rejected regardless of leaf color.
+  - Added a **Focal Only** checkbox (`#diag-wf-focal-only`, checked by default) in the 3D Wireframe Toolkit to isolate the primary target building (anchored to the picked 3D focal target or flight center) instead of wireframing the entire surrounding neighborhood.
+
+#### Under the Hood & Technical Details
+- **Polygon Regularization & Planar Coherence (`tools/companion/wireframe_extractor.py`)**:
+  - Added `_regularize_building_polygon()` using `cv2.minAreaRect`, `1.15m` Douglas-Peucker simplification, local-frame 90° axis snapping, collinear edge merging, and `minAreaRect` OBB fallback for rectangular roofs (`rect_fill >= 0.72`).
+  - Added `minRoofPlanarRatio` (`0.38`), `focalOnly` (`True`), and `focalTarget` parameters to `extract_wireframe_from_ply()`, exposing `treesRejectedPlanar` and `totalCandidateBuildings` in diagnostics.
+- **Flight Diagnostics Wiring (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Wired `#diag-wf-focal-only` and `this.rough3dFocalWorld` into `getAssisted3dOptions()` and surfaced filtered non-planar tree counts in `updateWireframeDiagnostics()`.
+
+## [1.266.0] - 2026-11-25
+
+Upgrades 3D Architectural Wireframe extraction to be driven directly by the Depth-Anything-V2 Rough 3D Map (`.ply`) when available, and eliminates mid-air ghost lines in the standalone OpenCV MVS fallback.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D-Map-Anchored Architectural Wireframe Extraction (Closes #334)**:
+  - Added a one-click **Extract Wireframe from 3D Map** button (`#diag-rough-3d-to-wireframe-btn`) inside the Rough 3D Preview controls card in Flight Diagnostics.
+  - Automatically extracts crisp building footprints, eave perimeter loops, vertical wall corner columns, and clipped RANSAC roof ridges directly from the mission's Rough 3D `.ply` point cloud with RGB green-excess vegetation suppression.
+  - Added a live engine source badge (`⚡ 3D-Map Anchored` vs `📷 MVS`) in the 3D Wireframe Toolkit diagnostics panel.
+
+#### Under the Hood & Technical Details
+- **PLY-to-Wireframe Engine (`tools/companion/wireframe_extractor.py`)**:
+  - Added `load_binary_ply_points()` (supporting both `binary_little_endian` and `ascii` PLY files) and `extract_wireframe_from_ply()` using a 2.5D DSM height grid, morphological cleanup, `cv2.findContours` + `cv2.approxPolyDP` polygon simplification, and footprint-clipped RANSAC roof-plane intersections.
+- **Companion Bridge Automatic PLY Handoff (`tools/companion/server.js`, `tools/companion/wireframe_engine.js`)**:
+  - Updated `POST /api/process/wireframe` to automatically attach `depthPlyPath` from `depthPreviewEngine.getPreviewPlyPath(missionUuid)` when a Rough 3D `.ply` exists on disk.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Eliminated Mid-Air Wireframe Ghost Lines & Clean Default 3D View (Closes #334)**:
+  - Fixed the standalone OpenCV MVS fallback so unrelated 2D Hough lines no longer produce chaotic cyan mid-air spiderweb lines extending up to the drone's altitude.
+  - Defaulted the **Wireframe** layer toggle to **OFF** on initial Flight Diagnostics load so the 3D scene opens clean until toggled or extracted.
+
+#### Under the Hood & Technical Details
+- **MVS Epipolar Guardrails (`tools/companion/wireframe_extractor.py`)**:
+  - Removed the unconstrained viewing-plane intersection (`nA × nB`) geometric tautology in `triangulate_stereo_lines()`, added a minimum `3.0°` triangulation parallax check, enforced an upper altitude ceiling (`min(camA_y, camB_y) - 3m`, capped at `ground_y + 25m`), and added a triangulated RGB splat-support proximity gate in `unproject_authentic_architectural_lines()`.
+- **UI Toggle Synchronization (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Initialized `diagShowWireframe: false`, wired `extractWireframeFromRough3d()`, and synchronized `#diag-wireframe-panel` and `#diag-legend-wireframe` visibility with `toggleWireframe()`.
+
+## [1.265.5] - 2026-11-25
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Per-Flight Isolation for Stitched Coverage Previews (Closes #333)**:
+  - Fixed an issue where switching to another flight plan in the Flight Diagnostics `Flight:` dropdown continued displaying the previous flight's stitched 360° Photo Sphere or 2D Orthomosaic banner across all flights.
+  - Switching flights now clears stale stitched previews immediately and hydrates only the newly selected flight's saved stitched results (if any).
+
+#### Under the Hood & Technical Details
+- **Flight Diagnostics State Isolation (`src/3d/DigitalTwin.js`)**:
+  - Reset `stitchedResults`, `stitchedResultsFlightId`, `activeInspectionManifest`, and `MissionStore.state.activeInspectionManifest` on flight switch, hydrated `stitchedResults` from `mData.stitched` (supporting both per-mode maps and legacy flat objects), and guarded `renderStitchedResultsBar()` and `onStitchComplete()` against cross-flight mismatches.
+
+## [1.265.4] - 2026-11-25
+
+### ✨ Changed
+
+#### Pilot & Operational Features
+- **2-Band Tight-Voronoi / Laplacian Pyramid 360° Photo Sphere Blending (Closes #332)**:
+  - Eliminated residual seam ghosting on roofs, fences, and trees by upgrading spherical panorama stitching to a 2-band Laplacian pyramid blend: ultra-tight Voronoi weighting (`exp(140 * (z_c - 1))`) preserves razor-sharp single-camera high-frequency detail with zero hard cut lines, while a smooth 360°-wrapped Gaussian low-frequency pass equalizes sky and grass exposure seamlessly across seams.
+  - Calibrated default 4:3 wide-angle HFOV to `69.7°` (matching DJI 24mm-eq 82.1° DFOV sensors) and added adaptive zenith sky gradient color matching to the flight's actual upper-horizon sky.
+
+#### Under the Hood & Technical Details
+- **2-Band Wrap-Safe Laplacian Blender (`tools/companion/stitcher_worker.py`)**:
+  - Updated `build_synthetic_fallback_pano()` with separate `sharp_accum_rgb` / `accum_rgb` accumulators, horizontal 48px wrap-around padding prior to `cv2.GaussianBlur` (`sigma=20.0`) to avoid ±180° wrap seams, and median upper-horizon sky sampling for zenith gradient synthesis.
+
+## [1.265.3] - 2026-11-24
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **360° Photo Sphere Seam Alignment & Ghosting Elimination (Closes #331)**:
+  - Fixed double-exposure / overlapping ghosting on houses and ground features in stitched 360° Photo Spheres by reading the exact optical `GimbalYawDegree`, `GimbalPitchDegree`, and `GimbalRollDegree` from embedded DJI XMP headers instead of airframe `FlightYawDegree`.
+  - Upgraded spherical overlap blending to sharp Voronoi center-preference weighting so each area of the sphere is dominated by the single closest-centered photo with smooth, narrow midpoint seams.
+
+#### Under the Hood & Technical Details
+- **DJI XMP Gimbal Pose & Voronoi Blending (`tools/companion/stitcher_worker.py`, `tools/companion/server.js`)**:
+  - Added `_read_dji_xmp_pose()` in `stitcher_worker.py` (64KB header read from `rawPath`/`filePath`) prioritized inside `_extract_photo_pose()`.
+  - Updated `POST /api/process/stitch` in `server.js` to pass both preview `filePath` (for fast decoding) and `rawPath` (for exact DJI XMP gimbal orientation).
+  - Upgraded spherical projection weighting to `(border ** 3) * (z_c ** 28)` with separate `coverage_alpha` tracking for clean horizon-to-sky feathering.
+
+## [1.265.2] - 2026-11-24
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Fast Multi-Ring 360° Photo Sphere Spherical Projection Stitcher (Closes #330)**:
+  - Fixed 37-photo multi-ring 360° Photo Sphere stitching timing out in `cv2.Stitcher_PANORAMA` and falling back to the blank sky/ground gradient (`javascript_fallback_pano`).
+  - Multi-ring drone photo spheres with gimbal pitch/yaw telemetry now project all real drone photos directly onto a 2048×1024 2:1 equirectangular sphere using exact gnomonic-to-equirectangular `cv2.remap` projection with smooth border-feathering overlap blending.
+
+#### Under the Hood & Technical Details
+- **Spherical Gnomonic Projection Worker (`tools/companion/stitcher_worker.py`, `tools/companion/server.js`)**:
+  - Replaced rectangular patch pasting in `build_synthetic_fallback_pano()` with vectorized 3D world-ray spherical projection (`_extract_photo_pose()`, camera ENU orthonormal basis, `cv2.remap`, and quadratic border feathering).
+  - Routed multi-ring telemetry photo spheres (`> 12` loaded frames with gimbal pitch/yaw poses) directly through `spherical_equirectangular_telemetry`, while keeping `cv2.Stitcher_PANORAMA` for smaller untagged panorama sets (`<= 12` frames).
+  - Updated `/api/process/stitch` in `tools/companion/server.js` to prefer `photos/previews/` over full-res `photos/raw/` when `resolution === 'preview'`, dramatically reducing JPEG decode latency.
+
+## [1.265.1] - 2026-11-24
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Stitched 360° Photo Sphere Viewer & Preview Card (Closes #329)**:
+  - Fixed an issue where clicking **🌐 360° View** or **🔍 Inspect** on a stitched 360° Photo Sphere card in Flight Diagnostics failed to open the interactive 360° viewer modal.
+  - Separated **🌐 360° View** (opens directly into interactive WebGL 360° spherical panorama mode) from **🔍 Inspect** (opens the flat 2D equirectangular view with the 360° toggle available).
+  - Fixed blank/broken preview thumbnails and black WebGL sphere textures when the stitcher falls back to `javascript_fallback_pano`, and accelerated the Python panorama composite fallback so 37-photo spheres complete without hitting the stitcher timeout.
+
+#### Under the Hood & Technical Details
+- **Photo Inspector Null-Safety & 360° Texture Sync (`src/ui/Modals/PhotoInspector.js`, `src/3d/DigitalTwin.js`)**:
+  - Guarded `actual.lat` / `actual.lon` `.toFixed()` formatting in `updateHeaderUI()` and `exportAnnotatedPhoto()`, and fixed out-of-scope `photoSunPos` reference for `#hud-solar-angles`.
+  - Added `update360Texture()` with `THREE.LinearFilter` (non-power-of-two safe), deferred `onload` texture refresh when `naturalWidth === 0`, and proper listener/WebGL resource cleanup in `destroy360Viewer()`.
+- **Companion Stitcher Engine & Python Worker (`tools/companion/stitcher_engine.js`, `tools/companion/stitcher_worker.py`)**:
+  - Replaced the truncated undecodable fallback JPEG buffer in `runJsFallbackStitch()` with a valid 256×128 2:1 equirectangular JPEG with GPano XMP metadata, increased Python worker timeout to 90s, and preserved per-mode `manifest.stitched[mode]` structure.
+  - Vectorized `build_synthetic_fallback_pano()` in NumPy (eliminating ~3M pure-Python pixel iterations) and capped `max_dim` to 800px for 15+ photo panoramas.
+
+## [1.265.0] - 2026-11-23
+
+Near-Real-Time Rough 3D Preview Engine: adds a local Python depth-estimation worker (Depth-Anything-V2-Small ONNX + pure-NumPy pinhole unprojection), Companion Bridge orchestration with SSE progress streaming and confirmed first-use model download, and a progressive-disclosure Three.js binary `.ply` point cloud viewer inside Flight Diagnostics.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Near-Real-Time Rough 3D Preview Engine (Closes #328)**:
+  - Added a progressive-disclosure **⚡ Rough 3D Preview** card (`#diag-rough-3d-card`) next to AI 3D Mesh Reconstruction inside Flight Diagnostics, visible only when Aalaapi Bridge is online and the local Python ONNX environment is ready (zero UI clutter and zero network noise in standalone web mode).
+  - Includes an explicit **"Rough preview, not for measurement"** operational notice, an explicit first-use confirmation prompt before downloading the ~100 MB Apache-2.0 `Depth-Anything-V2-Small` ONNX weights into `scratch/models/`, an inline SSE-driven progress bar, and live **Show/Hide Point Cloud**, **Point Size**, and **Opacity** controls.
+  - Renders lightweight voxel-downsampled binary `.ply` point clouds (capped at ≤ 250,000 points / < 5 MB) aligned directly to the 3D flight trajectory, camera frustums, and ground plane.
+
+#### Under the Hood & Technical Details
+- **Python Depth Preview Worker (`tools/depth-preview/generate_preview.py`, `requirements.txt`, `README.md`)**:
+  - Implemented Engine A (`Depth-Anything-V2-Small` via ONNX Runtime CPU/CUDA/DirectML) with 518px downscaling, optional Laplacian blur gating, AGL-anchored disparity scale-locking, exact Web Mercator-at-origin + camera frustum basis unprojection matching `src/3d/DigitalTwin.js`, pure-NumPy voxel downsampling (no Open3D/PyTorch hard dependency), binary little-endian `.ply` export, and a deterministic `--dry-run` synthetic verification mode.
+- **Companion Bridge Orchestration (`tools/companion/depth_preview_engine.js`, `tools/companion/server.js`, `tools/companion/depth_preview_engine.test.js`)**:
+  - Added `GET /api/3d-preview/capabilities` (60s TTL cached probe preferring `tools/depth-preview/.venv`), `POST /api/3d-preview/model/download` (requires `confirm: true`, streams HTTPS download with SHA-256 hashing and SSE progress), `POST /api/3d-preview/generate` (queries SQLite `photo_records` + `xmp_json`, writes manifest to `scratch/previews/`, spawns non-blocking Python worker), `GET /api/3d-preview/status/:missionId` (one-shot hydration), and `GET /api/3d-preview/:missionId.ply`.
+  - Broadcasts live progress over `/api/stream` (`event: 3d-preview-progress`) with zero client polling and clean child-process termination on Bridge exit.
+- **Frontend Binary PLY Viewer & SSE Wiring (`src/3d/DigitalTwin.js`, `src/bridge/ApiClient.js`, `index_template.html`)**:
+  - Added inline `parseBinaryPly()`, `renderRough3dPointCloud()`, `refreshRough3dCapabilities()`, `triggerRough3dPreview()`, and `onRough3dPreviewProgress()` in `FlightDiagnostics` plus `3d-preview-progress` SSE handling in `ApiClient.js`.
+
+## [1.264.0] - 2026-11-23
+
+Distributed Bridge Client Connection Pooling across Desktop Companion Bridge and Android Native: adds persistent upstream Keep-Alive socket pooling, automated LAN/mDNS cluster discovery, round-robin spatial proxy load distribution, state-serialized automatic failover, Android native Kotlin socket pooling/failover, and an interactive Cluster Dashboard Overlay.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Distributed Bridge Client Connection Pooling & Failover (Closes #93)**:
+  - Added a live **Bridge Pool Status Bar** (`Bridge Pool: N Active Nodes` + average RTT badge) in Section 4's network parameters footer with a click/tap-to-toggle **Cluster Dashboard Panel** (`#bridge-pool-dashboard-panel`).
+  - Operators can scan the local LAN subnet via Bonjour/mDNS (or Android native `NsdManager`), add custom bridge node URLs, inspect live per-node RTT latency and Keep-Alive socket reuse percentages, toggle individual node participation, promote any node to Primary, or switch routing strategies (`Round-Robin`, `Lowest RTT`, `Primary Only`).
+  - Added seamless automatic failover: if the primary Companion Bridge drops, mission state and map offsets are serialized cleanly and the client automatically steps down to the next healthy bridge node (or local Android Native Field Link on Android) without reloading the UI.
+- **Android Native Pooling & ADS-B Failover**:
+  - Enabled persistent Keep-Alive HTTP socket pooling and concurrent multi-node cluster RTT probing in the Android Kotlin container (`MainActivity.kt`, `AndroidMdnsDiscovery.kt`), plus multi-target ADS-B TCP receiver failover in `AndroidAdsbBridge.kt`.
+
+#### Under the Hood & Technical Details
+- **Companion Server Connection Pool (`tools/companion/connection_pool.js`, `tools/companion/server.js`)**:
+  - Implemented `UpstreamSocketPool` (reusable `http.Agent`/`https.Agent` Keep-Alive pools with socket reuse metrics and dead/idle socket pruning) and `BridgeClusterPool` (multi-node registry, `/health` RTT heartbeats, dead-node pruning, and round-robin/lowest-RTT/priority scheduling).
+  - Integrated `upstreamSocketPool` into `fetchUpstreamBinary()` and exposed `GET`/`POST /api/bridge/pool` plus SSE `pool` telemetry inside `/api/status`, `/api/status/stream`, and `/api/stream`.
+- **Client Bridge Pool Router & Cross-Platform Adapters (`src/bridge/BridgePoolManager.js`, `src/bridge/ApiClient.js`, `src/platform/BasePlatformAdapter.js`, `src/platform/AndroidPlatformAdapter.js`)**:
+  - Added `BridgePoolManagerEngine` with `getNextProxyNodeUrl()` round-robin routing for `getBridgeProxyUrl()`, `serializeStateForFailover()`, `handlePrimaryConnectionFailure()`, `discoverClusterNodes()`, and `probeClusterNodes()` routed cleanly through `Platform` adapter methods.
+
+## [1.263.0] - 2026-11-23
+
+Dedicated Remote ID 3D Display Suite in Flight Diagnostics: adds an independent Remote ID HUD toggle, Ownship vs. 3rd-Party traffic filter, floating 3D telemetry billboards, Operator/Pilot GCS ground beacon with dashed 3D tether line, and full dashed 3D Remote ID breadcrumb trails.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Dedicated Remote ID 3D Display Suite (Closes #327)**:
+  - Added a dedicated **`🛸 Remote ID`** toggle button (`#diag-btn-toggle-remoteid`) inside the 3D Controls overlay so pilots can independently show or hide recorded FAA Standard Remote ID broadcasts without affecting the ownship 3D drone avatar or ADS-B aircraft.
+  - Added an **Ownship vs. 3rd-Party Traffic Filter** (`All RID` / `3rd-Party Only` / `Ownship Only`) so pilots can hide their ownship Remote ID echo (automatically classified within 35 m of the actual flight log) or isolate nearby third-party drones.
+  - Replaced the unlabeled cyan Remote ID orb with an oriented directional 3D drone marker + **floating 2-line telemetry billboard** displaying `UAS ID`, `[OWNSHIP]` / `[TRAFFIC]` badge, AGL altitude, ground speed, and heading track.
+  - Added an **Operator / Pilot GCS 3D ground beacon** (`🎮 GCS`) and **dashed 3D tether line** linking the broadcast operator ground position to the airborne UAS, controllable via the `GCS Tether` checkbox.
+  - Added **3D Remote ID dashed breadcrumb trails** (`0x06b6d4` cyan / `0x14b8a6` teal) with a `Trail` toggle and a corresponding `🛸 Remote ID` Path Legend entry to compare broadcast Remote ID position against the actual DJI flight log.
+
+#### Under the Hood & Technical Details
+- **Remote ID Normalization & Ownship Classification (`src/core/TelemetryInterpolator.js`)**:
+  - Updated `_interpolateTrackState()` to prefer `heightAgl` / `altAgl` over MSL/fallback altitudes, normalize `speed` (`speedHorizontal`, `groundSpeed`) and `track` (`trackDirection`, `heading`), and carry forward `operatorLat` / `operatorLon` (`operatorLatitude` / `operatorLongitude`).
+  - Updated `interpolateAirspace()` to tag `interp.uasId`, classify `interp.isOwnship` (`horizDist <= 35`), and exclude ownship Remote ID echoes from proximity breach alerts.
+- **3D Remote ID Rendering & Controls (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Added `diagShowRemoteId`, `diagRemoteIdFilter`, `diagRemoteIdShowTrail`, `diagRemoteIdShowGcs`, `remoteIdTrailGroup`, `shouldShowRemoteIdTrack()`, `createRemoteIdLabelSprite()`, `rebuildRemoteIdBreadcrumbs3D()`, and `refreshRemoteId3D()` to `FlightDiagnostics`.
+  - Upgraded `updateReplayedTraffic3D()` to render directional Remote ID markers, 2-line canvas sprites, GCS ground beacons, and dashed tether lines.
+
+## [1.262.2] - 2026-11-22
+
+### Fixed
+
+#### Pilot & Operational Features
+- **High-Yield Visual-Relative OpenCV 3D Splat Triangulation & Real RGB AI 3D Surface Meshing (Closes #326)**:
+  - Fixed low OpenCV 3D Splat yield on consumer non-RTK GPS flights (previously rejecting ~98% of valid SIFT matches due to $\pm 1.5\text{–}2.5\,\text{m}$ GPS jitter) by triangulating in camera A's visually-consistent relative stereo frame `(R_vis, baseline * t_vis)` from `cv2.recoverPose` before transforming to world coordinates.
+  - Replaced the fake `setTimeout` / `setInterval` stub in **AI 3D Mesh Reconstruction** (which dumped raw unclipped RANSAC wireframe planes as giant jagged cyan shards) with real `ai_mesh_worker.py` surface reconstruction (SOR filtering + Delaunay long-edge shard pruning + per-vertex RGB coloring).
+  - Fixed `triggerAiMeshReconstruction()` passing `activeLayerId` instead of `resolveCurrentMissionUuid()`, preventing archive photo and wireframe lookup on the Companion Bridge.
+
+#### Under the Hood & Technical Details
+- **OpenCV Visual-Relative Triangulation (`tools/companion/wireframe_extractor.py`, `tools/companion/wireframe_epipolar.test.js`)**:
+  - Updated `match_and_refine_stereo_pair(..., return_inliers=True)` to return `_R_vis` and `_t_vis`, updated `triangulate_stereo_splat_points()` to use metric-scaled relative projection matrices $P_{A,\text{rel}}, P_{B,\text{rel}}$, and increased default `maxStereoPairs` from `15` to `25`.
+- **Edge-Pruned Vertex-Colored Surface Mesh (`tools/companion/ai_mesh_worker.py`, `tools/companion/ai_mesh_engine.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `--max-edge-length` (default `4.5 m`) Delaunay shard pruning and `v x y z r g b` OBJ vertex color emission in `ai_mesh_worker.py`, prioritizing clean `splatPoints` ahead of noisy Hough planes.
+  - Wired `startReconstructionJob()` to execute `runSurfaceAndVolumetricsWorker()` directly, replaced fake `executeCloudRunner()` timer with real HTTP POST handling, and added `v x y z r g b` vertex color parsing in `DigitalTwin.loadAiMeshGeometry()`.
+
+## [1.262.1] - 2026-11-22
+
+### Removed
+
+#### Pilot & Operational Features
+- **Legacy Synthetic 3D & Stitcher Fallbacks (Closes #325)**:
+  - Removed the single-image monocular pancake line extrusion fallback in `wireframe_extractor.py`, the legacy `extractWireframeJsFallback()` (~425 lines including hardcoded `P0`/`P1`/`P2` planes) in `wireframe_engine.js`, and the synthetic cartoon canvas stitcher fallback (`buildClientFallbackStitch`) in `DigitalTwin.js`.
+  - Replaced offline stitcher placeholder boxes with a clear pilot warning toast when Companion Bridge / Python OpenCV is unavailable.
+
+### Changed
+
+#### Under the Hood & Technical Details
+- **Runtime Hygiene & OpenCV Branding (`.gitignore`, `src/3d/DigitalTwin.js`, `src/ui/TelemetryHud.js`, `index_template.html`)**:
+  - Removed untracked `node_identity.json` and added `node_identity.json` / `**/node_identity.json` to `.gitignore`.
+  - Normalized hardcoded `"OpenCV 5"` labels to `"OpenCV"` (dynamically displaying Python `cv2.__version__` when present) and updated cached wireframe manifest loading to accept `splatPoints`-only reconstructions.
+  - Updated unit tests in `index.test.js` to exercise `extractWireframe()` directly and assert removal of legacy fallback functions.
+
+## [1.262.0] - 2026-11-22
+
+Upgrades the OpenCV multi-view stereo reconstruction pipeline to triangulate RANSAC-verified SIFT/ORB keypoint correspondences into an authentic **3D RGB Point / Gaussian Splat Preview** (`cv2.triangulatePoints`) and renders it directly in the 3D Digital Twin viewport with soft radial Gaussian splat billboards and ASCII `.ply` export.
+
+### Added
+
+#### Pilot & Operational Features
+- **OpenCV 3D RGB Gaussian Splat Preview & Three.js Splat Cloud Renderer (Closes #324)**:
+  - Triangulates RANSAC-verified SIFT/ORB stereo feature correspondences into true RGB-colored 3D splat points (`x, y, z, r, g, b, scale, normal, confidence`) using calibrated camera intrinsics and epipolar-refined poses, working even on natural terrain or targets with few straight architectural edges.
+  - Added a **✨ Splat Cloud** toggle (`#diag-btn-toggle-splats`) and **OpenCV 3D Splat Preview** toolkit card (`#diag-splat-controls-card`) in Flight Diagnostics 3D Digital Twin with live **Splat Size** (`0.2x–3.0x`), **Splat Opacity** (`10%–100%`), and 1-click **Export RGB Splat (`.ply`)** controls.
+
+#### Under the Hood & Technical Details
+- **OpenCV Multi-View Splat Triangulation (`tools/companion/wireframe_extractor.py`, `tools/companion/wireframe_engine.js`, `tools/companion/ai_mesh_worker.py`)**:
+  - Added `_load_color_and_gray_for_matching()`, `triangulate_stereo_splat_points()` (`cv2.triangulatePoints` with positive cheirality, $\ge 2.0^\circ$ parallax angle, $\le 4.5\,\text{px}$ reprojection error, and parcel hull filtering), and voxel confidence-weighted merging (`deduplicate_splat_points()`).
+  - Propagated `splatPoints` and `splatSummary` through `wireframe_engine.js`, added `splatsToPly()` ASCII PLY serialization, and wired `splatPoints` ingestion into `ai_mesh_worker.py`.
+- **Three.js Gaussian Splat Renderer (`src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Implemented `getGaussianSplatTexture()` (procedural $64 \times 64$ radial Gaussian alpha falloff sprite), `rebuildSplatCloudMesh()` (`THREE.Points` with vertex colors and distance attenuation), `toggleSplatCloud()`, `updateSplatSize()`, `updateSplatOpacity()`, `buildSplatPlyText()`, and `exportSplatCloudPly()`.
+  - Added unit and Playwright E2E regression tests in `tools/companion/wireframe_epipolar.test.js`, `index.test.js`, and `index.e2e.test.js`.
+
+## [1.261.1] - 2026-11-22
+
+### Fixed
+
+#### Pilot & Operational Features
+- **Companion Bridge Web App Static Serving (`8765` / `8766`) (Closes #323)**:
+  - Fixed HTTP 500 `{"error":"parsedUrl is not defined"}` error when opening the Aalaapi Sky web app root (`/` or `/app`) over HTTP (`8765`) or HTTPS (`8766`) on the Companion Bridge.
+
+#### Under the Hood & Technical Details
+- **Companion Bridge Static Handler (`tools/companion/server.js`, `tools/companion/server_https.test.js`)**:
+  - Replaced undefined `parsedUrl.searchParams.get('esm')` with `url.searchParams.get('esm')` in Section 11 static file serving.
+  - Added HTTP/HTTPS regression tests covering `/`, `/dev`, and `/?esm=1` in `tools/companion/server_https.test.js`.
+
+## [1.261.0] - 2026-11-22
+
+Introduces a local-first Companion SQLite database portability, live size telemetry, hot atomic backup/restore, Companion-to-Companion LAN delta sync, and Android/browser offline IndexedDB synchronization suite with configurable media scopes.
+
+### Added
+
+#### Pilot & Operational Features
+- **Companion DB Storage Health, Size Telemetry & Relocation (Closes #322)**:
+  - Live SQLite file sizes (including `-wal`/`-shm` journals), per-table record counts, and per-scope backup/sync size estimates (`Metadata Only`, `+ Thumbnails`, `Full Media`) are now reported in `#db-sync-modal`, the Bridge Status Popover (`#bridge-db-size-summary`), `/api/status`, and the Companion CLI dashboard.
+  - Added `--data-dir` / `AALAAPI_DATA_DIR` support, automatic OneDrive/cloud-sync path warnings, 1-click relocation outside OneDrive (`POST /api/db/migrate-dir`), and 1-click non-destructive merging of OneDrive conflict `.db` files.
+- **Hot Atomic Backup & Portable Restore (`#db-sync-modal`)**:
+  - Create verifiable `.aalaapi-backup.zip` bundles live without stopping the Companion via SQLite `VACUUM INTO`, with automatic stripping of ephemeral `auth_sessions` and optional passkey inclusion.
+  - Restore from `.zip` bundles or standalone `.db` files using `Merge` (LWW conflict resolution + append-only Part 107 checklists) or `Replace` (with an automatic pre-restore safety snapshot).
+- **Local-First Multi-Device Sync (Companion LAN + Android/Browser Offline DB + Cloud Hub)**:
+  - Advertise Companion `nodeId` over mDNS (`_aalaapi-sky._tcp.local`) for LAN peer discovery and 1-click bidirectional Companion-to-Companion delta sync.
+  - Added unified browser & Android WebView IndexedDB cache (`AalaapiSkyOfflineDB`) with an offline mutation outbox for automatic bidirectional sync upon reconnecting to any Companion over Wi-Fi, plus optional Firestore Cloud Hub metadata sync.
+
+#### Under the Hood & Technical Details
+- **Companion Storage & Sync Engines (`tools/companion/data_paths.js`, `tools/companion/db_backup_manager.js`, `tools/companion/db_sync_engine.js`)**:
+  - Added non-breaking `updated_at`, `origin_node_id`, `deleted_at`, and `media_rel_path` migrations plus `sync_cursors` tracking across `diagnostics_db.js`, `auth_db.js`, and `checklist_db.js`.
+  - Implemented zero-dependency PKZIP packaging/verification (`createZipBuffer` / `extractZipBuffer`), `VACUUM INTO` hot snapshots, and `/api/db/*` REST + `/api/stream` SSE progress endpoints in `tools/companion/server.js`.
+- **Client Offline Cache & Sync Controller (`src/state/OfflineDbStore.js`, `src/bridge/ClientSyncManager.js`)**:
+  - Added `OfflineDbStore` and `ClientSyncManager` registered in `src/main.js`, wired to `#db-sync-modal` and `#bridge-status-popover`.
+  - Added unit & integration test suite `tools/companion/db_backup_sync.test.js` and Playwright E2E coverage in `index.e2e.test.js`.
+
+## [1.260.0] - 2026-11-22
+
+Encapsulates all shared mutable mission, map, 3D scene, FPV, weather, airspace, and undo/redo state into a centralized, reactive `MissionStore` singleton (`src/state/MissionStore.js`), enforces a strict zero-cross-module-mutation AST lint gate in `tools/build/check_modules.js`, and enables optional native `<script type="module">` local dev serving via the Companion Bridge (`/dev`).
+
+### Changed
+
+#### Pilot & Operational Features
+- **Centralized MissionStore & Native ESM Architecture Readiness (Closes #117)**:
+  - Consolidated all 105 shared mission, layer, map, airspace, weather, 3D preview, FPV simulation, and undo/redo state properties into a single reactive `MissionStore` state container (`MissionStore.state`, `MissionStore.get()`, `MissionStore.set()`, `MissionStore.update()`, `MissionStore.subscribe()`, and `MissionStore.reset()`), improving state predictability and Undo/Redo consistency.
+  - Enabled an optional native `<script type="module">` local development workflow (`http://127.0.0.1:8765/dev` or `/?esm=1`) on the Companion Bridge while preserving the self-contained single-file offline `index.html` production bundle for Desktop and Android RC 2 distribution.
+
+#### Under the Hood & Technical Details
+- **Centralized Reactive Store (`src/state/MissionStore.js`)**:
+  - Defined `MissionStore` with domain mutators (`setWaypoints`, `setImportedMission`, `setRoadWaypoints`, `setCorridorCenterline`, `setActiveLayer`, `setFpvState`, `setThreeSceneState`) and non-configurable `Object.defineProperty` live getters/setters bound to `globalThis` and `window` for full backward compatibility.
+  - Removed scattered top-level `let` state declarations from `src/ui/ThemeManager.js`, `src/layers/LayerManager.js`, `src/import/KmzImporter.js`, `src/3d/FlightSimulation.js`, `src/map/MapEngine.js`, `src/core/Utils.js`, `src/vision/GcpEngine.js`, and `src/patterns/AutoPlan.js`, and refactored all 325 state mutation sites across 21 modules to mutate `MissionStore.state` explicitly.
+- **Static AST Cross-Module Mutation Lint Gate (`tools/build/check_modules.js`, `tools/build/module_graph.test.js`)**:
+  - Added lexical-scope-aware `acorn` AST auditing to `auditModules()` enforcing `0` cross-module direct variable assignments (`AssignmentExpression` / `UpdateExpression`) across all 55 modules in `src/main.js`.
+- **Native ESM Dev Serving (`tools/companion/server.js`)**:
+  - Whitelisted `/dev`, `/index_template.html`, and `/src/*` in `isPublicReadEndpoint` and added `/dev` (`/?esm=1`) HTML and `/src/*.js?esm=1` module serving with an automatic `globalThis` dev bridge.
+
 ## [1.259.0] - 2026-11-22
 
 Extends `tools/companion/video_worker.py`, `tools/companion/video_service.js`, and the Live Video Cast panel (`#video-cast-panel`) with real-time OpenCV **CLAHE Contrast/Dehazing**, **SAR CIE LAB Color Anomaly Detection**, and interactive click-to-lock **CSRT POI Tracking** for live DJI RC 2 RTMP streams and `sar-search` missions.

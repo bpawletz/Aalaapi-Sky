@@ -15,7 +15,8 @@ try {
   // Built-in node:sqlite unavailable on legacy node
 }
 
-const DEFAULT_DB_PATH = path.resolve(__dirname, '../../scratch/checklist.db');
+const { getCompanionPaths, getOrCreateNodeIdentity, getSqliteFileSize } = require('./data_paths.js');
+const DEFAULT_DB_PATH = getCompanionPaths().checklistDbPath;
 
 const DEFAULT_CHECKLIST_TEMPLATE = [
   {
@@ -73,8 +74,9 @@ function sleepSync(ms) {
 }
 
 class ChecklistDatabase {
-  constructor(dbPath = DEFAULT_DB_PATH) {
+  constructor(dbPath = getCompanionPaths().checklistDbPath, options = {}) {
     this.dbPath = dbPath;
+    this.nodeId = options.nodeId || getOrCreateNodeIdentity(path.dirname(dbPath)).nodeId;
     this.db = null;
     this.memoryLogs = [];
     this.init();
@@ -157,6 +159,30 @@ class ChecklistDatabase {
           signature TEXT NOT NULL
         );
       `);
+
+      // Safe sync metadata migration for checklist tables
+      try {
+        const logCols = new Set(this.db.prepare('PRAGMA table_info(checklist_logs)').all().map(c => c.name));
+        for (const [col, colType] of [['updated_at', 'TEXT'], ['origin_node_id', 'TEXT'], ['deleted_at', 'TEXT']]) {
+          if (!logCols.has(col)) {
+            try { this.db.exec(`ALTER TABLE checklist_logs ADD COLUMN ${col} ${colType};`); } catch (_) {}
+          }
+        }
+        try {
+          this.db.exec('UPDATE checklist_logs SET updated_at = timestamp WHERE updated_at IS NULL;');
+          this.db.exec('CREATE INDEX IF NOT EXISTS idx_checklist_logs_updated ON checklist_logs (updated_at);');
+        } catch (_) {}
+
+        const tplCols = new Set(this.db.prepare('PRAGMA table_info(checklist_templates)').all().map(c => c.name));
+        for (const [col, colType] of [['updated_at', 'TEXT'], ['origin_node_id', 'TEXT'], ['deleted_at', 'TEXT']]) {
+          if (!tplCols.has(col)) {
+            try { this.db.exec(`ALTER TABLE checklist_templates ADD COLUMN ${col} ${colType};`); } catch (_) {}
+          }
+        }
+        try {
+          this.db.exec("UPDATE checklist_templates SET updated_at = datetime('now') WHERE updated_at IS NULL;");
+        } catch (_) {}
+      } catch (_) {}
 
       this.seedDefaultTemplate();
       return true;
@@ -311,11 +337,14 @@ class ChecklistDatabase {
     }
 
     try {
+      const updatedAt = payload.updated_at || payload.updatedAt || timestamp;
+      const originNodeId = payload.origin_node_id || payload.originNodeId || this.nodeId || null;
       const insertStmt = this.db.prepare(`
         INSERT INTO checklist_logs (
           log_id, timestamp, operator_name, mission_id, kmz_filename,
-          completed_items, airspace_auth_code, template_version, auto_checks, signature
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          completed_items, airspace_auth_code, template_version, auto_checks, signature,
+          updated_at, origin_node_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       insertStmt.run(
@@ -328,7 +357,9 @@ class ChecklistDatabase {
         airspaceAuthCode,
         templateVersion,
         autoChecksJson,
-        signature
+        signature,
+        updatedAt,
+        originNodeId
       );
 
       return { success: true, log_id: logId };
@@ -389,6 +420,58 @@ class ChecklistDatabase {
     } catch (err) {
       return false;
     }
+  }
+
+  checkpointWal() {
+    if (!this.db) return false;
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  vacuumInto(destPath) {
+    this.ensureDb();
+    if (!this.db) throw new Error('Checklist database not initialized');
+    const dir = path.dirname(destPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+    const escaped = destPath.replace(/'/g, "''");
+    this.db.exec(`VACUUM INTO '${escaped}';`);
+    return destPath;
+  }
+
+  close() {
+    if (this.db) {
+      try { this.db.close(); } catch (_) {}
+      this.db = null;
+    }
+  }
+
+  reopen(newDbPath) {
+    this.checkpointWal();
+    this.close();
+    if (newDbPath) this.dbPath = newDbPath;
+    return this.init();
+  }
+
+  getStats() {
+    this.ensureDb();
+    const fileStats = getSqliteFileSize(this.dbPath);
+    const counts = { templates: 0, logs: 0 };
+    if (this.db) {
+      try { counts.templates = this.db.prepare('SELECT COUNT(*) AS c FROM checklist_templates WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+      try { counts.logs = this.db.prepare('SELECT COUNT(*) AS c FROM checklist_logs WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+    } else {
+      counts.logs = this.memoryLogs.length;
+    }
+    return {
+      name: 'checklist.db',
+      ...fileStats,
+      counts
+    };
   }
 }
 

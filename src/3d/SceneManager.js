@@ -13,23 +13,23 @@ function init3DPreview() {
   container.innerHTML = ""; // Clear existing canvas or loader
 
   // 1. Create Scene & Dark Cyber Background
-  threeScene = new THREE.Scene();
+  MissionStore.state.threeScene = new THREE.Scene();
   threeScene.background = new THREE.Color(0x070a13);
   threeScene.fog = new THREE.FogExp2(0x070a13, 0.0005);
 
   // 2. Create Renderer
   const width = container.clientWidth;
   const height = container.clientHeight;
-  threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+  MissionStore.state.threeRenderer = new THREE.WebGLRenderer({ antialias: true });
   threeRenderer.setSize(width, height);
   threeRenderer.setPixelRatio(window.devicePixelRatio);
   container.appendChild(threeRenderer.domElement);
 
   // 3. Create Camera
-  threeCamera = new THREE.PerspectiveCamera(45, width / height, 1, 2000);
+  MissionStore.state.threeCamera = new THREE.PerspectiveCamera(45, width / height, 1, 2000);
   
   // 4. Orbit Controls for Navigation
-  threeControls = new THREE.OrbitControls(threeCamera, threeRenderer.domElement);
+  MissionStore.state.threeControls = new THREE.OrbitControls(threeCamera, threeRenderer.domElement);
   threeControls.enableDamping = true;
   threeControls.dampingFactor = 0.05;
   threeControls.maxPolarAngle = Math.PI / 2 - 0.01; // Avoid camera clipping below ground level
@@ -45,7 +45,7 @@ function init3DPreview() {
   const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.2);
   dirLight1.position.set(200, 400, 200);
   threeScene.add(dirLight1);
-  threeSunLight = dirLight1;
+  MissionStore.state.threeSunLight = dirLight1;
 
   // Luminous physical 3D Sun sphere representation in the sky dome
   try {
@@ -54,7 +54,7 @@ function init3DPreview() {
       color: 0xfff5cc,
       wireframe: false
     });
-    threeSunMesh = new THREE.Mesh(sunGeo, sunMat);
+    MissionStore.state.threeSunMesh = new THREE.Mesh(sunGeo, sunMat);
     threeSunMesh.position.copy(dirLight1.position);
     threeScene.add(threeSunMesh);
   } catch (err) {
@@ -215,12 +215,12 @@ function init3DPreview() {
     }
 
     // Cache variables for FPV immediately so they are available right away
-    threeGroundCanvas = groundCanvas;
-    threeGroundCtx = ctx;
-    threeGroundTexture = groundTexture;
-    groundPlaneOffsetX = planeOffsetX;
-    groundPlaneOffsetZ = planeOffsetZ;
-    groundPlaneSize = planeSize;
+    MissionStore.state.threeGroundCanvas = groundCanvas;
+    MissionStore.state.threeGroundCtx = ctx;
+    MissionStore.state.threeGroundTexture = groundTexture;
+    MissionStore.state.groundPlaneOffsetX = planeOffsetX;
+    MissionStore.state.groundPlaneOffsetZ = planeOffsetZ;
+    MissionStore.state.groundPlaneSize = planeSize;
     // Fetch tiles asynchronously based on Leaflet active layer
     const isSatellite = map.hasLayer(satelliteLayer);
     const isEsriStreet = typeof esriStreetLayer !== 'undefined' && esriStreetLayer && map.hasLayer(esriStreetLayer);
@@ -275,13 +275,13 @@ function init3DPreview() {
             }
 
             // Cache variables for FPV toggling
-            threeGroundCanvas = groundCanvas;
-            threeGroundCtx = ctx;
-            threeGroundTexture = groundTexture;
-            groundPlaneOffsetX = planeOffsetX;
-            groundPlaneOffsetZ = planeOffsetZ;
-            groundPlaneSize = planeSize;
-            cachedTileImages = tileImages;
+            MissionStore.state.threeGroundCanvas = groundCanvas;
+            MissionStore.state.threeGroundCtx = ctx;
+            MissionStore.state.threeGroundTexture = groundTexture;
+            MissionStore.state.groundPlaneOffsetX = planeOffsetX;
+            MissionStore.state.groundPlaneOffsetZ = planeOffsetZ;
+            MissionStore.state.groundPlaneSize = planeSize;
+            MissionStore.state.cachedTileImages = tileImages;
 
             // Draw coverage heatmap
             drawCoverageHeatmap(ctx, planeOffsetX, planeOffsetZ, planeSize);
@@ -329,7 +329,7 @@ function init3DPreview() {
   // 10. Animation render loop
   let lastTime = performance.now();
   const animate = () => {
-    threeAnimationId = requestAnimationFrame(animate);
+    MissionStore.state.threeAnimationId = requestAnimationFrame(animate);
     
     const now = performance.now();
     const dt = (now - lastTime) / 1000;

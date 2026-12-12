@@ -20,6 +20,10 @@ Aalaapi Sky is built upon open-source software, open geographic and aeronautical
 
 The following third-party software libraries and components are utilized in Aalaapi Sky:
 
+### gsplat & Spark 3D Gaussian Splatting Ecosystem (Optional Local Splat Service Integration)
+* **Projects**: [gsplat](https://github.com/nerfstudio-project/gsplat) (Apache-2.0) & [@sparkjsdev/spark](https://github.com/sparkjsdev/spark) (MIT)
+* **Usage**: External local 3D Gaussian Splatting (3DGS) training pipeline (`Aalaapi-Sky Splat Service`) and iframe-embedded WebGL splat viewer integrated via the Companion Bridge.
+
 ### Leaflet
 * **Project**: [Leaflet](https://leafletjs.com/)
 * **Authors**: Vladimir Agafonkin and CloudMade
@@ -235,11 +239,23 @@ Pursuant to GNU GPLv2 Section 3, GNU GPLv3 Section 6, and GNU LGPLv2.1 Section 4
 * **License**: MIT License
 * **Usage**: Optional point-cloud Statistical Outlier Removal (SOR), normal estimation, Poisson / Alpha-shape watertight surface mesh reconstruction, and stockpile volumetric cut/fill reporting ($\text{m}^3$ / $\text{yd}^3$) in `tools/companion/ai_mesh_worker.py` (with automatic deterministic NumPy/SciPy Delaunay fallback).
 
+### Depth-Anything-V2-Small & ONNX Runtime
+* **Projects**: [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) (Small / ViT-S weights) and [ONNX Runtime](https://onnxruntime.ai/)
+* **Authors**: Lihe Yang et al. (Depth Anything V2) and Microsoft Corporation / ONNX Runtime Contributors
+* **Licenses**: Apache License 2.0 (Depth-Anything-V2-Small) / MIT License (ONNX Runtime)
+* **Usage**: Optional local Python depth-estimation worker (`tools/depth-preview/generate_preview.py`) orchestrated by Aalaapi Bridge to generate near-real-time rough 3D point cloud previews from mission photos. Model weights are downloaded only after explicit user confirmation into `scratch/models/`.
+
 ### OpenDroneMap, NodeODM & WebODM
 * **Projects**: [OpenDroneMap (ODM)](https://www.opendronemap.org/), [NodeODM](https://github.com/OpenDroneMap/NodeODM), and [WebODM](https://github.com/OpenDroneMap/WebODM)
 * **Authors**: Piero Toffanin and OpenDroneMap Contributors
 * **Licenses**: BSD 3-Clause License (NodeODM REST API) / GNU Affero General Public License v3.0 (ODM / WebODM)
-* **Usage**: Direct Companion Bridge REST API client (`POST /task/new`, `GET /task/:uuid/info`, `GET /task/:uuid/download/:asset`) submitting aerial survey photos and `EPSG:4326` `gcp_list.txt` files to local/LAN `opendronemap/nodeodm` instances and auto-importing GeoTIFF Orthomosaic and DSM/DTM outputs.
+* **Usage**: Direct Companion Bridge REST API client (`POST /task/new`, `GET /task/:uuid/info`, `GET /task/:uuid/download/:asset`) submitting aerial survey photos and `EPSG:4326` `gcp_list.txt` files to local/LAN `opendronemap/nodeodm` instances and auto-importing GeoTIFF Orthomosaic, DSM/DTM, `.glb` 3D mesh, and `.laz` point cloud outputs.
+
+### laspy & lazrs (Optional Python LAZ/LAS Point Cloud Decoder)
+* **Projects**: [laspy](https://github.com/laspy/laspy) and [lazrs](https://github.com/laz-rs/laz-rs-python)
+* **Authors**: Grant Brown, Thomas Montaigu, and laspy / laz-rs Contributors
+* **Licenses**: BSD 2-Clause License (`laspy`) / MIT License (`lazrs`)
+* **Usage**: Optional local Python companion utility invoked by `tools/companion/nodeodm_client.js` (`buildWebGlPointCloudPly` / `POST /api/process/nodeodm/pointcloud/prepare`) to decode compressed OpenDroneMap `.laz` point clouds and uniformly downsample them into local-origin WebGL `.ply` previews preserving RGB colors and ASPRS classification bytes.
 
 ### Android Jetpack (AndroidX), Material Components & Kotlin Coroutines
 * **Projects**: [AndroidX](https://developer.android.com/jetpack/androidx), [Material Components for Android](https://github.com/material-components/material-components-android), and [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines)

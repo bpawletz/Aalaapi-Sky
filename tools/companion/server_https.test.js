@@ -139,3 +139,54 @@ test('server_https: HTTPS server serves /api/status, /api/openapi.json, and CORS
     await new Promise(resolve => testHttpsServer.close(resolve));
   }
 });
+
+test('server_https: static web app root (/), /dev, and /?esm=1 serve HTML over HTTP and HTTPS (Closes #323)', async () => {
+  const credentials = createSelfSignedCertificate({
+    altNames: ['localhost', '127.0.0.1']
+  });
+  const handler = companion.server.listeners('request')[0];
+
+  const testHttpServer = http.createServer(handler);
+  const testHttpsServer = https.createServer(credentials, handler);
+  await new Promise(resolve => testHttpServer.listen(0, '127.0.0.1', resolve));
+  await new Promise(resolve => testHttpsServer.listen(0, '127.0.0.1', resolve));
+  const httpPort = testHttpServer.address().port;
+  const httpsPort = testHttpsServer.address().port;
+
+  const fetchRoute = (useHttps, port, routePath) => new Promise((resolve, reject) => {
+    const mod = useHttps ? https : http;
+    const req = mod.request({
+      hostname: '127.0.0.1',
+      port,
+      path: routePath,
+      method: 'GET',
+      rejectUnauthorized: false
+    }, res => {
+      let body = '';
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+
+  try {
+    for (const [useHttps, port, label] of [[false, httpPort, 'HTTP'], [true, httpsPort, 'HTTPS']]) {
+      const rootRes = await fetchRoute(useHttps, port, '/');
+      assert.equal(rootRes.statusCode, 200, `${label} GET / should return 200`);
+      assert.ok(String(rootRes.headers['content-type'] || '').includes('text/html'), `${label} GET / should return text/html`);
+      assert.ok(rootRes.body.includes('<!DOCTYPE html>') || rootRes.body.includes('<html'), `${label} GET / should return HTML document`);
+
+      const esmRes = await fetchRoute(useHttps, port, '/?esm=1');
+      assert.equal(esmRes.statusCode, 200, `${label} GET /?esm=1 should return 200`);
+      assert.ok(esmRes.body.includes('AALAAPI_ESM_DEV_MODE'), `${label} GET /?esm=1 should enable ESM dev mode`);
+
+      const devRes = await fetchRoute(useHttps, port, '/dev');
+      assert.equal(devRes.statusCode, 200, `${label} GET /dev should return 200`);
+      assert.ok(devRes.body.includes('AALAAPI_ESM_DEV_MODE'), `${label} GET /dev should enable ESM dev mode`);
+    }
+  } finally {
+    await new Promise(resolve => testHttpServer.close(resolve));
+    await new Promise(resolve => testHttpsServer.close(resolve));
+  }
+});

@@ -6035,106 +6035,118 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
     assert.strictEqual(res.legendTitle, '360° Pano Rings');
   });
 
-  test('E2E: Interactive 3D Wireframe Toolkit and HUD controls (v1.120.0)', async () => {
+  test('E2E: Standalone AI Mesh & Splat panel replaces retired 3D Wireframe Toolkit (v1.267.0, #336)', async () => {
+    await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined');
     const res = await page.evaluate(() => {
-      // 1. Check DOM elements exist
-      const btnToggle = document.getElementById('diag-btn-toggle-wireframe');
-      const panel = document.getElementById('diag-wireframe-panel');
-      const elevSlider = document.getElementById('diag-wireframe-elevation-slider');
-      const elevVal = document.getElementById('diag-wireframe-elev-val');
-      const filterSlider = document.getElementById('diag-wireframe-filter-slider');
-      const filterVal = document.getElementById('diag-wireframe-filter-val');
-      const countBadge = document.getElementById('diag-wireframe-count-badge');
+      const btnToggleWf = document.getElementById('diag-btn-toggle-wireframe');
+      const wfPanel = document.getElementById('diag-wireframe-panel');
+      const meshSplatPanel = document.getElementById('diag-mesh-splat-panel');
+      const meshBtn = document.getElementById('diag-btn-toggle-mesh');
+      const splatBtn = document.getElementById('diag-btn-toggle-splats');
+      const splatCard = document.getElementById('diag-splat-controls-card');
+      const aiMeshGenBtn = document.getElementById('diag-btn-generate-ai-mesh');
       const ingestCheck = document.getElementById('ingest-extract-wireframe');
-      const extractBtn = document.getElementById('diag-btn-extract-wireframe');
 
-      if (!btnToggle || !panel || !elevSlider || !filterSlider || !countBadge) {
-        return { success: false, error: 'Wireframe elements missing from DOM' };
+      if (!meshSplatPanel || !meshBtn || !aiMeshGenBtn) {
+        return { success: false, error: 'Standalone AI 3D Mesh elements missing from DOM' };
       }
 
-      // 2. Test FlightDiagnostics wireframe methods
-      const samplePayload = {
-        success: true,
-        lines: [
-          [-15, 0, -20, 15, 0, -20],
-          [15, 0, -20, 15, 0, 20],
-          [15, 0, 20, -15, 0, 20],
-          [-15, 0, 20, -15, 0, -20],
-          [-15, 0, -20, 0, 12, 0],
-          [15, 0, -20, 0, 12, 0]
-        ],
-        count: 6
-      };
-
-      FlightDiagnostics.loadWireframeGeometry(samplePayload);
-      const isPanelVisible = panel.style.display !== 'none';
-      const initialBadgeText = countBadge.textContent;
-
-      // 3. Test Elevation Slider interaction
-      elevSlider.value = 5.0;
-      elevSlider.dispatchEvent(new Event('input'));
-      const newElevText = elevVal.textContent;
-      const isOffsetUpdated = FlightDiagnostics.wireframeElevationOffset === 5.0;
-
-      // 4. Test Filter Slider interaction
-      filterSlider.value = 25.0;
-      filterSlider.dispatchEvent(new Event('input'));
-      const newFilterText = filterVal.textContent;
-      const filteredBadgeText = countBadge.textContent;
-
-      // Reset filter slider to 0.5
-      filterSlider.value = 0.5;
-      filterSlider.dispatchEvent(new Event('input'));
-
-      // 5. Test Select & Delete
-      FlightDiagnostics.selectWireframeLine(0);
-      const selIdx = FlightDiagnostics.wireframeSelectedLineIndex;
-      const delBtn = document.getElementById('diag-wireframe-del-btn');
-      delBtn.click();
-      const linesAfterDelete = FlightDiagnostics.wireframeData.lines.length;
-
-      // 6. Test Convert to Layer Boundary
-      flightLayers = [{ id: 'layer-1', name: 'Inspection Layer', enabled: true }];
-      currentLayerIndex = 0;
-      const convertBtn = document.getElementById('diag-wireframe-convert-btn');
-      convertBtn.click();
-      const boundaryLen = (flightLayers[0].boundaryPolygon && flightLayers[0].boundaryPolygon.length) || 0;
-
-      // 7. Test Toggle Button
-      btnToggle.click();
-      const stateHidden = FlightDiagnostics.diagShowWireframe === false;
-      btnToggle.click();
-      const stateVisible = FlightDiagnostics.diagShowWireframe === true;
+      // Toggle AI Mesh ON -> opens standalone panel; toggle OFF -> hides it
+      FlightDiagnostics.toggleAiMesh(true);
+      const panelShownOnMesh = meshSplatPanel.style.display === 'block';
+      FlightDiagnostics.toggleAiMesh(false);
+      const panelHiddenOff = meshSplatPanel.style.display === 'none';
 
       return {
         success: true,
-        isPanelVisible,
-        initialBadgeText,
-        newElevText,
-        isOffsetUpdated,
-        newFilterText,
-        filteredBadgeText,
-        selIdx,
-        linesAfterDelete,
-        boundaryLen,
-        stateHidden,
-        stateVisible,
-        hasIngestCheck: !!ingestCheck,
-        hasExtractBtn: !!extractBtn
+        wfRetired: !btnToggleWf && !wfPanel,
+        splatUiRetired: !splatBtn && !splatCard,
+        panelShownOnMesh,
+        panelHiddenOff,
+        hasIngestCheck: !!ingestCheck
       };
     });
 
     assert.strictEqual(res.success, true, res.error || 'Evaluation should succeed');
-    assert.strictEqual(res.isPanelVisible, true, 'Wireframe toolkit panel should be displayed');
-    assert.strictEqual(res.initialBadgeText, '6 lines', 'Badge should show 6 lines initially');
-    assert.strictEqual(res.newElevText, '+5.0m', 'Elevation label should display +5.0m');
-    assert.strictEqual(res.isOffsetUpdated, true, 'Elevation offset state should update to 5.0');
-    assert.strictEqual(res.linesAfterDelete, 5, 'Should have 5 lines remaining after deleting 1 line');
-    assert.ok(res.boundaryLen >= 3, 'Should convert wireframe into boundary polygon with >= 3 vertices');
-    assert.strictEqual(res.stateHidden, true, 'First toggle click should hide wireframe');
-    assert.strictEqual(res.stateVisible, true, 'Second toggle click should restore wireframe');
+    assert.strictEqual(res.wfRetired, true, '3D Wireframe toggle and toolkit must be retired');
+    assert.strictEqual(res.splatUiRetired, true, 'Legacy Splat Cloud pill and controls card must be retired (#340)');
+    assert.strictEqual(res.panelShownOnMesh, true, 'Standalone AI 3D Mesh panel must open when AI Mesh is toggled ON');
+    assert.strictEqual(res.panelHiddenOff, true, 'Standalone AI 3D Mesh panel must hide when AI Mesh is toggled OFF');
     assert.strictEqual(res.hasIngestCheck, true, '#ingest-extract-wireframe must exist in ingest modal');
-    assert.strictEqual(res.hasExtractBtn, true, '#diag-btn-extract-wireframe must exist in photos toolbar');
+  });
+
+  test('E2E: AI 3D Mesh indexed smooth matte geometry, shading modes & Detail/Smoothing/Export controls (v1.270.0, #341)', async () => {
+    await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined' && typeof THREE !== 'undefined');
+    const res = await page.evaluate(() => {
+      const detailSel = document.getElementById('diag-ai-mesh-detail-select');
+      const smoothSel = document.getElementById('diag-ai-mesh-smoothing-select');
+      const shadingSel = document.getElementById('diag-ai-mesh-shading-select');
+      const exportGlb = document.getElementById('diag-btn-export-ai-mesh-glb');
+      const exportObj = document.getElementById('diag-btn-export-ai-mesh-obj');
+
+      if (!detailSel || !smoothSel || !shadingSel || !exportGlb || !exportObj) {
+        return { success: false, error: 'AI 3D Mesh overhaul controls missing from DOM' };
+      }
+
+      const sampleObj = [
+        'v 0 0 0 0.3 0.7 0.3',
+        'v 2 0 0 0.3 0.7 0.3',
+        'v 2 4 2 0.8 0.4 0.3',
+        'v 0 4 2 0.8 0.4 0.3',
+        'vn 0 1 0',
+        'vn 0 1 0',
+        'vn 0 1 0',
+        'vn 0 1 0',
+        'f 1//1 2//2 3//3',
+        'f 1//1 3//3 4//4'
+      ].join('\n');
+
+      FlightDiagnostics.loadAiMeshGeometry(sampleObj);
+      const mesh = FlightDiagnostics.aiMeshObject;
+      if (!mesh || !mesh.geometry || !mesh.material) {
+        return { success: false, error: 'loadAiMeshGeometry failed to build mesh' };
+      }
+
+      const isIndexed = Boolean(mesh.geometry.index && mesh.geometry.index.count === 6);
+      const isMatte = mesh.material.metalness === 0 && mesh.material.roughness >= 0.9;
+      const hasRgbDefault = mesh.material.vertexColors === true && mesh.material.wireframe === false;
+
+      FlightDiagnostics.setAiMeshShadingMode('clay');
+      const clayOk = mesh.material.vertexColors === false && mesh.material.wireframe === false;
+
+      FlightDiagnostics.setAiMeshShadingMode('elevation');
+      const elevOk = mesh.material.vertexColors === true && mesh.material.wireframe === false;
+
+      FlightDiagnostics.setAiMeshShadingMode('wireframe');
+      const wireOk = mesh.material.wireframe === true;
+
+      FlightDiagnostics.setAiMeshShadingMode('rgb');
+      const rgbRestoreOk = mesh.material.vertexColors === true && mesh.material.wireframe === false;
+
+      return {
+        success: true,
+        isIndexed,
+        isMatte,
+        hasRgbDefault,
+        clayOk,
+        elevOk,
+        wireOk,
+        rgbRestoreOk,
+        defaultDetail: detailSel.value,
+        defaultSmoothing: smoothSel.value
+      };
+    });
+
+    assert.strictEqual(res.success, true, res.error || 'E2E AI Mesh evaluation failed');
+    assert.strictEqual(res.isIndexed, true, 'AI mesh BufferGeometry must be indexed for smooth normals');
+    assert.strictEqual(res.isMatte, true, 'AI mesh material must be matte (metalness 0, roughness >= 0.9)');
+    assert.strictEqual(res.hasRgbDefault, true, 'Default shading must enable Photo RGB vertexColors');
+    assert.strictEqual(res.clayOk, true, 'Clay shading mode must disable vertexColors');
+    assert.strictEqual(res.elevOk, true, 'Elevation mode must enable heatmap vertexColors');
+    assert.strictEqual(res.wireOk, true, 'Wireframe mode must enable material.wireframe');
+    assert.strictEqual(res.rgbRestoreOk, true, 'Switching back to RGB must restore vertexColors and disable wireframe');
+    assert.strictEqual(res.defaultDetail, 'balanced', 'Default detail must be balanced');
+    assert.strictEqual(res.defaultSmoothing, 'medium', 'Default smoothing must be medium');
   });
 
   test('E2E: 3D FPV Walkthrough & Playback Suite (v1.120.1)', async () => {
@@ -6354,8 +6366,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       };
     });
 
-    assert.strictEqual(res.hasSaveBtn, true, '#diag-wireframe-save-btn must exist in DOM');
-    assert.strictEqual(res.hasThreeBtn, true, '#diag-wireframe-threejs-btn must exist in DOM');
+    assert.strictEqual(res.hasSaveBtn, false, 'Retired #diag-wireframe-save-btn must be removed from DOM (#336)');
+    assert.strictEqual(res.hasThreeBtn, false, 'Retired #diag-wireframe-threejs-btn must be removed from DOM (#336)');
     assert.strictEqual(res.hasExportedObj, true, 'exportWireframe(obj) must produce Wavefront OBJ');
     assert.strictEqual(res.hasExportedThree, true, 'exportWireframe(threejs) must produce Three.js JSON');
     assert.strictEqual(res.threeType, 'Object', 'Three.js JSON metadata.type must be Object');
@@ -9877,9 +9889,9 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(evalResult.resetTransform, '', 'Escape should reset panel transform');
     });
 
-    test('E2E: #diag-wireframe-panel is registered as draggable with handle and drag grip', async () => {
+    test('E2E: #diag-mesh-splat-panel is registered as draggable with handle and drag grip', async () => {
       const result = await page.evaluate(() => {
-        const diagPanel = document.getElementById('diag-wireframe-panel');
+        const diagPanel = document.getElementById('diag-mesh-splat-panel');
         if (!diagPanel) return { exists: false };
         const handle = diagPanel.querySelector('[data-modal-drag-handle]');
         const grip = diagPanel.querySelector('.modal-drag-grip');
@@ -9891,10 +9903,10 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         };
       });
 
-      assert.strictEqual(result.exists, true, '#diag-wireframe-panel must exist');
-      assert.strictEqual(result.isDraggable, true, '#diag-wireframe-panel must have data-draggable-modal="true"');
-      assert.strictEqual(result.hasHandle, true, '#diag-wireframe-panel must have a drag handle');
-      assert.strictEqual(result.hasGrip, true, '#diag-wireframe-panel must have a modal drag grip');
+      assert.strictEqual(result.exists, true, '#diag-mesh-splat-panel must exist');
+      assert.strictEqual(result.isDraggable, true, '#diag-mesh-splat-panel must have data-draggable-modal="true"');
+      assert.strictEqual(result.hasHandle, true, '#diag-mesh-splat-panel must have a drag handle');
+      assert.strictEqual(result.hasGrip, true, '#diag-mesh-splat-panel must have a modal drag grip');
     });
   });
 
@@ -10165,7 +10177,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           { btnId: 'three-instructions-toggle-btn', panelId: 'three-instructions', bodyId: 'three-instructions-body' },
           { btnId: 'diag-hud-overlay-toggle-btn', panelId: 'diag-hud-overlay', bodyId: 'diag-hud-overlay-body' },
           { btnId: 'diag-hud-controls-toggle-btn', panelId: 'diag-hud-controls', bodyId: 'diag-hud-controls-body' },
-          { btnId: 'diag-wireframe-toggle-btn', panelId: 'diag-wireframe-panel', bodyId: 'diag-wireframe-body' },
+          { btnId: 'diag-mesh-splat-toggle-btn', panelId: 'diag-mesh-splat-panel', bodyId: 'diag-mesh-splat-body' },
           { btnId: 'diag-path-legend-toggle-btn', panelId: 'diag-path-legend', bodyId: 'diag-path-legend-body' },
         ];
 
@@ -13885,36 +13897,37 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       });
       await page.waitForTimeout(250);
 
-      const failState = await page.evaluate(() => {
+      const retiredUiState = await page.evaluate(() => {
         const badge = document.getElementById('stat-wireframe-readiness');
         const warn = document.getElementById('stats-wireframe-warning');
         const optBtn = document.getElementById('btn-optimize-wireframe-plan');
+        const report = (typeof FlightDiagnostics !== 'undefined' && FlightDiagnostics.getWireframeReadinessReport)
+          ? FlightDiagnostics.getWireframeReadinessReport()
+          : null;
         return {
-          badgeText: badge ? badge.textContent.trim() : '',
+          hasBadge: !!badge,
           hasWarning: !!warn,
-          hasOptBtn: !!optBtn
+          hasOptBtn: !!optBtn,
+          reportStatus: report ? report.status : null
         };
       });
 
-      assert.ok(/insufficient/i.test(failState.badgeText), `Expected 'Insufficient' in #stat-wireframe-readiness, got: ${failState.badgeText}`);
-      assert.strictEqual(failState.hasWarning, true, '#stats-wireframe-warning must render when plan is unready');
-      assert.strictEqual(failState.hasOptBtn, true, '#btn-optimize-wireframe-plan must render when plan is unready');
+      assert.strictEqual(retiredUiState.hasBadge, false, 'Retired #stat-wireframe-readiness must not clutter Flight Statistics (#336)');
+      assert.strictEqual(retiredUiState.hasWarning, false, 'Retired #stats-wireframe-warning must not render (#336)');
+      assert.strictEqual(retiredUiState.hasOptBtn, false, 'Retired #btn-optimize-wireframe-plan must not render (#336)');
+      assert.strictEqual(retiredUiState.reportStatus, 'insufficient', 'Programmatic readiness helper still evaluates shallow pitch accurately');
 
-      // Ensure #stats-panel is visible and expanded so #btn-optimize-wireframe-plan is clickable
+      // Programmatic optimizer helper still works cleanly when invoked
       await page.evaluate(() => {
-        const sp = document.getElementById('stats-panel');
-        if (sp) sp.classList.remove('hidden', 'collapsed');
+        if (typeof optimizeLayerForWireframe === 'function') optimizeLayerForWireframe();
       });
-      await page.click('#btn-optimize-wireframe-plan');
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(250);
 
       const passState = await page.evaluate(() => {
-        const badge = document.getElementById('stat-wireframe-readiness');
         const layer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
         const capSel = document.getElementById('capture-mode');
         const pitchEl = document.getElementById('gimbal-pitch');
         return {
-          badgeText: badge ? badge.textContent.trim() : '',
           captureMode: (layer && layer.captureMode && layer.captureMode !== 'inherit') ? layer.captureMode : (capSel ? capSel.value : ''),
           gimbalPitch: pitchEl ? parseFloat(pitchEl.value) : 0
         };
@@ -13922,9 +13935,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
 
       assert.strictEqual(passState.captureMode, 'stopAndShoot', 'Optimizer must switch capture mode to stopAndShoot');
       assert.ok(passState.gimbalPitch <= -20, `Optimizer must set oblique gimbal pitch <= -20, got ${passState.gimbalPitch}`);
-      assert.ok(/ready/i.test(passState.badgeText), `Expected Ready badge after optimization, got: ${passState.badgeText}`);
 
-      // Open Flight Diagnostics in unflown simulation mode and verify upfront button label
+      // Open Flight Diagnostics in unflown simulation mode and verify retired extract wireframe button is gone
       await page.evaluate(() => {
         if (typeof FlightDiagnostics !== 'undefined' && FlightDiagnostics.open) {
           FlightDiagnostics.open();
@@ -13935,33 +13947,19 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           FlightDiagnostics.renderInspectionPhotosUI([]);
         }
       });
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(250);
 
       const diagBtnState = await page.evaluate(() => {
         const btn = document.getElementById('diag-btn-extract-wireframe');
         const badge = document.getElementById('diag-stereo-pairs-badge');
         return {
           exists: !!btn,
-          text: btn ? btn.textContent.trim() : '',
           badgeText: badge ? badge.textContent.trim() : ''
         };
       });
 
-      assert.strictEqual(diagBtnState.exists, true, '#diag-btn-extract-wireframe must exist');
-      assert.ok(/Analyze 3D Wireframe Readiness/i.test(diagBtnState.text), `Expected upfront 'Analyze 3D Wireframe Readiness' label, got: ${diagBtnState.text}`);
+      assert.strictEqual(diagBtnState.exists, false, 'Retired #diag-btn-extract-wireframe must not exist in photos toolbar (#336)');
       assert.ok(/Predicted: \d+ Baselines/i.test(diagBtnState.badgeText), `Expected predicted baselines badge, got: ${diagBtnState.badgeText}`);
-
-      // Clicking the analyze button must populate #diag-stereo-pairs-badge without failing
-      await page.evaluate(() => {
-        const btn = document.getElementById('diag-btn-extract-wireframe');
-        if (btn) btn.click();
-      });
-      await page.waitForTimeout(250);
-      const analyzeResult = await page.evaluate(() => {
-        const badge = document.getElementById('diag-stereo-pairs-badge');
-        return badge ? badge.textContent.trim() : '';
-      });
-      assert.ok(/baselines/i.test(analyzeResult), `Expected readiness analysis badge update, got: ${analyzeResult}`);
 
       await page.click('#diag-close-btn');
       await page.waitForTimeout(200);
@@ -14227,6 +14225,133 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           clearStitchedOrthomosaicMapLayer();
         }
       });
+    });
+
+    test('E2E UI: Clicking 360° View and Inspect on stitched 360° Photo Sphere card opens viewer without TypeError (Issue #329)', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined' && typeof PhotoInspector !== 'undefined', { timeout: 10000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        const result = await page.evaluate(async () => {
+          // Create a real 2:1 equirectangular canvas data URL
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 128;
+          const ctx = c.getContext('2d');
+          const grad = ctx.createLinearGradient(0, 0, 0, 128);
+          grad.addColorStop(0, '#1e3a8a');
+          grad.addColorStop(0.5, '#60a5fa');
+          grad.addColorStop(0.51, '#166534');
+          grad.addColorStop(1, '#14532d');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 256, 128);
+          const dataUrl = c.toDataURL('image/jpeg', 0.85);
+
+          // Render stitched 360° Photo Sphere card with NO flightPhotos (so actual.lat/lon are absent)
+          const prevPhotos = FlightDiagnostics.flightPhotos;
+          FlightDiagnostics.flightPhotos = [];
+          FlightDiagnostics.stitchedResults = {
+            panorama: {
+              success: true,
+              mode: 'panorama',
+              method: 'javascript_fallback_pano',
+              photoCount: 37,
+              dimensions: [256, 128],
+              aspectRatio: 2.0,
+              previewUrl: dataUrl
+            }
+          };
+          FlightDiagnostics.renderStitchedResultsBar();
+
+          const bar = document.getElementById('diag-stitched-results-bar');
+          const panoBtn = bar ? bar.querySelector('.diag-action-pano-view') : null;
+          const inspectBtn = bar ? bar.querySelector('.diag-action-inspect') : null;
+          if (!panoBtn || !inspectBtn) return { error: 'Buttons missing' };
+
+          // 1. Click 360° View button
+          panoBtn.click();
+          await new Promise(r => setTimeout(r, 200));
+
+          const modal = document.getElementById('photo-inspector-modal');
+          const container360 = document.getElementById('photo-360-container');
+          const subEl = document.getElementById('inspector-photo-sub');
+          const after360Click = {
+            modalVisible: modal ? !modal.classList.contains('hidden') : false,
+            container360Visible: container360 ? !container360.classList.contains('hidden') : false,
+            is360Mode: Boolean(PhotoInspector.is360Mode),
+            subText: subEl ? subEl.textContent : ''
+          };
+
+          // 2. Click Inspect button -> should open in flat 2D equirectangular view
+          PhotoInspector.close();
+          inspectBtn.click();
+          await new Promise(r => setTimeout(r, 150));
+
+          const panoHeaderBtn = document.getElementById('photo-360-view-btn');
+          const afterInspectClick = {
+            modalVisible: modal ? !modal.classList.contains('hidden') : false,
+            is360Mode: Boolean(PhotoInspector.is360Mode),
+            panoHeaderBtnVisible: panoHeaderBtn ? panoHeaderBtn.style.display !== 'none' : false
+          };
+
+          PhotoInspector.close();
+          FlightDiagnostics.flightPhotos = prevPhotos;
+          return { after360Click, afterInspectClick };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
+        assert.strictEqual(result.after360Click.modalVisible, true, '#photo-inspector-modal must open when clicking 360° View');
+        assert.strictEqual(result.after360Click.container360Visible, true, '#photo-360-container must be visible when clicking 360° View');
+        assert.strictEqual(result.after360Click.is360Mode, true, 'PhotoInspector.is360Mode must be true after clicking 360° View');
+        assert.ok(result.after360Click.subText.includes('360° Photo Sphere'), 'Header subtitle should label 360° Photo Sphere cleanly');
+        assert.strictEqual(result.afterInspectClick.modalVisible, true, '#photo-inspector-modal must open when clicking Inspect');
+        assert.strictEqual(result.afterInspectClick.is360Mode, false, 'Inspect should open flat 2D equirectangular view');
+        assert.strictEqual(result.afterInspectClick.panoHeaderBtnVisible, true, 'Header 360° View toggle button must remain visible in Inspect mode');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+
+    test('E2E UI: Stitched 360° Photo Sphere banner does not leak across different flights (Issue #333)', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 10000 });
+      const res = await page.evaluate(() => {
+        FlightDiagnostics.selectedFlightId = 'FlightRecord_2026-10-25_[12-10-34].txt';
+        FlightDiagnostics.stitchedResultsFlightId = 'FlightRecord_2026-10-25_[12-10-34].txt';
+        FlightDiagnostics.flightManifest = null;
+        FlightDiagnostics.activeInspectionManifest = null;
+        FlightDiagnostics.stitchedResults = {
+          panorama: {
+            success: true,
+            mode: 'panorama',
+            method: 'spherical_equirectangular_telemetry',
+            photoCount: 37,
+            dimensions: [2048, 1024],
+            previewUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+          }
+        };
+        FlightDiagnostics.renderStitchedResultsBar();
+
+        const bar = document.getElementById('diag-stitched-results-bar');
+        const visibleOnFlightA = bar ? (!bar.classList.contains('hidden') && bar.style.display !== 'none') : false;
+
+        // Switch to another flight without stitched previews
+        FlightDiagnostics.selectedFlightId = 'FlightRecord_2026-09-24_[17-04-45].txt';
+        FlightDiagnostics.renderStitchedResultsBar();
+        const visibleOnFlightB = bar ? (!bar.classList.contains('hidden') && bar.style.display !== 'none') : false;
+
+        // Clean up
+        FlightDiagnostics.stitchedResults = null;
+        FlightDiagnostics.stitchedResultsFlightId = null;
+        FlightDiagnostics.selectedFlightId = 'active-mission';
+        FlightDiagnostics.renderStitchedResultsBar();
+
+        return { visibleOnFlightA, visibleOnFlightB };
+      });
+
+      assert.strictEqual(res.visibleOnFlightA, true, 'Stitched banner must be visible on the flight that owns the stitched sphere');
+      assert.strictEqual(res.visibleOnFlightB, false, 'Stitched banner must hide when switching to a different flight without stitched results');
     });
   });
 
@@ -14666,7 +14791,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       });
       try {
         const mPage = await mobileCtx.newPage();
-        await mPage.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
+        const mobileIndexUrl = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+        await mPage.goto(mobileIndexUrl, { waitUntil: 'commit', timeout: 30000 });
         await mPage.waitForFunction(() => typeof window.L !== 'undefined' && typeof FlightDiagnostics !== 'undefined', { timeout: 25000 });
         const mobileRes = await mPage.evaluate(() => {
           localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
@@ -14691,6 +14817,850 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       } finally {
         await mobileCtx.close();
       }
+    });
+  });
+
+  describe('MissionStore Encapsulation & Dual-Platform State Reactivity E2E Suite (v1.260.0, Issue #117)', () => {
+    test('E2E: MissionStore state, subscriptions, pattern generation, and Undo/Redo work on Desktop & Android Touch', async () => {
+      const appUrl = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+      if (!(await page.evaluate(() => typeof window.MissionStore !== 'undefined'))) {
+        await page.goto(appUrl, { waitUntil: 'commit', timeout: 30000 });
+        await page.waitForFunction(() => typeof window.MissionStore !== 'undefined' && typeof window.L !== 'undefined', { timeout: 25000 });
+      }
+      // 1. Desktop Web Context (1366x768)
+      const desktopRes = await page.evaluate(() => {
+        if (!window.MissionStore) return { hasStore: false };
+        const events = [];
+        const unsub = window.MissionStore.subscribe('cachedUnitSystem', (val, prev) => {
+          events.push({ prev, val });
+        });
+        const origUnit = window.MissionStore.get('cachedUnitSystem');
+        window.MissionStore.set('cachedUnitSystem', 'metric');
+        const syncedGlobal = window.cachedUnitSystem;
+        window.MissionStore.set('cachedUnitSystem', origUnit || 'imperial');
+        unsub();
+
+        // Trigger Undo/Redo via MissionStore-backed flightLayers
+        window.undoHistoryStack.length = 0;
+        window.redoHistoryStack.length = 0;
+        const initialLayerCount = window.MissionStore.get('flightLayers').length;
+        const added = addFlightLayer('orbit');
+        const afterAddCount = window.MissionStore.get('flightLayers').length;
+        const undone = undoLastAction();
+        const afterUndoCount = window.MissionStore.get('flightLayers').length;
+        const redone = redoLastAction();
+        const afterRedoCount = window.MissionStore.get('flightLayers').length;
+        // Restore clean state
+        undoLastAction();
+
+        return {
+          hasStore: true,
+          keyCount: window.MissionStore.keys().length,
+          syncedGlobal,
+          eventCount: events.length,
+          initialLayerCount,
+          afterAddCount,
+          undone,
+          afterUndoCount,
+          redone,
+          afterRedoCount,
+          addedId: added ? added.id : null
+        };
+      });
+
+      assert.strictEqual(desktopRes.hasStore, true, 'Desktop: window.MissionStore must be initialized');
+      assert.ok(desktopRes.keyCount >= 95, `Desktop: MissionStore must manage >= 95 keys, got ${desktopRes.keyCount}`);
+      assert.strictEqual(desktopRes.syncedGlobal, 'metric', 'Desktop: window accessor must stay synced with MissionStore');
+      assert.ok(desktopRes.eventCount >= 1, 'Desktop: MissionStore.subscribe must fire on state transitions');
+      assert.strictEqual(desktopRes.afterAddCount, desktopRes.initialLayerCount + 1, 'Desktop: Adding layer must update MissionStore.state.flightLayers');
+      assert.strictEqual(desktopRes.undone, true, 'Desktop: Undo must succeed');
+      assert.strictEqual(desktopRes.afterUndoCount, desktopRes.initialLayerCount, 'Desktop: Undo must restore previous flightLayers count');
+      assert.strictEqual(desktopRes.redone, true, 'Desktop: Redo must succeed');
+      assert.strictEqual(desktopRes.afterRedoCount, desktopRes.initialLayerCount + 1, 'Desktop: Redo must re-apply added layer');
+
+      // 2. Mobile / Android Touch Context (412x915, hasTouch: true)
+      const mobileCtx = await browser.newContext({
+        viewport: { width: 412, height: 915 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+      });
+      try {
+        const mPage = await mobileCtx.newPage();
+        const mobileIndexUrl = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+        await mPage.goto(mobileIndexUrl, { waitUntil: 'commit', timeout: 30000 });
+        await mPage.waitForFunction(() => typeof window.MissionStore !== 'undefined' && typeof window.L !== 'undefined', { timeout: 25000 });
+        const mobileRes = await mPage.evaluate(() => {
+          localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+          const disc = document.getElementById('disclaimer-modal');
+          if (disc) disc.classList.add('hidden');
+          let fired = false;
+          const unsub = window.MissionStore.subscribe('fpvSpeed', () => { fired = true; });
+          window.MissionStore.set('fpvSpeed', 2.0);
+          const speedSynced = window.fpvSpeed === 2.0;
+          window.MissionStore.reset(['fpvSpeed']);
+          unsub();
+          return {
+            hasStore: Boolean(window.MissionStore),
+            fired,
+            speedSynced,
+            resetVal: window.MissionStore.get('fpvSpeed'),
+            layersReady: Array.isArray(window.MissionStore.get('flightLayers')) && window.MissionStore.get('flightLayers').length >= 1
+          };
+        });
+        assert.strictEqual(mobileRes.hasStore, true, 'Mobile Touch: window.MissionStore must be initialized');
+        assert.strictEqual(mobileRes.fired, true, 'Mobile Touch: MissionStore subscriber must fire');
+        assert.strictEqual(mobileRes.speedSynced, true, 'Mobile Touch: Global getter must match MissionStore.state');
+        assert.strictEqual(mobileRes.resetVal, 1.0, 'Mobile Touch: MissionStore.reset must restore default fpvSpeed');
+        assert.strictEqual(mobileRes.layersReady, true, 'Mobile Touch: MissionStore.state.flightLayers must be initialized');
+      } finally {
+        await mobileCtx.close();
+      }
+    });
+
+    test('Companion DB Storage, Backup & Multi-Device Sync Modal opens and exposes scope & offline cache controls (Issue #322)', async () => {
+      const result = await page.evaluate(async () => {
+        if (!window.ClientSyncManager || !window.OfflineDbStore) {
+          return { ok: false, reason: 'ClientSyncManager or OfflineDbStore missing' };
+        }
+        window.ClientSyncManager.openModal();
+        const modal = document.getElementById('db-sync-modal');
+        const scopeSel = document.getElementById('db-sync-scope-select');
+        const backupBtn = document.getElementById('db-btn-create-backup');
+        const restoreModeSel = document.getElementById('db-restore-mode-select');
+        const scanPeersBtn = document.getElementById('db-btn-scan-peers');
+        const syncClientBtn = document.getElementById('db-btn-sync-client');
+
+        // Verify scope change persists
+        window.ClientSyncManager.setScope('thumbnails');
+        const savedScope = window.ClientSyncManager.scope;
+        window.ClientSyncManager.setScope('metadata');
+
+        // Verify OfflineDbStore stats work in browser context
+        const stats = await window.OfflineDbStore.getStorageStats();
+        const isVisible = modal && !modal.classList.contains('hidden');
+        window.ClientSyncManager.closeModal();
+
+        return {
+          ok: true,
+          isVisible,
+          hasScopeSel: Boolean(scopeSel && scopeSel.options.length === 3),
+          hasBackupBtn: Boolean(backupBtn),
+          hasRestoreModeSel: Boolean(restoreModeSel && restoreModeSel.options.length === 2),
+          hasScanPeersBtn: Boolean(scanPeersBtn),
+          hasSyncClientBtn: Boolean(syncClientBtn),
+          savedScope,
+          hasStats: Boolean(stats && stats.counts && typeof stats.estimatedBytes === 'number')
+        };
+      });
+
+      assert.strictEqual(result.ok, true, result.reason || 'Expected DB sync modal check to succeed');
+      assert.strictEqual(result.isVisible, true, '#db-sync-modal should open cleanly');
+      assert.strictEqual(result.hasScopeSel, true, 'Scope selector should have 3 options (metadata, thumbnails, full)');
+      assert.strictEqual(result.hasBackupBtn, true, 'Create atomic backup button should exist');
+      assert.strictEqual(result.hasRestoreModeSel, true, 'Restore mode selector should have merge & replace options');
+      assert.strictEqual(result.hasScanPeersBtn, true, 'LAN peer mDNS scan button should exist');
+      assert.strictEqual(result.hasSyncClientBtn, true, 'Offline DB sync button should exist');
+      assert.strictEqual(result.savedScope, 'thumbnails', 'Scope preference should update cleanly');
+      assert.strictEqual(result.hasStats, true, 'OfflineDbStore.getStorageStats() should return counts and byte estimate');
+    });
+  });
+
+  describe('OpenCV 3D RGB Gaussian Splat Preview & Three.js Splat Cloud Renderer (v1.262.0, Issue #324)', () => {
+    test('renders radial Gaussian Splat Cloud in Digital Twin, updates size/opacity, toggles visibility, and exports PLY', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 20000 });
+      const res = await page.evaluate(async () => {
+        if (typeof FlightDiagnostics === 'undefined') {
+          return { ok: false, reason: 'FlightDiagnostics missing' };
+        }
+        await FlightDiagnostics.open('3d');
+
+        // Build synthetic triangulated RGB splat points (representing a gable house + yard)
+        const splatPoints = [];
+        for (let ix = -5; ix <= 5; ix++) {
+          for (let iz = -5; iz <= 5; iz++) {
+            const roofY = 5.5 - Math.abs(ix) * 0.45;
+            splatPoints.push({
+              x: ix * 1.1,
+              y: Math.max(0.4, roofY),
+              z: iz * 1.1,
+              r: Math.abs(ix) <= 3 ? 210 : 72,
+              g: Math.abs(ix) <= 3 ? 115 : 175,
+              b: Math.abs(ix) <= 3 ? 85 : 95,
+              scale: 0.35,
+              nx: 0, ny: 1, nz: 0,
+              confidence: 0.92,
+              reprojErrPx: 0.8
+            });
+          }
+        }
+
+        FlightDiagnostics.loadWireframeGeometry({
+          success: true,
+          lines: [
+            [-4, 3, -4, 4, 3, -4],
+            [4, 3, -4, 4, 3, 4],
+            [4, 3, 4, -4, 3, 4],
+            [-4, 3, 4, -4, 3, -4]
+          ],
+          planes: [],
+          splatPoints,
+          splatSummary: { count: splatPoints.length, rawCount: splatPoints.length, pairsTriangulated: 4, avgReprojErrPx: 0.8 }
+        });
+
+        const meshCreated = Boolean(FlightDiagnostics.splatPointsMesh && FlightDiagnostics.splatPointsMesh.name === 'OpenCV_RGB_Splat_Cloud');
+        const initialVisible = Boolean(FlightDiagnostics.splatPointsMesh?.visible);
+        const initialSize = FlightDiagnostics.splatPointsMesh?.material?.size || 0;
+
+        // Programmatic size, opacity, and visibility controls still work without retired legacy DOM controls (#340)
+        FlightDiagnostics.updateSplatSize(2.0);
+        const scaledSize = FlightDiagnostics.splatPointsMesh?.material?.size || 0;
+
+        FlightDiagnostics.updateSplatOpacity(0.5);
+        const updatedOpacity = FlightDiagnostics.splatPointsMesh?.material?.opacity || 0;
+
+        FlightDiagnostics.toggleSplatCloud(false);
+        const hiddenAfterToggle = FlightDiagnostics.splatPointsMesh?.visible === false;
+        FlightDiagnostics.toggleSplatCloud(true);
+        const visibleAfterSecondToggle = FlightDiagnostics.splatPointsMesh?.visible === true;
+
+        // Export ASCII PLY
+        const plyText = FlightDiagnostics.buildSplatPlyText();
+
+        FlightDiagnostics.close();
+
+        return {
+          ok: true,
+          legacyUiRetired: !document.getElementById('diag-splat-controls-card') && !document.getElementById('diag-btn-toggle-splats'),
+          meshCreated,
+          initialVisible,
+          sizeIncreased: scaledSize > initialSize,
+          updatedOpacity,
+          hiddenAfterToggle,
+          visibleAfterSecondToggle,
+          plyValid: Boolean(plyText && plyText.startsWith('ply\nformat ascii 1.0\n') && plyText.includes(`element vertex ${splatPoints.length}\n`))
+        };
+      });
+
+      assert.strictEqual(res.ok, true, res.reason || 'Expected splat E2E test to run');
+      assert.strictEqual(res.legacyUiRetired, true, 'Legacy Splat Cloud pill and controls card must be retired (#340)');
+      assert.strictEqual(res.meshCreated, true, 'THREE.Points OpenCV_RGB_Splat_Cloud mesh must be created');
+      assert.strictEqual(res.initialVisible, true, 'Splat cloud should be visible initially');
+      assert.strictEqual(res.sizeIncreased, true, 'updateSplatSize must increase PointsMaterial size');
+      assert.strictEqual(res.updatedOpacity, 0.5, 'updateSplatOpacity must update PointsMaterial opacity');
+      assert.strictEqual(res.hiddenAfterToggle, true, 'toggleSplatCloud(false) must hide splat cloud');
+      assert.strictEqual(res.visibleAfterSecondToggle, true, 'toggleSplatCloud(true) must restore splat cloud');
+      assert.strictEqual(res.plyValid, true, 'buildSplatPlyText must generate valid ASCII PLY output');
+    });
+  });
+
+  describe('Dedicated Remote ID 3D Display Suite (Issue #327)', () => {
+    test('Remote ID HUD toggle, Ownship/3rd-Party filter, GCS tether, and breadcrumb trails update 3D scene', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 20000 });
+
+      const res = await page.evaluate(() => {
+        if (typeof FlightDiagnostics === 'undefined') return { ok: false, reason: 'FlightDiagnostics undefined' };
+        FlightDiagnostics.open();
+
+        const baseLat = 41.3215;
+        const baseLon = -88.9950;
+        const t0 = new Date('2026-11-23T15:00:00.000Z').getTime();
+        const t1 = new Date('2026-11-23T15:00:10.000Z').getTime();
+
+        FlightDiagnostics.telemetryData = {
+          flightDate: new Date(t0).toISOString(),
+          droneModel: 'Mini 4 Pro',
+          points: [
+            { lat: baseLat, lon: baseLon, alt: 30, time: 0, timestamp: new Date(t0).toISOString(), heading: 45, gimbalPitch: -45 },
+            { lat: baseLat + 0.0002, lon: baseLon + 0.0002, alt: 32, time: 10, timestamp: new Date(t1).toISOString(), heading: 45, gimbalPitch: -45 }
+          ]
+        };
+        FlightDiagnostics.environmentalReplay = {
+          adsb: [],
+          remoteId: [
+            {
+              uasId: '1581F6OWNSHIP01',
+              timestamp: new Date(t0).toISOString(),
+              latitude: baseLat,
+              longitude: baseLon,
+              heightAgl: 30.0,
+              speedHorizontal: 4.2,
+              trackDirection: 45,
+              operatorLatitude: baseLat - 0.00025,
+              operatorLongitude: baseLon - 0.00025
+            },
+            {
+              uasId: '1581F6OWNSHIP01',
+              timestamp: new Date(t1).toISOString(),
+              latitude: baseLat + 0.0002,
+              longitude: baseLon + 0.0002,
+              heightAgl: 32.0,
+              speedHorizontal: 4.5,
+              trackDirection: 45,
+              operatorLatitude: baseLat - 0.00025,
+              operatorLongitude: baseLon - 0.00025
+            },
+            {
+              uasId: '1581F6TRAFFIC99',
+              timestamp: new Date(t0).toISOString(),
+              latitude: baseLat + 0.0009,
+              longitude: baseLon - 0.0004,
+              heightAgl: 42.0,
+              speedHorizontal: 7.5,
+              trackDirection: 180,
+              operatorLatitude: baseLat + 0.0012,
+              operatorLongitude: baseLon - 0.0006
+            },
+            {
+              uasId: '1581F6TRAFFIC99',
+              timestamp: new Date(t1).toISOString(),
+              latitude: baseLat + 0.0007,
+              longitude: baseLon - 0.0004,
+              heightAgl: 42.0,
+              speedHorizontal: 7.5,
+              trackDirection: 180,
+              operatorLatitude: baseLat + 0.0012,
+              operatorLongitude: baseLon - 0.0006
+            }
+          ]
+        };
+
+        FlightDiagnostics.init3DScene();
+        FlightDiagnostics.currentPointIndex = 0;
+        FlightDiagnostics.refreshRemoteId3D();
+
+        const countByType = (group, type) => (group?.children || []).filter(c => c.userData && c.userData.type === type).length;
+
+        const initDrones = countByType(FlightDiagnostics.replayedTraffic3DGroup, 'remoteId');
+        const initLabels = countByType(FlightDiagnostics.replayedTraffic3DGroup, 'remoteIdLabel');
+        const initTethers = countByType(FlightDiagnostics.replayedTraffic3DGroup, 'remoteIdGcsTether');
+        const initTrails = countByType(FlightDiagnostics.remoteIdTrailGroup, 'remoteIdTrail');
+        const legendVisible = document.getElementById('diag-legend-remoteid')?.style.display === 'flex';
+
+        // Filter: 3rd-Party Only
+        const filterSel = document.getElementById('diag-remoteid-filter-select');
+        filterSel.value = 'third_party';
+        filterSel.dispatchEvent(new Event('change', { bubbles: true }));
+        const thirdPartyDrones = (FlightDiagnostics.replayedTraffic3DGroup?.children || []).filter(c => c.userData?.type === 'remoteId');
+        const thirdPartyOnlyValid = thirdPartyDrones.length === 1 && thirdPartyDrones[0].userData.isOwnship === false;
+
+        // Filter: Ownship Only
+        filterSel.value = 'ownship';
+        filterSel.dispatchEvent(new Event('change', { bubbles: true }));
+        const ownshipDrones = (FlightDiagnostics.replayedTraffic3DGroup?.children || []).filter(c => c.userData?.type === 'remoteId');
+        const ownshipOnlyValid = ownshipDrones.length === 1 && ownshipDrones[0].userData.isOwnship === true;
+
+        // Restore All
+        filterSel.value = 'all';
+        filterSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+        // Toggle Trail off
+        const trailCb = document.getElementById('diag-remoteid-show-trail');
+        trailCb.checked = false;
+        trailCb.dispatchEvent(new Event('change', { bubbles: true }));
+        const trailsAfterOff = countByType(FlightDiagnostics.remoteIdTrailGroup, 'remoteIdTrail');
+
+        // Toggle GCS Tether off
+        const gcsCb = document.getElementById('diag-remoteid-show-gcs');
+        gcsCb.checked = false;
+        gcsCb.dispatchEvent(new Event('change', { bubbles: true }));
+        const tethersAfterOff = countByType(FlightDiagnostics.replayedTraffic3DGroup, 'remoteIdGcsTether');
+
+        // Toggle master Remote ID button off & back on
+        const masterBtn = document.getElementById('diag-btn-toggle-remoteid');
+        masterBtn.click();
+        const dronesAfterMasterOff = countByType(FlightDiagnostics.replayedTraffic3DGroup, 'remoteId');
+        const optionsHiddenAfterMasterOff = document.getElementById('diag-remoteid-options-row')?.style.display === 'none';
+
+        masterBtn.click();
+        const dronesAfterMasterOn = countByType(FlightDiagnostics.replayedTraffic3DGroup, 'remoteId');
+
+        FlightDiagnostics.close();
+
+        return {
+          ok: true,
+          initDrones,
+          initLabels,
+          initTethers,
+          initTrails,
+          legendVisible,
+          thirdPartyOnlyValid,
+          ownshipOnlyValid,
+          trailsAfterOff,
+          tethersAfterOff,
+          dronesAfterMasterOff,
+          optionsHiddenAfterMasterOff,
+          dronesAfterMasterOn
+        };
+      });
+
+      assert.strictEqual(res.ok, true, res.reason || 'Expected Remote ID 3D E2E test to run');
+      assert.strictEqual(res.initDrones, 2, 'Should render 2 directional Remote ID markers initially');
+      assert.strictEqual(res.initLabels, 2, 'Should render 2 floating Remote ID telemetry billboards');
+      assert.strictEqual(res.initTethers, 2, 'Should render 2 Operator GCS tether lines');
+      assert.strictEqual(res.initTrails, 2, 'Should render 2 dashed 3D Remote ID breadcrumb trails');
+      assert.strictEqual(res.legendVisible, true, '#diag-legend-remoteid must be visible when Remote ID data is present');
+      assert.strictEqual(res.thirdPartyOnlyValid, true, '3rd-Party Only filter must hide ownship and keep 3rd-party traffic');
+      assert.strictEqual(res.ownshipOnlyValid, true, 'Ownship Only filter must hide 3rd-party and keep ownship');
+      assert.strictEqual(res.trailsAfterOff, 0, 'Unchecking Trail must clear 3D Remote ID breadcrumb trails');
+      assert.strictEqual(res.tethersAfterOff, 0, 'Unchecking GCS Tether must clear 3D GCS tether lines');
+      assert.strictEqual(res.dronesAfterMasterOff, 0, 'Toggling master Remote ID button off must hide all Remote ID 3D markers');
+      assert.strictEqual(res.optionsHiddenAfterMasterOff, true, 'Options row must collapse when Remote ID is toggled off');
+      assert.strictEqual(res.dronesAfterMasterOn, 2, 'Toggling master Remote ID button back on must restore markers');
+    });
+  });
+
+  describe('Distributed Bridge Connection Pooling & Cluster Dashboard (Issue #93)', () => {
+    test('Desktop (1366x768) & Mobile Touch (412x915): Bridge Pool footer bar, Cluster Dashboard toggle, SSE updates, and strategy selector', async () => {
+      // 1. Desktop Context (1366x768)
+      await page.waitForFunction(() => typeof window.BridgePoolManager !== 'undefined', { timeout: 25000 });
+      const desktopRes = await page.evaluate(() => {
+        if (!window.BridgePoolManager) return { ok: false, reason: 'BridgePoolManager missing' };
+
+        // Simulate SSE pool snapshot broadcast from Companion Bridge
+        window.BridgePoolManager.onServerPoolUpdate({
+          strategy: 'round-robin',
+          activeNodes: 2,
+          totalNodes: 2,
+          avgRttMs: 7,
+          sockets: {
+            totalRequests: 24,
+            reusedSockets: 20,
+            reuseRatePercent: 83,
+            activeSockets: 2,
+            freeSockets: 4
+          },
+          nodes: [
+            { nodeId: 'local-1', name: 'Primary Companion', url: 'http://127.0.0.1:8765', status: 'healthy', rttMs: 2, priority: 1, enabled: true, isSelf: true, source: 'local' },
+            { nodeId: 'peer-2', name: 'Field Relay 02', url: 'http://192.168.1.42:8765', status: 'healthy', rttMs: 12, priority: 2, enabled: true, isSelf: false, source: 'mdns' }
+          ]
+        });
+
+        const footerBar = document.getElementById('bridge-pool-footer-bar');
+        const countText = document.getElementById('bridge-pool-active-count-text')?.textContent || '';
+        const rttText = document.getElementById('bridge-pool-rtt-badge')?.textContent || '';
+        const panel = document.getElementById('bridge-pool-dashboard-panel');
+        const initiallyHidden = panel ? panel.classList.contains('hidden') : false;
+
+        // Click footer bar to open Cluster Dashboard
+        footerBar?.click();
+        const openedOnClick = panel ? !panel.classList.contains('hidden') : false;
+        const nodeRowsCount = document.querySelectorAll('#bridge-pool-nodes-list .bridge-pool-node-row').length;
+        const reuseStatText = document.getElementById('bridge-pool-socket-reuse-text')?.textContent || '';
+
+        // Change routing strategy
+        const stratSelect = document.getElementById('bridge-pool-strategy-select');
+        if (stratSelect) {
+          stratSelect.value = 'lowest-rtt';
+          stratSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const updatedStrategy = window.BridgePoolManager.strategy;
+
+        // Close dashboard via close button
+        document.getElementById('bridge-pool-dashboard-close-btn')?.click();
+        const closedOnBtn = panel ? panel.classList.contains('hidden') : false;
+
+        return {
+          ok: true,
+          countText,
+          rttText,
+          initiallyHidden,
+          openedOnClick,
+          nodeRowsCount,
+          reuseStatText,
+          updatedStrategy,
+          closedOnBtn
+        };
+      });
+
+      assert.strictEqual(desktopRes.ok, true, desktopRes.reason || 'Desktop Bridge Pool E2E failed');
+      assert.ok(desktopRes.countText.includes('2 Active Node'), `Expected 2 Active Nodes in footer bar, got: ${desktopRes.countText}`);
+      assert.ok(desktopRes.rttText.includes('7 ms'), `Expected 7 ms RTT in footer bar, got: ${desktopRes.rttText}`);
+      assert.strictEqual(desktopRes.initiallyHidden, true, 'Dashboard panel should start hidden');
+      assert.strictEqual(desktopRes.openedOnClick, true, 'Clicking footer bar must expand Cluster Dashboard');
+      assert.strictEqual(desktopRes.nodeRowsCount, 2, 'Dashboard must render 2 node rows');
+      assert.ok(desktopRes.reuseStatText.includes('83%'), `Expected 83% socket reuse stat, got: ${desktopRes.reuseStatText}`);
+      assert.strictEqual(desktopRes.updatedStrategy, 'lowest-rtt', 'Strategy select must update BridgePoolManager.strategy');
+      assert.strictEqual(desktopRes.closedOnBtn, true, 'Close button must collapse Cluster Dashboard');
+
+      // 2. Mobile / Android Touch Context (412x915, hasTouch: true)
+      const mobileCtx = await browser.newContext({
+        viewport: { width: 412, height: 915 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: true,
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+      });
+      try {
+        const mPage = await mobileCtx.newPage();
+        const mobileIndexUrl = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
+        await mPage.goto(mobileIndexUrl, { waitUntil: 'commit', timeout: 30000 });
+        await mPage.waitForFunction(() => typeof window.BridgePoolManager !== 'undefined', { timeout: 25000 });
+
+        const mobileRes = await mPage.evaluate(() => {
+          localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
+          const disc = document.getElementById('disclaimer-modal');
+          if (disc) disc.classList.add('hidden');
+
+          window.BridgePoolManager.onServerPoolUpdate({
+            strategy: 'round-robin',
+            activeNodes: 1,
+            totalNodes: 1,
+            avgRttMs: 5,
+            sockets: { reuseRatePercent: 90, totalRequests: 10, reusedSockets: 9 },
+            nodes: [
+              { nodeId: 'android-peer', name: 'Tablet Field Relay', url: 'http://192.168.1.50:8765', status: 'healthy', rttMs: 5, priority: 1, enabled: true, source: 'mdns' }
+            ]
+          });
+
+          const footerBar = document.getElementById('bridge-pool-footer-bar');
+          footerBar?.click();
+          const panel = document.getElementById('bridge-pool-dashboard-panel');
+          const opened = Boolean(panel && !panel.classList.contains('hidden'));
+          const rows = document.querySelectorAll('#bridge-pool-nodes-list .bridge-pool-node-row').length;
+          const panelRect = panel ? panel.getBoundingClientRect() : null;
+          const fitsViewportWidth = panelRect ? (panelRect.right <= window.innerWidth + 2) : false;
+
+          document.getElementById('bridge-pool-dashboard-close-btn')?.click();
+          const closed = Boolean(panel && panel.classList.contains('hidden'));
+          return { opened, rows, fitsViewportWidth, closed };
+        });
+
+        assert.strictEqual(mobileRes.opened, true, 'Mobile Touch: Cluster Dashboard must open on tap');
+        assert.ok(mobileRes.rows >= 1, `Mobile Touch: Cluster Dashboard must render node rows, got ${mobileRes.rows}`);
+        assert.strictEqual(mobileRes.fitsViewportWidth, true, 'Mobile Touch: Cluster Dashboard must not overflow 412px viewport');
+        assert.strictEqual(mobileRes.closed, true, 'Mobile Touch: Cluster Dashboard must close cleanly');
+      } finally {
+        await mobileCtx.close();
+      }
+    });
+
+    test('Rough 3D Preview progressive disclosure: hidden offline with zero errors, revealed when Bridge + Python available (Issue #328)', async () => {
+      const consoleErrors = [];
+      const onConsole = (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      };
+      page.on('console', onConsole);
+      try {
+        // 1. Offline standalone mode: card must stay hidden with zero console errors
+        const offlineState = await page.evaluate(async () => {
+          window.isCompanionOnline = false;
+          if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.refreshRough3dCapabilities === 'function') {
+            await FlightDiagnostics.refreshRough3dCapabilities();
+          }
+          const card = document.getElementById('diag-rough-3d-card');
+          return {
+            exists: Boolean(card),
+            display: card ? card.style.display : null
+          };
+        });
+        assert.strictEqual(offlineState.exists, true, 'Rough 3D card must exist in DOM');
+        assert.strictEqual(offlineState.display, 'none', 'Rough 3D card must remain hidden when Bridge is offline');
+        assert.strictEqual(consoleErrors.length, 0, `Expected 0 console errors in offline mode, got: ${consoleErrors.join('; ')}`);
+
+        // 2. Online mocked Bridge + Python ready: card becomes visible, binary PLY renders controls
+        const onlineState = await page.evaluate(async () => {
+          const origFetch = window.fetch;
+          window.isCompanionOnline = true;
+          window.fetch = async (url) => {
+            if (String(url).includes('/api/3d-preview/capabilities')) {
+              return {
+                ok: true,
+                json: async () => ({
+                  success: true,
+                  available: true,
+                  ready: true,
+                  engines: ['depth-anything'],
+                  gpu: true,
+                  modelInstalled: true
+                })
+              };
+            }
+            if (String(url).includes('/api/3d-preview/status/')) {
+              return { ok: true, json: async () => ({ success: true, status: 'idle', progress: 0 }) };
+            }
+            return origFetch(url);
+          };
+          try {
+            await FlightDiagnostics.refreshRough3dCapabilities();
+            const card = document.getElementById('diag-rough-3d-card');
+            const badge = document.getElementById('diag-rough-3d-badge');
+
+            // Build a small 2-point binary PLY and verify parseBinaryPly + controls update
+            const hdr = 'ply\nformat binary_little_endian 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n';
+            const hdrBytes = new TextEncoder().encode(hdr);
+            const buf = new ArrayBuffer(hdrBytes.length + 30);
+            new Uint8Array(buf, 0, hdrBytes.length).set(hdrBytes);
+            const dv = new DataView(buf, hdrBytes.length);
+            dv.setFloat32(0, 0, true); dv.setFloat32(4, 0, true); dv.setFloat32(8, 0, true);
+            dv.setUint8(12, 80); dv.setUint8(13, 180); dv.setUint8(14, 90);
+            dv.setFloat32(15, 2, true); dv.setFloat32(19, 4, true); dv.setFloat32(23, -1, true);
+            dv.setUint8(27, 200); dv.setUint8(28, 120); dv.setUint8(29, 80);
+            const parsed = FlightDiagnostics.parseBinaryPly(buf);
+            return {
+              display: card ? card.style.display : null,
+              badgeText: badge ? badge.textContent : '',
+              hasDisclaimer: card ? card.textContent.includes('Rough preview, not for measurement') : false,
+              parsedCount: parsed.count
+            };
+          } finally {
+            window.fetch = origFetch;
+            window.isCompanionOnline = false;
+            await FlightDiagnostics.refreshRough3dCapabilities();
+          }
+        });
+
+        assert.strictEqual(onlineState.display, 'flex', 'Rough 3D card must appear when Bridge + Python are available');
+        assert.ok(onlineState.badgeText.includes('GPU'), `Expected GPU badge, got: ${onlineState.badgeText}`);
+        assert.strictEqual(onlineState.hasDisclaimer, true, 'Disclaimer must be visible on card');
+        assert.strictEqual(onlineState.parsedCount, 2, 'Binary PLY parser must decode 2 vertices in browser');
+
+        const retiredState = await page.evaluate(() => {
+          const wfBtn = document.getElementById('diag-btn-toggle-wireframe');
+          const extractBtn = document.getElementById('diag-rough-3d-to-wireframe-btn');
+          const wfPanel = document.getElementById('diag-wireframe-panel');
+          const meshSplatPanel = document.getElementById('diag-mesh-splat-panel');
+          const detectHouseBtn = document.getElementById('photo-detect-wireframe-btn');
+          return {
+            hasWfBtn: Boolean(wfBtn),
+            hasExtractBtn: Boolean(extractBtn),
+            hasWfPanel: Boolean(wfPanel),
+            hasMeshSplatPanel: Boolean(meshSplatPanel),
+            hasDetectHouseLines: Boolean(detectHouseBtn)
+          };
+        });
+
+        assert.strictEqual(retiredState.hasWfBtn, false, 'Retired Wireframe toggle must not exist');
+        assert.strictEqual(retiredState.hasExtractBtn, false, 'Retired Extract Wireframe from 3D Map button must not exist');
+        assert.strictEqual(retiredState.hasWfPanel, false, 'Retired 3D Wireframe Toolkit panel must not exist');
+        assert.strictEqual(retiredState.hasMeshSplatPanel, true, 'Standalone AI Mesh & Splat panel must exist');
+        assert.strictEqual(retiredState.hasDetectHouseLines, true, 'Photo Inspector Detect House Lines must be preserved');
+      } finally {
+        page.off('console', onConsole);
+      }
+    });
+  });
+
+  describe('Issue #339: Diagnostics 3D Controls Unified Indicators, Independent Cones & Path Toggles (v1.268.0)', () => {
+    test('Diagnostics 3D controls have synchronized pill/dot states, independent cones, and working path toggles', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined' && document.getElementById('diag-hud-controls-body'), { timeout: 15000 });
+      const result = await page.evaluate(() => {
+        const fd = FlightDiagnostics;
+        if (!fd) return { error: 'FlightDiagnostics not found' };
+        if (typeof fd.openModal === 'function') {
+          fd.openModal();
+        }
+        const body = document.getElementById('diag-hud-controls-body');
+        if (!body) return { error: 'Missing #diag-hud-controls-body' };
+
+        // 1. Audit every toggle button in #diag-hud-controls-body for pill/indicator lockstep
+        const toggleButtons = Array.from(body.querySelectorAll('button')).filter(b => b.querySelector('.diag-indicator'));
+        const mismatchesInitial = toggleButtons
+          .filter(b => {
+            const ind = b.querySelector('.diag-indicator');
+            const btnActive = b.classList.contains('active');
+            const indActive = ind.classList.contains('active');
+            const hasInlineBg = Boolean(ind.style.background);
+            return btnActive !== indActive || hasInlineBg;
+          })
+          .map(b => b.id);
+
+        const resetHasIndicator = Boolean(document.querySelector('#diag-btn-reset .diag-indicator'));
+        const clearFpHasIndicator = Boolean(document.querySelector('#diag-btn-reset-footprints .diag-indicator'));
+
+        // 2. Toggle Footprints OFF and confirm Camera Cones stays ON
+        const btnFp = document.getElementById('diag-btn-toggle-footprints');
+        const btnCones = document.getElementById('diag-btn-toggle-cones');
+        const wasFpOn = fd.diagShowFootprints;
+        if (wasFpOn) btnFp.click();
+        const fpAfterOff = fd.diagShowFootprints;
+        const conesWhileFpOff = fd.diagShowCones;
+        const conesBtnActiveWhileFpOff = btnCones.classList.contains('active');
+        if (wasFpOn) btnFp.click(); // restore
+
+        // 3. Toggle Flight Plan & Flight Log Path buttons
+        const btnPlan = document.getElementById('diag-btn-toggle-planned-path');
+        const btnActual = document.getElementById('diag-btn-toggle-actual-path');
+        const planBefore = fd.diagShowPlannedPath;
+        const actualBefore = fd.diagShowActualPath;
+        btnPlan.click();
+        btnActual.click();
+        const planAfter = fd.diagShowPlannedPath;
+        const actualAfter = fd.diagShowActualPath;
+        const planBtnActiveAfter = btnPlan.classList.contains('active');
+        const actualBtnActiveAfter = btnActual.classList.contains('active');
+        // Restore
+        btnPlan.click();
+        btnActual.click();
+
+        return {
+          toggleCount: toggleButtons.length,
+          mismatchesInitial,
+          resetHasIndicator,
+          clearFpHasIndicator,
+          fpAfterOff,
+          conesWhileFpOff,
+          conesBtnActiveWhileFpOff,
+          planBefore,
+          planAfter,
+          planBtnActiveAfter,
+          actualBefore,
+          actualAfter,
+          actualBtnActiveAfter
+        };
+      });
+
+      assert.strictEqual(result.error, undefined, 'Must run without errors');
+      assert.ok(result.toggleCount >= 12, `Expected at least 12 toggle controls, found ${result.toggleCount}`);
+      assert.deepStrictEqual(result.mismatchesInitial, [], `Every toggle pill and dot must be strictly synchronized (mismatches: ${result.mismatchesInitial.join(', ')})`);
+      assert.strictEqual(result.resetHasIndicator, false, 'Reset button must not have a status indicator dot');
+      assert.strictEqual(result.clearFpHasIndicator, false, 'Clear Footprints button must not have a status indicator dot');
+      assert.strictEqual(result.fpAfterOff, false, 'Footprints must toggle OFF');
+      assert.strictEqual(result.conesWhileFpOff, true, 'Camera Cones must stay ON when Footprints is toggled OFF');
+      assert.strictEqual(result.conesBtnActiveWhileFpOff, true, 'Camera Cones pill must stay active when Footprints is OFF');
+      assert.strictEqual(result.planBefore, true, 'Flight Plan must default ON');
+      assert.strictEqual(result.planAfter, false, 'Flight Plan must toggle OFF on click');
+      assert.strictEqual(result.planBtnActiveAfter, false, 'Flight Plan button .active must turn OFF');
+      assert.strictEqual(result.actualBefore, true, 'Flight Log Path must default ON');
+      assert.strictEqual(result.actualAfter, false, 'Flight Log Path must toggle OFF on click');
+      assert.strictEqual(result.actualBtnActiveAfter, false, 'Flight Log Path button .active must turn OFF');
+    });
+  });
+
+  describe('Issue #344: Rough 3D Preview Height Scale Slider & Default Point Size (v1.271.0)', () => {
+    test('height scale slider updates FlightDiagnostics.rough3dHeightScale and label live', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined' && document.getElementById('diag-rough-3d-height-scale-slider'), { timeout: 15000 });
+      const res = await page.evaluate(() => {
+        const slider = document.getElementById('diag-rough-3d-height-scale-slider');
+        const label = document.getElementById('diag-rough-3d-height-scale-val');
+        const sizeSlider = document.getElementById('diag-rough-3d-size-slider');
+        const sizeLabel = document.getElementById('diag-rough-3d-size-val');
+        if (!slider || !label || typeof FlightDiagnostics === 'undefined') {
+          return { error: 'Missing Rough 3D height scale slider or FlightDiagnostics' };
+        }
+        const initialVal = slider.value;
+        const initialLabel = label.textContent;
+        const defaultSize = sizeSlider ? sizeSlider.value : null;
+        const defaultSizeLabel = sizeLabel ? sizeLabel.textContent : null;
+
+        slider.value = '1.8';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        const updatedScale = FlightDiagnostics.rough3dHeightScale;
+        const updatedLabel = label.textContent;
+
+        slider.value = '1.0';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        return {
+          initialVal,
+          initialLabel,
+          defaultSize,
+          defaultSizeLabel,
+          updatedScale,
+          updatedLabel
+        };
+      });
+
+      assert.strictEqual(res.error, undefined, res.error || 'Must run without error');
+      assert.strictEqual(parseFloat(res.initialVal), 1.0, 'Height scale slider must default to 1.0');
+      assert.strictEqual(res.initialLabel, '1.0x', 'Height scale label must default to 1.0x');
+      assert.strictEqual(res.defaultSize, '0.55', 'Point size slider must default to 0.55');
+      assert.strictEqual(res.defaultSizeLabel, '0.55m', 'Point size label must default to 0.55m');
+      assert.strictEqual(res.updatedScale, 1.8, 'FlightDiagnostics.rough3dHeightScale must update to 1.8');
+      assert.strictEqual(res.updatedLabel, '1.8x', 'Height scale label must update to 1.8x');
+    });
+
+    test('E2E: Local 3DGS Splat Service panel, SSE progress/deliverables, and embedded viewer modal (v1.277.0, Issue #361)', async () => {
+      await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 25000 });
+      const res = await page.evaluate(async () => {
+        if (typeof FlightDiagnostics === 'undefined') return { error: 'FlightDiagnostics missing' };
+        await FlightDiagnostics.open('photos');
+
+        const panelBtn = document.getElementById('diag-btn-splat-panel');
+        const panel = document.getElementById('diag-splat-panel');
+        if (!panelBtn || !panel) return { error: 'Missing Splat panel elements' };
+
+        const initiallyHidden = panel.classList.contains('hidden');
+        panelBtn.click();
+        const openAfterClick = !panel.classList.contains('hidden');
+
+        const apiUrl = document.getElementById('diag-splat-api-url-input')?.value;
+        const viewerUrl = document.getElementById('diag-splat-viewer-url-input')?.value;
+        const excludeQuarantined = document.getElementById('diag-splat-exclude-quarantined')?.checked;
+
+        // Simulate live SSE progress, worker log, and completion
+        FlightDiagnostics.onSplatProgress({
+          taskId: 'e2e-task-361',
+          status: 'training',
+          progress: 64,
+          stage: 'Training 3DGS (step 9600/15000)...'
+        });
+        FlightDiagnostics.onSplatLog({ message: '[gsplat] step 9600/15000 psnr=29.4' });
+        const progressText = document.getElementById('diag-splat-progress-text')?.textContent;
+        const logText = document.getElementById('diag-splat-log-pre')?.textContent;
+
+        FlightDiagnostics.onSplatComplete({
+          success: true,
+          missionUuid: 'e2e-mission-361',
+          viewerEmbedUrl: 'about:blank#splat-e2e',
+          manifest: {
+            missionUuid: 'e2e-mission-361',
+            taskId: 'e2e-task-361',
+            name: 'Utica Rural 3DGS Test',
+            preset: 'balanced',
+            vramProfile: 'standard_8gb',
+            splatCount: 842000,
+            quarantinedExcluded: 4,
+            viewerUrl: 'about:blank#splat-e2e',
+            assets: {
+              spz: { filename: 'scene.spz', proxyUrl: '/api/process/splat/asset/e2e-task-361/scene.spz' },
+              splat: { filename: 'scene.splat', proxyUrl: '/api/process/splat/asset/e2e-task-361/scene.splat' }
+            }
+          }
+        });
+
+        const outputsVisible = !document.getElementById('diag-splat-outputs-row')?.classList.contains('hidden');
+        const summaryText = document.getElementById('diag-splat-outputs-summary')?.textContent;
+
+        // Open and close embedded viewer modal
+        FlightDiagnostics.openSplatViewerModal();
+        const modal = document.getElementById('splat-viewer-modal');
+        const modalVisible = modal ? !modal.classList.contains('hidden') : false;
+        const iframeSrc = document.getElementById('splat-viewer-iframe')?.src || '';
+
+        FlightDiagnostics.closeSplatViewerModal();
+        const modalClosed = modal ? modal.classList.contains('hidden') : false;
+
+        return {
+          initiallyHidden,
+          openAfterClick,
+          apiUrl,
+          viewerUrl,
+          excludeQuarantined,
+          progressText,
+          logText,
+          outputsVisible,
+          summaryText,
+          modalVisible,
+          iframeSrc,
+          modalClosed
+        };
+      });
+
+      assert.strictEqual(res.error, undefined, res.error || 'Must run cleanly');
+      assert.strictEqual(res.initiallyHidden, true, 'Splat panel should start collapsed');
+      assert.strictEqual(res.openAfterClick, true, 'Clicking 3DGS Splat button should open panel');
+      assert.strictEqual(res.apiUrl, 'http://127.0.0.1:8100');
+      assert.strictEqual(res.viewerUrl, 'http://127.0.0.1:3100');
+      assert.strictEqual(res.excludeQuarantined, true, 'Exclude Quarantined Photos must default to checked');
+      assert.strictEqual(res.progressText, '64%');
+      assert.ok(res.logText.includes('psnr=29.4'));
+      assert.strictEqual(res.outputsVisible, true, 'Outputs row must appear on completion');
+      assert.ok(res.summaryText.includes('842,000 Gaussians'), `Summary should show Gaussian count, got: ${res.summaryText}`);
+      assert.ok(res.summaryText.includes('4 quarantined skipped'), `Summary should show quarantined count, got: ${res.summaryText}`);
+      assert.strictEqual(res.modalVisible, true, 'Embedded viewer modal must open');
+      assert.ok(res.iframeSrc.includes('about:blank'), 'Iframe must load viewer URL');
+      assert.strictEqual(res.modalClosed, true, 'Embedded viewer modal must close cleanly');
     });
   });
 });

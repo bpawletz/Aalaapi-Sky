@@ -974,36 +974,43 @@ def build_stereo_pair_graph(photo_meta, options=None):
                     "g_dist": g_dist
                 })
 
-    max_pairs = int(options.get("maxStereoPairs", 15))
+    max_pairs = int(options.get("maxStereoPairs", 25))
     pairs.sort(key=lambda p: p["score"], reverse=True)
     return pairs[:max_pairs]
 
 
-def _load_gray_for_matching(photo, max_dim=960):
-    """Loads and resizes a photo to grayscale for fast SIFT/ORB feature matching."""
+def _load_color_and_gray_for_matching(photo, max_dim=960):
+    """Loads and resizes a photo to BGR color + grayscale for SIFT/ORB matching and RGB splat sampling."""
     if not HAS_OPENCV or not isinstance(photo, dict):
-        return None, 1.0
+        return None, None, 1.0
     img = None
     image_data = photo.get("imageData") or photo.get("imageBuffer")
     if image_data:
         try:
             raw_b = base64.b64decode(image_data) if isinstance(image_data, str) else bytes(image_data)
             arr = np.frombuffer(raw_b, dtype=np.uint8)
-            img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
+            img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         except Exception:
             img = None
     if img is None:
         fpath = photo.get("filePath") or photo.get("rawPath") or photo.get("path")
         if fpath and os.path.exists(fpath):
-            img = cv2.imread(fpath, cv2.IMREAD_GRAYSCALE)
+            img = cv2.imread(fpath, cv2.IMREAD_COLOR)
     if img is None or img.size == 0:
-        return None, 1.0
+        return None, None, 1.0
     h, w = img.shape[:2]
     scale = 1.0
     if max(w, h) > max_dim:
         scale = float(max_dim) / float(max(w, h))
         img = cv2.resize(img, (max(1, int(round(w * scale))), max(1, int(round(h * scale)))), interpolation=cv2.INTER_AREA)
-    return img, scale
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    return img, gray, scale
+
+
+def _load_gray_for_matching(photo, max_dim=960):
+    """Loads and resizes a photo to grayscale for fast SIFT/ORB feature matching."""
+    _, gray, scale = _load_color_and_gray_for_matching(photo, max_dim=max_dim)
+    return gray, scale
 
 
 def extract_visual_features(gray_img, method="auto", max_features=1200):
@@ -1083,7 +1090,7 @@ def compute_homography_overlap_pct(pts_a, pts_b, w_a, h_a, w_b, h_b):
     return round(max(0.0, min(100.0, (bbox_area / frame_area) * 100.0)), 1)
 
 
-def match_and_refine_stereo_pair(feat_a, feat_b, pm_a, pm_b, ratio_thresh=0.75, max_yaw_corr_deg=10.0):
+def match_and_refine_stereo_pair(feat_a, feat_b, pm_a, pm_b, ratio_thresh=0.75, max_yaw_corr_deg=10.0, return_inliers=False):
     """
     Matches SIFT/ORB features between overlapping stereo frames A and B, estimates relative
     camera rotation via cv2.findEssentialMat + cv2.recoverPose, computes compass yaw drift
@@ -1162,7 +1169,7 @@ def match_and_refine_stereo_pair(feat_a, feat_b, pm_a, pm_b, ratio_thresh=0.75, 
     if abs(yaw_corr_deg) > max_yaw_corr_deg:
         yaw_corr_deg = 0.0
 
-    return {
+    out = {
         "matched": int(inlier_count) >= 12,
         "descriptorType": feat_a["type"],
         "rawMatches": int(len(good)),
@@ -1170,33 +1177,337 @@ def match_and_refine_stereo_pair(feat_a, feat_b, pm_a, pm_b, ratio_thresh=0.75, 
         "visualOverlapPct": visual_overlap_pct,
         "yawCorrectionDeg": round(yaw_corr_deg, 3)
     }
+    if return_inliers:
+        out["_inlierPtsA"] = inlier_pts_a
+        out["_inlierPtsB"] = inlier_pts_b
+        out["_R_vis"] = R_vis
+        out["_t_vis"] = t_vis
+    return out
 
 
-def refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options=None):
+def _sample_rgb_from_image(img, u, v):
+    """Samples [R, G, B] uint8 color at pixel (u, v) from a BGR or grayscale OpenCV image."""
+    if img is None or img.size == 0:
+        return None
+    h, w = img.shape[:2]
+    ix = int(round(u))
+    iy = int(round(v))
+    if ix < 0 or ix >= w or iy < 0 or iy >= h:
+        return None
+    if img.ndim == 3 and img.shape[2] >= 3:
+        b, g, r = img[iy, ix, :3]
+        return (int(r), int(g), int(b))
+    val = int(img[iy, ix])
+    return (val, val, val)
+
+
+def triangulate_stereo_splat_points(
+    inlier_pts_a,
+    inlier_pts_b,
+    pm_a,
+    pm_b,
+    w_a,
+    h_a,
+    w_b,
+    h_b,
+    img_a=None,
+    img_b=None,
+    ground_y=0.0,
+    boundary_poly=None,
+    options=None,
+    R_vis=None,
+    t_vis=None
+):
+    """
+    Triangulates RANSAC-verified 2D keypoint correspondences into 3D RGB Gaussian Splat
+    preview points via cv2.triangulatePoints, filtering by positive cheirality, triangulation
+    parallax angle, reprojection error, and ground/parcel bounds.
+
+    When visual relative pose (R_vis, t_vis) from cv2.recoverPose is provided, triangulates
+    in camera A's visually-consistent relative stereo frame scaled by the metric telemetry
+    baseline ||C_b - C_a||, avoiding consumer GPS jitter rejection, then maps into world space.
+
+    Returns a list of dicts: { x, y, z, r, g, b, scale, nx, ny, nz, confidence, reprojErrPx }.
+    """
+    if not HAS_OPENCV or inlier_pts_a is None or inlier_pts_b is None:
+        return []
+    n_pts = min(len(inlier_pts_a), len(inlier_pts_b))
+    if n_pts < 4:
+        return []
+
+    options = options or {}
+    min_parallax_deg = float(options.get("splatMinParallaxDeg", 1.5))
+    max_reproj_px = float(options.get("splatMaxReprojPx", 4.5))
+    max_range_m = float(options.get("splatMaxRangeMeters", 350.0))
+
+    pts_a = np.asarray(inlier_pts_a[:n_pts], dtype=np.float64)
+    pts_b = np.asarray(inlier_pts_b[:n_pts], dtype=np.float64)
+
+    K_a, R_a, t_a = build_camera_matrices(pm_a, image_w=float(w_a), image_h=float(h_a))
+    K_b, R_b, t_b = build_camera_matrices(pm_b, image_w=float(w_b), image_h=float(h_b))
+
+    cam_a = np.asarray(pm_a["cam_pos"], dtype=np.float64)
+    cam_b = np.asarray(pm_b["cam_pos"], dtype=np.float64)
+    baseline = float(np.linalg.norm(cam_b - cam_a))
+
+    use_relative = (R_vis is not None and t_vis is not None and baseline >= 0.5)
+    if use_relative:
+        R_rel = np.asarray(R_vis, dtype=np.float64).reshape(3, 3)
+        t_unit = np.asarray(t_vis, dtype=np.float64).reshape(3)
+        t_norm = float(np.linalg.norm(t_unit))
+        if t_norm < 1e-6:
+            use_relative = False
+        else:
+            t_rel = (t_unit / t_norm) * baseline
+            P_a = K_a @ np.hstack([np.eye(3, dtype=np.float64), np.zeros((3, 1), dtype=np.float64)])
+            P_b = K_b @ np.hstack([R_rel, t_rel.reshape(3, 1)])
+            # Camera B center in camera A's local frame: 0 = R_rel * C_b_in_A + t_rel => C_b_in_A = -R_rel^T * t_rel
+            cam_b_rel = -R_rel.T @ t_rel
+    if not use_relative:
+        P_a = K_a @ np.hstack([R_a, t_a.reshape(3, 1)])
+        P_b = K_b @ np.hstack([R_b, t_b.reshape(3, 1)])
+
+    try:
+        pts4d = cv2.triangulatePoints(P_a, P_b, pts_a.T, pts_b.T)
+    except Exception:
+        return []
+
+    w_hom = pts4d[3]
+    valid_w = np.abs(w_hom) > 1e-6
+    if not np.any(valid_w):
+        return []
+
+    max_cam_y = max(float(cam_a[1]), float(cam_b[1])) + 8.0
+    min_y = float(ground_y) - max(8.0, 0.30 * max(float(cam_a[1]), float(cam_b[1])))
+    fx_avg = 0.5 * (float(K_a[0, 0]) + float(K_b[0, 0]))
+    if fx_avg <= 1.0:
+        fx_avg = 600.0
+
+    splats = []
+    for k in range(n_pts):
+        if not valid_w[k]:
+            continue
+        X_raw = pts4d[:3, k] / w_hom[k]
+        if not np.all(np.isfinite(X_raw)):
+            continue
+
+        if use_relative:
+            Xc_a = X_raw
+            Xc_b = R_rel @ X_raw + t_rel
+            if Xc_a[2] <= 0.5 or Xc_b[2] <= 0.5:
+                continue
+            X = (R_a.T @ Xc_a) + cam_a
+            vec_a = Xc_a
+            vec_b = Xc_a - cam_b_rel
+        else:
+            X = X_raw
+            Xc_a = R_a @ X + t_a
+            Xc_b = R_b @ X + t_b
+            if Xc_a[2] <= 0.5 or Xc_b[2] <= 0.5:
+                continue
+            vec_a = X - cam_a
+            vec_b = X - cam_b
+
+        # Altitude sanity bounds
+        if X[1] < min_y or X[1] > max_cam_y:
+            continue
+
+        dist_a = float(np.linalg.norm(vec_a))
+        dist_b = float(np.linalg.norm(vec_b))
+        if dist_a <= 0.5 or dist_b <= 0.5 or dist_a > max_range_m or dist_b > max_range_m:
+            continue
+
+        # Triangulation parallax angle check
+        cos_par = float(np.clip(np.dot(vec_a, vec_b) / (dist_a * dist_b), -1.0, 1.0))
+        parallax_deg = math.degrees(math.acos(cos_par))
+        if parallax_deg < min_parallax_deg:
+            continue
+
+        # Reprojection error check in both images
+        proj_a = K_a @ Xc_a
+        proj_b = K_b @ Xc_b
+        if abs(proj_a[2]) < 1e-6 or abs(proj_b[2]) < 1e-6:
+            continue
+        ua_hat, va_hat = proj_a[0] / proj_a[2], proj_a[1] / proj_a[2]
+        ub_hat, vb_hat = proj_b[0] / proj_b[2], proj_b[1] / proj_b[2]
+        err_a = math.hypot(ua_hat - pts_a[k, 0], va_hat - pts_a[k, 1])
+        err_b = math.hypot(ub_hat - pts_b[k, 0], vb_hat - pts_b[k, 1])
+        reproj_err = max(err_a, err_b)
+        if reproj_err > max_reproj_px:
+            continue
+
+        # Optional parcel boundary clipping
+        if boundary_poly and not point_in_polygon_xz(float(X[0]), float(X[2]), boundary_poly):
+            continue
+
+        # Sample RGB from source images (average A & B when both are available)
+        rgb_a = _sample_rgb_from_image(img_a, pts_a[k, 0], pts_a[k, 1])
+        rgb_b = _sample_rgb_from_image(img_b, pts_b[k, 0], pts_b[k, 1])
+        if rgb_a and rgb_b:
+            r = int(round(0.5 * (rgb_a[0] + rgb_b[0])))
+            g = int(round(0.5 * (rgb_a[1] + rgb_b[1])))
+            b = int(round(0.5 * (rgb_a[2] + rgb_b[2])))
+        elif rgb_a:
+            r, g, b = rgb_a
+        elif rgb_b:
+            r, g, b = rgb_b
+        else:
+            r, g, b = 180, 210, 235
+
+        # Estimate outward surface normal in world space pointing back toward average camera direction
+        w_vec_a = X - cam_a
+        w_vec_b = X - cam_b
+        wd_a = float(np.linalg.norm(w_vec_a))
+        wd_b = float(np.linalg.norm(w_vec_b))
+        n_vec = ((-w_vec_a / wd_a) if wd_a > 1e-6 else 0.0) + ((-w_vec_b / wd_b) if wd_b > 1e-6 else 0.0)
+        n_norm = float(np.linalg.norm(n_vec))
+        if n_norm > 1e-6:
+            n_vec = n_vec / n_norm
+        else:
+            n_vec = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+
+        # Physical splat radius scaled to local Ground Sample Distance (GSD)
+        slant = 0.5 * (dist_a + dist_b)
+        gsd = slant / fx_avg
+        splat_scale = max(0.08, min(1.25, gsd * 5.0))
+
+        # Confidence score (0..1) combining low reprojection error and strong parallax
+        reproj_score = max(0.0, 1.0 - (reproj_err / max(0.1, max_reproj_px)))
+        par_score = min(1.0, parallax_deg / 15.0)
+        confidence = round(0.65 * reproj_score + 0.35 * par_score, 3)
+
+        splats.append({
+            "x": round(float(X[0]), 3),
+            "y": round(float(X[1]), 3),
+            "z": round(float(X[2]), 3),
+            "r": r,
+            "g": g,
+            "b": b,
+            "scale": round(float(splat_scale), 3),
+            "nx": round(float(n_vec[0]), 3),
+            "ny": round(float(n_vec[1]), 3),
+            "nz": round(float(n_vec[2]), 3),
+            "confidence": confidence,
+            "reprojErrPx": round(float(reproj_err), 2)
+        })
+
+    return splats
+
+
+def deduplicate_splat_points(splat_points, voxel_size=0.20, max_points=12000):
+    """
+    Merges nearby triangulated 3D splat points within a spatial voxel grid (confidence-weighted
+    averaging of XYZ, RGB, normal, and scale) and caps output count by highest confidence.
+    """
+    if not splat_points:
+        return []
+    vs = max(0.02, float(voxel_size))
+    buckets = {}
+    for sp in splat_points:
+        key = (
+            int(math.floor(sp["x"] / vs)),
+            int(math.floor(sp["y"] / vs)),
+            int(math.floor(sp["z"] / vs))
+        )
+        w = max(0.05, float(sp.get("confidence", 0.5)))
+        acc = buckets.get(key)
+        if acc is None:
+            buckets[key] = [
+                sp["x"] * w, sp["y"] * w, sp["z"] * w,
+                sp["r"] * w, sp["g"] * w, sp["b"] * w,
+                sp["scale"] * w,
+                sp.get("nx", 0.0) * w, sp.get("ny", 1.0) * w, sp.get("nz", 0.0) * w,
+                w,
+                float(sp.get("confidence", 0.5)),
+                float(sp.get("reprojErrPx", 0.0)) * w,
+                1
+            ]
+        else:
+            acc[0] += sp["x"] * w
+            acc[1] += sp["y"] * w
+            acc[2] += sp["z"] * w
+            acc[3] += sp["r"] * w
+            acc[4] += sp["g"] * w
+            acc[5] += sp["b"] * w
+            acc[6] += sp["scale"] * w
+            acc[7] += sp.get("nx", 0.0) * w
+            acc[8] += sp.get("ny", 1.0) * w
+            acc[9] += sp.get("nz", 0.0) * w
+            acc[10] += w
+            acc[11] = max(acc[11], float(sp.get("confidence", 0.5)))
+            acc[12] += float(sp.get("reprojErrPx", 0.0)) * w
+            acc[13] += 1
+
+    merged = []
+    for acc in buckets.values():
+        w = acc[10]
+        nx, ny, nz = acc[7] / w, acc[8] / w, acc[9] / w
+        n_len = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if n_len > 1e-6:
+            nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
+        else:
+            nx, ny, nz = 0.0, 1.0, 0.0
+        # Multi-view observations boost confidence
+        views_boost = min(0.2, 0.05 * (acc[13] - 1))
+        merged.append({
+            "x": round(acc[0] / w, 3),
+            "y": round(acc[1] / w, 3),
+            "z": round(acc[2] / w, 3),
+            "r": max(0, min(255, int(round(acc[3] / w)))),
+            "g": max(0, min(255, int(round(acc[4] / w)))),
+            "b": max(0, min(255, int(round(acc[5] / w)))),
+            "scale": round(acc[6] / w, 3),
+            "nx": round(nx, 3),
+            "ny": round(ny, 3),
+            "nz": round(nz, 3),
+            "confidence": round(min(1.0, acc[11] + views_boost), 3),
+            "reprojErrPx": round(acc[12] / w, 2),
+            "views": acc[13]
+        })
+
+    if len(merged) > int(max_points):
+        merged.sort(key=lambda p: (p["confidence"], p["views"]), reverse=True)
+        merged = merged[:int(max_points)]
+    return merged
+
+
+def refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options=None, ground_y=0.0, boundary_poly=None):
     """
     Runs OpenCV SIFT/ORB visual feature matching and epipolar pose recovery across
-    overlapping stereo pairs to refine compass yaw drift (3-8 deg) and compute true
-    visual overlap percentages. Mutates photo_meta[k]['yaw'] in-place when refined.
+    overlapping stereo pairs to refine compass yaw drift (3-8 deg), compute true
+    visual overlap percentages, and triangulate RGB 3D Gaussian Splat preview points
+    via cv2.triangulatePoints. Mutates photo_meta[k]['yaw'] in-place when refined.
     """
     options = options or {}
+    empty_res = {
+        "poseRefinements": {},
+        "pairOverlapMetrics": [],
+        "avgVisualOverlapPct": None,
+        "splatPoints": [],
+        "splatSummary": {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None}
+    }
     if not HAS_OPENCV or not photo_meta or not stereo_pairs:
-        return {"poseRefinements": {}, "pairOverlapMetrics": [], "avgVisualOverlapPct": None}
+        return empty_res
     if options.get("enableEpipolarRefinement") is False:
-        return {"poseRefinements": {}, "pairOverlapMetrics": [], "avgVisualOverlapPct": None}
+        return empty_res
 
     feat_method = str(options.get("featureMethod", "auto"))
     max_features = int(options.get("maxVisualFeatures", 1200))
     max_yaw_corr = float(options.get("maxYawCorrectionDeg", 10.0))
+    enable_splat_triang = options.get("enableSplatTriangulation", True) is not False
 
     feat_cache = {}
+    color_cache = {}
     pair_metrics = []
+    matched_inliers_cache = []
     yaw_deltas_by_idx = {}
 
     for pair in stereo_pairs:
         i, j = pair["i"], pair["j"]
         for idx in (i, j):
             if idx not in feat_cache:
-                gray, _ = _load_gray_for_matching(photo_meta[idx]["photo"])
+                bgr, gray, _ = _load_color_and_gray_for_matching(photo_meta[idx]["photo"])
+                color_cache[idx] = bgr
                 feat_cache[idx] = extract_visual_features(gray, method=feat_method, max_features=max_features) if gray is not None else None
 
         feat_a = feat_cache.get(i)
@@ -1206,7 +1517,8 @@ def refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options=None):
 
         res = match_and_refine_stereo_pair(
             feat_a, feat_b, photo_meta[i], photo_meta[j],
-            max_yaw_corr_deg=max_yaw_corr
+            max_yaw_corr_deg=max_yaw_corr,
+            return_inliers=enable_splat_triang
         )
         if not res:
             continue
@@ -1223,6 +1535,15 @@ def refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options=None):
             "yawCorrectionDeg": res["yawCorrectionDeg"],
             "matched": res["matched"]
         })
+
+        if res["matched"] and enable_splat_triang and "_inlierPtsA" in res and "_inlierPtsB" in res:
+            matched_inliers_cache.append((
+                i, j,
+                res["_inlierPtsA"], res["_inlierPtsB"],
+                feat_a["width"], feat_a["height"],
+                feat_b["width"], feat_b["height"],
+                res.get("_R_vis"), res.get("_t_vis")
+            ))
 
         if res["matched"] and abs(res["yawCorrectionDeg"]) >= 0.15:
             # Distribute half correction symmetrically across the pair (weighted by inliers)
@@ -1252,22 +1573,60 @@ def refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options=None):
             "epipolarRefined": True
         }
 
+    # Pass 2: Triangulate RGB 3D Gaussian Splat preview points using epipolar-refined camera poses
+    raw_splats = []
+    pairs_triangulated = 0
+    if enable_splat_triang and matched_inliers_cache:
+        for (i, j, in_a, in_b, wa, ha, wb, hb, r_vis, t_vis) in matched_inliers_cache:
+            pair_splats = triangulate_stereo_splat_points(
+                in_a, in_b,
+                photo_meta[i], photo_meta[j],
+                wa, ha, wb, hb,
+                img_a=color_cache.get(i),
+                img_b=color_cache.get(j),
+                ground_y=ground_y,
+                boundary_poly=boundary_poly,
+                options=options,
+                R_vis=r_vis,
+                t_vis=t_vis
+            )
+            if pair_splats:
+                pairs_triangulated += 1
+                raw_splats.extend(pair_splats)
+
+    voxel_size = float(options.get("splatVoxelSize", 0.20))
+    max_splats = int(options.get("maxSplatPoints", 12000))
+    splat_points = deduplicate_splat_points(raw_splats, voxel_size=voxel_size, max_points=max_splats)
+    avg_reproj = round(sum(p["reprojErrPx"] for p in splat_points) / len(splat_points), 2) if splat_points else None
+
     overlaps = [m["visualOverlapPct"] for m in pair_metrics if m["visualOverlapPct"] > 0]
     avg_overlap = round(sum(overlaps) / len(overlaps), 1) if overlaps else None
 
     return {
         "poseRefinements": pose_refinements,
         "pairOverlapMetrics": pair_metrics,
-        "avgVisualOverlapPct": avg_overlap
+        "avgVisualOverlapPct": avg_overlap,
+        "splatPoints": splat_points,
+        "splatSummary": {
+            "count": len(splat_points),
+            "rawCount": len(raw_splats),
+            "pairsTriangulated": pairs_triangulated,
+            "avgReprojErrPx": avg_reproj
+        }
     }
 
-def triangulate_stereo_lines(posA, r1a, r2a, posB, r1b, r2b, sensitivity=1.0):
+def triangulate_stereo_lines(posA, r1a, r2a, posB, r1b, r2b, sensitivity=1.0, min_parallax_deg=3.0):
     """
     Triangulates two 2D line segments from calibrated stereo photo poses into a 3D line segment.
-    Uses epipolar viewing plane intersection with ray coplanarity validation.
-    Falls back to direct endpoint ray intersection if endpoints coincide.
+    Requires direct endpoint ray convergence within `sensitivity` AND a minimum triangulation
+    parallax angle (`min_parallax_deg`) to prevent near-parallel rays or unrelated viewing-plane
+    intersections from generating mid-air ghost lines (Issue #334).
     """
-    # 1. First test direct endpoint pairing (1-1, 2-2) or swapped (1-2, 2-1)
+    def _has_parallax(ray_a, ray_b):
+        cos_ang = float(np.clip(np.dot(ray_a, ray_b), -1.0, 1.0))
+        return math.degrees(math.acos(cos_ang)) >= min_parallax_deg
+
+    # Direct endpoint pairing (1-1, 2-2) or swapped (1-2, 2-1)
     m1_dir, d1_dir, _ = closest_points_between_rays(posA, r1a, posB, r1b)
     m2_dir, d2_dir, _ = closest_points_between_rays(posA, r2a, posB, r2b)
     err_dir = max(d1_dir, d2_dir)
@@ -1277,88 +1636,23 @@ def triangulate_stereo_lines(posA, r1a, r2a, posB, r1b, r2b, sensitivity=1.0):
     err_swp = max(d1_swp, d2_swp)
 
     if err_dir <= err_swp and err_dir <= sensitivity and m1_dir is not None and m2_dir is not None:
-        return m1_dir, m2_dir
+        if _has_parallax(r1a, r1b) and _has_parallax(r2a, r2b):
+            return m1_dir, m2_dir
     if err_swp < err_dir and err_swp <= sensitivity and m1_swp is not None and m2_swp is not None:
-        return m1_swp, m2_swp
+        if _has_parallax(r1a, r2b) and _has_parallax(r2a, r1b):
+            return m1_swp, m2_swp
 
-    # 2. Epipolar Viewing Plane Intersection for non-coincident Hough segment endpoints
-    nA = np.cross(r1a, r2a)
-    norm_nA = float(np.linalg.norm(nA))
-    if norm_nA < 1e-4:
-        return None, None
-    nA /= norm_nA
-
-    nB = np.cross(r1b, r2b)
-    norm_nB = float(np.linalg.norm(nB))
-    if norm_nB < 1e-4:
-        return None, None
-    nB /= norm_nB
-
-    u_raw = np.cross(nA, nB)
-    len_u = float(np.linalg.norm(u_raw))
-    if len_u < 0.02:
-        return None, None
-    u = u_raw / len_u
-
-    dA = -float(np.dot(nA, posA))
-    dB = -float(np.dot(nB, posB))
-
-    nBxU = np.cross(nB, u_raw)
-    uXnA = np.cross(u_raw, nA)
-    denom_p0 = len_u * len_u
-
-    P0 = ((-dA) * nBxU + (-dB) * uXnA) / denom_p0
-
-    def project_ray_to_line(C, r):
-        w0 = C - P0
-        b = float(np.dot(r, u))
-        d = float(np.dot(r, w0))
-        e = float(np.dot(u, w0))
-        den = 1.0 - b * b
-        if abs(den) < 1e-5:
-            return None
-        s = (e - b * d) / den
-        t = b * s - d
-        if t <= 0 or t > 350:
-            return None
-        pt_ray = C + t * r
-        pt_line = P0 + s * u
-        dist = float(np.linalg.norm(pt_ray - pt_line))
-        if dist > sensitivity:
-            return None
-        return s
-
-    s1a = project_ray_to_line(posA, r1a)
-    s2a = project_ray_to_line(posA, r2a)
-    s1b = project_ray_to_line(posB, r1b)
-    s2b = project_ray_to_line(posB, r2b)
-    if s1a is None or s2a is None or s1b is None or s2b is None:
-        return None, None
-
-    min_a = min(s1a, s2a)
-    max_a = max(s1a, s2a)
-    min_b = min(s1b, s2b)
-    max_b = max(s1b, s2b)
-
-    overlap = min(max_a, max_b) - max(min_a, min_b)
-    if overlap < -2.0:
-        return None, None
-
-    start_s = min(min_a, min_b)
-    end_s = max(max_a, max_b)
-    p1 = P0 + start_s * u
-    p2 = P0 + end_s * u
-
-    return p1, p2
+    return None, None
 
 def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None, options=None):
     """
-    OpenCV 5.0 Multi-View Stereo (MVS) Architectural 3D Wireframe & Plane Triangulation.
-    Performs true epipolar ray-ray triangulation across overlapping drone survey photo pairs.
-    Eliminates single-photo monocular flat pancake heuristics and fake dummy bounding boxes.
+    OpenCV Multi-View Stereo (MVS) Architectural 3D Wireframe, Plane & RGB Splat Triangulation.
+    Performs true epipolar ray-ray triangulation and cv2.triangulatePoints across overlapping drone survey photo pairs.
     """
-    if not photos or not per_photo_lines:
+    if not photos:
         return {"lines": [], "planes": [], "linePlanes": [], "stereoPairsCount": 0}
+    if per_photo_lines is None:
+        per_photo_lines = {}
     if options is None:
         options = {}
 
@@ -1422,9 +1716,14 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
         pid = p.get("photoId") or p.get("id") or p.get("filename")
         fname = p.get("filename")
         lines2d = per_photo_lines.get(pid) or (per_photo_lines.get(fname) if fname else None) or p.get("lines2D") or p.get("detectedLines") or []
+        has_image_source = bool(
+            p.get("imageData") or p.get("imageBuffer") or
+            ((p.get("filePath") or p.get("rawPath") or p.get("path")) and os.path.exists(p.get("filePath") or p.get("rawPath") or p.get("path")))
+        )
         if len(lines2d) == 0:
             zero_lines_2d_count += 1
-            continue
+            if not (HAS_OPENCV and has_image_source and options.get("enableSplatTriangulation", True) is not False):
+                continue
 
         lat = telem.get("lat") or act.get("lat")
         lon = telem.get("lon") or act.get("lon")
@@ -1485,16 +1784,66 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
     # Phase 2: Build stereo pair graph
     stereo_pairs = build_stereo_pair_graph(photo_meta, options)
 
-    # Phase 2.5: OpenCV SIFT/ORB visual feature matching, Essential Matrix epipolar yaw refinement & visual overlap %
-    epipolar_summary = refine_poses_with_visual_epipolar(photo_meta, stereo_pairs, options)
+    # Phase 2.5: OpenCV SIFT/ORB visual feature matching, Essential Matrix epipolar yaw refinement & RGB Splat Triangulation
+    epipolar_summary = refine_poses_with_visual_epipolar(
+        photo_meta, stereo_pairs, options,
+        ground_y=ground_y,
+        boundary_poly=boundary_poly
+    )
     pose_refinements = epipolar_summary.get("poseRefinements", {})
     pair_overlap_metrics = epipolar_summary.get("pairOverlapMetrics", [])
     avg_visual_overlap_pct = epipolar_summary.get("avgVisualOverlapPct")
+    splat_points = epipolar_summary.get("splatPoints", [])
+    splat_summary = epipolar_summary.get("splatSummary", {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None})
+
+    # Fast-path return when only OpenCV 3D RGB Splat Cloud triangulation is requested (Issue #338)
+    if bool(options.get("splatOnly", False)):
+        splat_err = None
+        if len(splat_points) == 0:
+            if not HAS_OPENCV:
+                splat_err = "OpenCV (cv2) is required on the Companion Bridge for 3D RGB Splat Cloud triangulation."
+            elif len(stereo_pairs) == 0:
+                splat_err = f"No overlapping stereo photo pairs found across {len(photo_meta)} downward photos for 3D Splat triangulation."
+            else:
+                splat_err = f"OpenCV triangulated 0 RGB splat points across {len(stereo_pairs)} stereo pairs (verify photo overlap or image files)."
+        return {
+            "lines": [],
+            "planes": [],
+            "linePlanes": [],
+            "splatPoints": splat_points,
+            "splatSummary": splat_summary,
+            "stereoPairsCount": len(stereo_pairs),
+            "poseRefinements": pose_refinements,
+            "pairOverlapMetrics": pair_overlap_metrics,
+            "avgVisualOverlapPct": avg_visual_overlap_pct,
+            "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
+            "error": splat_err,
+            "diagnostics": {
+                "totalInputPhotos": len(photos),
+                "validPitchPhotos": len(photo_meta),
+                "rejectedPitchCount": rejected_pitch_count,
+                "zeroLines2dCount": zero_lines_2d_count,
+                "stereoPairsCount": len(stereo_pairs),
+                "splatPointsCount": len(splat_points),
+                "splatPairsTriangulated": splat_summary.get("pairsTriangulated", 0),
+                "splatAvgReprojErrPx": splat_summary.get("avgReprojErrPx"),
+                "clippedByBoundaryCount": 0,
+                "boundarySkippedCrossSite": boundary_skipped_cross_site,
+                "splatOnly": True
+            }
+        }
 
     raw_3d = []
     line_planes_raw = []
     triangulated_pts = []
     clipped_by_boundary_count = 0
+
+    # Prebuild NumPy array of triangulated RGB splat points for spatial support gating (Issue #334)
+    splat_xyz = None
+    if len(splat_points) >= 10:
+        splat_xyz = np.array([[sp["x"], sp["y"], sp["z"]] for sp in splat_points], dtype=np.float64)
+    max_splat_dist_sq = float(options.get("splatSupportRadiusM", 3.0)) ** 2
+    max_struct_height = float(options.get("maxStructureHeightM", 25.0))
 
     # Phase 3: True Multi-View Stereo Epipolar Line Triangulation
     # Iterate across valid baseline pairs and triangulate 3D line endpoints
@@ -1508,6 +1857,7 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
 
         posA = pmA["cam_pos"]
         posB = pmB["cam_pos"]
+        max_allowed_y = min(min(float(posA[1]), float(posB[1])) - 3.0, ground_y + max_struct_height)
 
         # Precompute ray directions and horizontal unit azimuths for lines in photo A
         raysA = []
@@ -1541,8 +1891,10 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
                 if p1 is None or p2 is None:
                     continue
 
-                # Validate altitude above ground
+                # Validate altitude above ground and strictly below camera ceiling (Issue #334)
                 if p1[1] < (ground_y - 1.0) or p2[1] < (ground_y - 1.0):
+                    continue
+                if p1[1] > max_allowed_y or p2[1] > max_allowed_y:
                     continue
 
                 seg_len = float(np.linalg.norm(p2 - p1))
@@ -1550,7 +1902,14 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
                     continue
 
                 mid_x = (p1[0] + p2[0]) / 2.0
+                mid_y = (p1[1] + p2[1]) / 2.0
                 mid_z = (p1[2] + p2[2]) / 2.0
+
+                # Splat-support gate: reject floating ghost lines unsupported by nearby 3D keypoints
+                if splat_xyz is not None:
+                    d_sq = np.sum((splat_xyz - np.array([mid_x, mid_y, mid_z])) ** 2, axis=1)
+                    if float(np.min(d_sq)) > max_splat_dist_sq:
+                        continue
 
                 # Boundary polygon spatial clipping
                 if boundary_poly and not point_in_polygon_xz(mid_x, mid_z, boundary_poly):
@@ -1652,16 +2011,20 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
             err_msg = f"Evaluated {len(stereo_pairs)} stereo pairs across {len(photo_meta)} photos, but no matching 3D architectural edges converged within {sensitivity}m."
 
     return {
+        "source": "mvs_fallback",
         "lines": deduped,
         "planes": all_extracted_planes,
         "linePlanes": deduped_planes,
+        "splatPoints": splat_points,
+        "splatSummary": splat_summary,
         "stereoPairsCount": len(stereo_pairs),
         "poseRefinements": pose_refinements,
         "pairOverlapMetrics": pair_overlap_metrics,
         "avgVisualOverlapPct": avg_visual_overlap_pct,
         "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
-        "error": err_msg,
+        "error": err_msg if (not deduped and not splat_points) else None,
         "diagnostics": {
+            "source": "mvs_fallback",
             "totalInputPhotos": len(photos),
             "validPitchPhotos": len(photo_meta),
             "rejectedPitchCount": rejected_pitch_count,
@@ -1669,6 +2032,608 @@ def unproject_authentic_architectural_lines(photos, per_photo_lines, origin=None
             "stereoPairsCount": len(stereo_pairs),
             "epipolarRefinedPhotos": len(pose_refinements),
             "avgVisualOverlapPct": avg_visual_overlap_pct,
+            "splatPointsCount": len(splat_points),
+            "splatPairsTriangulated": splat_summary.get("pairsTriangulated", 0),
+            "splatAvgReprojErrPx": splat_summary.get("avgReprojErrPx"),
+            "clippedByBoundaryCount": clipped_by_boundary_count,
+            "boundarySkippedCrossSite": boundary_skipped_cross_site
+        }
+    }
+
+
+def load_binary_ply_points(ply_path):
+    """
+    Loads XYZ (float32) and optional RGB (uint8) points from a Rough 3D Preview
+    binary_little_endian (or ascii) .ply file written by tools/depth-preview/generate_preview.py.
+    Returns (pts_Nx3_float32, cols_Nx3_uint8_or_None).
+    """
+    if not ply_path or not os.path.isfile(ply_path):
+        return None, None
+
+    with open(ply_path, "rb") as f:
+        raw = f.read()
+
+    end_marker = b"end_header\n"
+    idx = raw.find(end_marker)
+    hdr_offset = len(end_marker)
+    if idx == -1:
+        end_marker = b"end_header\r\n"
+        idx = raw.find(end_marker)
+        hdr_offset = len(end_marker)
+    if idx == -1:
+        return None, None
+
+    header_str = raw[:idx].decode("ascii", errors="ignore")
+    body = raw[idx + hdr_offset:]
+
+    fmt = "ascii"
+    vertex_count = 0
+    props = []
+    in_vertex = False
+    for line in header_str.splitlines():
+        parts = line.strip().split()
+        if not parts:
+            continue
+        if parts[0] == "format" and len(parts) >= 2:
+            fmt = parts[1].lower()
+        elif parts[0] == "element" and len(parts) >= 3:
+            in_vertex = (parts[1] == "vertex")
+            if in_vertex:
+                try:
+                    vertex_count = int(parts[2])
+                except ValueError:
+                    vertex_count = 0
+        elif parts[0] == "property" and in_vertex and len(parts) >= 3 and parts[1] != "list":
+            props.append((parts[1].lower(), parts[2].lower()))
+
+    if vertex_count <= 0 or not props:
+        return None, None
+
+    prop_names = [p[1] for p in props]
+    if "x" not in prop_names or "y" not in prop_names or "z" not in prop_names:
+        return None, None
+
+    has_rgb = ("red" in prop_names and "green" in prop_names and "blue" in prop_names)
+
+    if fmt == "binary_little_endian":
+        type_map = {
+            "float": "<f4", "float32": "<f4",
+            "double": "<f8", "float64": "<f8",
+            "uchar": "u1", "uint8": "u1",
+            "char": "i1", "int8": "i1",
+            "short": "<i2", "int16": "<i2",
+            "ushort": "<u2", "uint16": "<u2",
+            "int": "<i4", "int32": "<i4",
+            "uint": "<u4", "uint32": "<u4"
+        }
+        dt_fields = []
+        for ptype, pname in props:
+            if ptype not in type_map:
+                return None, None
+            dt_fields.append((pname, type_map[ptype]))
+        dt = np.dtype(dt_fields)
+        n_avail = min(vertex_count, len(body) // dt.itemsize)
+        if n_avail <= 0:
+            return None, None
+        arr = np.frombuffer(body, dtype=dt, count=n_avail)
+        pts = np.column_stack([arr["x"], arr["y"], arr["z"]]).astype(np.float32)
+        cols = np.column_stack([arr["red"], arr["green"], arr["blue"]]).astype(np.uint8) if has_rgb else None
+        return pts, cols
+
+    if fmt == "ascii":
+        ix, iy, iz = prop_names.index("x"), prop_names.index("y"), prop_names.index("z")
+        ir = prop_names.index("red") if has_rgb else -1
+        ig = prop_names.index("green") if has_rgb else -1
+        ib = prop_names.index("blue") if has_rgb else -1
+        pts_list = []
+        cols_list = []
+        for line in body.decode("ascii", errors="ignore").splitlines():
+            if len(pts_list) >= vertex_count:
+                break
+            toks = line.strip().split()
+            if len(toks) < len(props):
+                continue
+            try:
+                pts_list.append((float(toks[ix]), float(toks[iy]), float(toks[iz])))
+                if has_rgb:
+                    cols_list.append((int(float(toks[ir])), int(float(toks[ig])), int(float(toks[ib]))))
+            except ValueError:
+                continue
+        if not pts_list:
+            return None, None
+        pts = np.array(pts_list, dtype=np.float32)
+        cols = np.array(cols_list, dtype=np.uint8) if has_rgb and len(cols_list) == len(pts_list) else None
+        return pts, cols
+
+    return None, None
+
+
+def _clip_segment_to_polygon_xz(p1, p2, poly_xz, min_y, max_y, samples=48):
+    """
+    Clips a 3D segment [p1, p2] strictly to the interior of a 2D (X, Z) building footprint
+    polygon and vertical height bounds [min_y, max_y] so roof ridges never overshoot into space.
+    """
+    if not poly_xz or len(poly_xz) < 3:
+        return None
+    p1 = np.asarray(p1, dtype=np.float64)
+    p2 = np.asarray(p2, dtype=np.float64)
+    ts = np.linspace(0.0, 1.0, samples)
+    best_run = []
+    curr_run = []
+    for t in ts:
+        pt = p1 + t * (p2 - p1)
+        if min_y <= pt[1] <= max_y and point_in_polygon_xz(float(pt[0]), float(pt[2]), poly_xz):
+            curr_run.append(pt)
+            if len(curr_run) > len(best_run):
+                best_run = curr_run
+        else:
+            curr_run = []
+    if len(best_run) < 2:
+        return None
+    start_pt = best_run[0]
+    end_pt = best_run[-1]
+    if float(np.linalg.norm(end_pt - start_pt)) < 0.75:
+        return None
+    return [
+        round(float(start_pt[0]), 3), round(float(start_pt[1]), 3), round(float(start_pt[2]), 3),
+        round(float(end_pt[0]), 3), round(float(end_pt[1]), 3), round(float(end_pt[2]), 3)
+    ]
+
+
+def _regularize_building_polygon(cnt, min_x, min_z, cell_size, poly_epsilon_m=1.15):
+    """
+    Regularizes a noisy 2.5D DSM contour into a crisp 90-degree orthogonal architectural
+    footprint (rectangle, L-shape, or T-shape) aligned to the building's dominant minAreaRect
+    orientation (Issue #335).
+    """
+    area_px = float(cv2.contourArea(cnt))
+    rect = cv2.minAreaRect(cnt)
+    (rcx, rcz), (rw_px, rh_px), angle_deg = rect
+    box_px = cv2.boxPoints(rect)
+    rect_world = [
+        (min_x + (float(v[0]) + 0.5) * cell_size, min_z + (float(v[1]) + 0.5) * cell_size)
+        for v in box_px
+    ]
+    rect_area_px = max(1.0, float(rw_px) * float(rh_px))
+    rect_fill = area_px / rect_area_px
+
+    eps_px = max(1.5, poly_epsilon_m / cell_size)
+    approx = cv2.approxPolyDP(cnt, eps_px, True)
+    n_approx = len(approx)
+
+    # Rectangular structures (high fill ratio) or noisy organic blobs -> crisp 4-corner OBB
+    if rect_fill >= 0.72 or n_approx <= 4 or n_approx > 10:
+        return rect_world
+
+    # L-shape / T-shape / multi-wing structures: rotate to dominant axis, snap to 90 deg, merge collinear
+    rad = math.radians(float(angle_deg))
+    cos_a = math.cos(-rad)
+    sin_a = math.sin(-rad)
+    cx_w = min_x + (float(rcx) + 0.5) * cell_size
+    cz_w = min_z + (float(rcz) + 0.5) * cell_size
+
+    local_pts = []
+    for v in approx.reshape(-1, 2):
+        wx = min_x + (float(v[0]) + 0.5) * cell_size - cx_w
+        wz = min_z + (float(v[1]) + 0.5) * cell_size - cz_w
+        local_pts.append([wx * cos_a - wz * sin_a, wx * sin_a + wz * cos_a])
+
+    # Snap each edge to axis-aligned horizontal or vertical in building local frame
+    n = len(local_pts)
+    snapped = [list(p) for p in local_pts]
+    for i in range(n):
+        p1 = snapped[i]
+        p2 = snapped[(i + 1) % n]
+        if abs(p2[0] - p1[0]) >= abs(p2[1] - p1[1]):
+            mid_z = 0.5 * (p1[1] + p2[1])
+            p1[1] = mid_z
+            p2[1] = mid_z
+        else:
+            mid_x = 0.5 * (p1[0] + p2[0])
+            p1[0] = mid_x
+            p2[0] = mid_x
+
+    # Drop tiny micro-steps (< 1.2m) and merge collinear consecutive vertices
+    cleaned = []
+    for pt in snapped:
+        if not cleaned or math.hypot(pt[0] - cleaned[-1][0], pt[1] - cleaned[-1][1]) >= 1.2:
+            cleaned.append(pt)
+    if len(cleaned) >= 2 and math.hypot(cleaned[0][0] - cleaned[-1][0], cleaned[0][1] - cleaned[-1][1]) < 1.2:
+        cleaned.pop()
+
+    merged = []
+    m = len(cleaned)
+    for i in range(m):
+        prev_p = cleaned[(i - 1) % m]
+        curr_p = cleaned[i]
+        next_p = cleaned[(i + 1) % m]
+        v1 = (curr_p[0] - prev_p[0], curr_p[1] - prev_p[1])
+        v2 = (next_p[0] - curr_p[0], next_p[1] - curr_p[1])
+        l1 = math.hypot(v1[0], v1[1])
+        l2 = math.hypot(v2[0], v2[1])
+        if l1 < 1e-4 or l2 < 1e-4:
+            continue
+        cos_ang = abs((v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2))
+        if cos_ang < 0.965:  # keep genuine corners (> ~15 deg turn)
+            merged.append(curr_p)
+
+    if len(merged) < 4 or len(merged) > 10:
+        return rect_world
+
+    # Rotate back to world (X, Z)
+    cos_b = math.cos(rad)
+    sin_b = math.sin(rad)
+    out_world = []
+    for lx, lz in merged:
+        wx = (lx * cos_b - lz * sin_b) + cx_w
+        wz = (lx * sin_b + lz * cos_b) + cz_w
+        out_world.append((wx, wz))
+    return out_world
+
+
+def extract_wireframe_from_ply(ply_path, options=None, origin=None):
+    """
+    3D-Map-Anchored Architectural Wireframe Extractor (Issues #334, #335).
+    Extracts clean 90-degree regularized building footprints, eave loops, vertical corner columns,
+    and clipped RANSAC roof-ridge intersections directly from a Depth-Anything-V2 Rough 3D Map (.ply)
+    point cloud in Three.js world space (X=East, Y=Up AGL, Z=South).
+    """
+    options = options or {}
+    pts, cols = load_binary_ply_points(ply_path)
+    if pts is None or len(pts) < 30:
+        return {
+            "success": False,
+            "source": "rough_3d_ply",
+            "lines": [],
+            "planes": [],
+            "linePlanes": [],
+            "splatPoints": [],
+            "splatSummary": {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None},
+            "count": 0,
+            "buildingsDetected": 0,
+            "plyPointsUsed": 0,
+            "stereoPairsCount": 0,
+            "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
+            "error": "Rough 3D Map (.ply) could not be loaded or contains too few points.",
+            "diagnostics": {"source": "rough_3d_ply", "plyPointsUsed": 0, "buildingsDetected": 0}
+        }
+
+    ground_y = float(options.get("groundAltitude", 0.0))
+    suppress_veg = bool(options.get("suppressVegetation", True))
+    eave_prior = float(options["eaveHeight"]) if options.get("eaveHeight") else None
+    roof_prior = float(options["roofHeight"]) if options.get("roofHeight") else None
+    min_height = float(options.get("minStructureHeightM", 1.5))
+    if eave_prior is not None:
+        min_height = min(min_height, max(0.8, eave_prior * 0.45))
+    max_height = float(options.get("maxStructureHeightM", 30.0))
+    cell_size = max(0.15, min(1.0, float(options.get("dsmCellSizeM", 0.30))))
+    min_blob_area_m2 = float(options.get("minBuildingAreaM2", 25.0))
+    poly_epsilon_m = float(options.get("polySimplifyEpsilonM", 1.15))
+    focal_only = bool(options.get("focalOnly", True))
+    max_buildings = int(options.get("maxBuildings", 1 if focal_only else 8))
+    min_planar_ratio = float(options.get("minRoofPlanarRatio", 0.48))
+
+    focal_raw = options.get("focalTarget") or {}
+    focal_x = float(focal_raw.get("x", 0.0)) if isinstance(focal_raw, dict) else 0.0
+    focal_z = float(focal_raw.get("z", 0.0)) if isinstance(focal_raw, dict) else 0.0
+
+    # Optional boundary polygon clipping (same cross-site safety check as MVS)
+    boundary_poly = []
+    boundary_skipped_cross_site = False
+    raw_bp = options.get("boundaryPolygon")
+    orig_lat = float(origin["lat"]) if isinstance(origin, dict) and origin.get("lat") is not None else None
+    orig_lon = float(origin["lon"]) if isinstance(origin, dict) and origin.get("lon") is not None else None
+    if raw_bp and isinstance(raw_bp, list):
+        for bp in raw_bp:
+            if isinstance(bp, (list, tuple)) and len(bp) >= 2:
+                boundary_poly.append((float(bp[0]), float(bp[1])))
+            elif isinstance(bp, dict):
+                if "x" in bp and "z" in bp:
+                    boundary_poly.append((float(bp["x"]), float(bp["z"])))
+                elif ("lat" in bp or "latitude" in bp) and orig_lat is not None and orig_lon is not None:
+                    plat = float(bp.get("lat") or bp.get("latitude"))
+                    plon = float(bp.get("lon") or bp.get("longitude") or bp.get("lng"))
+                    bx, bz = latlon_to_world(plat, plon, orig_lat, orig_lon)
+                    boundary_poly.append((bx, bz))
+
+    if boundary_poly and len(boundary_poly) >= 3:
+        poly_cx = sum(pt[0] for pt in boundary_poly) / len(boundary_poly)
+        poly_cz = sum(pt[1] for pt in boundary_poly) / len(boundary_poly)
+        if math.hypot(poly_cx, poly_cz) > 1000.0:
+            boundary_poly = []
+            boundary_skipped_cross_site = True
+
+    total_ply_pts = int(len(pts))
+    finite_mask = np.all(np.isfinite(pts), axis=1)
+    pts = pts[finite_mask]
+    if cols is not None:
+        cols = cols[finite_mask]
+
+    # Filter elevated non-ground points within physical structure height range
+    rel_y = pts[:, 1] - ground_y
+    elev_mask = (rel_y >= min_height) & (rel_y <= max_height)
+
+    # RGB Green-Excess vegetation masking (ExG = 2G - R - B)
+    veg_filtered_count = 0
+    if suppress_veg and cols is not None and len(cols) == len(pts):
+        r = cols[:, 0].astype(np.int16)
+        g = cols[:, 1].astype(np.int16)
+        b = cols[:, 2].astype(np.int16)
+        exg = (2 * g) - r - b
+        is_veg = (exg > 35) & (g > 65) & (g > r + 10)
+        veg_filtered_count = int(np.count_nonzero(elev_mask & is_veg))
+        elev_mask = elev_mask & (~is_veg)
+
+    elev_pts = pts[elev_mask]
+    if len(elev_pts) < 25:
+        return {
+            "success": False,
+            "source": "rough_3d_ply",
+            "lines": [],
+            "planes": [],
+            "linePlanes": [],
+            "splatPoints": [],
+            "splatSummary": {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None},
+            "count": 0,
+            "buildingsDetected": 0,
+            "plyPointsUsed": total_ply_pts,
+            "stereoPairsCount": 0,
+            "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
+            "error": f"No elevated structures (>= {min_height:.1f}m AGL) found in Rough 3D Map ({total_ply_pts} points).",
+            "diagnostics": {
+                "source": "rough_3d_ply",
+                "plyPointsUsed": total_ply_pts,
+                "elevatedPoints": int(len(elev_pts)),
+                "vegFilteredCount": veg_filtered_count,
+                "buildingsDetected": 0,
+                "boundarySkippedCrossSite": boundary_skipped_cross_site
+            }
+        }
+
+    # Build 2.5D DSM height grid over elevated points
+    min_x = float(np.min(elev_pts[:, 0])) - cell_size * 2.0
+    max_x = float(np.max(elev_pts[:, 0])) + cell_size * 2.0
+    min_z = float(np.min(elev_pts[:, 2])) - cell_size * 2.0
+    max_z = float(np.max(elev_pts[:, 2])) + cell_size * 2.0
+
+    span_x = max(cell_size * 4.0, max_x - min_x)
+    span_z = max(cell_size * 4.0, max_z - min_z)
+    # Cap grid resolution to 1024x1024 for fast, deterministic execution
+    if max(span_x, span_z) / cell_size > 1024.0:
+        cell_size = max(span_x, span_z) / 1024.0
+
+    gw = int(math.ceil(span_x / cell_size)) + 1
+    gh = int(math.ceil(span_z / cell_size)) + 1
+
+    gx = np.clip(np.floor((elev_pts[:, 0] - min_x) / cell_size).astype(np.int32), 0, gw - 1)
+    gz = np.clip(np.floor((elev_pts[:, 2] - min_z) / cell_size).astype(np.int32), 0, gh - 1)
+
+    count_grid = np.zeros((gh, gw), dtype=np.int32)
+    height_grid = np.full((gh, gw), -1e9, dtype=np.float32)
+    np.add.at(count_grid, (gz, gx), 1)
+    np.maximum.at(height_grid, (gz, gx), elev_pts[:, 1])
+
+    mask_u8 = ((count_grid >= 1) & (height_grid >= ground_y + min_height)).astype(np.uint8) * 255
+
+    # Extract and regularize building footprint contours (90 deg orthogonal snapping, Issue #335)
+    contours_world = []
+    if HAS_OPENCV:
+        k_close = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        k_open = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        clean_mask = cv2.morphologyEx(mask_u8, cv2.MORPH_CLOSE, k_close, iterations=1)
+        clean_mask = cv2.morphologyEx(clean_mask, cv2.MORPH_OPEN, k_open, iterations=1)
+        cnts, _ = cv2.findContours(clean_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        min_area_px = min_blob_area_m2 / (cell_size * cell_size)
+        for cnt in cnts:
+            area_px = cv2.contourArea(cnt)
+            if area_px < min_area_px:
+                continue
+            poly_xz = _regularize_building_polygon(cnt, min_x, min_z, cell_size, poly_epsilon_m=poly_epsilon_m)
+            if len(poly_xz) >= 3:
+                contours_world.append((poly_xz, float(area_px) * cell_size * cell_size))
+    else:
+        # Pure-NumPy fallback: 2D convex hull of elevated points
+        hull = convex_hull_2d(elev_pts[:, [0, 2]])
+        if len(hull) >= 3:
+            contours_world.append((hull, 50.0))
+
+    # Pre-validate candidate buildings (boundary clipping + geometric planar roof test for autumn/winter trees)
+    candidates = []
+    clipped_by_boundary_count = 0
+    trees_rejected_planar = 0
+
+    for poly_xz, area_m2 in contours_world:
+        cx = sum(p[0] for p in poly_xz) / len(poly_xz)
+        cz = sum(p[1] for p in poly_xz) / len(poly_xz)
+        if boundary_poly and not point_in_polygon_xz(cx, cz, boundary_poly):
+            clipped_by_boundary_count += 1
+            continue
+
+        # Gather elevated points inside this building's XZ footprint
+        b_min_x = min(p[0] for p in poly_xz) - cell_size
+        b_max_x = max(p[0] for p in poly_xz) + cell_size
+        b_min_z = min(p[1] for p in poly_xz) - cell_size
+        b_max_z = max(p[1] for p in poly_xz) + cell_size
+        box_mask = (
+            (elev_pts[:, 0] >= b_min_x) & (elev_pts[:, 0] <= b_max_x) &
+            (elev_pts[:, 2] >= b_min_z) & (elev_pts[:, 2] <= b_max_z)
+        )
+        cand_pts = elev_pts[box_mask]
+        if len(cand_pts) < 25:
+            continue
+
+        blob_pts = np.array(
+            [p for p in cand_pts if point_in_polygon_xz(float(p[0]), float(p[2]), poly_xz)],
+            dtype=np.float64
+        )
+        if len(blob_pts) < 25:
+            blob_pts = cand_pts.astype(np.float64)
+
+        y_vals = blob_pts[:, 1]
+        y_p25 = float(np.percentile(y_vals, 25))
+        y_p50 = float(np.percentile(y_vals, 50))
+        y_p95 = float(np.percentile(y_vals, 95))
+
+        eave_y = (ground_y + eave_prior) if eave_prior is not None else max(ground_y + min_height, min(y_p50, y_p25 + 1.2))
+        max_blob_y = (eave_y + roof_prior) if roof_prior is not None else y_p95
+
+        # Fit roof planes and verify geometric planarity (rejects bumpy autumn/bare tree canopies)
+        roof_pts = blob_pts[blob_pts[:, 1] >= max(ground_y + min_height, eave_y - 0.5)]
+        roof_planes = []
+        planar_ratio = 1.0
+        if len(roof_pts) >= 40:
+            sample_roof = roof_pts
+            if len(sample_roof) > 3500:
+                step = max(1, len(sample_roof) // 3500)
+                sample_roof = sample_roof[::step]
+            rng_state = np.random.get_state()
+            np.random.seed(42)
+            try:
+                fitted = fit_planes_ransac(sample_roof, dist_threshold=0.25, min_inliers=max(20, len(sample_roof) // 20), max_planes=5)
+            finally:
+                np.random.set_state(rng_state)
+
+            roof_planes = [pl for pl in fitted if pl.get("normal", [0, 0, 0])[1] >= 0.35]
+            top2_inliers = sum(pl.get("inlierCount", 0) for pl in roof_planes[:2])
+            planar_ratio = float(top2_inliers) / float(max(1, len(sample_roof)))
+            if suppress_veg and len(sample_roof) >= 50 and planar_ratio < min_planar_ratio:
+                trees_rejected_planar += 1
+                continue
+
+        contains_focal = point_in_polygon_xz(focal_x, focal_z, poly_xz)
+        focal_dist = 0.0 if contains_focal else math.hypot(cx - focal_x, cz - focal_z)
+        candidates.append({
+            "poly_xz": poly_xz,
+            "area_m2": area_m2,
+            "cx": cx,
+            "cz": cz,
+            "focal_dist": focal_dist,
+            "eave_y": eave_y,
+            "max_blob_y": max_blob_y,
+            "roof_planes": roof_planes,
+            "planar_ratio": round(planar_ratio, 3)
+        })
+
+    # Sort by proximity to focal target (default scene center (0, 0)), breaking ties by larger footprint
+    candidates.sort(key=lambda c: (round(c["focal_dist"], 2), -c["area_m2"]))
+    total_valid_candidates = len(candidates)
+    selected_buildings = candidates[:max(1, max_buildings)]
+
+    raw_lines = []
+    line_planes_raw = []
+    all_planes = []
+    buildings_detected = 0
+
+    for bldg in selected_buildings:
+        poly_xz = bldg["poly_xz"]
+        eave_y = bldg["eave_y"]
+        max_blob_y = bldg["max_blob_y"]
+        roof_planes = bldg["roof_planes"]
+        buildings_detected += 1
+
+        n_v = len(poly_xz)
+        for i in range(n_v):
+            x1, z1 = poly_xz[i]
+            x2, z2 = poly_xz[(i + 1) % n_v]
+            seg_horiz = math.hypot(x2 - x1, z2 - z1)
+            if seg_horiz < 0.5:
+                continue
+            # 1. Ground footprint edge
+            raw_lines.append([
+                round(x1, 3), round(ground_y, 3), round(z1, 3),
+                round(x2, 3), round(ground_y, 3), round(z2, 3)
+            ])
+            line_planes_raw.append([])
+            # 2. Eave perimeter edge
+            raw_lines.append([
+                round(x1, 3), round(eave_y, 3), round(z1, 3),
+                round(x2, 3), round(eave_y, 3), round(z2, 3)
+            ])
+            line_planes_raw.append([])
+            # 3. Vertical corner column
+            if (eave_y - ground_y) >= 0.8:
+                raw_lines.append([
+                    round(x1, 3), round(ground_y, 3), round(z1, 3),
+                    round(x1, 3), round(eave_y, 3), round(z1, 3)
+                ])
+                line_planes_raw.append([])
+
+        # 4. Roof plane intersections (ridges, hips, valleys) clipped strictly to footprint
+        for pl in roof_planes:
+            pl["id"] = f"P{len(all_planes)}"
+            all_planes.append(pl)
+
+        for pi in range(len(roof_planes)):
+            for pj in range(pi + 1, len(roof_planes)):
+                plA, plB = roof_planes[pi], roof_planes[pj]
+                # Only intersect planes that meet at a meaningful roof angle (>= 12 deg)
+                dot_n = abs(float(np.dot(plA["normal"], plB["normal"])))
+                if dot_n > 0.978:
+                    continue
+                inter = intersect_two_planes(plA, plB, span_limit=45.0)
+                if not inter:
+                    continue
+                clipped = _clip_segment_to_polygon_xz(
+                    inter[0:3], inter[3:6], poly_xz,
+                    min_y=ground_y + min_height * 0.7,
+                    max_y=max_blob_y + 1.2
+                )
+                if clipped:
+                    raw_lines.append(clipped)
+                    line_planes_raw.append([plA["id"], plB["id"]])
+
+    # Deduplicate segments
+    deduped = []
+    deduped_planes = []
+    tol_sq = 0.25 * 0.25
+    for idx_l, l in enumerate(raw_lines):
+        x1, y1, z1, x2, y2, z2 = l
+        assigned = line_planes_raw[idx_l] if idx_l < len(line_planes_raw) else []
+        is_dup = False
+        for ex_idx, ex in enumerate(deduped):
+            ex1, ey1, ez1, ex2, ey2, ez2 = ex
+            if ((x1 - ex1)**2 + (y1 - ey1)**2 + (z1 - ez1)**2 < tol_sq and
+                (x2 - ex2)**2 + (y2 - ey2)**2 + (z2 - ez2)**2 < tol_sq):
+                is_dup = True
+                for pid in assigned:
+                    if pid not in deduped_planes[ex_idx]:
+                        deduped_planes[ex_idx].append(pid)
+                break
+            if ((x1 - ex2)**2 + (y1 - ey2)**2 + (z1 - ez2)**2 < tol_sq and
+                (x2 - ex1)**2 + (y2 - ey1)**2 + (z2 - ez1)**2 < tol_sq):
+                is_dup = True
+                for pid in assigned:
+                    if pid not in deduped_planes[ex_idx]:
+                        deduped_planes[ex_idx].append(pid)
+                break
+        if not is_dup:
+            deduped.append(l)
+            deduped_planes.append(list(assigned))
+
+    return {
+        "success": len(deduped) > 0,
+        "source": "rough_3d_ply",
+        "lines": deduped,
+        "planes": all_planes,
+        "linePlanes": deduped_planes,
+        "splatPoints": [],
+        "splatSummary": {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None},
+        "count": len(deduped),
+        "buildingsDetected": buildings_detected,
+        "plyPointsUsed": total_ply_pts,
+        "stereoPairsCount": 0,
+        "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
+        "error": None if len(deduped) > 0 else "No elevated building structures detected in Rough 3D Map (.ply).",
+        "diagnostics": {
+            "source": "rough_3d_ply",
+            "plyPointsUsed": total_ply_pts,
+            "elevatedPoints": int(len(elev_pts)),
+            "vegFilteredCount": veg_filtered_count,
+            "treesRejectedPlanar": trees_rejected_planar,
+            "buildingsDetected": buildings_detected,
+            "totalCandidateBuildings": total_valid_candidates,
+            "focalOnly": focal_only,
+            "dsmCellSizeM": round(cell_size, 3),
             "clippedByBoundaryCount": clipped_by_boundary_count,
             "boundarySkippedCrossSite": boundary_skipped_cross_site
         }
@@ -1723,115 +2688,145 @@ def main():
         except Exception:
             pass
 
+    # Priority 1: Direct 3D-Map-Anchored Wireframe Extraction from Rough 3D Preview (.ply) (Issue #334)
+    # Bypass PLY shortcut when caller explicitly requests MVS or Splat Cloud triangulation (Issue #338)
+    depth_ply_path = input_payload.get("depthPlyPath") or input_payload.get("plyPath")
+    force_mvs_only = bool(options.get("forceMvsOnly", False))
+    splat_only = bool(options.get("splatOnly", False))
+    if depth_ply_path and not force_mvs_only and not splat_only and os.path.isfile(depth_ply_path):
+        ply_res = extract_wireframe_from_ply(depth_ply_path, options=options, origin=origin)
+        if ply_res.get("success") and len(ply_res.get("lines") or []) > 0:
+            json_str = json.dumps(ply_res, indent=2)
+            if args.output:
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(json_str)
+            else:
+                print(json_str)
+            return
+
     # Batch support: if photos array is provided in payload
-    photos = input_payload.get("photos", [])
-    if photos and isinstance(photos, list):
-        if not origin:
-            # Derive origin from homePoint or photo 0
-            first_p = photos[0]
-            first_telem = first_p.get("telemetry", first_p)
-            first_act = first_telem.get("actual", {}) if isinstance(first_telem.get("actual"), dict) else {}
-            flat = first_telem.get("lat") or first_act.get("lat")
-            flon = first_telem.get("lon") or first_act.get("lon")
-            if flat is not None and flon is not None:
-                origin = {"lat": float(flat), "lon": float(flon)}
-
-        all_lines = []
-        per_photo_lines = dict(input_payload.get("perPhotoLines") or {})
-        total_raw = 0
-        for photo in photos:
-            p_path = photo.get("filePath") or photo.get("rawPath") or photo.get("path")
-            p_data = photo.get("imageData")
-            p_telem = photo.get("telemetry", photo)
-            p_fname = photo.get("filename") or (os.path.basename(p_path) if p_path else None)
-            p_id = photo.get("photoId") or photo.get("id")
-            p_key = p_fname or p_id or "unknown"
-            if (p_fname and p_fname in per_photo_lines and per_photo_lines[p_fname]) or (p_id and p_id in per_photo_lines and per_photo_lines[p_id]):
-                continue
-            if photo.get("lines2D"):
-                l2d = photo["lines2D"]
-                if p_fname:
-                    per_photo_lines[p_fname] = l2d
-                if p_id:
-                    per_photo_lines[p_id] = l2d
-                continue
-            res = extract_wireframe_from_image(p_path, telemetry=p_telem, options=options, origin=origin, image_data=p_data)
-            if res.get("success"):
-                all_lines.extend(res.get("lines", []))
-                total_raw += res.get("totalRawLines", 0)
-                extracted_2d = res.get("lines2D", [])
-                if p_fname:
-                    per_photo_lines[p_fname] = extracted_2d
-                if p_id:
-                    per_photo_lines[p_id] = extracted_2d
-
-        # Priority 1: Unproject authentic detected architectural lines from photos
-        authentic_res = unproject_authentic_architectural_lines(photos, per_photo_lines, origin=origin, options=options)
-        planes_out = []
-        line_planes_out = []
-        stereo_pairs_count = 0
-        pose_refinements_out = {}
-        pair_overlap_out = []
-        avg_visual_overlap_out = None
-        opencv_ver = cv2.__version__ if HAS_OPENCV else None
-        err_out = None
-        diag_out = None
-        if isinstance(authentic_res, dict):
-            authentic_lines = authentic_res.get("lines", [])
-            planes_out = authentic_res.get("planes", [])
-            line_planes_out = authentic_res.get("linePlanes", [])
-            stereo_pairs_count = authentic_res.get("stereoPairsCount", 0)
-            pose_refinements_out = authentic_res.get("poseRefinements", {})
-            pair_overlap_out = authentic_res.get("pairOverlapMetrics", [])
-            avg_visual_overlap_out = authentic_res.get("avgVisualOverlapPct")
-            opencv_ver = authentic_res.get("opencvVersion", opencv_ver)
-            err_out = authentic_res.get("error")
-            diag_out = authentic_res.get("diagnostics")
-        elif isinstance(authentic_res, list):
-            authentic_lines = authentic_res
+    photos = input_payload.get("photos")
+    if isinstance(photos, list):
+        if len(photos) == 0:
+            out_data = {
+                "success": False,
+                "lines": [],
+                "planes": [],
+                "linePlanes": [],
+                "splatPoints": [],
+                "splatSummary": {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None},
+                "count": 0,
+                "splatCount": 0,
+                "stereoPairsCount": 0,
+                "opencvVersion": cv2.__version__ if HAS_OPENCV else None,
+                "error": "No photos were supplied for 3D wireframe extraction (run on a flown mission with ingested photos).",
+                "diagnostics": {
+                    "totalInputPhotos": 0,
+                    "validPitchPhotos": 0,
+                    "rejectedPitchCount": 0,
+                    "zeroLines2dCount": 0,
+                    "stereoPairsCount": 0
+                }
+            }
         else:
-            authentic_lines = []
+            if not origin:
+                # Derive origin from homePoint or photo 0
+                first_p = photos[0]
+                first_telem = first_p.get("telemetry", first_p)
+                first_act = first_telem.get("actual", {}) if isinstance(first_telem.get("actual"), dict) else {}
+                flat = first_telem.get("lat") or first_act.get("lat")
+                flon = first_telem.get("lon") or first_act.get("lon")
+                if flat is not None and flon is not None:
+                    origin = {"lat": float(flat), "lon": float(flon)}
 
-        if authentic_lines and len(authentic_lines) >= 4:
-            final_3d_lines = authentic_lines
-            is_success = True
-        elif all_lines and len(all_lines) >= 4:
-            # Fall back to single-image architectural edge extrusions if MVS stereo graph had sparse baseline pairs
-            deduped_fallback = []
-            tol_sq_fb = 0.4 * 0.4
-            for l in all_lines:
-                dup = False
-                for ex in deduped_fallback:
-                    d11 = (l[0]-ex[0])**2 + (l[1]-ex[1])**2 + (l[2]-ex[2])**2
-                    d22 = (l[3]-ex[3])**2 + (l[4]-ex[4])**2 + (l[5]-ex[5])**2
-                    if d11 < tol_sq_fb and d22 < tol_sq_fb:
-                        dup = True
-                        break
-                if not dup:
-                    deduped_fallback.append(l)
-            final_3d_lines = deduped_fallback
-            is_success = len(final_3d_lines) > 0
-        else:
-            final_3d_lines = authentic_lines
-            is_success = len(authentic_lines) > 0
+            per_photo_lines = dict(input_payload.get("perPhotoLines") or {})
+            total_raw = 0
+            if not splat_only:
+                for photo in photos:
+                    p_path = photo.get("filePath") or photo.get("rawPath") or photo.get("path")
+                    p_data = photo.get("imageData")
+                    p_telem = photo.get("telemetry", photo)
+                    p_fname = photo.get("filename") or (os.path.basename(p_path) if p_path else None)
+                    p_id = photo.get("photoId") or photo.get("id")
+                    if (p_fname and p_fname in per_photo_lines and per_photo_lines[p_fname]) or (p_id and p_id in per_photo_lines and per_photo_lines[p_id]):
+                        continue
+                    if photo.get("lines2D"):
+                        l2d = photo["lines2D"]
+                        if p_fname:
+                            per_photo_lines[p_fname] = l2d
+                        if p_id:
+                            per_photo_lines[p_id] = l2d
+                        continue
+                    res = extract_wireframe_from_image(p_path, telemetry=p_telem, options=options, origin=origin, image_data=p_data)
+                    if res.get("success"):
+                        total_raw += res.get("totalRawLines", 0)
+                        extracted_2d = res.get("lines2D", [])
+                        if p_fname:
+                            per_photo_lines[p_fname] = extracted_2d
+                        if p_id:
+                            per_photo_lines[p_id] = extracted_2d
 
-        out_data = {
-            "success": is_success,
-            "lines": final_3d_lines,
-            "planes": planes_out,
-            "linePlanes": line_planes_out,
-            "perPhotoLines": per_photo_lines,
-            "poseRefinements": pose_refinements_out,
-            "pairOverlapMetrics": pair_overlap_out,
-            "avgVisualOverlapPct": avg_visual_overlap_out,
-            "count": len(final_3d_lines),
-            "stereoPairsCount": stereo_pairs_count,
-            "opencvVersion": opencv_ver,
-            "totalRawLines": total_raw,
-            "totalPhotosProcessed": len(photos),
-            "error": None if is_success else (err_out or "Insufficient authentic architectural lines detected in downward survey imagery"),
-            "diagnostics": diag_out
-        }
+            # Authentic Multi-View Stereo triangulation (wireframe lines + RGB splat points)
+            authentic_res = unproject_authentic_architectural_lines(photos, per_photo_lines, origin=origin, options=options)
+            planes_out = []
+            line_planes_out = []
+            splat_points_out = []
+            splat_summary_out = {"count": 0, "rawCount": 0, "pairsTriangulated": 0, "avgReprojErrPx": None}
+            stereo_pairs_count = 0
+            pose_refinements_out = {}
+            pair_overlap_out = []
+            avg_visual_overlap_out = None
+            opencv_ver = cv2.__version__ if HAS_OPENCV else None
+            err_out = None
+            diag_out = None
+            if isinstance(authentic_res, dict):
+                authentic_lines = authentic_res.get("lines", [])
+                planes_out = authentic_res.get("planes", [])
+                line_planes_out = authentic_res.get("linePlanes", [])
+                splat_points_out = authentic_res.get("splatPoints", [])
+                splat_summary_out = authentic_res.get("splatSummary", splat_summary_out)
+                stereo_pairs_count = authentic_res.get("stereoPairsCount", 0)
+                pose_refinements_out = authentic_res.get("poseRefinements", {})
+                pair_overlap_out = authentic_res.get("pairOverlapMetrics", [])
+                avg_visual_overlap_out = authentic_res.get("avgVisualOverlapPct")
+                opencv_ver = authentic_res.get("opencvVersion", opencv_ver)
+                err_out = authentic_res.get("error")
+                diag_out = authentic_res.get("diagnostics")
+            elif isinstance(authentic_res, list):
+                authentic_lines = authentic_res
+            else:
+                authentic_lines = []
+
+            final_3d_lines = authentic_lines
+            is_success = (len(splat_points_out) > 0) if splat_only else (len(final_3d_lines) > 0 or len(splat_points_out) > 0)
+            out_source = "opencv_mvs_splat" if splat_only else "mvs_fallback"
+            default_err = (
+                "No OpenCV 3D RGB splat points could be triangulated from overlapping survey photos."
+                if splat_only
+                else "Insufficient authentic architectural lines or splat points detected in downward survey imagery"
+            )
+
+            out_data = {
+                "success": is_success,
+                "source": out_source,
+                "lines": final_3d_lines,
+                "planes": planes_out,
+                "linePlanes": line_planes_out,
+                "splatPoints": splat_points_out,
+                "splatSummary": splat_summary_out,
+                "perPhotoLines": per_photo_lines,
+                "poseRefinements": pose_refinements_out,
+                "pairOverlapMetrics": pair_overlap_out,
+                "avgVisualOverlapPct": avg_visual_overlap_out,
+                "count": len(final_3d_lines),
+                "splatCount": len(splat_points_out),
+                "stereoPairsCount": stereo_pairs_count,
+                "opencvVersion": opencv_ver,
+                "totalRawLines": total_raw,
+                "totalPhotosProcessed": len(photos),
+                "error": None if is_success else (err_out or default_err),
+                "diagnostics": diag_out
+            }
     else:
         out_data = extract_wireframe_from_image(image_path, telemetry=telemetry, options=options, origin=origin, image_data=image_data)
 

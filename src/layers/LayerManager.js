@@ -287,19 +287,19 @@ function createDefaultLayer(id, name, colorIndex = 0, pattern = 'double', center
   return layer;
 }
 
-let flightLayers = [createDefaultLayer('layer-1', 'Layer 1: 3D Double Grid', 0, 'double')];
-let activeLayerId = flightLayers[0].id;
+MissionStore.state.flightLayers = [createDefaultLayer('layer-1', 'Layer 1: 3D Double Grid', 0, 'double')];
+MissionStore.state.activeLayerId = MissionStore.state.flightLayers[0].id;
 
 function getActiveLayer() {
   const found = flightLayers.find(l => l.id === activeLayerId);
   if (found) return found;
   if (flightLayers.length > 0) {
-    activeLayerId = flightLayers[0].id;
+    MissionStore.state.activeLayerId = flightLayers[0].id;
     return flightLayers[0];
   }
   const fallback = createDefaultLayer('layer-1', 'Layer 1: 3D Double Grid', 0, 'double');
   flightLayers.push(fallback);
-  activeLayerId = fallback.id;
+  MissionStore.state.activeLayerId = fallback.id;
   return fallback;
 }
 
@@ -1170,10 +1170,10 @@ function saveActiveLayerFromUi(targetLayer) {
   }
 
   if (globalDetourModeEl && globalDetourModeEl.value) {
-    globalExclusionDetourMode = globalDetourModeEl.value;
+    MissionStore.state.globalExclusionDetourMode = globalDetourModeEl.value;
   }
   if (globalClearanceEl) {
-    globalExclusionClearanceBuffer = parseFloat(globalClearanceEl.value) || 5;
+    MissionStore.state.globalExclusionClearanceBuffer = parseFloat(globalClearanceEl.value) || 5;
   }
   if (typeof updateLayerHierarchyBadge === 'function') {
     updateLayerHierarchyBadge();
@@ -1709,12 +1709,12 @@ function setActiveLayer(layerId) {
   saveActiveLayerFromUi();
   const found = flightLayers.find(l => l.id === layerId);
   if (found) {
-    activeLayerId = layerId;
+    MissionStore.state.activeLayerId = layerId;
     if (found.pattern === 'road-following') {
       if (!found.roadWaypoints) found.roadWaypoints = [];
-      roadWaypoints = found.roadWaypoints;
+      MissionStore.state.roadWaypoints = found.roadWaypoints;
     } else {
-      roadWaypoints = [];
+      MissionStore.state.roadWaypoints = [];
     }
     syncUiWithActiveLayer();
 
@@ -1764,24 +1764,24 @@ function addFlightLayer(pattern = 'double') {
   // Automatically create dedicated POI for this new layer (suppress duplicate undo snapshot)
   if (initCenterLat !== null && initCenterLon !== null) {
     const prevRestoring = (typeof isRestoringUndoState !== 'undefined') ? isRestoringUndoState : false;
-    if (typeof isRestoringUndoState !== 'undefined') isRestoringUndoState = true;
+    if (typeof isRestoringUndoState !== 'undefined') MissionStore.state.isRestoringUndoState = true;
     try {
       const layerPoi = addPoi(initCenterLat, initCenterLon, `Layer ${newIndex + 1} Target`);
       if (layerPoi) {
         newLayer.targetPoiId = layerPoi.id;
       }
     } finally {
-      if (typeof isRestoringUndoState !== 'undefined') isRestoringUndoState = prevRestoring;
+      if (typeof isRestoringUndoState !== 'undefined') MissionStore.state.isRestoringUndoState = prevRestoring;
     }
   }
 
   flightLayers.push(newLayer);
-  activeLayerId = newLayer.id;
+  MissionStore.state.activeLayerId = newLayer.id;
   if (pattern === 'road-following') {
     if (!newLayer.roadWaypoints) newLayer.roadWaypoints = [];
-    roadWaypoints = newLayer.roadWaypoints;
+    MissionStore.state.roadWaypoints = newLayer.roadWaypoints;
   } else {
-    roadWaypoints = [];
+    MissionStore.state.roadWaypoints = [];
   }
   syncUiWithActiveLayer();
   if (typeof updateGrid === 'function') updateGrid();
@@ -1804,7 +1804,7 @@ function duplicateFlightLayer(layerId) {
   clone.color = colorObj.hex;
   clone.colorName = colorObj.name;
   flightLayers.splice(idx + 1, 0, clone);
-  activeLayerId = clone.id;
+  MissionStore.state.activeLayerId = clone.id;
   syncUiWithActiveLayer();
   if (typeof updateGrid === 'function') updateGrid();
   renderLayersList();
@@ -1827,9 +1827,9 @@ function deleteFlightLayer(layerId) {
     single.waypoints = [];
     single.photos = [];
     single.enabled = false;
-    generatedWaypoints = [];
-    generatedPhotos = [];
-    roadWaypoints = [];
+    MissionStore.state.generatedWaypoints = [];
+    MissionStore.state.generatedPhotos = [];
+    MissionStore.state.roadWaypoints = [];
   } else {
     const deleted = flightLayers.splice(idx, 1)[0];
     if (deleted) {
@@ -1840,7 +1840,7 @@ function deleteFlightLayer(layerId) {
       deleted.roadWaypoints = [];
     }
     if (activeLayerId === layerId) {
-      activeLayerId = flightLayers[Math.max(0, idx - 1)].id;
+      MissionStore.state.activeLayerId = flightLayers[Math.max(0, idx - 1)].id;
       syncUiWithActiveLayer();
     }
   }
@@ -2889,7 +2889,7 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
           { lat: p3.lat, lon: p3.lon, x: 60, y: 45 }
         ];
         layer.corridorCenterline = effectiveCenterline;
-        if (layer.id === activeLayerId) corridorCenterline = effectiveCenterline;
+        if (layer.id === activeLayerId) MissionStore.state.corridorCenterline = effectiveCenterline;
       } else {
         // Keep existing centerline nodes in sync with layer center using local offsets (v1.193.1 - Issue #169)
         effectiveCenterline.forEach(node => {
@@ -2907,7 +2907,7 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
         });
         layer.corridorCenterline = effectiveCenterline;
         if (layer.id === activeLayerId && typeof corridorCenterline !== 'undefined') {
-          corridorCenterline = effectiveCenterline;
+          MissionStore.state.corridorCenterline = effectiveCenterline;
         }
       }
       gridData = generateCorridorCoordinates(layer, effectiveCenterline, sPhoto, altitude, defaultGimbalPitch, speed, centerLat, centerLon);
@@ -3238,6 +3238,175 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
   return result;
 }
 
+function ensurePreCaptureGimbalSetupWaypoint(waypoints, flightLayersList, activeExclusionZones, centerLat, centerLon) {
+  if (!Array.isArray(waypoints) || waypoints.length === 0) return waypoints;
+  const wp0 = waypoints[0];
+  if (!wp0 || wp0.lat === undefined || wp0.lon === undefined || isNaN(wp0.lat) || isNaN(wp0.lon)) {
+    return waypoints;
+  }
+
+  // Skip if WP 0 is already a non-photo setup, turnaround, transition, detour, light-art, hyperlapse, or single-node photo-sphere action group
+  if (wp0.skipPhoto || wp0.isTurnaroundPoint || wp0.isTransition || wp0.isDetour ||
+      wp0.isPreCaptureSetup || wp0.isLightArtPoint || wp0.isHyperlapse || wp0.isPhotoSphereActionGroup) {
+    return waypoints;
+  }
+
+  const layers = Array.isArray(flightLayersList) ? flightLayersList : [];
+  const wpLayer = wp0.layerId ? layers.find(l => l.id === wp0.layerId) : (layers.length === 1 ? layers[0] : null);
+  const pattern = wp0.layerPattern || wp0.gridType || (wpLayer && wpLayer.pattern) || '';
+  if (pattern === 'light-art' || pattern === 'hyperlapse' || pattern === 'freeform') {
+    return waypoints;
+  }
+
+  // Resolve effective capture mode (3-tier: wp -> layer -> global DOM -> 'stopAndShoot')
+  const globalCaptureEl = typeof document !== 'undefined' ? document.getElementById('capture-mode') : null;
+  const globalCaptureMode = (globalCaptureEl && globalCaptureEl.value) ? globalCaptureEl.value : 'stopAndShoot';
+  const effectiveCaptureMode = (wp0.captureMode && wp0.captureMode !== 'inherit')
+    ? wp0.captureMode
+    : ((wp0.layerCaptureMode && wp0.layerCaptureMode !== 'inherit')
+      ? wp0.layerCaptureMode
+      : ((wpLayer && wpLayer.captureMode && wpLayer.captureMode !== 'inherit')
+        ? wpLayer.captureMode
+        : globalCaptureMode));
+
+  const isPhotoSphere = Boolean(wp0.isPhotoSphere || wp0.isPhotoSpherePoint || pattern === 'photo-sphere');
+  if (effectiveCaptureMode !== 'stopAndShoot' && !isPhotoSphere) {
+    return waypoints;
+  }
+
+  // Respect autoSettlingEnabled (3-tier: wp -> layer -> true)
+  const autoSettlingEnabled = (wp0.autoSettlingEnabled !== undefined)
+    ? (wp0.autoSettlingEnabled !== false)
+    : ((wpLayer && wpLayer.autoSettlingEnabled !== undefined) ? (wpLayer.autoSettlingEnabled !== false) : true);
+  if (!autoSettlingEnabled) {
+    return waypoints;
+  }
+
+  // Resolve effective gimbal pitch for WP 0
+  const globalPitchEl = typeof document !== 'undefined' ? document.getElementById('gimbal-pitch') : null;
+  const globalPitch = (globalPitchEl && globalPitchEl.value !== '' && !isNaN(parseFloat(globalPitchEl.value)))
+    ? parseFloat(globalPitchEl.value)
+    : -60;
+  const rawPitch = (wp0.pitch !== undefined && wp0.pitch !== null && wp0.pitch !== 'inherit')
+    ? wp0.pitch
+    : ((wp0.gimbalPitch !== undefined && wp0.gimbalPitch !== null && wp0.gimbalPitch !== 'inherit')
+      ? wp0.gimbalPitch
+      : ((wp0.layerGimbalPitch !== undefined && wp0.layerGimbalPitch !== null && wp0.layerGimbalPitch !== 'inherit')
+        ? wp0.layerGimbalPitch
+        : ((wpLayer && wpLayer.gimbalPitch !== undefined && wpLayer.gimbalPitch !== null && wpLayer.gimbalPitch !== 'inherit')
+          ? wpLayer.gimbalPitch
+          : globalPitch)));
+
+  let effectivePitch;
+  if (rawPitch === 'auto' || (typeof rawPitch === 'string' && rawPitch.toLowerCase() === 'auto')) {
+    const wp0AltForPitch = (wp0.alt !== undefined && wp0.alt !== null && !isNaN(Number(wp0.alt)))
+      ? Number(wp0.alt)
+      : ((wpLayer && wpLayer.altitude !== undefined) ? Number(wpLayer.altitude) : 50);
+    const targetPoi = (typeof getTargetPoiCoordinates === 'function') ? getTargetPoiCoordinates(wp0, wpLayer) : null;
+    effectivePitch = (typeof calculate3DPoiPitch === 'function')
+      ? calculate3DPoiPitch(wp0, targetPoi, wp0AltForPitch)
+      : -45;
+  } else if (typeof parseGimbalPitch === 'function') {
+    effectivePitch = parseGimbalPitch(rawPitch, -60);
+  } else {
+    const parsed = parseFloat(rawPitch);
+    effectivePitch = isNaN(parsed) ? -60 : parsed;
+  }
+
+  // Only inject when initial gimbal pitch must slew away from takeoff horizon (0.0°)
+  if (Math.abs(effectivePitch) < 5.0) {
+    return waypoints;
+  }
+
+  const wp0Alt = (wp0.alt !== undefined && wp0.alt !== null && !isNaN(Number(wp0.alt)))
+    ? Number(wp0.alt)
+    : ((wpLayer && wpLayer.altitude !== undefined && !isNaN(Number(wpLayer.altitude))) ? Number(wpLayer.altitude) : 30);
+
+  // Determine 1.5m horizontal setback bearing pointing AWAY from facade / target structure
+  let setbackBearingDeg = 180;
+  const isVerticalFacade = (pattern === 'vertical-facade' || wp0.isVerticalFacade);
+  if (isVerticalFacade && wpLayer && wpLayer.facadeHeadingMode === 'flightPath') {
+    const rot = (wpLayer.gridRotation !== undefined && !isNaN(Number(wpLayer.gridRotation))) ? Number(wpLayer.gridRotation) : 0;
+    setbackBearingDeg = ((rot + 180) % 360 + 360) % 360;
+  } else if (wp0.heading !== undefined && wp0.heading !== null && !isNaN(Number(wp0.heading))) {
+    setbackBearingDeg = ((Number(wp0.heading) + 180) % 360 + 360) % 360;
+  } else if (waypoints.length > 1 && waypoints[1] && waypoints[1].lat !== undefined && waypoints[1].lon !== undefined) {
+    // Opposite of wp0 -> wp1 approach vector
+    const p1 = geodeticToLocal(waypoints[1].lat, waypoints[1].lon, wp0.lat, wp0.lon);
+    if (Math.hypot(p1.x, p1.y) > 0.01) {
+      const fwdBearing = (Math.atan2(p1.x, p1.y) * 180) / Math.PI;
+      setbackBearingDeg = ((fwdBearing + 180) % 360 + 360) % 360;
+    }
+  }
+
+  const setbackDistM = 1.5;
+  const bearingRad = (setbackBearingDeg * Math.PI) / 180;
+  const offsetEast = setbackDistM * Math.sin(bearingRad);
+  const offsetNorth = setbackDistM * Math.cos(bearingRad);
+  const candidateGeo = localToGeodetic(offsetEast, offsetNorth, wp0.lat, wp0.lon);
+
+  let setupLat = candidateGeo.lat;
+  let setupLon = candidateGeo.lon;
+  let setupAlt = wp0Alt;
+  let usedVerticalFallback = false;
+
+  // If horizontal setback falls inside an active exclusion zone, fall back to +1.5m vertical above WP 0
+  const zones = Array.isArray(activeExclusionZones) ? activeExclusionZones : [];
+  if (zones.length > 0 && typeof isPointInExclusionZone === 'function') {
+    const candidatePt = { lat: setupLat, lon: setupLon, alt: setupAlt };
+    const blocked = zones.some(z => z && z.enabled !== false && isPointInExclusionZone(candidatePt, z, centerLat, centerLon));
+    if (blocked) {
+      setupLat = wp0.lat;
+      setupLon = wp0.lon;
+      setupAlt = Math.round((wp0Alt + 1.5) * 10) / 10;
+      usedVerticalFallback = true;
+    }
+  }
+
+  const setupHoverTime = Math.abs(effectivePitch) >= 65.0 ? 3 : 2;
+  const setupWp = {
+    lat: setupLat,
+    lon: setupLon,
+    alt: setupAlt,
+    pitch: effectivePitch,
+    heading: wp0.heading,
+    headingMode: wp0.headingMode,
+    speed: wp0.speed,
+    layerSpeed: wp0.layerSpeed,
+    layerAltitude: wp0.layerAltitude,
+    layerGimbalPitch: wp0.layerGimbalPitch,
+    layerCaptureMode: wp0.layerCaptureMode,
+    layerPathMode: wp0.layerPathMode,
+    layerHeadingMode: wp0.layerHeadingMode,
+    hoverTime: setupHoverTime,
+    turnMode: 'stop',
+    cameraAction: 'none',
+    zoom: wp0.zoom,
+    skipPhoto: true,
+    isPreCaptureSetup: true,
+    isPreCaptureVerticalFallback: usedVerticalFallback,
+    isLayerStart: false,
+    isRingStart: true,
+    isVerticalFacade: Boolean(wp0.isVerticalFacade),
+    isMultiOrbit: Boolean(wp0.isMultiOrbit),
+    isPhotoSphere: Boolean(wp0.isPhotoSphere),
+    isContinuousHelix: Boolean(wp0.isContinuousHelix),
+    isStarPass: Boolean(wp0.isStarPass),
+    isDomeShell: Boolean(wp0.isDomeShell),
+    isPerimeterOrbit: Boolean(wp0.isPerimeterOrbit),
+    isTowerPoint: Boolean(wp0.isTowerPoint),
+    gridType: wp0.gridType,
+    layerPattern: wp0.layerPattern,
+    layerId: wp0.layerId,
+    layerName: wp0.layerName || (wpLayer ? wpLayer.name : 'Setup'),
+    layerColor: wp0.layerColor || (wpLayer ? wpLayer.color : '#38bdf8'),
+    targetPoiId: wp0.targetPoiId || null,
+    autoSettlingEnabled: false
+  };
+
+  return [setupWp, ...waypoints];
+}
+
 function compileMultiLayerMission(centerLat, centerLon) {
   if (importedWaypoints) {
     return {
@@ -3293,7 +3462,8 @@ function compileMultiLayerMission(centerLat, centerLon) {
     currentPhotos.forEach(pt => allPhotos.push(pt));
   }
 
-  const finalRoutedWps = routeWaypointsAroundExclusionZones(allWaypoints, activeExclusionZones, centerLat, centerLon);
+  const routedWps = routeWaypointsAroundExclusionZones(allWaypoints, activeExclusionZones, centerLat, centerLon);
+  const finalRoutedWps = ensurePreCaptureGimbalSetupWaypoint(routedWps, flightLayersOnly, activeExclusionZones, centerLat, centerLon);
 
   // Re-project all waypoints and photos relative to the primary mission origin (centerLat, centerLon)
   // so that in 3D preview and export, distinct layer positions are correctly positioned in spatial coordinates
@@ -3754,6 +3924,7 @@ if (typeof window !== 'undefined') {
   window.getEffectiveLayerTargetAgl = getEffectiveLayerTargetAgl;
   window.refreshLayerElevationsAsync = refreshLayerElevationsAsync;
   window.updateInheritOptionLabels = updateInheritOptionLabels;
+  window.ensurePreCaptureGimbalSetupWaypoint = ensurePreCaptureGimbalSetupWaypoint;
 }
 if (typeof global !== 'undefined') {
   global.getEffectiveLayerTerrainSource = getEffectiveLayerTerrainSource;
@@ -3762,6 +3933,7 @@ if (typeof global !== 'undefined') {
   global.getEffectiveLayerTargetAgl = getEffectiveLayerTargetAgl;
   global.refreshLayerElevationsAsync = refreshLayerElevationsAsync;
   global.updateInheritOptionLabels = updateInheritOptionLabels;
+  global.ensurePreCaptureGimbalSetupWaypoint = ensurePreCaptureGimbalSetupWaypoint;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -3776,6 +3948,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getEffectiveLayerTerrainSource,
     getEffectiveLayerMaxSlope,
     refreshLayerElevationsAsync,
-    updateInheritOptionLabels
+    updateInheritOptionLabels,
+    ensurePreCaptureGimbalSetupWaypoint
   };
 }

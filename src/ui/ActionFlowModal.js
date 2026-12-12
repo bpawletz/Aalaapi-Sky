@@ -262,7 +262,9 @@ function renderActionFlowGraph() {
       ? flightLayers.find(l => l.id === wp.layerId)
       : ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);
 
-    const layerName = wpLayer?.name || (wp.layerId ? `Layer (${wp.layerId})` : 'Default Layer');
+    const layerName = wp.isPreCaptureSetup
+      ? `Setup: Gimbal Pre-Position (No Photo) • ${wpLayer?.name || wp.layerName || 'Layer'}`
+      : (wpLayer?.name || (wp.layerId ? `Layer (${wp.layerId})` : 'Default Layer'));
     const isFocused = (focusedWaypointIndex === idx);
 
     const effHover = eff ? eff.effectiveHover : ((wp.hoverTime !== null && wp.hoverTime !== undefined && wp.hoverTime !== 'inherit') ? parseFloat(wp.hoverTime) : 0);

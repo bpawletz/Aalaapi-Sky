@@ -1,29 +1,273 @@
-let map;
-let centerMarker = null;
-let pois = []; // Array of POI objects: { lat, lon, marker, name }
-let flightPathPolyline = null;
-let gridBoundsPolygon = null;
-let waypointMarkersGroup = null;
-let pitchLabelsGroup = null; // Separate layer for pitch labels — avoids ghost-dot artifacts in marker pane during zoom
-let photoMarkersGroup = null;
-let photoInspectionGroup = null;
-let photoFootprintsGroup = null;
-let singlePhotoFootprintGroup = null;
-let activeInspectionManifest = null;
-let exclusionZonesGroup = null;
-let boundaryLayersGroup = null;
-let fiducialMarkersGroup = null;
-let targetPolygonGroup = null;
-let solarOverlaysGroup = null;
-let acousticOverlaysGroup = null;
-let isTargetPolyEditActive = false;
-let isCorridorEditActive = false;
-let isAnyPopupOpen = false;
-let isLegendCollapsed = false;
-let originalMissionSettings = null;
+// ============================================================================
+// 🗄️ Centralized Reactive MissionStore (Issue #117 — Native ESM Readiness)
+// ============================================================================
+
+function createInitialMissionState() {
+  let initialFpvCameraMode = 'follow';
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem) {
+      initialFpvCameraMode = localStorage.getItem('aalaapi_fpv_camera_mode') || 'follow';
+    }
+  } catch (_) {}
+
+  return {
+    // 1. Map & Leaflet Layer Groups
+    map: undefined,
+    centerMarker: null,
+    pois: [], // Array of POI objects: { lat, lon, marker, name }
+    flightPathPolyline: null,
+    gridBoundsPolygon: null,
+    waypointMarkersGroup: null,
+    pitchLabelsGroup: null, // Separate layer for pitch labels — avoids ghost-dot artifacts in marker pane during zoom
+    photoMarkersGroup: null,
+    photoInspectionGroup: null,
+    photoFootprintsGroup: null,
+    singlePhotoFootprintGroup: null,
+    activeInspectionManifest: null,
+    exclusionZonesGroup: null,
+    boundaryLayersGroup: null,
+    fiducialMarkersGroup: null,
+    targetPolygonGroup: null,
+    solarOverlaysGroup: null,
+    acousticOverlaysGroup: null,
+    roadPathGroup: null,
+    isTargetPolyEditActive: false,
+    isCorridorEditActive: false,
+    isLayerBoundaryEditActive: false,
+    isAnyPopupOpen: false,
+    isLegendCollapsed: false,
+
+    // 2. Mission, Layers & Waypoints
+    flightLayers: [],
+    activeLayerId: null,
+    generatedWaypoints: null,
+    generatedPhotos: null,
+    roadWaypoints: [],
+    corridorCenterline: [],
+    importedWaypoints: null,
+    importedPhotos: null,
+    importedFileName: '',
+    activeSplitStartIndices: new Set(),
+    isRouting: false,
+    isChangingPattern: false,
+    globalExclusionDetourMode: 'perimeter', // 'perimeter', 'overTop', 'smart'
+    globalExclusionClearanceBuffer: 5, // meters above ceiling
+    originalMissionSettings: null,
+    userLocation: null,
+
+    // 3. Undo / Redo Engine
+    undoHistoryStack: [],
+    redoHistoryStack: [],
+    isRestoringUndoState: false,
+    pendingPropertySnapshot: null,
+    pendingPropertySourceId: null,
+
+    // 4. Camera, Units & GCP Tiling
+    cachedUnitSystem: null,
+    CAMERA_ASPECT_RATIO: '4:3',
+    CAMERA_HFOV: 69.7,
+    CAMERA_VFOV: 55.2,
+    currentTilingSheetIndex: 0,
+
+    // 5. Airspace, Weather & Solar Ephemeris
+    tfrActiveFeatures: [],
+    tfrActiveNotams: [],
+    tfrLastFetchCenter: null,
+    tfrFilterRadiusNM: 30,
+    weatherStationMarker: null,
+    weatherStationMarkers: [],
+    weatherStationLine: null,
+    currentWeatherDirections: null,
+    activeWeatherStationIndex: 0,
+    lastWeatherFetchCenter: null,
+    solarEphemerisTickerInterval: null,
+
+    // 6. Three.js 3D Scene & Terrain Preview
+    threeScene: undefined,
+    threeCamera: undefined,
+    threeRenderer: undefined,
+    threeControls: undefined,
+    threeAnimationId: undefined,
+    threeSunLight: null,
+    threeSunMesh: null,
+    showCones: true,
+    autoRotate3D: false,
+    coneGroups: [],
+    waypointsGroup: undefined,
+    pathsGroup: undefined,
+    groundLinesGroup: undefined,
+    conesGroup: undefined,
+    cachedTileImages: [],
+    threeGroundCanvas: null,
+    threeGroundCtx: null,
+    threeGroundTexture: null,
+    groundPlaneOffsetX: 0,
+    groundPlaneOffsetZ: 0,
+    groundPlaneSize: 0,
+    showFootprints: true,
+
+    // 7. FPV Walkthrough & Simulation
+    fpvActive: false,
+    fpvPlaying: false,
+    fpvProgressIndex: 0,
+    fpvNudgeStepIndex: 1,
+    fpvSubInterpolation: 0.0,
+    fpvSpeed: 1.0,
+    fpvOriginalCamPos: null,
+    fpvOriginalCamTarget: null,
+    fpvPhotoFlashActive: false,
+    fpvPhotoDelayTimer: null,
+    fpvRecordTimer: null,
+    fpvRecordSeconds: 0,
+    lastFpvRedrawTime: 0,
+    lastFpvHeading: null,
+    lastFpvPitch: null,
+    lastFpvX: null,
+    lastFpvZ: null,
+    fpvActiveDroneMesh: null,
+    fpvCameraMode: initialFpvCameraMode,
+    showDroneModels: true,
+    acoustic3DGroup: null,
+    fpvAcousticRingGroup: null
+  };
+}
+
+const MissionStore = {
+  state: createInitialMissionState(),
+  _listeners: new Map(),
+
+  keys() {
+    return Object.keys(this.state);
+  },
+
+  get(key) {
+    return this.state[key];
+  },
+
+  set(key, value, options = {}) {
+    const prev = this.state[key];
+    this.state[key] = value;
+    if (prev !== value && !options.silent) {
+      this._notify(key, value, prev);
+    }
+    return value;
+  },
+
+  update(patch, options = {}) {
+    if (!patch || typeof patch !== 'object') return this.state;
+    for (const [k, v] of Object.entries(patch)) {
+      this.set(k, v, options);
+    }
+    return this.state;
+  },
+
+  subscribe(keyOrListener, listener) {
+    const key = typeof keyOrListener === 'function' ? '*' : String(keyOrListener);
+    const cb = typeof keyOrListener === 'function' ? keyOrListener : listener;
+    if (typeof cb !== 'function') return () => {};
+    if (!this._listeners.has(key)) {
+      this._listeners.set(key, new Set());
+    }
+    const set = this._listeners.get(key);
+    set.add(cb);
+    return () => {
+      set.delete(cb);
+      if (set.size === 0) this._listeners.delete(key);
+    };
+  },
+
+  _notify(key, value, prev) {
+    const keySet = this._listeners.get(key);
+    if (keySet) {
+      keySet.forEach(cb => {
+        try { cb(value, prev, key); } catch (_) {}
+      });
+    }
+    const wildcardSet = this._listeners.get('*');
+    if (wildcardSet) {
+      wildcardSet.forEach(cb => {
+        try { cb(value, prev, key); } catch (_) {}
+      });
+    }
+  },
+
+  reset(keys = null, options = {}) {
+    const fresh = createInitialMissionState();
+    const targetKeys = Array.isArray(keys) ? keys : Object.keys(fresh);
+    for (const k of targetKeys) {
+      if (Object.prototype.hasOwnProperty.call(fresh, k)) {
+        this.set(k, fresh[k], options);
+      }
+    }
+    return this.state;
+  },
+
+  // Structured domain mutator helpers
+  setWaypoints(waypoints, photos = undefined) {
+    this.set('generatedWaypoints', waypoints);
+    if (photos !== undefined) this.set('generatedPhotos', photos);
+    return waypoints;
+  },
+
+  setImportedMission(waypoints, photos = null, fileName = '') {
+    return this.update({
+      importedWaypoints: waypoints,
+      importedPhotos: photos,
+      importedFileName: fileName
+    });
+  },
+
+  setRoadWaypoints(waypoints) {
+    return this.set('roadWaypoints', waypoints);
+  },
+
+  setCorridorCenterline(nodes) {
+    return this.set('corridorCenterline', nodes);
+  },
+
+  setActiveLayer(layerId) {
+    return this.set('activeLayerId', layerId);
+  },
+
+  setFpvState(patch) {
+    return this.update(patch);
+  },
+
+  setThreeSceneState(patch) {
+    return this.update(patch);
+  },
+
+  bindGlobalAccessors(target) {
+    if (!target || (typeof target !== 'object' && typeof target !== 'function')) return;
+    const keys = Object.keys(this.state);
+    for (const key of keys) {
+      try {
+        const desc = Object.getOwnPropertyDescriptor(target, key);
+        if (desc && !desc.configurable) continue;
+        Object.defineProperty(target, key, {
+          configurable: false,
+          enumerable: true,
+          get: () => this.state[key],
+          set: (val) => {
+            this.set(key, val);
+          }
+        });
+      } catch (_) {}
+    }
+  }
+};
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.MissionStore = MissionStore;
+  MissionStore.bindGlobalAccessors(globalThis);
+}
+if (typeof window !== 'undefined' && window !== globalThis) {
+  window.MissionStore = MissionStore;
+  MissionStore.bindGlobalAccessors(window);
+}
 
 function setTargetPolyEditMode(active) {
-  isTargetPolyEditActive = !!active;
+  MissionStore.set('isTargetPolyEditActive', !!active);
   if (typeof document === 'undefined') return;
 
   const btn = document.getElementById('target-poly-draw-toggle');
@@ -82,10 +326,7 @@ function setTargetPolyEditMode(active) {
 }
 
 function setCorridorEditMode(active) {
-  isCorridorEditActive = !!active;
-  if (typeof window !== 'undefined') {
-    window.isCorridorEditActive = isCorridorEditActive;
-  }
+  MissionStore.set('isCorridorEditActive', !!active);
   if (typeof document === 'undefined') return;
 
   const btn = document.getElementById('corridor-edit-toggle-btn');
@@ -137,14 +378,11 @@ function setCorridorEditMode(active) {
 }
 
 if (typeof window !== 'undefined') {
-  window.isCorridorEditActive = isCorridorEditActive;
   window.setCorridorEditMode = setCorridorEditMode;
 }
 
-let isLayerBoundaryEditActive = false;
-
 function setLayerBoundaryEditMode(active) {
-  isLayerBoundaryEditActive = !!active;
+  MissionStore.set('isLayerBoundaryEditActive', !!active);
   if (typeof document === 'undefined') return;
 
   const btn = document.getElementById('btn-draw-layer-boundary');
@@ -438,12 +676,7 @@ function drawBoundaryLayers(globalCenterLat, globalCenterLon) {
 // ↩️ Mission & Waypoint Undo History Engine (v1.205.0)
 // ============================================================================
 
-let undoHistoryStack = [];
-let redoHistoryStack = [];
 const MAX_UNDO_HISTORY = 30;
-let isRestoringUndoState = false;
-let pendingPropertySnapshot = null;
-let pendingPropertySourceId = null;
 
 function cloneWaypointData(wp) {
   if (!wp || typeof wp !== 'object') return wp;
@@ -569,8 +802,8 @@ function preparePendingPropertySnapshot(actionLabel = 'Change Layer Setting', so
   // If a pending snapshot is already open for this interaction sequence, retain the original baseline
   if (pendingPropertySnapshot) return;
 
-  pendingPropertySnapshot = createMissionSnapshot(actionLabel);
-  pendingPropertySourceId = sourceId;
+  MissionStore.state.pendingPropertySnapshot = createMissionSnapshot(actionLabel);
+  MissionStore.state.pendingPropertySourceId = sourceId;
 }
 
 function hasLayerPropertiesChanged(snapshot) {
@@ -606,8 +839,8 @@ function hasLayerPropertiesChanged(snapshot) {
 
 function commitPendingPropertySnapshot(actionLabel = null, sourceId = null) {
   if (isRestoringUndoState || !pendingPropertySnapshot) {
-    pendingPropertySnapshot = null;
-    pendingPropertySourceId = null;
+    MissionStore.state.pendingPropertySnapshot = null;
+    MissionStore.state.pendingPropertySourceId = null;
     return false;
   }
 
@@ -616,8 +849,8 @@ function commitPendingPropertySnapshot(actionLabel = null, sourceId = null) {
   }
 
   const snapshot = pendingPropertySnapshot;
-  pendingPropertySnapshot = null;
-  pendingPropertySourceId = null;
+  MissionStore.state.pendingPropertySnapshot = null;
+  MissionStore.state.pendingPropertySourceId = null;
 
   // Discard redundant snapshot if properties did not actually change
   if (!hasLayerPropertiesChanged(snapshot)) {
@@ -639,8 +872,8 @@ function commitPendingPropertySnapshot(actionLabel = null, sourceId = null) {
 }
 
 function cancelPendingPropertySnapshot() {
-  pendingPropertySnapshot = null;
-  pendingPropertySourceId = null;
+  MissionStore.state.pendingPropertySnapshot = null;
+  MissionStore.state.pendingPropertySourceId = null;
 }
 
 function pushUndoSnapshot(actionLabel = 'Map Action') {
@@ -772,7 +1005,7 @@ function restoreMissionSnapshot(snapshot) {
       if (typeof map !== 'undefined' && map && map.hasLayer(centerMarker)) {
         map.removeLayer(centerMarker);
       }
-      centerMarker = null;
+      MissionStore.state.centerMarker = null;
     }
   } else {
     const lat = snapshot.centerLat;
@@ -789,7 +1022,7 @@ function restoreMissionSnapshot(snapshot) {
         iconAnchor: [8, 8]
       });
 
-      centerMarker = L.marker([lat, lon], { draggable: true, icon: centerIcon }).addTo(map);
+      MissionStore.state.centerMarker = L.marker([lat, lon], { draggable: true, icon: centerIcon }).addTo(map);
 
       centerMarker.on('dragstart', () => {
         if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot('Move Mission Center');
@@ -834,22 +1067,22 @@ function restoreMissionSnapshot(snapshot) {
 
   // 2. Restore flightLayers and activeLayerId
   if (snapshot.flightLayers && Array.isArray(snapshot.flightLayers)) {
-    flightLayers = snapshot.flightLayers.map(cloneLayerData);
+    MissionStore.state.flightLayers = snapshot.flightLayers.map(cloneLayerData);
   }
   if (snapshot.activeLayerId && typeof activeLayerId !== 'undefined') {
-    activeLayerId = snapshot.activeLayerId;
+    MissionStore.state.activeLayerId = snapshot.activeLayerId;
   }
 
   // 3. Restore waypoints and photos
-  generatedWaypoints = snapshot.generatedWaypoints ? snapshot.generatedWaypoints.map(cloneWaypointData) : null;
-  generatedPhotos = snapshot.generatedPhotos ? snapshot.generatedPhotos.map(cloneWaypointData) : null;
-  roadWaypoints = snapshot.roadWaypoints ? snapshot.roadWaypoints.map(cloneWaypointData) : [];
-  corridorCenterline = snapshot.corridorCenterline ? snapshot.corridorCenterline.map(cloneWaypointData) : [];
-  importedWaypoints = snapshot.importedWaypoints ? snapshot.importedWaypoints.map(cloneWaypointData) : null;
-  importedPhotos = snapshot.importedPhotos ? snapshot.importedPhotos.map(cloneWaypointData) : null;
-  importedFileName = snapshot.importedFileName || '';
+  MissionStore.state.generatedWaypoints = snapshot.generatedWaypoints ? snapshot.generatedWaypoints.map(cloneWaypointData) : null;
+  MissionStore.state.generatedPhotos = snapshot.generatedPhotos ? snapshot.generatedPhotos.map(cloneWaypointData) : null;
+  MissionStore.state.roadWaypoints = snapshot.roadWaypoints ? snapshot.roadWaypoints.map(cloneWaypointData) : [];
+  MissionStore.state.corridorCenterline = snapshot.corridorCenterline ? snapshot.corridorCenterline.map(cloneWaypointData) : [];
+  MissionStore.state.importedWaypoints = snapshot.importedWaypoints ? snapshot.importedWaypoints.map(cloneWaypointData) : null;
+  MissionStore.state.importedPhotos = snapshot.importedPhotos ? snapshot.importedPhotos.map(cloneWaypointData) : null;
+  MissionStore.state.importedFileName = snapshot.importedFileName || '';
   if (snapshot.activeSplitStartIndices) {
-    activeSplitStartIndices = new Set(snapshot.activeSplitStartIndices);
+    MissionStore.state.activeSplitStartIndices = new Set(snapshot.activeSplitStartIndices);
   }
 
   // 4. Restore POIs
@@ -857,7 +1090,7 @@ function restoreMissionSnapshot(snapshot) {
     if (typeof clearAllPois === 'function') {
       clearAllPois();
     }
-    pois = snapshot.pois.map(p => ({ ...p }));
+    MissionStore.state.pois = snapshot.pois.map(p => ({ ...p }));
     if (centerMarker && pois[0]) {
       pois[0].marker = centerMarker;
       if (typeof updatePoiMarkerPopup === 'function') {
@@ -881,11 +1114,11 @@ function restoreMissionSnapshot(snapshot) {
     setIfVal('global-max-altitude', gs.maxAltitude);
     setIfVal('global-rth-altitude', gs.rthAltitude);
     if (gs.detourMode && typeof globalExclusionDetourMode !== 'undefined') {
-      globalExclusionDetourMode = gs.detourMode;
+      MissionStore.state.globalExclusionDetourMode = gs.detourMode;
       setIfVal('global-exclusion-detour-mode', gs.detourMode);
     }
     if (gs.clearanceBuffer !== undefined && typeof globalExclusionClearanceBuffer !== 'undefined') {
-      globalExclusionClearanceBuffer = gs.clearanceBuffer;
+      MissionStore.state.globalExclusionClearanceBuffer = gs.clearanceBuffer;
       setIfVal('global-exclusion-clearance-buffer', gs.clearanceBuffer);
     }
   }
@@ -924,7 +1157,7 @@ function restoreMissionSnapshot(snapshot) {
     if (targetPolygonGroup && typeof targetPolygonGroup.clearLayers === 'function') targetPolygonGroup.clearLayers();
     if (gridBoundsPolygon && map && map.hasLayer(gridBoundsPolygon)) {
       map.removeLayer(gridBoundsPolygon);
-      gridBoundsPolygon = null;
+      MissionStore.state.gridBoundsPolygon = null;
     }
     if (waypointMarkersGroup && typeof waypointMarkersGroup.clearLayers === 'function') waypointMarkersGroup.clearLayers();
     if (pitchLabelsGroup && typeof pitchLabelsGroup.clearLayers === 'function') pitchLabelsGroup.clearLayers();
@@ -947,14 +1180,14 @@ function undoLastAction() {
     redoHistoryStack.shift();
   }
 
-  isRestoringUndoState = true;
+  MissionStore.state.isRestoringUndoState = true;
   try {
     restoreMissionSnapshot(snapshot);
     updateUndoUiState();
     showUndoToast(`↩️ Undid: ${snapshot.actionLabel || 'Action'}`);
     return true;
   } finally {
-    isRestoringUndoState = false;
+    MissionStore.state.isRestoringUndoState = false;
   }
 }
 
@@ -972,14 +1205,14 @@ function redoLastAction() {
     undoHistoryStack.shift();
   }
 
-  isRestoringUndoState = true;
+  MissionStore.state.isRestoringUndoState = true;
   try {
     restoreMissionSnapshot(snapshot);
     updateUndoUiState();
     showUndoToast(`↪️ Redid: ${snapshot.actionLabel || 'Action'}`);
     return true;
   } finally {
-    isRestoringUndoState = false;
+    MissionStore.state.isRestoringUndoState = false;
   }
 }
 

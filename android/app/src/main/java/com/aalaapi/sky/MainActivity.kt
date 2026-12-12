@@ -351,6 +351,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Enable persistent HTTP Keep-Alive socket connection pooling for native Android requests (Issue #93)
+        System.setProperty("http.keepAlive", "true")
+        System.setProperty("http.maxConnections", "16")
+
         // Android 15 Edge-to-Edge & System Bar Styling
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.parseColor("#0f172a")
@@ -754,6 +758,29 @@ class MainActivity : AppCompatActivity() {
                 return runBlocking {
                     mdnsDiscovery.discoverCompanionBridges(if (timeoutMs > 0) timeoutMs else 2500L)
                 }
+            }
+
+            @JavascriptInterface
+            fun probeBridgePoolNodes(nodesJson: String): String {
+                return runBlocking {
+                    mdnsDiscovery.probeBridgeClusterNodes(nodesJson, 1500)
+                }
+            }
+
+            @JavascriptInterface
+            fun getNativePoolMetrics(): String {
+                return JSONObject().apply {
+                    put("platform", "android")
+                    put("keepAlive", System.getProperty("http.keepAlive") == "true")
+                    put("maxConnections", System.getProperty("http.maxConnections")?.toIntOrNull() ?: 16)
+                    put("adsb", JSONObject(adsbBridge.getStatusJson()))
+                    put("mtp", JSONObject(mtpBridge.getStatusJson()))
+                }.toString()
+            }
+
+            @JavascriptInterface
+            fun setAdsbServerPool(hostsJson: String): Boolean {
+                return adsbBridge.setServerPool(hostsJson)
             }
 
             @JavascriptInterface

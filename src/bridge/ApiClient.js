@@ -716,6 +716,10 @@ if (dockBtn && dockDot) {
 
   }
 
+  if (typeof BridgePoolManager !== 'undefined' && typeof BridgePoolManager.renderDashboardUI === 'function') {
+    BridgePoolManager.renderDashboardUI();
+  }
+
 }
 
 
@@ -1326,7 +1330,9 @@ function getBridgeProxyUrl(rawUrl) {
 
 
 
-  const apiBase = (typeof getCompanionApiBase === 'function') ? getCompanionApiBase() : 'http://127.0.0.1:8765';
+  const apiBase = (typeof BridgePoolManager !== 'undefined' && typeof BridgePoolManager.getNextProxyNodeUrl === 'function')
+    ? BridgePoolManager.getNextProxyNodeUrl()
+    : ((typeof getCompanionApiBase === 'function') ? getCompanionApiBase() : 'http://127.0.0.1:8765');
 
   const token = (typeof CompanionAuth !== 'undefined' && CompanionAuth.token) ? CompanionAuth.token : '';
 
@@ -2616,7 +2622,19 @@ function applyCompanionStatusUI(data) {
 
   if (typeof updateMcpMonitorUI === 'function') updateMcpMonitorUI(data?.mcp, true);
 
+  if (data && data.db && typeof document !== 'undefined') {
+    const dbSummaryEl = document.getElementById('bridge-db-size-summary');
+    if (dbSummaryEl) {
+      const warn = data.db.isCloudSynced ? ' ⚠️' : '';
+      dbSummaryEl.textContent = `${data.db.formattedTotalSize || '0 B'} (${data.db.missionsCount || 0} missions)${warn}`;
+    }
+  }
+
   if (typeof updateServedLinksModalUI === 'function') updateServedLinksModalUI(data);
+
+  if (typeof BridgePoolManager !== 'undefined' && typeof BridgePoolManager.onServerPoolUpdate === 'function') {
+    BridgePoolManager.onServerPoolUpdate(data?.pool || null, (typeof getCompanionApiBase === 'function') ? getCompanionApiBase() : null);
+  }
 
 
 
@@ -3545,6 +3563,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('3d-preview-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRough3dPreviewProgress === 'function') {
+          FlightDiagnostics.onRough3dPreviewProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('ai3d-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onAiMeshProgress === 'function') {
+          FlightDiagnostics.onAiMeshProgress(data);
+        }
+      } catch (_) {}
+    });
+
     companionStatusEventSource.addEventListener('nodeodm-complete', (e) => {
       try {
         const data = JSON.parse(e.data);
@@ -3554,24 +3590,60 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('nodeodm-error', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onNodeOdmProgress === 'function') {
+          FlightDiagnostics.onNodeOdmProgress({
+            status: 'failed',
+            progress: 0,
+            stage: `❌ ${data.error || 'NodeODM task failed'}`
+          });
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('splat-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onSplatProgress === 'function') {
+          FlightDiagnostics.onSplatProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('splat-log', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onSplatLog === 'function') {
+          FlightDiagnostics.onSplatLog(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('splat-complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onSplatComplete === 'function') {
+          FlightDiagnostics.onSplatComplete(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {
-
-
-
       isCompanionStatusStreaming = false;
-
-
-
       updateCompanionTransportUI('polling');
-
-
-
-      scheduleNextStatusCheck();
-
-
-
+      if (typeof BridgePoolManager !== 'undefined' && typeof BridgePoolManager.handlePrimaryConnectionFailure === 'function') {
+        BridgePoolManager.handlePrimaryConnectionFailure().then((res) => {
+          if (!res || !res.switched) {
+            scheduleNextStatusCheck();
+          }
+        }).catch(() => scheduleNextStatusCheck());
+      } else {
+        scheduleNextStatusCheck();
+      }
     };
 
 
@@ -3942,6 +4014,13 @@ async function pollCompanionStatus() {
 
 
     consecutiveStatusFailures++;
+
+    if (consecutiveStatusFailures === 1 && typeof BridgePoolManager !== 'undefined' && typeof BridgePoolManager.handlePrimaryConnectionFailure === 'function') {
+      const failoverRes = await BridgePoolManager.handlePrimaryConnectionFailure().catch(() => null);
+      if (failoverRes && failoverRes.switched && failoverRes.mode === 'http-failover') {
+        return;
+      }
+    }
 
 
 
@@ -4451,7 +4530,7 @@ async function pullFromRC2() {
 
 
 
-      importedFileName = data.fileName || `${data.uuid || 'mission'}.kmz`;
+      MissionStore.state.importedFileName = data.fileName || `${data.uuid || 'mission'}.kmz`;
 
 
 
@@ -6961,6 +7040,10 @@ if (dockRc2Btn) {
   // Start polling Companion service status & Remote ID radar with adaptive backoff & visibility gating
 
 
+
+  if (typeof BridgePoolManager !== 'undefined' && typeof BridgePoolManager.wireUiEvents === 'function') {
+    BridgePoolManager.wireUiEvents();
+  }
 
   initCompanionPolling();
 
@@ -24031,7 +24114,7 @@ async function loadCompanionMissionById(identifier) {
 
   if (wps.length > 0) {
     if (typeof importedWaypoints !== 'undefined') {
-      importedWaypoints = wps;
+      MissionStore.state.importedWaypoints = wps;
     }
     const firstWp = wps[0];
     if (typeof setGridCenter === 'function') setGridCenter(firstWp.lat, firstWp.lon);

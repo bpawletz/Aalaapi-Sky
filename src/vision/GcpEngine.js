@@ -1491,7 +1491,7 @@ function closeTargetGeneratorModal() {
   if (modal) modal.classList.add('hidden');
 }
 
-let currentTilingSheetIndex = 0;
+// currentTilingSheetIndex is encapsulated in MissionStore.state
 
 /**
  * Updates the interactive puzzle piece helper diagram and sheet selector controls.
@@ -1534,7 +1534,7 @@ function updateTilingPuzzleDiagram(matrix, activeIndex) {
       e.stopPropagation();
       const newIdx = parseInt(btn.getAttribute('data-sheet-idx'), 10);
       if (!isNaN(newIdx)) {
-        currentTilingSheetIndex = newIdx;
+        MissionStore.state.currentTilingSheetIndex = newIdx;
         renderTargetGeneratorPreview();
       }
     });
@@ -1667,7 +1667,7 @@ function renderTargetGeneratorPreview() {
 
   const puzzleHelper = document.getElementById('gen-tiling-puzzle-helper');
   const totalSheets = matrix.totalSheets || (matrix.rows * matrix.cols);
-  currentTilingSheetIndex = Math.max(0, Math.min(currentTilingSheetIndex, totalSheets - 1));
+  MissionStore.state.currentTilingSheetIndex = Math.max(0, Math.min(currentTilingSheetIndex, totalSheets - 1));
   const activeRow = Math.floor(currentTilingSheetIndex / matrix.cols);
   const activeCol = currentTilingSheetIndex % matrix.cols;
 
@@ -1710,7 +1710,7 @@ function renderTargetGeneratorPreview() {
       card.addEventListener('click', () => {
         const cardIdx = parseInt(card.getAttribute('data-sheet-idx'), 10);
         if (!isNaN(cardIdx)) {
-          currentTilingSheetIndex = cardIdx;
+          MissionStore.state.currentTilingSheetIndex = cardIdx;
           renderTargetGeneratorPreview();
         }
       });
@@ -1945,7 +1945,6 @@ function printTargetSheet() {
   }, 250);
 }
  
- // Geolocation state
-let userLocation = null;
+// Geolocation state (userLocation encapsulated in MissionStore.state)
 
 // Utility functions

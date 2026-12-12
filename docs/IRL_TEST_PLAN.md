@@ -3,7 +3,7 @@
 > [!CAUTION]
 > **LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER ("THE LEGALIZE"): An "IRL Verified" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.**
 
-**Document & Tracker Version:** `v1.255.0` | **WPML Compiler Hash:** `eb2417f42275` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
+**Document & Tracker Version:** `v1.277.2` | **WPML Compiler Hash:** `cb1f30428843` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
 
 **Summary Progress:** **9 / 26** Patterns Verified | **1** Needs Re-Test | **16** Untested | **0** Failed
 
@@ -435,6 +435,27 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 ---
 
 ## 6. Post-Update Release IRL Test Plans Log
+
+### [v1.277.2] Universal Pre-Capture Gimbal Setup Waypoint for Mid-Slew First-Shot Fix — 2026-12-10 ([Issue #364](https://github.com/bpawletz/Aalaapi-Sky/issues/364))
+- **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** `vertical-facade`, `multi-orbit`, `target-splat`, `tower`, `dome-shell`, `star-pass`, `orbit`
+- [ ] Plan a vertical-facade mission at -25 deg gimbal pitch and confirm WP 0 appears 1.5m back from the facade as Setup: Gimbal Pre-Position (No Photo)
+- [ ] Export KMZ to DJI RC 2 and verify WP 0 has gimbalRotate(-25) + hover(2s) with no takePhoto
+- [ ] Fly mission in open rural airspace and verify Photo 0 (WP 1) captures at -25.0 deg +/- 1.0 deg with zero mid-slew blur
+- [ ] Run npm run irl:analyze to confirm 6/6 phases pass with zero first-shot gimbal variance
+
+### [v1.264.0] Distributed Bridge Client Connection Pooling & Android Failover — 2026-11-23 ([Issue #93](https://github.com/bpawletz/Aalaapi-Sky/issues/93))
+- **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** `double`
+- [ ] Launch primary and secondary Companion Bridges and verify Bridge Pool shows 2 Active Nodes
+- [ ] Verify map tile proxy round-robin distribution and Keep-Alive socket reuse metrics
+- [ ] Stop primary bridge and confirm seamless failover without UI reload
+- [ ] Verify Android Native mDNS cluster scan and local Field Link fallback
+
+### [v1.260.0] Encapsulate Shared State into MissionStore Object for Native ESM Readiness — 2026-11-22 ([Issue #117](https://github.com/bpawletz/Aalaapi-Sky/issues/117))
+- **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** `double`, `orbit`, `road-following`, `corridor`
+- [ ] Generate a multi-layer Double Grid + Orbit mission at [41.3215, -88.9950] and verify MissionStore.state reflects flightLayers, activeLayerId, and generatedWaypoints
+- [ ] Edit waypoint overrides, switch layers, and verify Undo (Ctrl+Z) / Redo (Ctrl+Y) cleanly restore MissionStore state and map geometry
+- [ ] Export WPML KMZ, import onto DJI RC 2, and confirm generated waylines match pre-refactor mission geometry
+- [ ] Open Companion Bridge /dev (?esm=1) in a desktop browser and confirm native ES modules load and render the map without console errors
 
 ### [v1.255.0] Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import — 2026-11-22 ([Issue #308](https://github.com/bpawletz/Aalaapi-Sky/issues/308))
 - **Status:** `PENDING_IRL_TEST` | **Affected Patterns:** `single`, `double`, `fiducial-markers`

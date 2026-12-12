@@ -18,7 +18,8 @@ try {
   // Built-in node:sqlite unavailable or blocked
 }
 
-const DEFAULT_AUTH_DB_PATH = path.resolve(__dirname, '../../scratch/auth.db');
+const { getCompanionPaths, getOrCreateNodeIdentity, getSqliteFileSize } = require('./data_paths.js');
+const DEFAULT_AUTH_DB_PATH = getCompanionPaths().authDbPath;
 
 function sleepSync(ms) {
   try {
@@ -91,8 +92,9 @@ async function fetchGoogleJwks() {
 // ─── Auth Database Class ──────────────────────────────────────────────────────
 
 class AuthDatabase {
-  constructor(dbPath = DEFAULT_AUTH_DB_PATH) {
+  constructor(dbPath = getCompanionPaths().authDbPath, options = {}) {
     this.dbPath = dbPath;
+    this.nodeId = options.nodeId || getOrCreateNodeIdentity(path.dirname(dbPath)).nodeId;
     this.db = null;
     this.challenges = new Map(); // challenge -> { userId, rpId, origin, expectedUserVerification, expiresAt }
     
@@ -194,6 +196,20 @@ class AuthDatabase {
         CREATE INDEX IF NOT EXISTS idx_sessions_expires ON auth_sessions (expires_at);
       `);
 
+      // Safe sync metadata migration for pilot_users
+      try {
+        const userCols = new Set(this.db.prepare('PRAGMA table_info(pilot_users)').all().map(c => c.name));
+        for (const [col, colType] of [['updated_at', 'TEXT'], ['origin_node_id', 'TEXT'], ['deleted_at', 'TEXT']]) {
+          if (!userCols.has(col)) {
+            try { this.db.exec(`ALTER TABLE pilot_users ADD COLUMN ${col} ${colType};`); } catch (_) {}
+          }
+        }
+        try {
+          this.db.exec('UPDATE pilot_users SET updated_at = COALESCE(last_login_at, created_at) WHERE updated_at IS NULL;');
+          this.db.exec('CREATE INDEX IF NOT EXISTS idx_users_updated ON pilot_users (updated_at);');
+        } catch (_) {}
+      } catch (_) {}
+
       return true;
     } catch (err) {
       console.error('[AUTH DB ERROR] Failed to initialize SQLite database:', err.message);
@@ -265,14 +281,14 @@ class AuthDatabase {
         INSERT INTO pilot_users (
           user_id, username, email, google_sub, avatar_url, display_name,
           faa_cert_number, default_laanc_code, signature_data, password_hash,
-          preferences_json, created_at, last_login_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          preferences_json, created_at, last_login_at, updated_at, origin_node_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       insertStmt.run(
         userId, cleanUsername, email, googleSub, avatarUrl, cleanDisplayName,
         faaCertNumber || '', defaultLaancCode || '', signatureData, passwordHash,
-        preferencesJson, nowIso, nowIso
+        preferencesJson, nowIso, nowIso, nowIso, this.nodeId || null
       );
     } else {
       for (const u of this.memUsers.values()) {
@@ -380,19 +396,20 @@ class AuthDatabase {
       newHash = this.hashPassword(updates.newPassword.trim());
     }
 
+    const nowIso = new Date().toISOString();
     if (this.db) {
       if (newHash !== undefined) {
         this.db.prepare(`
           UPDATE pilot_users
-          SET display_name = ?, faa_cert_number = ?, default_laanc_code = ?, signature_data = ?, email = ?, password_hash = ?
+          SET display_name = ?, faa_cert_number = ?, default_laanc_code = ?, signature_data = ?, email = ?, password_hash = ?, updated_at = ?, origin_node_id = ?
           WHERE user_id = ?
-        `).run(displayName, faaCertNumber, defaultLaancCode, signatureData, email, newHash, userId);
+        `).run(displayName, faaCertNumber, defaultLaancCode, signatureData, email, newHash, nowIso, this.nodeId || null, userId);
       } else {
         this.db.prepare(`
           UPDATE pilot_users
-          SET display_name = ?, faa_cert_number = ?, default_laanc_code = ?, signature_data = ?, email = ?
+          SET display_name = ?, faa_cert_number = ?, default_laanc_code = ?, signature_data = ?, email = ?, updated_at = ?, origin_node_id = ?
           WHERE user_id = ?
-        `).run(displayName, faaCertNumber, defaultLaancCode, signatureData, email, userId);
+        `).run(displayName, faaCertNumber, defaultLaancCode, signatureData, email, nowIso, this.nodeId || null, userId);
       }
     } else {
       const u = this.memUsers.get(userId);
@@ -937,6 +954,61 @@ class AuthDatabase {
       emailVerified: Boolean(payload.email_verified),
       name: payload.name || payload.email || 'Pilot',
       picture: payload.picture || null
+    };
+  }
+
+  checkpointWal() {
+    if (!this.db) return false;
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  vacuumInto(destPath) {
+    this.ensureDb();
+    if (!this.db) throw new Error('Auth database not initialized');
+    const dir = path.dirname(destPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+    const escaped = destPath.replace(/'/g, "''");
+    this.db.exec(`VACUUM INTO '${escaped}';`);
+    return destPath;
+  }
+
+  close() {
+    if (this.db) {
+      try { this.db.close(); } catch (_) {}
+      this.db = null;
+    }
+  }
+
+  reopen(newDbPath) {
+    this.checkpointWal();
+    this.close();
+    if (newDbPath) this.dbPath = newDbPath;
+    return this.init();
+  }
+
+  getStats() {
+    this.ensureDb();
+    const fileStats = getSqliteFileSize(this.dbPath);
+    const counts = { users: 0, passkeys: 0, activeSessions: 0 };
+    if (this.db) {
+      try { counts.users = this.db.prepare('SELECT COUNT(*) AS c FROM pilot_users WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+      try { counts.passkeys = this.db.prepare('SELECT COUNT(*) AS c FROM passkey_credentials').get()?.c || 0; } catch (_) {}
+      try { counts.activeSessions = this.db.prepare('SELECT COUNT(*) AS c FROM auth_sessions WHERE expires_at > ?').get(Date.now())?.c || 0; } catch (_) {}
+    } else {
+      counts.users = this.memUsers.size;
+      counts.passkeys = this.memPasskeys.size;
+      counts.activeSessions = this.memSessions.size;
+    }
+    return {
+      name: 'auth.db',
+      ...fileStats,
+      counts
     };
   }
 }

@@ -1,32 +1,8 @@
-let fpvActive = false;
-let fpvPlaying = false;
-let fpvProgressIndex = 0;
-let fpvNudgeStepIndex = 1;
-let fpvSubInterpolation = 0.0;
-let fpvSpeed = 1.0;
-let fpvOriginalCamPos = null;
-let fpvOriginalCamTarget = null;
-let fpvPhotoFlashActive = false;
-let fpvPhotoDelayTimer = null;
-let fpvRecordTimer = null;
-let fpvRecordSeconds = 0;
-let lastFpvRedrawTime = 0;
-let lastFpvHeading = null;
-let lastFpvPitch = null;
-let lastFpvX = null;
-let lastFpvZ = null;
-let fpvActiveDroneMesh = null;
-let fpvCameraMode = (function() {
-  try {
-    return localStorage.getItem('aalaapi_fpv_camera_mode') || 'follow';
-  } catch (e) {
-    return 'follow';
-  }
-})();
+// FPV walkthrough & simulation state variables are encapsulated in MissionStore.state (src/state/MissionStore.js)
 
 function setFPVCameraMode(mode) {
   if (mode !== 'follow' && mode !== 'cockpit') mode = 'follow';
-  fpvCameraMode = mode;
+  MissionStore.state.fpvCameraMode = mode;
   try {
     localStorage.setItem('aalaapi_fpv_camera_mode', mode);
   } catch (e) {}
@@ -441,7 +417,7 @@ if (typeof global !== 'undefined') {
   global.resolveWaypointEffectiveActions = resolveWaypointEffectiveActions;
 }
 
-let showDroneModels = true;
+// showDroneModels, acoustic3DGroup, and fpvAcousticRingGroup are encapsulated in MissionStore.state
 let showAcoustic3D = (function() {
   try {
     return localStorage.getItem('aalaapi_show_3d_acoustic_rings') !== 'false';
@@ -449,8 +425,6 @@ let showAcoustic3D = (function() {
     return true;
   }
 })();
-let acoustic3DGroup = null;
-let fpvAcousticRingGroup = null;
 
 function set3DAcousticOverlayEnabled(enabled) {
   showAcoustic3D = !!enabled;
@@ -600,16 +574,16 @@ function recreate3DWaypointsAndPaths() {
   const waypoints = getCurrentWaypoints();
   if (!waypoints || waypoints.length === 0) return;
 
-  coneGroups = [];
+  MissionStore.state.coneGroups = [];
   const rotationDeg = parseFloat(document.getElementById('grid-rotation')?.value) || 0;
   const defaultGimbalPitch = parseGimbalPitch(document.getElementById('gimbal-pitch')?.value, -60);
 
-  waypointsGroup = new THREE.Group();
-  pathsGroup = new THREE.Group();
-  groundLinesGroup = new THREE.Group();
-  conesGroup = new THREE.Group();
-  acoustic3DGroup = new THREE.Group();
-  fpvAcousticRingGroup = new THREE.Group();
+  MissionStore.state.waypointsGroup = new THREE.Group();
+  MissionStore.state.pathsGroup = new THREE.Group();
+  MissionStore.state.groundLinesGroup = new THREE.Group();
+  MissionStore.state.conesGroup = new THREE.Group();
+  MissionStore.state.acoustic3DGroup = new THREE.Group();
+  MissionStore.state.fpvAcousticRingGroup = new THREE.Group();
 
   const materialCache = {};
 

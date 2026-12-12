@@ -459,6 +459,64 @@ class BasePlatformAdapter {
     return await res.json();
   }
 
+  // ─── 12b. Local 3DGS Splat Service Client (Issue #361) ─────────────────────
+  async probeSplatServer(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const q = options.splatApiUrl ? `?url=${encodeURIComponent(options.splatApiUrl)}` : '';
+    const res = await fetch(`${apiBase}/api/process/splat/info${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async saveSplatConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/splat/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async submitSplatTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/splat/task`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async getSplatTaskStatus(missionUuid, options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const params = new URLSearchParams();
+    if (missionUuid) params.set('missionUuid', missionUuid);
+    if (options && options.theme) params.set('theme', options.theme);
+    const q = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${apiBase}/api/process/splat/task${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelSplatTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/splat/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async deleteSplatTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/splat/task`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
   async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
     const res = await fetch(`${apiBase}/api/process/nodeodm/config`, {
       method: 'POST',
@@ -494,6 +552,125 @@ class BasePlatformAdapter {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
+  }
+
+  async getNodeOdmTaskOutput(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const params = new URLSearchParams();
+    if (options.taskUuid) params.set('taskUuid', options.taskUuid);
+    if (options.line !== undefined) params.set('line', String(options.line));
+    const q = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${apiBase}/api/process/nodeodm/output${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async authenticateWebOdm(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/webodm/auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async listWebOdmProjects(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const q = options.webodmUrl ? `?url=${encodeURIComponent(options.webodmUrl)}` : '';
+    const res = await fetch(`${apiBase}/api/process/webodm/projects${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async importNodeOdmToWebOdm(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/webodm/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async restartNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/restart`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async removeNodeOdmTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/nodeodm/remove`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async listNodeOdmTasks(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const q = options.nodeodmUrl ? `?url=${encodeURIComponent(options.nodeodmUrl)}` : '';
+    const res = await fetch(`${apiBase}/api/process/nodeodm/tasks${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 13. Distributed Bridge Connection Pooling & Cluster Probing (Issue #93) ─
+  async fetchBridgePoolStatus(apiBase = 'http://127.0.0.1:8765', probe = false) {
+    const q = probe ? '?probe=1' : '';
+    const res = await fetch(`${apiBase}/api/bridge/pool${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async updateBridgePoolConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/bridge/pool`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async probeBridgePoolNodes(urls = [], timeoutMs = 1500) {
+    const list = Array.isArray(urls) ? urls.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+    const results = await Promise.all(list.map(async (baseUrl) => {
+      const clean = baseUrl.replace(/\/+$/, '');
+      const start = Date.now();
+      try {
+        const opts = { cache: 'no-store' };
+        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+          opts.signal = AbortSignal.timeout(timeoutMs);
+        }
+        const res = await fetch(`${clean}/health`, opts);
+        const rttMs = Math.max(1, Date.now() - start);
+        if (res.ok) {
+          let json = {};
+          try { json = await res.json(); } catch (_) {}
+          return {
+            url: clean,
+            ok: true,
+            status: 'healthy',
+            statusCode: res.status,
+            rttMs,
+            version: json.version || '',
+            nodeId: json.nodeId || ''
+          };
+        }
+        return { url: clean, ok: false, status: 'degraded', statusCode: res.status, rttMs };
+      } catch (err) {
+        return { url: clean, ok: false, status: 'unreachable', error: err?.message || 'Probe failed' };
+      }
+    }));
+    return { success: true, count: results.length, results };
+  }
+
+  getNativePoolMetrics() {
+    return null;
+  }
+
+  setNativeAdsbServerPool(_hosts = []) {
+    return false;
   }
 }
 

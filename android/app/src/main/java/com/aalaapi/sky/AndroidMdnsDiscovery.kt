@@ -5,6 +5,9 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -337,7 +340,21 @@ class AndroidMdnsDiscovery(private val context: Context) {
         }
 
         val bridgesArray = JSONArray()
-        bridgesMap.values.forEach { bridgesArray.put(it) }
+        bridgesMap.values.forEach { item ->
+            val urlStr = item.optString("url", "")
+            if (urlStr.isNotEmpty()) {
+                val probe = probeSingleBridgeNode(urlStr, 1200)
+                if (probe.optBoolean("ok", false)) {
+                    item.put("rttMs", probe.optInt("rttMs", 0))
+                    item.put("status", "healthy")
+                    val ver = probe.optString("version", "")
+                    if (ver.isNotEmpty()) item.put("version", ver)
+                    val nid = probe.optString("nodeId", "")
+                    if (nid.isNotEmpty()) item.put("nodeId", nid)
+                }
+            }
+            bridgesArray.put(item)
+        }
 
         val result = JSONObject().apply {
             put("success", true)
@@ -345,6 +362,90 @@ class AndroidMdnsDiscovery(private val context: Context) {
             put("bridges", bridgesArray)
         }
         result.toString()
+    }
+
+    /**
+     * Concurrently probes a JSON array of candidate bridge URLs using Keep-Alive HTTP connections
+     * to measure exact Round-Trip Time (RTT) and node health for BridgePoolManager (Issue #93).
+     */
+    suspend fun probeBridgeClusterNodes(nodesJson: String, timeoutMs: Int = 1500): String = withContext(Dispatchers.IO) {
+        val urls = mutableListOf<String>()
+        try {
+            val arr = JSONArray(nodesJson)
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                val urlStr = when (item) {
+                    is String -> item.trim()
+                    is JSONObject -> item.optString("url", "").trim()
+                    else -> ""
+                }
+                if (urlStr.startsWith("http://") || urlStr.startsWith("https://")) {
+                    urls.add(urlStr.trimEnd('/'))
+                }
+            }
+        } catch (_: Exception) {}
+
+        val results = coroutineScope {
+            urls.distinct().map { baseUrl ->
+                async { probeSingleBridgeNode(baseUrl, timeoutMs) }
+            }.awaitAll()
+        }
+
+        val outArr = JSONArray()
+        results.forEach { outArr.put(it) }
+        JSONObject().apply {
+            put("success", true)
+            put("count", outArr.length())
+            put("results", outArr)
+        }.toString()
+    }
+
+    private fun probeSingleBridgeNode(baseUrl: String, timeoutMs: Int): JSONObject {
+        val cleanBase = baseUrl.trimEnd('/')
+        val startMs = System.currentTimeMillis()
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("$cleanBase/health")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                requestMethod = "GET"
+                setRequestProperty("Connection", "keep-alive")
+                setRequestProperty("User-Agent", "AalaapiSky-Android-Pool/1.0")
+            }
+            val code = conn.responseCode
+            val rtt = (System.currentTimeMillis() - startMs).coerceAtLeast(1L).toInt()
+            if (code in 200..299) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val parsed = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+                JSONObject().apply {
+                    put("url", cleanBase)
+                    put("ok", true)
+                    put("status", "healthy")
+                    put("statusCode", code)
+                    put("rttMs", rtt)
+                    put("version", parsed.optString("version", ""))
+                    put("nodeId", parsed.optString("nodeId", ""))
+                }
+            } else {
+                JSONObject().apply {
+                    put("url", cleanBase)
+                    put("ok", false)
+                    put("status", "degraded")
+                    put("statusCode", code)
+                    put("rttMs", rtt)
+                }
+            }
+        } catch (e: Exception) {
+            JSONObject().apply {
+                put("url", cleanBase)
+                put("ok", false)
+                put("status", "unreachable")
+                put("error", e.message ?: "Probe failed")
+            }
+        } finally {
+            try { conn?.inputStream?.close() } catch (_: Exception) {}
+        }
     }
 
     private fun runUdpCompanionQuery(bridgesMap: ConcurrentHashMap<String, JSONObject>, timeoutMs: Long) {

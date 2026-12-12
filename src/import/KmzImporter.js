@@ -2,7 +2,7 @@ function handleKMZImport(e) {
   const file = e.target.files[0];
   if (!file) return;
 
-  importedFileName = file.name;
+  MissionStore.state.importedFileName = file.name;
   const statusText = document.getElementById('import-status-text');
   if (statusText) statusText.textContent = `Loading ${file.name}...`;
 
@@ -257,8 +257,8 @@ function parseWPML(wpmlText) {
       }
     });
 
-    importedWaypoints = waypoints;
-    importedPhotos = photos;
+    MissionStore.state.importedWaypoints = waypoints;
+    MissionStore.state.importedPhotos = photos;
 
     if (typeof setGridCenter === 'function') setGridCenter(refLat, refLon);
     if (typeof map !== 'undefined' && map && typeof map.setView === 'function') map.setView([refLat, refLon], 17);
@@ -317,9 +317,9 @@ function toggleUIControlsState(disable) {
 }
 
 function clearImportedMission() {
-  importedWaypoints = null;
-  importedPhotos = null;
-  importedFileName = null;
+  MissionStore.state.importedWaypoints = null;
+  MissionStore.state.importedPhotos = null;
+  MissionStore.state.importedFileName = null;
 
   toggleUIControlsState(false);
 
@@ -337,16 +337,16 @@ function clearMap() {
     }
     if (centerMarker) {
       map.removeLayer(centerMarker);
-      centerMarker = null;
+      MissionStore.state.centerMarker = null;
     }
     clearAllPois();
-    importedWaypoints = null;
-    importedPhotos = null;
-    importedFileName = null;
-    generatedWaypoints = null;
-    generatedPhotos = null;
-    roadWaypoints = [];
-    activeSplitStartIndices = new Set();
+    MissionStore.state.importedWaypoints = null;
+    MissionStore.state.importedPhotos = null;
+    MissionStore.state.importedFileName = null;
+    MissionStore.state.generatedWaypoints = null;
+    MissionStore.state.generatedPhotos = null;
+    MissionStore.state.roadWaypoints = [];
+    MissionStore.state.activeSplitStartIndices = new Set();
 
     if (typeof flightLayers !== 'undefined' && flightLayers) {
       flightLayers.forEach(l => {
@@ -365,7 +365,7 @@ function clearMap() {
     setTargetPolyEditMode(false);
     if (gridBoundsPolygon) {
       map.removeLayer(gridBoundsPolygon);
-      gridBoundsPolygon = null;
+      MissionStore.state.gridBoundsPolygon = null;
     }
     waypointMarkersGroup.clearLayers();
     if (pitchLabelsGroup) pitchLabelsGroup.clearLayers();
@@ -416,7 +416,7 @@ function convertToFreeformMission() {
   if (!currentWps || currentWps.length === 0) return;
   const altitude = parseFloat(document.getElementById('altitude').value);
   
-  generatedWaypoints = currentWps.map((w, idx) => ({
+  MissionStore.state.generatedWaypoints = currentWps.map((w, idx) => ({
     lat: w.lat,
     lon: w.lon,
     x: w.x,
@@ -450,8 +450,8 @@ function convertToFreeformMission() {
     origZoom: w.origZoom !== undefined ? w.origZoom : (w.zoom !== undefined ? w.zoom : 1.0)
   }));
 
-  roadWaypoints = [];
-  importedWaypoints = null;
+  MissionStore.state.roadWaypoints = [];
+  MissionStore.state.importedWaypoints = null;
 
   const activeLayer = typeof getActiveLayer === 'function' ? getActiveLayer() : null;
   if (activeLayer) {
@@ -881,7 +881,7 @@ function deleteFlightWaypoint(wp, idx) {
         targetLayer.roadWaypoints.splice(rIdx, 1);
         targetLayer.roadWaypoints.forEach((w, newIdx) => { w.idx = newIdx; });
         if (typeof roadWaypoints !== 'undefined') {
-          roadWaypoints = targetLayer.roadWaypoints;
+          MissionStore.state.roadWaypoints = targetLayer.roadWaypoints;
         }
       }
     } else if (typeof roadWaypoints !== 'undefined' && Array.isArray(roadWaypoints) && roadWaypoints.length > idx) {
@@ -1040,7 +1040,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
             if (activeLayer && activeLayer.roadWaypoints && activeLayer.roadWaypoints.length > idx) {
               activeLayer.roadWaypoints.splice(idx, 1);
               activeLayer.roadWaypoints.forEach((w, newIdx) => { w.idx = newIdx; });
-              roadWaypoints = activeLayer.roadWaypoints;
+              MissionStore.state.roadWaypoints = activeLayer.roadWaypoints;
             } else if (roadWaypoints && roadWaypoints.length > idx) {
               roadWaypoints.splice(idx, 1);
               roadWaypoints.forEach((w, newIdx) => { w.idx = newIdx; });
@@ -1094,7 +1094,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
             if (activeLayer && activeLayer.roadWaypoints && activeLayer.roadWaypoints.length > idx) {
               activeLayer.roadWaypoints.splice(idx, 1);
               activeLayer.roadWaypoints.forEach((w, newIdx) => { w.idx = newIdx; });
-              roadWaypoints = activeLayer.roadWaypoints;
+              MissionStore.state.roadWaypoints = activeLayer.roadWaypoints;
             } else if (roadWaypoints && roadWaypoints.length > idx) {
               roadWaypoints.splice(idx, 1);
               roadWaypoints.forEach((w, newIdx) => { w.idx = newIdx; });
@@ -1127,7 +1127,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
   const pitchValTextDisplay = isAutoPitch ? `Auto 🎯 (${autoPitchVal}°)` : `${pitchVal}°`;
 
   if (typeof fpvProgressIndex !== 'undefined' && idx !== null && idx !== undefined) {
-    fpvProgressIndex = idx;
+    MissionStore.state.fpvProgressIndex = idx;
     if (typeof updateFPVEditorUI === 'function') {
       updateFPVEditorUI();
     }
@@ -1703,7 +1703,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
   // Wire Insert button — insert after current waypoint then close popup
   if (insertBtn) {
     insertBtn.addEventListener('click', () => {
-      if (typeof fpvProgressIndex !== 'undefined') fpvProgressIndex = idx;
+      if (typeof fpvProgressIndex !== 'undefined') MissionStore.state.fpvProgressIndex = idx;
       if (typeof fpvInsertWaypoint === 'function') fpvInsertWaypoint();
       const popupObj = popupMarker ? (typeof popupMarker.getPopup === 'function' ? popupMarker.getPopup() : null) : (marker && typeof marker.getPopup === 'function' ? marker.getPopup() : null);
       if (popupObj) { if (popupObj.close) popupObj.close(); else if (marker && marker.closePopup) marker.closePopup(); }
@@ -2587,21 +2587,4 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
   return popupContent;
 }
 
-// Three.js 3D Preview State Variables
-let threeScene, threeCamera, threeRenderer, threeControls, threeAnimationId;
-let threeSunLight = null;
-let threeSunMesh = null;
-let showCones = true;
-let autoRotate3D = false;
-let coneGroups = [];
-let waypointsGroup, pathsGroup, groundLinesGroup, conesGroup;
-let cachedTileImages = [];
-let threeGroundCanvas = null;
-let threeGroundCtx = null;
-let threeGroundTexture = null;
-let groundPlaneOffsetX = 0;
-let groundPlaneOffsetZ = 0;
-let groundPlaneSize = 0;
-let showFootprints = true;
-
-// FPV Walkthrough & Editor State Variables
+// Three.js 3D Preview & FPV State Variables are encapsulated in MissionStore.state (src/state/MissionStore.js)

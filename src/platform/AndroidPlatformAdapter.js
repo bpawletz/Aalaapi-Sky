@@ -427,6 +427,42 @@ class AndroidPlatformAdapter extends BasePlatformAdapter {
     }
     return super.cancelNodeOdmTask(payload, apiBase);
   }
+
+  // ─── 13. Distributed Bridge Connection Pooling & Cluster Probing (Issue #93) ─
+  async probeBridgePoolNodes(urls = [], timeoutMs = 1500) {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.probeBridgePoolNodes === 'function') {
+      try {
+        const raw = bridge.probeBridgePoolNodes(JSON.stringify(urls || []));
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (parsed && Array.isArray(parsed.results)) {
+          return parsed;
+        }
+      } catch (_) {}
+    }
+    return super.probeBridgePoolNodes(urls, timeoutMs);
+  }
+
+  getNativePoolMetrics() {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.getNativePoolMetrics === 'function') {
+      try {
+        const raw = bridge.getNativePoolMetrics();
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (_) {}
+    }
+    return super.getNativePoolMetrics();
+  }
+
+  setNativeAdsbServerPool(hosts = []) {
+    const bridge = this._bridge();
+    if (bridge && typeof bridge.setAdsbServerPool === 'function') {
+      try {
+        return Boolean(bridge.setAdsbServerPool(JSON.stringify(hosts || [])));
+      } catch (_) {}
+    }
+    return super.setNativeAdsbServerPool(hosts);
+  }
 }
 
 if (typeof window !== 'undefined') {

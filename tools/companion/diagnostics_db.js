@@ -23,11 +23,13 @@ function sleepSync(ms) {
   }
 }
 
-const DEFAULT_DB_PATH = path.resolve(__dirname, '../../scratch/missions.db');
+const { getCompanionPaths, getOrCreateNodeIdentity, getSqliteFileSize } = require('./data_paths.js');
+const DEFAULT_DB_PATH = getCompanionPaths().missionsDbPath;
 
 class DiagnosticsDatabase {
-  constructor(dbPath = DEFAULT_DB_PATH) {
+  constructor(dbPath = getCompanionPaths().missionsDbPath, options = {}) {
     this.dbPath = dbPath;
+    this.nodeId = options.nodeId || getOrCreateNodeIdentity(path.dirname(dbPath)).nodeId;
     this.db = null;
     this.init();
   }
@@ -265,7 +267,10 @@ class DiagnosticsDatabase {
           ['execution_error', 'TEXT'],
           ['pilot_user_id', 'TEXT'],
           ['pilot_name', 'TEXT'],
-          ['pilot_cert', 'TEXT']
+          ['pilot_cert', 'TEXT'],
+          ['updated_at', 'TEXT'],
+          ['origin_node_id', 'TEXT'],
+          ['deleted_at', 'TEXT']
         ];
         for (const [col, colType] of colsToAdd) {
           if (!existingCols.has(col)) {
@@ -274,38 +279,81 @@ class DiagnosticsDatabase {
             } catch (e) {}
           }
         }
+        try {
+          this.db.exec("UPDATE mission_diagnostics SET updated_at = created_at WHERE updated_at IS NULL;");
+          this.db.exec('CREATE INDEX IF NOT EXISTS idx_mission_updated ON mission_diagnostics (updated_at);');
+        } catch (_) {}
         this.db.exec('CREATE INDEX IF NOT EXISTS idx_mission_valid ON mission_diagnostics (is_valid);');
         this.db.exec('CREATE INDEX IF NOT EXISTS idx_mission_archive_id ON mission_diagnostics (archive_id);');
 
-        // Safe migration for photo_records thumbnail_url, triage_json, quarantined
+        // Safe migration for photo_records thumbnail_url, triage_json, quarantined, and sync metadata
         try {
           const photoCols = new Set(
             this.db.prepare("PRAGMA table_info(photo_records)").all().map(c => c.name)
           );
-          if (!photoCols.has('thumbnail_url')) {
-            this.db.exec('ALTER TABLE photo_records ADD COLUMN thumbnail_url TEXT;');
+          const photoColsToAdd = [
+            ['thumbnail_url', 'TEXT'],
+            ['triage_json', 'TEXT'],
+            ['xmp_json', 'TEXT'],
+            ['fiducials_json', 'TEXT'],
+            ['quarantined', 'INTEGER DEFAULT 0'],
+            ['media_rel_path', 'TEXT'],
+            ['updated_at', 'TEXT'],
+            ['origin_node_id', 'TEXT'],
+            ['deleted_at', 'TEXT']
+          ];
+          for (const [col, colType] of photoColsToAdd) {
+            if (!photoCols.has(col)) {
+              try {
+                this.db.exec(`ALTER TABLE photo_records ADD COLUMN ${col} ${colType};`);
+              } catch (_) {}
+            }
           }
-          if (!photoCols.has('triage_json')) {
-            this.db.exec('ALTER TABLE photo_records ADD COLUMN triage_json TEXT;');
-          }
-          if (!photoCols.has('xmp_json')) {
-            this.db.exec('ALTER TABLE photo_records ADD COLUMN xmp_json TEXT;');
-          }
-          if (!photoCols.has('fiducials_json')) {
-            this.db.exec('ALTER TABLE photo_records ADD COLUMN fiducials_json TEXT;');
-          }
-          if (!photoCols.has('quarantined')) {
-            this.db.exec('ALTER TABLE photo_records ADD COLUMN quarantined INTEGER DEFAULT 0;');
-          }
+          try {
+            this.db.exec("UPDATE photo_records SET updated_at = COALESCE(captured_at, datetime('now')) WHERE updated_at IS NULL;");
+            this.db.exec('CREATE INDEX IF NOT EXISTS idx_photos_updated ON photo_records (updated_at);');
+          } catch (_) {}
         } catch (photoMigErr) {}
+
+        // Safe migration for environmental_replay sync metadata
+        try {
+          const envCols = new Set(
+            this.db.prepare("PRAGMA table_info(environmental_replay)").all().map(c => c.name)
+          );
+          for (const [col, colType] of [['updated_at', 'TEXT'], ['origin_node_id', 'TEXT'], ['deleted_at', 'TEXT']]) {
+            if (!envCols.has(col)) {
+              try { this.db.exec(`ALTER TABLE environmental_replay ADD COLUMN ${col} ${colType};`); } catch (_) {}
+            }
+          }
+          try {
+            this.db.exec("UPDATE environmental_replay SET updated_at = created_at WHERE updated_at IS NULL;");
+            this.db.exec('CREATE INDEX IF NOT EXISTS idx_env_updated ON environmental_replay (updated_at);');
+          } catch (_) {}
+        } catch (_) {}
+
+        // Sync cursors table for Companion-to-Companion and client delta sync
+        try {
+          this.db.exec(`
+            CREATE TABLE IF NOT EXISTS sync_cursors (
+              peer_node_id TEXT PRIMARY KEY,
+              peer_name TEXT,
+              peer_url TEXT,
+              last_pushed_at TEXT,
+              last_pulled_at TEXT,
+              scope TEXT DEFAULT 'metadata',
+              auto_sync INTEGER DEFAULT 0,
+              updated_at TEXT NOT NULL
+            );
+          `);
+        } catch (_) {}
       } catch (migrationErr) {}
 
-      // Auto-restore any missing mission exports from disk backups if using the default database
+      // Auto-restore any missing mission exports from disk backups if using the active dataDir database
       try {
-        if (this.dbPath === DEFAULT_DB_PATH) {
-          const archiveDir = path.resolve(__dirname, '../../scratch/mission_archives');
-          if (fs.existsSync(archiveDir)) {
-            this.restoreFromDiskArchives(archiveDir);
+        const activePaths = getCompanionPaths();
+        if (path.resolve(this.dbPath) === path.resolve(activePaths.missionsDbPath)) {
+          if (fs.existsSync(activePaths.archivesDir)) {
+            this.restoreFromDiskArchives(activePaths.archivesDir);
           }
         }
       } catch (e) {}
@@ -380,6 +428,8 @@ class DiagnosticsDatabase {
       const pilotUserId = payload.pilotUserId || payload.pilot_user_id || payload.pilot?.userId || null;
       const pilotName = payload.pilotName || payload.pilot_name || payload.pilot?.displayName || payload.pilot?.name || null;
       const pilotCert = payload.pilotCert || payload.pilot_cert || payload.pilot?.faaCertNumber || null;
+      const updatedAt = payload.updatedAt || payload.updated_at || new Date().toISOString();
+      const originNodeId = payload.originNodeId || payload.origin_node_id || this.nodeId || null;
 
       const stmt = this.db.prepare(`
         INSERT INTO mission_diagnostics (
@@ -390,7 +440,7 @@ class DiagnosticsDatabase {
           is_valid, validation_rules_passed, validation_errors_count,
           validation_errors_json, validation_warnings_json, validation_report_json,
           wpml_xml, template_xml, execution_status, execution_error,
-          pilot_user_id, pilot_name, pilot_cert
+          pilot_user_id, pilot_name, pilot_cert, updated_at, origin_node_id
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?,
@@ -399,7 +449,7 @@ class DiagnosticsDatabase {
           ?, ?, ?,
           ?, ?, ?,
           ?, ?, ?, ?,
-          ?, ?, ?
+          ?, ?, ?, ?, ?
         )
         ON CONFLICT(archive_id) DO UPDATE SET
           uuid = excluded.uuid,
@@ -430,7 +480,9 @@ class DiagnosticsDatabase {
           execution_error = excluded.execution_error,
           pilot_user_id = COALESCE(excluded.pilot_user_id, mission_diagnostics.pilot_user_id),
           pilot_name = COALESCE(excluded.pilot_name, mission_diagnostics.pilot_name),
-          pilot_cert = COALESCE(excluded.pilot_cert, mission_diagnostics.pilot_cert);
+          pilot_cert = COALESCE(excluded.pilot_cert, mission_diagnostics.pilot_cert),
+          updated_at = excluded.updated_at,
+          origin_node_id = COALESCE(excluded.origin_node_id, mission_diagnostics.origin_node_id);
       `);
 
       stmt.run(
@@ -441,7 +493,7 @@ class DiagnosticsDatabase {
         isValid, validationRulesPassed, validationErrorsCount,
         validationErrorsJson, validationWarningsJson, validationReportJson,
         wpmlXml, templateXml, executionStatus, executionError,
-        pilotUserId, pilotName, pilotCert
+        pilotUserId, pilotName, pilotCert, updatedAt, originNodeId
       );
 
       return { success: true, uuid, archiveId };
@@ -948,6 +1000,100 @@ class DiagnosticsDatabase {
       console.error('[DIAG DB RESTORE ERROR]', err.message);
     }
     return restored;
+  }
+
+  checkpointWal() {
+    if (!this.db) return false;
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  vacuumInto(destPath) {
+    this.ensureDb();
+    if (!this.db) throw new Error('Diagnostics database not initialized');
+    const dir = path.dirname(destPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+    const escaped = destPath.replace(/'/g, "''");
+    this.db.exec(`VACUUM INTO '${escaped}';`);
+    return destPath;
+  }
+
+  reopen(newDbPath) {
+    this.checkpointWal();
+    this.close();
+    if (newDbPath) {
+      this.dbPath = newDbPath;
+    }
+    return this.init();
+  }
+
+  getStats() {
+    this.ensureDb();
+    const fileStats = getSqliteFileSize(this.dbPath);
+    const counts = {
+      missions: 0,
+      photos: 0,
+      environmentalReplays: 0,
+      syncPeers: 0
+    };
+    if (this.db) {
+      try { counts.missions = this.db.prepare('SELECT COUNT(*) AS c FROM mission_diagnostics WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+      try { counts.photos = this.db.prepare('SELECT COUNT(*) AS c FROM photo_records WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+      try { counts.environmentalReplays = this.db.prepare('SELECT COUNT(*) AS c FROM environmental_replay WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+      try { counts.syncPeers = this.db.prepare('SELECT COUNT(*) AS c FROM sync_cursors').get()?.c || 0; } catch (_) {}
+    }
+    return {
+      name: 'missions.db',
+      ...fileStats,
+      counts
+    };
+  }
+
+  getSyncCursors() {
+    this.ensureDb();
+    if (!this.db) return [];
+    try {
+      return this.db.prepare('SELECT * FROM sync_cursors ORDER BY updated_at DESC').all();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  upsertSyncCursor(cursor = {}) {
+    this.ensureDb();
+    if (!this.db || !cursor.peer_node_id) return false;
+    const nowIso = new Date().toISOString();
+    try {
+      this.db.prepare(`
+        INSERT INTO sync_cursors (peer_node_id, peer_name, peer_url, last_pushed_at, last_pulled_at, scope, auto_sync, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(peer_node_id) DO UPDATE SET
+          peer_name = COALESCE(excluded.peer_name, sync_cursors.peer_name),
+          peer_url = COALESCE(excluded.peer_url, sync_cursors.peer_url),
+          last_pushed_at = COALESCE(excluded.last_pushed_at, sync_cursors.last_pushed_at),
+          last_pulled_at = COALESCE(excluded.last_pulled_at, sync_cursors.last_pulled_at),
+          scope = COALESCE(excluded.scope, sync_cursors.scope),
+          auto_sync = COALESCE(excluded.auto_sync, sync_cursors.auto_sync),
+          updated_at = excluded.updated_at
+      `).run(
+        cursor.peer_node_id,
+        cursor.peer_name || null,
+        cursor.peer_url || null,
+        cursor.last_pushed_at || null,
+        cursor.last_pulled_at || null,
+        cursor.scope || 'metadata',
+        cursor.auto_sync !== undefined ? (cursor.auto_sync ? 1 : 0) : 0,
+        nowIso
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   close() {

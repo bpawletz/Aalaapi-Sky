@@ -459,7 +459,7 @@ function initGeolocation() {
 
   // Helper — applies a location object {lat, lon} to app state and flies map
   function applyLocation(loc, isCached) {
-    userLocation = { lat: loc.lat, lon: loc.lon };
+    MissionStore.state.userLocation = { lat: loc.lat, lon: loc.lon };
     if (label) label.textContent = isCached ? 'Cached' : 'Located';
     if (btn) {
       btn.style.color = isCached ? 'var(--accent-cyan, #06b6d4)' : 'var(--accent-green, #10b981)';
@@ -698,24 +698,7 @@ if (typeof document !== 'undefined') {
   }
 }
 
-// State variables for imported KMZ missions
-let importedWaypoints = null;
-let importedPhotos = null;
-let importedFileName = "";
-let activeSplitStartIndices = new Set();
-
-// State variables for procedurally generated missions
-let generatedWaypoints = null;
-let generatedPhotos = null;
-let roadWaypoints = [];
-let corridorCenterline = [];
-let roadPathGroup = null;
-let isRouting = false;
-let isChangingPattern = false;
-
-// Global Exclusion Detour Settings (v1.71.0)
-let globalExclusionDetourMode = 'perimeter'; // 'perimeter', 'overTop', 'smart'
-let globalExclusionClearanceBuffer = 5; // meters above ceiling
+// State variables for imported/generated missions and exclusion defaults are encapsulated in MissionStore (src/state/MissionStore.js).
 
 // ==========================================================================
 // Flight Pattern Layers & Multi-Layer Mission Manager (v1.62.0)

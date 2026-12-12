@@ -55,28 +55,45 @@ const { BridgeMetrics, Dashboard } = require('./top_dashboard.js');
 const bridgeMetrics = new BridgeMetrics();
 const bridgeStartTime = Date.now();
 let dashboardInstance = null;
-const STAGING_DIR = path.resolve(__dirname, '../../scratch/companion_staging');
-const LATEST_DIR = path.resolve(__dirname, '../../scratch/latest_flight');
-const ARCHIVE_DIR = path.resolve(__dirname, '../../scratch/mission_archives');
+const { getCompanionPaths, getOrCreateNodeIdentity } = require('./data_paths.js');
+const companionPaths = getCompanionPaths();
+const companionIdentity = getOrCreateNodeIdentity(companionPaths.dataDir);
+const STAGING_DIR = companionPaths.stagingDir;
+const LATEST_DIR = companionPaths.latestFlightDir;
+const ARCHIVE_DIR = companionPaths.archivesDir;
 if (!fs.existsSync(ARCHIVE_DIR)) fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
 
 const { DiagnosticsDatabase } = require('./diagnostics_db.js');
-const diagDb = new DiagnosticsDatabase();
+const diagDb = new DiagnosticsDatabase(companionPaths.missionsDbPath, { nodeId: companionIdentity.nodeId });
 
 const { ChecklistDatabase } = require('./checklist_db.js');
-const checklistDb = new ChecklistDatabase();
+const checklistDb = new ChecklistDatabase(companionPaths.checklistDbPath, { nodeId: companionIdentity.nodeId });
 
 const { AuthDatabase, base64UrlEncode, base64UrlDecode } = require('./auth_db.js');
-const authDb = new AuthDatabase();
+const authDb = new AuthDatabase(companionPaths.authDbPath, { nodeId: companionIdentity.nodeId });
+
+const { DbBackupManager } = require('./db_backup_manager.js');
+const { DbSyncEngine } = require('./db_sync_engine.js');
+function broadcastDbEvent(eventType, payload) {
+  if (typeof sseUnifiedClients === 'undefined' || sseUnifiedClients.size === 0) return;
+  const packet = `event: ${eventType}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseUnifiedClients) {
+    try { client.write(packet); } catch (_) { sseUnifiedClients.delete(client); }
+  }
+}
+const dbBackupManager = new DbBackupManager({ diagDb, authDb, checklistDb, dataDir: companionPaths.dataDir, onEvent: broadcastDbEvent });
+const dbSyncEngine = new DbSyncEngine({ diagDb, authDb, checklistDb, dataDir: companionPaths.dataDir, onEvent: broadcastDbEvent });
 
 const SCRATCH_DIR = path.resolve(__dirname, '../../scratch');
 const TagDetector = require('../wasm/tag_detector.js');
 const wireframeEngine = require('./wireframe_engine.js');
 const aiMeshEngine = require('./ai_mesh_engine.js');
+const depthPreviewEngine = require('./depth_preview_engine.js');
 const stitcherEngine = require('./stitcher_engine.js');
 const triageEngine = require('./triage_engine.js');
 const fiducialEngine = require('./fiducial_engine.js');
 const nodeodmClient = require('./nodeodm_client.js');
+const splatClient = require('./splat_client.js');
 const SolarEphemeris = require('./solar_ephemeris.js');
 const { TileCacheManager } = require('./tile_cache.js');
 const tileCache = new TileCacheManager();
@@ -85,6 +102,15 @@ const telemetryBuffer = new AmbientTelemetryBuffer();
 const { VideoService } = require('./video_service.js');
 const videoService = new VideoService();
 const mcpServer = require('./mcp_server.js');
+const { UpstreamSocketPool, BridgeClusterPool } = require('./connection_pool.js');
+const upstreamSocketPool = new UpstreamSocketPool();
+const bridgeClusterPool = new BridgeClusterPool({
+  selfNodeId: companionIdentity.nodeId,
+  selfUrl: `http://127.0.0.1:${PORT}`,
+  selfName: `${os.hostname()} Companion Bridge`,
+  selfVersion: VERSION,
+  upstreamPool: upstreamSocketPool
+});
 let cachedWeatherTelemetry = null;
 const CONFIG_FILE = path.resolve(__dirname, '../../scratch/companion_config.json');
 const PERSISTENT_CONFIG_DIR = path.join(os.homedir(), '.aalaapi');
@@ -195,9 +221,11 @@ function isPublicAuthEndpoint(pathname, method) {
   if (pathname === '/api/openapi.json' || pathname === '/api/mcp/openapi.json') return true;
   if (pathname.startsWith('/api/tools/')) return true;
   if (pathname.startsWith('/api/ai3d/')) return true;
-  if (pathname.startsWith('/api/stitch/') || pathname.startsWith('/api/process/stitch') || pathname.startsWith('/api/process/wireframe') || pathname.startsWith('/api/process/triage') || pathname.startsWith('/api/triage/') || pathname.startsWith('/api/process/fiducials') || pathname.startsWith('/api/process/nodeodm')) return true;
+  if (pathname.startsWith('/api/3d-preview/')) return true;
+  if (pathname.startsWith('/api/stitch/') || pathname.startsWith('/api/process/stitch') || pathname.startsWith('/api/process/wireframe') || pathname.startsWith('/api/process/triage') || pathname.startsWith('/api/triage/') || pathname.startsWith('/api/process/fiducials') || pathname.startsWith('/api/process/nodeodm') || pathname.startsWith('/api/process/splat')) return true;
   if (pathname === '/health' || pathname === '/favicon.ico') return true;
   if (pathname === '/api/discovery' || pathname === '/api/airspace/discover' || pathname === '/api/adsb/discover' || pathname === '/api/bridge/discover') return true;
+  if (pathname === '/api/bridge/pool' && (method === 'GET' || method === 'POST')) return true;
 
   // Airspace, ADS-B & Remote ID public safety telemetry (FAA 1090/UAT broadcast feeds & mid-air collision avoidance)
   if ((pathname === '/api/airspace/status' || pathname === '/api/airspace/bounds' || pathname === '/api/airspace/traffic' || pathname === '/api/airspace/external' || pathname === '/api/airspace/probe' || pathname === '/api/adsb/status' || pathname === '/api/adsb/bounds') && method === 'GET') return true;
@@ -212,8 +240,8 @@ function isPublicAuthEndpoint(pathname, method) {
   if ((pathname === '/api/cache/tiles/stats' || pathname === '/api/proxy/stats' || pathname === '/api/cache/stats') && method === 'GET') return true;
   if ((pathname === '/api/buffer/metrics' || pathname === '/api/telemetry/buffer') && method === 'GET') return true;
 
-  // Static web app assets, models, documentation, and cached data
-  if (pathname === '/' || pathname === '/app' || pathname === '/index.html' || pathname === '/manifest.json' || pathname === '/icon.png' || pathname === '/index.css' || pathname.startsWith('/dist/') || pathname.startsWith('/data/') || pathname.startsWith('/scratch/')) return true;
+  // Static web app assets, models, documentation, native ESM dev mode, and cached data
+  if (pathname === '/' || pathname === '/app' || pathname === '/dev' || pathname === '/index.html' || pathname === '/index_template.html' || pathname === '/manifest.json' || pathname === '/icon.png' || pathname === '/index.css' || pathname.startsWith('/src/') || pathname.startsWith('/dist/') || pathname.startsWith('/data/') || pathname.startsWith('/scratch/')) return true;
 
   return false;
 }
@@ -249,6 +277,7 @@ function fetchUpstreamBinary(targetUrl, clientHeaders = {}, maxRedirects = 4) {
       path: parsed.pathname + parsed.search,
       method: 'GET',
       headers: reqHeaders,
+      agent: upstreamSocketPool.getAgent(parsed.protocol),
       timeout: 12000
     };
 
@@ -272,6 +301,7 @@ function fetchUpstreamBinary(targetUrl, clientHeaders = {}, maxRedirects = 4) {
       });
     });
 
+    upstreamSocketPool.trackRequest(req);
     req.on('timeout', () => {
       req.destroy();
       reject(new Error('Upstream timeout'));
@@ -435,6 +465,7 @@ function probeHttpJson(host, port, timeoutMs = 1200) {
         resolve({ open: res.statusCode === 200, statusCode: res.statusCode, aircraftCount: count });
       });
     });
+    upstreamSocketPool.trackRequest(req);
     req.on('timeout', () => {
       if (!responded) {
         responded = true;
@@ -580,7 +611,8 @@ if (!isNoMdns) {
       adsbHost: initialAdsbCfg.adsbHost,
       adsbPort: initialAdsbCfg.adsbPort,
       adsbEnabled: false,
-      version: VERSION
+      version: VERSION,
+      nodeId: companionIdentity.nodeId
     });
   } catch (err) {
     logWarn('[MDNS INIT ERROR]', err.message);
@@ -679,7 +711,8 @@ function broadcastCompanionStatus(status) {
   };
   const lanAddresses = typeof getLanAddresses === 'function' ? getLanAddresses() : [];
   const bufferMetrics = (typeof telemetryBuffer !== 'undefined' && telemetryBuffer.getMetrics) ? telemetryBuffer.getMetrics() : null;
-  const payloadStr = JSON.stringify({ ...st, tileCache: tileCacheStats, droneCount, mcp: mcpMetrics, videoDevices, rtmp: rtmpStatus, auth: authSummary, bufferMetrics, mdns: mdnsInfo, https: httpsInfo, lanAddresses, version: VERSION });
+  const poolSnapshot = (typeof bridgeClusterPool !== 'undefined' && bridgeClusterPool.getSnapshot) ? bridgeClusterPool.getSnapshot() : null;
+  const payloadStr = JSON.stringify({ ...st, tileCache: tileCacheStats, droneCount, mcp: mcpMetrics, videoDevices, rtmp: rtmpStatus, auth: authSummary, bufferMetrics, pool: poolSnapshot, mdns: mdnsInfo, https: httpsInfo, lanAddresses, version: VERSION });
   for (const client of sseStatusClients) {
     try {
       client.res.write(`data: ${payloadStr}\n\n`);
@@ -770,6 +803,38 @@ function broadcastStitchProgress(prog) {
   }
 }
 
+function broadcastDepthPreviewProgress(prog) {
+  if (sseStatusClients.size === 0 && sseUnifiedClients.size === 0 && sseMediaProgressClients.size === 0) return;
+  const payloadStr = JSON.stringify({ success: true, ...prog });
+  const packet = `event: 3d-preview-progress\ndata: ${payloadStr}\n\n`;
+  for (const pool of [sseStatusClients, sseUnifiedClients, sseMediaProgressClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(packet);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastAiMeshProgress(job) {
+  if (sseStatusClients.size === 0 && sseUnifiedClients.size === 0 && sseMediaProgressClients.size === 0) return;
+  const payloadStr = JSON.stringify({ success: true, job });
+  const packet = `event: ai3d-progress\ndata: ${payloadStr}\n\n`;
+  for (const pool of [sseStatusClients, sseUnifiedClients, sseMediaProgressClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(packet);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
 function broadcastStitchComplete(stitchData) {
   if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0) return;
   const payloadStr = JSON.stringify({
@@ -832,6 +897,71 @@ function broadcastNodeOdmComplete(odmResult) {
     for (const client of pool) {
       try {
         client.res.write(`event: nodeodm-complete\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastSplatProgress(prog) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'splat-progress',
+    timestamp: new Date().toISOString(),
+    ...prog
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: splat-progress\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastSplatLog(logEntry) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'splat-log',
+    timestamp: new Date().toISOString(),
+    ...logEntry
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: splat-log\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastSplatComplete(splatResult) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'splat-complete',
+    timestamp: new Date().toISOString(),
+    ...splatResult
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: splat-complete\ndata: ${payloadStr}\n\n`);
       } catch (_) {
         try { client.res.end(); } catch (e) {}
         pool.delete(client);
@@ -1466,6 +1596,9 @@ function stopScanners() {
   if (typeof mdnsService !== 'undefined' && mdnsService && typeof mdnsService.stop === 'function') {
     try { mdnsService.stop(); } catch (e) {}
     mdnsService = null;
+  }
+  if (typeof depthPreviewEngine !== 'undefined' && depthPreviewEngine && typeof depthPreviewEngine.cleanupActiveWorkers === 'function') {
+    try { depthPreviewEngine.cleanupActiveWorkers(); } catch (e) {}
   }
 }
 
@@ -3665,9 +3798,9 @@ if ($copied.Count -eq 0 -and $thisPC) {
     }
   }
 
-  // Optional 3D Architectural Wireframe Edge Extraction (Issue #95)
+  // 3D Architectural Wireframe auto-extraction retired by default (Issue #336); opt-in only
   let wireframeData = null;
-  if (options.extractWireframe !== false && correlated.length > 0) {
+  if (options.extractWireframe === true && correlated.length > 0) {
     try {
       const wireframePayload = {
         missionUuid,
@@ -4314,11 +4447,13 @@ const handleHttpRequest = async (req, res) => {
         : 0;
       const mcpMetrics = (typeof mcpServer !== 'undefined' && mcpServer.getMetrics) ? mcpServer.getMetrics() : null;
       const tileCacheStats = (typeof tileCache !== 'undefined' && tileCache.getStats) ? tileCache.getStats() : null;
+      const dbStats = (typeof dbBackupManager !== 'undefined' && dbBackupManager.getCompactSummary) ? dbBackupManager.getCompactSummary() : null;
       const bufferMetrics = (typeof telemetryBuffer !== 'undefined' && telemetryBuffer.getMetrics) ? telemetryBuffer.getMetrics() : null;
       const statusPayload = {
         ...cachedRc2Status,
         droneCount,
         tileCache: tileCacheStats,
+        db: dbStats,
         bufferMetrics,
         auth: authSummary,
         authRequired,
@@ -4342,6 +4477,7 @@ const handleHttpRequest = async (req, res) => {
           services: Array.from(new Set(mdnsService.getAdvertisedRecords().filter(r => r.type === 12 && r.name !== '_services._dns-sd._udp.local').map(r => r.name)))
         } : { enabled: false },
         lanAddresses: getLanAddresses(),
+        pool: (typeof bridgeClusterPool !== 'undefined' && bridgeClusterPool.getSnapshot) ? bridgeClusterPool.getSnapshot() : null,
         version: VERSION
       };
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -4398,7 +4534,8 @@ const handleHttpRequest = async (req, res) => {
         fingerprint: tlsCredentials?.fingerprint || ''
       };
       const lanAddresses = getLanAddresses();
-      res.write(`data: ${JSON.stringify({ ...cachedRc2Status, droneCount, mcp: mcpMetrics, videoDevices, tileCache: tileCacheStats, rtmp: rtmpStatus, auth: authSummary, mdns: mdnsInfo, https: httpsInfo, lanAddresses, version: VERSION })}\n\n`);
+      const poolSnapshot = (typeof bridgeClusterPool !== 'undefined' && bridgeClusterPool.getSnapshot) ? bridgeClusterPool.getSnapshot() : null;
+      res.write(`data: ${JSON.stringify({ ...cachedRc2Status, droneCount, mcp: mcpMetrics, videoDevices, tileCache: tileCacheStats, rtmp: rtmpStatus, auth: authSummary, pool: poolSnapshot, mdns: mdnsInfo, https: httpsInfo, lanAddresses, version: VERSION })}\n\n`);
       return;
     }
 
@@ -4513,6 +4650,9 @@ const handleHttpRequest = async (req, res) => {
       const timeoutMs = parseInt(url.searchParams.get('timeout') || '1500', 10);
       try {
         const discovered = await MdnsService.discover({ serviceType: '_aalaapi-sky._tcp.local', timeoutMs });
+        if (typeof bridgeClusterPool !== 'undefined' && typeof bridgeClusterPool.mergeDiscoveredNodes === 'function') {
+          bridgeClusterPool.mergeDiscoveredNodes(discovered);
+        }
         res.writeHead(200, {
           'Content-Type': 'application/json',
           'Access-Control-Allow-Origin': '*'
@@ -4525,6 +4665,83 @@ const handleHttpRequest = async (req, res) => {
         });
         res.end(JSON.stringify({ success: false, error: err.message, bridges: [] }));
       }
+      return;
+    }
+
+    // 1d-0b. Distributed Bridge Connection Pool & Cluster Management API (Issue #93)
+    if (pathname === '/api/bridge/pool' && req.method === 'GET') {
+      const doProbe = url.searchParams.get('probe') === '1' || url.searchParams.get('probe') === 'true';
+      try {
+        if (doProbe) {
+          await bridgeClusterPool.probeAllNodes(1800);
+        }
+        const snapshot = bridgeClusterPool.getSnapshot();
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(JSON.stringify({ success: true, pool: snapshot }));
+      } catch (err) {
+        res.writeHead(500, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/bridge/pool' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const action = payload.action || 'upsert';
+
+          if (action === 'strategy' && payload.strategy) {
+            bridgeClusterPool.setStrategy(payload.strategy);
+          } else if (action === 'primary' && (payload.url || payload.nodeId)) {
+            bridgeClusterPool.setPrimaryOverride(payload.url || payload.nodeId);
+          } else if (action === 'remove' && (payload.url || payload.nodeId)) {
+            bridgeClusterPool.removeNode(payload.url || payload.nodeId);
+          } else if (action === 'prune') {
+            bridgeClusterPool.pruneDeadNodes();
+          } else if (action === 'probe') {
+            await bridgeClusterPool.probeAllNodes(payload.timeoutMs || 1800);
+          } else if (payload.url) {
+            const node = bridgeClusterPool.upsertNode(payload);
+            if (node && payload.probe !== false) {
+              await bridgeClusterPool.probeNode(node.url, 1500);
+            }
+          } else if (Array.isArray(payload.nodes)) {
+            for (const n of payload.nodes) {
+              bridgeClusterPool.upsertNode(n);
+            }
+          }
+
+          if (payload.strategy && action !== 'strategy') {
+            bridgeClusterPool.setStrategy(payload.strategy);
+          }
+
+          const snapshot = bridgeClusterPool.getSnapshot();
+          if (typeof broadcastCompanionStatus === 'function') {
+            broadcastCompanionStatus();
+          }
+
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*'
+          });
+          res.end(JSON.stringify({ success: true, pool: snapshot }));
+        } catch (err) {
+          res.writeHead(400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*'
+          });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
       return;
     }
 
@@ -5165,7 +5382,27 @@ const handleHttpRequest = async (req, res) => {
       try {
         const limit = parseInt(url.searchParams.get('limit') || '50', 10);
         const offset = parseInt(url.searchParams.get('offset') || '0', 10);
-        const history = diagDb.getHistory(limit, offset);
+        const countImgs = (dirPath) => {
+          try {
+            if (!fs.existsSync(dirPath)) return 0;
+            return fs.readdirSync(dirPath).filter(name => /\.(jpe?g|png|webp)$/i.test(name)).length;
+          } catch (_) { return 0; }
+        };
+        const history = diagDb.getHistory(limit, offset).map(m => {
+          const uuid = m.uuid || m.mission_uuid || null;
+          let rawPhotoCount = 0;
+          let thumbPhotoCount = 0;
+          let has3dPreview = false;
+          if (uuid) {
+            const mDir = path.join(ARCHIVE_DIR, uuid);
+            rawPhotoCount = countImgs(path.join(mDir, 'photos', 'raw'));
+            thumbPhotoCount = countImgs(path.join(mDir, 'photos', 'thumbnails'))
+              || countImgs(path.join(mDir, 'photos', 'previews'));
+            const plyPath = depthPreviewEngine.getPreviewPlyPath(uuid);
+            has3dPreview = Boolean(plyPath && fs.existsSync(plyPath));
+          }
+          return { ...m, rawPhotoCount, thumbPhotoCount, has3dPreview };
+        });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: true, count: history.length, missions: history }));
       } catch (err) {
@@ -5354,6 +5591,238 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
+    // ─── Companion Database Storage, Backup, Restore & Multi-Device Sync API ───
+    if (pathname === '/api/db/status' && req.method === 'GET') {
+      try {
+        const status = dbBackupManager.getStorageStatus();
+        status.peers = dbSyncEngine.listPeers([]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, ...status }));
+      } catch (err) {
+        logError('[DB STATUS ERROR]', err.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/db/migrate-dir' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body || '{}');
+          const result = dbBackupManager.migrateDataDir(payload.targetDir, { saveToConfig: payload.saveToConfig !== false });
+          dbSyncEngine.customDataDir = result.dataDir;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          logError('[DB MIGRATE ERROR]', err.message);
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/db/backup' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body || '{}');
+          const result = dbBackupManager.createBackup({
+            scope: payload.scope || 'metadata',
+            includePasskeys: Boolean(payload.includePasskeys),
+            label: payload.label || ''
+          });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          logError('[DB BACKUP ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/db/backups' && req.method === 'GET') {
+      try {
+        const backups = dbBackupManager.listBackups();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, count: backups.length, backups }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname.startsWith('/api/db/backups/') && req.method === 'GET') {
+      try {
+        const filename = decodeURIComponent(pathname.slice('/api/db/backups/'.length));
+        const filePath = dbBackupManager.getBackupFilePath(filename);
+        if (!filePath) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Backup file not found' }));
+          return;
+        }
+        const stat = fs.statSync(filePath);
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': stat.size,
+          'Content-Disposition': `attachment; filename="${path.basename(filePath)}"`
+        });
+        fs.createReadStream(filePath).pipe(res);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/db/restore' && req.method === 'POST') {
+      const chunks = [];
+      req.on('data', chunk => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const rawBuf = Buffer.concat(chunks);
+          const contentType = String(req.headers['content-type'] || '').toLowerCase();
+          let mode = url.searchParams.get('mode') || 'merge';
+          let result;
+          if (contentType.includes('application/json')) {
+            const payload = JSON.parse(rawBuf.toString('utf8') || '{}');
+            mode = payload.mode || mode;
+            if (payload.conflictFilename) {
+              const conflictPath = path.join(dbBackupManager.getPaths().dataDir, path.basename(payload.conflictFilename));
+              result = dbBackupManager.mergeExternalSqliteFile(conflictPath);
+            } else if (payload.backupFilename) {
+              const backupPath = dbBackupManager.getBackupFilePath(payload.backupFilename);
+              if (!backupPath) throw new Error('Backup file not found');
+              result = dbBackupManager.restoreBackup(backupPath, { mode });
+            } else if (payload.dataBase64) {
+              const bin = Buffer.from(payload.dataBase64, 'base64');
+              result = dbBackupManager.restoreBackup(bin, { mode, filenameHint: payload.filename || '' });
+            } else {
+              throw new Error('Provide dataBase64, backupFilename, or conflictFilename');
+            }
+          } else {
+            const filenameHint = String(req.headers['x-backup-filename'] || '');
+            result = dbBackupManager.restoreBackup(rawBuf, { mode, filenameHint });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          logError('[DB RESTORE ERROR]', err.message);
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/db/sync/peers' && req.method === 'GET') {
+      (async () => {
+        try {
+          let discovered = [];
+          const scan = url.searchParams.get('scan') === '1' || url.searchParams.get('scan') === 'true';
+          if (scan && typeof MdnsService !== 'undefined' && typeof MdnsService.discover === 'function') {
+            try {
+              const found = await MdnsService.discover({ serviceType: '_aalaapi-sky._tcp.local', timeoutMs: 1500 });
+              discovered = (found || []).map(item => ({
+                nodeId: item.txt?.nodeId || `${item.address}:${item.port}`,
+                hostname: item.host || item.name || item.address,
+                url: `http://${item.address}:${item.port || 8765}`,
+                port: item.port || 8765
+              }));
+            } catch (_) {}
+          }
+          const peers = dbSyncEngine.listPeers(discovered);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, selfNodeId: companionIdentity.nodeId, peers }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname === '/api/db/sync/peers' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body || '{}');
+          const peer = dbSyncEngine.savePeer(payload);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, peer }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/db/sync/delta' && req.method === 'GET') {
+      try {
+        const since = url.searchParams.get('since') || '';
+        const scope = url.searchParams.get('scope') || 'metadata';
+        const limit = url.searchParams.get('limit') || '500';
+        const includeAuth = url.searchParams.get('includeAuth') !== '0';
+        const payload = dbSyncEngine.exportDelta({ since, scope, limit, includeAuth });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, ...payload }));
+      } catch (err) {
+        logError('[DB SYNC EXPORT ERROR]', err.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/db/sync/delta' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body || '{}');
+          const result = dbSyncEngine.applyDelta(payload);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          logError('[DB SYNC APPLY ERROR]', err.message);
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/db/sync/now' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = JSON.parse(body || '{}');
+          const result = await dbSyncEngine.syncWithPeer(payload.peerUrl, {
+            scope: payload.scope || 'metadata',
+            authToken: payload.authToken || '',
+            peerName: payload.peerName || ''
+          });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          logError('[DB SYNC PEER ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
     // 3. Flight Logs List
     if (pathname === '/api/flights' && req.method === 'GET') {
       try {
@@ -5363,31 +5832,71 @@ const handleHttpRequest = async (req, res) => {
             .filter(f => f.startsWith('FlightRecord_') && f.endsWith('.txt'))
             .sort().reverse();
         }
+        const countImageFiles = (dirPath) => {
+          try {
+            if (!fs.existsSync(dirPath)) return 0;
+            return fs.readdirSync(dirPath).filter(name => /\.(jpe?g|png|webp)$/i.test(name)).length;
+          } catch (_) {
+            return 0;
+          }
+        };
+
         const flightList = files.map((f, idx) => {
           const stats = fs.statSync(path.join(LATEST_DIR, f));
           const match = f.match(/FlightRecord_(\d{4}-\d{2}-\d{2})_\[(\d{2}-\d{2}-\d{2})\]/);
           const dateStr = match ? `${match[1]} ${match[2].replace(/-/g, ':')}` : 'Flight';
+          let missionUuid = match ? `mission_${match[1]}_[${match[2]}]` : null;
           let photoCount = 0;
+          let dbThumbCount = 0;
+          let dbRawCount = 0;
           if (diagDb && diagDb.db) {
             try {
               const row = diagDb.db.prepare(`
                 SELECT
-                  COALESCE(NULLIF((SELECT COUNT(*) FROM photo_records pr WHERE pr.mission_uuid = md.uuid), 0), md.photo_count, 0) AS count
+                  md.uuid AS mission_uuid,
+                  COALESCE(NULLIF((SELECT COUNT(*) FROM photo_records pr WHERE pr.mission_uuid = md.uuid), 0), md.photo_count, 0) AS count,
+                  (SELECT COUNT(*) FROM photo_records pr WHERE pr.mission_uuid = md.uuid AND pr.raw_path IS NOT NULL AND pr.raw_path != '') AS raw_cnt,
+                  (SELECT COUNT(*) FROM photo_records pr WHERE pr.mission_uuid = md.uuid AND ((pr.thumbnail_url IS NOT NULL AND pr.thumbnail_url != '') OR (pr.preview_url IS NOT NULL AND pr.preview_url != ''))) AS thumb_cnt
                 FROM mission_diagnostics md
                 WHERE md.actual_flight_file = ?
                 ORDER BY md.id DESC LIMIT 1
               `).get(f);
-              if (row && typeof row.count === 'number') {
-                photoCount = row.count;
+              if (row) {
+                if (row.mission_uuid) missionUuid = row.mission_uuid;
+                if (typeof row.count === 'number') photoCount = row.count;
+                if (typeof row.raw_cnt === 'number') dbRawCount = row.raw_cnt;
+                if (typeof row.thumb_cnt === 'number') dbThumbCount = row.thumb_cnt;
               }
             } catch (_) {}
           }
+
+          let rawPhotoCount = dbRawCount;
+          let thumbPhotoCount = dbThumbCount;
+          let has3dPreview = false;
+          if (missionUuid) {
+            const mDir = path.join(ARCHIVE_DIR, missionUuid);
+            const diskRaw = countImageFiles(path.join(mDir, 'photos', 'raw'));
+            const diskThumbs = countImageFiles(path.join(mDir, 'photos', 'thumbnails'))
+              || countImageFiles(path.join(mDir, 'photos', 'previews'));
+            if (diskRaw > 0) rawPhotoCount = diskRaw;
+            if (diskThumbs > 0) thumbPhotoCount = diskThumbs;
+            if (photoCount === 0 && (rawPhotoCount > 0 || thumbPhotoCount > 0)) {
+              photoCount = Math.max(rawPhotoCount, thumbPhotoCount);
+            }
+            const plyPath = depthPreviewEngine.getPreviewPlyPath(missionUuid);
+            has3dPreview = Boolean(plyPath && fs.existsSync(plyPath));
+          }
+
           return {
             filename: f,
+            missionUuid,
             label: `Flight ${files.length - idx} — ${dateStr} (${Math.round(stats.size / 1024)} KB)`,
             date: dateStr,
             size: stats.size,
-            photoCount
+            photoCount,
+            rawPhotoCount,
+            thumbPhotoCount,
+            has3dPreview
           };
         });
         logInfo('[FLIGHTS API]', `Served ${flightList.length} flight record(s) to client`);
@@ -6110,17 +6619,48 @@ const handleHttpRequest = async (req, res) => {
             }
           }
 
+          // Priority: auto-attach Rough 3D Preview (.ply) when available for 3D-map-anchored wireframe extraction (Issue #334)
+          // Skip PLY shortcut when caller explicitly requests MVS or Splat Cloud triangulation (Issue #338)
+          if (!payload.depthPlyPath && !payload.options?.forceMvsOnly && !payload.options?.splatOnly && typeof depthPreviewEngine !== 'undefined' && depthPreviewEngine && typeof depthPreviewEngine.getPreviewPlyPath === 'function') {
+            const candidateIds = [payload.missionUuid, payload.missionId].filter(Boolean);
+            for (const cid of candidateIds) {
+              try {
+                const plyPath = depthPreviewEngine.getPreviewPlyPath(cid);
+                if (plyPath && fs.existsSync(plyPath)) {
+                  payload.depthPlyPath = plyPath;
+                  break;
+                }
+              } catch (_) {}
+            }
+          }
+
           const result = wireframeEngine.extractWireframe(payload);
 
-          // If missionUuid was provided, cache wireframe assets in archive
+          // If missionUuid was provided, cache wireframe/splat assets in archive
           if (payload.missionUuid && result && result.success) {
             const mDir = path.join(ARCHIVE_DIR, payload.missionUuid);
             if (fs.existsSync(mDir)) {
               try {
-                fs.writeFileSync(path.join(mDir, 'wireframe.json'), JSON.stringify(result, null, 2), 'utf8');
-                if (Array.isArray(result.lines) && result.lines.length > 0) {
-                  fs.writeFileSync(path.join(mDir, 'wireframe.obj'), wireframeEngine.wireframeToObj(result.lines), 'utf8');
-                  fs.writeFileSync(path.join(mDir, 'wireframe_threejs.json'), JSON.stringify(wireframeEngine.wireframeToThreeJson(result.lines, {
+                const wfJsonPath = path.join(mDir, 'wireframe.json');
+                let cachedResult = result;
+                if (payload.options?.splatOnly && fs.existsSync(wfJsonPath)) {
+                  try {
+                    const prevWf = JSON.parse(fs.readFileSync(wfJsonPath, 'utf8'));
+                    if (prevWf && typeof prevWf === 'object') {
+                      cachedResult = {
+                        ...prevWf,
+                        ...result,
+                        lines: (Array.isArray(result.lines) && result.lines.length > 0) ? result.lines : (Array.isArray(prevWf.lines) ? prevWf.lines : []),
+                        planes: (Array.isArray(result.planes) && result.planes.length > 0) ? result.planes : (Array.isArray(prevWf.planes) ? prevWf.planes : []),
+                        linePlanes: (Array.isArray(result.linePlanes) && result.linePlanes.length > 0) ? result.linePlanes : (Array.isArray(prevWf.linePlanes) ? prevWf.linePlanes : [])
+                      };
+                    }
+                  } catch (_) {}
+                }
+                fs.writeFileSync(wfJsonPath, JSON.stringify(cachedResult, null, 2), 'utf8');
+                if (Array.isArray(cachedResult.lines) && cachedResult.lines.length > 0) {
+                  fs.writeFileSync(path.join(mDir, 'wireframe.obj'), wireframeEngine.wireframeToObj(cachedResult.lines), 'utf8');
+                  fs.writeFileSync(path.join(mDir, 'wireframe_threejs.json'), JSON.stringify(wireframeEngine.wireframeToThreeJson(cachedResult.lines, {
                     elevationOffset: payload.elevationOffset || 0,
                     flightPath: payload.flightPath,
                     photos: payload.photos,
@@ -6131,7 +6671,7 @@ const handleHttpRequest = async (req, res) => {
                 if (fs.existsSync(mPath)) {
                   try {
                     const manifest = JSON.parse(fs.readFileSync(mPath, 'utf8'));
-                    manifest.wireframe = result;
+                    manifest.wireframe = cachedResult;
                     fs.writeFileSync(mPath, JSON.stringify(manifest, null, 2), 'utf8');
                     const tmplPath = path.join(__dirname, 'inspection_template.html');
                     if (fs.existsSync(tmplPath)) {
@@ -6281,26 +6821,36 @@ const handleHttpRequest = async (req, res) => {
           const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
           const rawDir = path.join(mDir, 'photos', 'raw');
           const prevDir = path.join(mDir, 'photos', 'previews');
+          const usePreviewFirst = (payload.resolution || 'preview') === 'preview';
           const resolvedPhotos = photos
             .filter(p => !p || (p.includedIn3d !== false && !p.quarantined))
             .map((p, idx) => {
             if (typeof p === 'string') {
               const fn = path.basename(p);
               let fp = p;
-              if (fs.existsSync(p)) fp = p;
+              if (usePreviewFirst && fs.existsSync(path.join(prevDir, fn))) fp = path.join(prevDir, fn);
+              else if (fs.existsSync(p)) fp = p;
               else if (fs.existsSync(path.join(rawDir, fn))) fp = path.join(rawDir, fn);
               else if (fs.existsSync(path.join(prevDir, fn))) fp = path.join(prevDir, fn);
               return { filePath: fp, filename: fn, id: fn };
             }
             const fn = p.filename || p.photoId || p.id || `photo_${idx}.jpg`;
+            const rawFn = p.rawFilename || fn;
             let resolvedPath = p.previewUrl || p.thumbnailUrl || fn;
-            if (p.filePath && fs.existsSync(p.filePath)) resolvedPath = p.filePath;
+            if (usePreviewFirst && fs.existsSync(path.join(prevDir, fn))) resolvedPath = path.join(prevDir, fn);
+            else if (usePreviewFirst && fs.existsSync(path.join(prevDir, rawFn))) resolvedPath = path.join(prevDir, rawFn);
+            else if (p.filePath && fs.existsSync(p.filePath)) resolvedPath = p.filePath;
             else if (p.rawPath && fs.existsSync(p.rawPath)) resolvedPath = p.rawPath;
+            else if (fs.existsSync(path.join(rawDir, rawFn))) resolvedPath = path.join(rawDir, rawFn);
             else if (fs.existsSync(path.join(rawDir, fn))) resolvedPath = path.join(rawDir, fn);
             else if (fs.existsSync(path.join(prevDir, fn))) resolvedPath = path.join(prevDir, fn);
+            let resolvedRawPath = (p.rawPath && fs.existsSync(p.rawPath)) ? p.rawPath : null;
+            if (!resolvedRawPath && fs.existsSync(path.join(rawDir, rawFn))) resolvedRawPath = path.join(rawDir, rawFn);
+            else if (!resolvedRawPath && fs.existsSync(path.join(rawDir, fn))) resolvedRawPath = path.join(rawDir, fn);
             return {
               ...p,
               filePath: resolvedPath,
+              rawPath: resolvedRawPath || p.rawPath,
               filename: fn
             };
           });
@@ -6580,6 +7130,203 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
+    // Local Aalaapi-Sky 3DGS Splat Service Client with SSE Progress & Asset Proxy (Issue #361)
+    if (pathname === '/api/process/splat/info' && req.method === 'GET') {
+      (async () => {
+        try {
+          const overrideUrl = url.searchParams.get('url') || undefined;
+          const safeCfg = splatClient.getClientSafeSplatConfig();
+          const probe = await splatClient.probeSplatServer({ splatApiUrl: overrideUrl });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            success: true,
+            config: safeCfg,
+            server: probe,
+            activeJob: splatClient.getActiveSplatJob(),
+            presets: splatClient.SPLAT_PRESETS,
+            vramProfiles: splatClient.SPLAT_VRAM_PROFILES,
+            trainerBackends: splatClient.SPLAT_TRAINER_BACKENDS
+          }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname === '/api/process/splat/config' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const safeCfg = splatClient.saveSplatConfig(payload);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, config: safeCfg }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/splat/task' && req.method === 'POST') {
+      if (typeof req.setTimeout === 'function') req.setTimeout(0);
+      if (typeof res.setTimeout === 'function') res.setTimeout(0);
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const taskPayload = {
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase
+          };
+
+          if (payload.async === true) {
+            const job = splatClient.startSplatTaskBackground(
+              taskPayload,
+              (prog) => broadcastSplatProgress(prog),
+              (logEntry) => broadcastSplatLog(logEntry),
+              (result) => broadcastSplatComplete(result),
+              (err) => {
+                logError('[SPLAT BACKGROUND TASK ERROR]', err?.message || err);
+                broadcastSplatProgress({
+                  status: 'failed',
+                  error: err?.message || 'Splat task failed',
+                  stage: `❌ ${err?.message || 'Splat task failed'}`
+                });
+              }
+            );
+            res.writeHead(202, {
+              'Content-Type': 'application/json',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Allow-Private-Network': 'true'
+            });
+            res.end(JSON.stringify({ success: true, accepted: true, job }));
+            return;
+          }
+
+          const result = await splatClient.submitSplatTask(
+            taskPayload,
+            (prog) => broadcastSplatProgress(prog),
+            (logEntry) => broadcastSplatLog(logEntry)
+          );
+          if (result && result.success) {
+            broadcastSplatComplete(result);
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            success: Boolean(result && result.success),
+            result
+          }));
+        } catch (err) {
+          logError('[SPLAT TASK ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/splat/task' && req.method === 'GET') {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      const theme = url.searchParams.get('theme') || undefined;
+      const manifest = missionUuid ? splatClient.getMissionSplatManifest(missionUuid, ARCHIVE_DIR) : null;
+      const viewerEmbedUrl = (manifest && manifest.taskId)
+        ? splatClient.buildViewerEmbedUrl(manifest.taskId, { theme })
+        : '';
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({
+        success: true,
+        found: Boolean(manifest),
+        manifest,
+        viewerEmbedUrl,
+        activeJob: splatClient.getActiveSplatJob()
+      }));
+      return;
+    }
+
+    if (pathname === '/api/process/splat/cancel' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const cancelRes = await splatClient.cancelSplatTask(payload.taskId || payload.id, payload);
+          broadcastSplatProgress({
+            status: 'canceled',
+            taskId: cancelRes.taskId,
+            stage: 'Splat 3DGS task canceled'
+          });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(cancelRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/splat/task' && req.method === 'DELETE') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const taskId = payload.taskId || url.searchParams.get('taskId') || url.searchParams.get('id');
+          const delRes = await splatClient.deleteSplatTask(taskId, payload);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(delRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname.startsWith('/api/process/splat/asset/') && req.method === 'GET') {
+      const parts = pathname.slice('/api/process/splat/asset/'.length).split('/');
+      const taskId = decodeURIComponent(parts[0] || '');
+      const filename = decodeURIComponent(parts.slice(1).join('/') || '');
+      const missionUuid = url.searchParams.get('missionUuid') || undefined;
+      splatClient.proxySplatAsset(taskId, filename, res, {
+        missionUuid,
+        archivesRootDir: ARCHIVE_DIR
+      });
+      return;
+    }
+
     // Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Issue #308)
     if (pathname === '/api/process/nodeodm/info' && req.method === 'GET') {
       (async () => {
@@ -6629,18 +7376,46 @@ const handleHttpRequest = async (req, res) => {
     }
 
     if (pathname === '/api/process/nodeodm/task' && req.method === 'POST') {
+      if (typeof req.setTimeout === 'function') req.setTimeout(0);
+      if (typeof res.setTimeout === 'function') res.setTimeout(0);
       let body = '';
       req.on('data', chunk => { body += chunk; });
       req.on('end', async () => {
         try {
           const payload = body ? JSON.parse(body) : {};
           const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const taskPayload = {
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase
+          };
+
+          if (payload.async === true) {
+            const job = nodeodmClient.startNodeOdmTaskBackground(
+              taskPayload,
+              (prog) => broadcastNodeOdmProgress(prog),
+              (result) => broadcastNodeOdmComplete(result),
+              (err) => {
+                logError('[NODEODM BACKGROUND TASK ERROR]', err?.message || err);
+                broadcastNodeOdmProgress({
+                  status: 'failed',
+                  statusCode: nodeodmClient.NODEODM_STATUS.FAILED,
+                  error: err?.message || 'NodeODM task failed',
+                  stage: `❌ ${err?.message || 'NodeODM task failed'}`
+                });
+              }
+            );
+            res.writeHead(202, {
+              'Content-Type': 'application/json',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Allow-Private-Network': 'true'
+            });
+            res.end(JSON.stringify({ success: true, accepted: true, job }));
+            return;
+          }
+
           const result = await nodeodmClient.submitNodeOdmTask(
-            {
-              ...payload,
-              archivesRootDir: ARCHIVE_DIR,
-              hostBase
-            },
+            taskPayload,
             (prog) => {
               broadcastNodeOdmProgress(prog);
             }
@@ -6655,7 +7430,11 @@ const handleHttpRequest = async (req, res) => {
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Private-Network': 'true'
           });
-          res.end(JSON.stringify({ success: Boolean(result && result.success), result }));
+          res.end(JSON.stringify({
+            success: Boolean(result && result.success),
+            error: (result && !result.success && result.error) ? result.error : undefined,
+            result
+          }));
         } catch (err) {
           logError('[NODEODM TASK ERROR]', err.message);
           res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -6709,6 +7488,109 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/process/nodeodm/restart' && req.method === 'POST') {
+      if (typeof req.setTimeout === 'function') req.setTimeout(0);
+      if (typeof res.setTimeout === 'function') res.setTimeout(0);
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const taskUuid = payload.taskUuid || payload.uuid || payload.restartTaskUuid;
+          const restartPayload = {
+            ...payload,
+            restartTaskUuid: taskUuid,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase,
+            allowSimulationFallback: false
+          };
+
+          if (payload.async === true) {
+            const job = nodeodmClient.startNodeOdmTaskBackground(
+              restartPayload,
+              (prog) => broadcastNodeOdmProgress(prog),
+              (result) => broadcastNodeOdmComplete(result),
+              (err) => {
+                logError('[NODEODM RESTART ERROR]', err?.message || err);
+                broadcastNodeOdmProgress({
+                  status: 'failed',
+                  statusCode: nodeodmClient.NODEODM_STATUS.FAILED,
+                  error: err?.message || 'NodeODM reprocess failed',
+                  stage: `❌ ${err?.message || 'NodeODM reprocess failed'}`
+                });
+              }
+            );
+            res.writeHead(202, {
+              'Content-Type': 'application/json',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Allow-Private-Network': 'true'
+            });
+            res.end(JSON.stringify({ success: true, accepted: true, job }));
+            return;
+          }
+
+          const result = await nodeodmClient.restartNodeOdmTask(restartPayload, (prog) => broadcastNodeOdmProgress(prog));
+          if (result && result.success) broadcastNodeOdmComplete(result);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            success: Boolean(result && result.success),
+            error: (result && !result.success && result.error) ? result.error : undefined,
+            result
+          }));
+        } catch (err) {
+          logError('[NODEODM RESTART ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/remove' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const remRes = await nodeodmClient.removeNodeOdmTask(payload.taskUuid || payload.uuid, payload);
+          res.writeHead(remRes.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(remRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/tasks' && req.method === 'GET') {
+      (async () => {
+        try {
+          const nodeodmUrl = url.searchParams.get('url') || undefined;
+          const listRes = await nodeodmClient.listNodeOdmTasks({ nodeodmUrl });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(listRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, tasks: [], error: err.message }));
+        }
+      })();
+      return;
+    }
+
     if (pathname === '/api/process/nodeodm/asset' && (req.method === 'GET' || req.method === 'HEAD')) {
       const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
       const asset = url.searchParams.get('asset') || 'orthophoto_preview.png';
@@ -6720,19 +7602,353 @@ const handleHttpRequest = async (req, res) => {
       }
       const lower = path.basename(filePath).toLowerCase();
       const contentType = lower.endsWith('.tif') ? 'image/tiff'
+        : (lower.endsWith('.zip') ? 'application/zip'
         : (lower.endsWith('.png') ? 'image/png'
-        : (lower.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8'));
-      res.writeHead(200, {
+        : (lower.endsWith('.pdf') ? 'application/pdf'
+        : (lower.endsWith('.glb') ? 'model/gltf-binary'
+        : (lower.endsWith('.ply') || lower.endsWith('.laz') ? 'application/octet-stream'
+        : (lower.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8'))))));
+      const headers = {
         'Content-Type': contentType,
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Private-Network': 'true',
         'Cache-Control': 'no-cache'
-      });
+      };
+      if (lower.endsWith('.zip') || lower.endsWith('.glb') || lower.endsWith('.laz')) {
+        headers['Content-Disposition'] = `attachment; filename="${path.basename(filePath)}"`;
+      }
+      res.writeHead(200, headers);
       if (req.method === 'HEAD') {
         res.end();
         return;
       }
       fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/glb/prepare' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const glbRes = nodeodmClient.prepareNodeOdmWebGlGlb({
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase
+          });
+          res.writeHead(glbRes.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(glbRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/pointcloud/prepare' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const pcRes = nodeodmClient.prepareNodeOdmPointCloud({
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase
+          });
+          res.writeHead(pcRes.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(pcRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/nodeodm/output' && req.method === 'GET') {
+      (async () => {
+        try {
+          const taskUuid = url.searchParams.get('taskUuid') || url.searchParams.get('uuid') || undefined;
+          const line = url.searchParams.get('line') || '-50';
+          const outRes = await nodeodmClient.getNodeOdmTaskOutput({ taskUuid, line });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(outRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message, lines: [] }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname === '/api/process/webodm/auth' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const authRes = await nodeodmClient.authenticateWebOdm(payload);
+          res.writeHead(authRes.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(authRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/webodm/projects' && req.method === 'GET') {
+      (async () => {
+        try {
+          const webodmUrl = url.searchParams.get('url') || undefined;
+          const projRes = await nodeodmClient.listWebOdmProjects({ webodmUrl });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(projRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message, projects: [] }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname === '/api/process/webodm/import' && req.method === 'POST') {
+      if (typeof req.setTimeout === 'function') req.setTimeout(0);
+      if (typeof res.setTimeout === 'function') res.setTimeout(0);
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const impRes = await nodeodmClient.importTaskToWebOdm({
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR
+          });
+          res.writeHead(impRes.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(impRes));
+        } catch (err) {
+          logError('[WEBODM IMPORT ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    // Near-Real-Time Rough 3D Preview Engine (Issue #328)
+    if (pathname === '/api/3d-preview/capabilities' && req.method === 'GET') {
+      const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
+      const caps = depthPreviewEngine.probeCapabilities({ force });
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({ success: true, ...caps }));
+      return;
+    }
+
+    if (pathname === '/api/3d-preview/model/download' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = await depthPreviewEngine.downloadModel({
+            confirm: payload.confirm === true,
+            onProgress: (evt) => broadcastDepthPreviewProgress(evt)
+          });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, ...result }));
+        } catch (err) {
+          const code = err.statusCode || 500;
+          res.writeHead(code, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/3d-preview/generate' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const missionId = payload.missionId || payload.missionUuid;
+          if (!depthPreviewEngine.isValidMissionId(missionId)) {
+            res.writeHead(400, {
+              'Content-Type': 'application/json',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Allow-Private-Network': 'true'
+            });
+            res.end(JSON.stringify({ success: false, error: 'Invalid or missing missionId' }));
+            return;
+          }
+
+          // Query SQLite photo_records first, falling back to mission archive manifest or payload photos
+          let photos = (typeof diagDb !== 'undefined' && diagDb && typeof diagDb.getPhotosByMission === 'function')
+            ? diagDb.getPhotosByMission(missionId)
+            : [];
+          let origin = payload.origin || null;
+
+          if (!photos || photos.length === 0) {
+            const mDir = path.join(ARCHIVE_DIR, missionId);
+            const rec = loadOrRecoverManifest(mDir);
+            if (rec && rec.manifest) {
+              if (!origin && rec.manifest.homePoint) origin = rec.manifest.homePoint;
+              if (Array.isArray(rec.manifest.photos) && rec.manifest.photos.length > 0) {
+                photos = rec.manifest.photos;
+              }
+            }
+          }
+          if ((!photos || photos.length === 0) && Array.isArray(payload.photos)) {
+            photos = payload.photos;
+          }
+
+          // Optional Multi-Flight Merge: append photos from additional mission IDs into the shared origin
+          if (Array.isArray(payload.mergeMissionIds) && payload.mergeMissionIds.length > 0) {
+            const seenIds = new Set([missionId]);
+            const mergedList = Array.isArray(photos) ? photos.slice() : [];
+            for (const rawExtra of payload.mergeMissionIds) {
+              const extraId = String(rawExtra || '');
+              if (!depthPreviewEngine.isValidMissionId(extraId) || seenIds.has(extraId)) continue;
+              seenIds.add(extraId);
+              let extraPhotos = (typeof diagDb !== 'undefined' && diagDb && typeof diagDb.getPhotosByMission === 'function')
+                ? diagDb.getPhotosByMission(extraId)
+                : [];
+              if (!extraPhotos || extraPhotos.length === 0) {
+                const extraRec = loadOrRecoverManifest(path.join(ARCHIVE_DIR, extraId));
+                if (extraRec && extraRec.manifest && Array.isArray(extraRec.manifest.photos)) {
+                  extraPhotos = extraRec.manifest.photos;
+                }
+              }
+              if (Array.isArray(extraPhotos) && extraPhotos.length > 0) {
+                mergedList.push(...extraPhotos);
+              }
+            }
+            photos = mergedList;
+          }
+
+          const job = depthPreviewEngine.startPreviewJob({
+            missionId,
+            origin,
+            photos,
+            engine: payload.engine || 'depth-anything',
+            maxPhotos: payload.maxPhotos || 20,
+            voxelSize: payload.voxelSize || 0.20,
+            maxDepth: payload.maxDepth || 100.0,
+            maxPoints: payload.maxPoints || 250000,
+            inputSize: payload.inputSize || 518,
+            dryRun: Boolean(payload.dryRun),
+            archiveDir: ARCHIVE_DIR,
+            onProgress: (evt) => broadcastDepthPreviewProgress(evt)
+          });
+
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, job }));
+        } catch (err) {
+          const code = err.statusCode || 500;
+          res.writeHead(code, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            success: false,
+            error: err.message,
+            code: err.code || undefined,
+            capabilities: err.capabilities || undefined
+          }));
+        }
+      });
+      return;
+    }
+
+    if (pathname.startsWith('/api/3d-preview/status/') && req.method === 'GET') {
+      const missionId = decodeURIComponent(pathname.slice('/api/3d-preview/status/'.length));
+      if (!depthPreviewEngine.isValidMissionId(missionId)) {
+        res.writeHead(400, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Private-Network': 'true'
+        });
+        res.end(JSON.stringify({ success: false, error: 'Invalid missionId' }));
+        return;
+      }
+      const status = depthPreviewEngine.getJobStatus(missionId);
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({ success: true, ...status }));
+      return;
+    }
+
+    if (pathname.startsWith('/api/3d-preview/') && pathname.endsWith('.ply') && req.method === 'GET') {
+      const missionId = decodeURIComponent(pathname.slice('/api/3d-preview/'.length, -4));
+      const plyPath = depthPreviewEngine.getPreviewPlyPath(missionId);
+      if (!plyPath || !fs.existsSync(plyPath)) {
+        res.writeHead(404, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Private-Network': 'true'
+        });
+        res.end(JSON.stringify({ success: false, error: 'Rough 3D preview PLY not found' }));
+        return;
+      }
+      const stat = fs.statSync(plyPath);
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': stat.size,
+        'Cache-Control': 'no-cache',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      fs.createReadStream(plyPath).pipe(res);
       return;
     }
 
@@ -6787,7 +8003,39 @@ const handleHttpRequest = async (req, res) => {
             }
           }
 
-          const job = await aiMeshEngine.startReconstructionJob(payload);
+          // Auto-resolve dense Rough 3D Preview binary .ply when available (Issue #341)
+          if (!payload.depthPlyPath && !payload.options?.ignoreDepthPly && typeof depthPreviewEngine !== 'undefined' && depthPreviewEngine && typeof depthPreviewEngine.getPreviewPlyPath === 'function') {
+            const candidateIds = [];
+            const addCand = (id) => {
+              if (!id || typeof id !== 'string') return;
+              const clean = id.trim();
+              if (clean && !candidateIds.includes(clean)) candidateIds.push(clean);
+              const noExt = clean.replace(/\.txt$/i, '');
+              if (noExt && !candidateIds.includes(noExt)) candidateIds.push(noExt);
+              const safe = noExt.replace(/[^a-zA-Z0-9_\[\]-]/g, '_');
+              if (safe && !candidateIds.includes(safe)) candidateIds.push(safe);
+              if (safe && !safe.startsWith('mission_')) {
+                const prefixed = `mission_${safe}`;
+                if (!candidateIds.includes(prefixed)) candidateIds.push(prefixed);
+              }
+            };
+            addCand(payload.missionUuid);
+            addCand(payload.flightId);
+            for (const cid of candidateIds) {
+              try {
+                if (typeof depthPreviewEngine.isValidMissionId === 'function' && !depthPreviewEngine.isValidMissionId(cid)) continue;
+                const plyPath = depthPreviewEngine.getPreviewPlyPath(cid);
+                if (plyPath && fs.existsSync(plyPath)) {
+                  payload.depthPlyPath = plyPath;
+                  break;
+                }
+              } catch (_) {}
+            }
+          }
+
+          const job = await aiMeshEngine.startReconstructionJob(payload, (jobUpdate) => {
+            broadcastAiMeshProgress(jobUpdate);
+          });
           res.writeHead(200, {
             'Content-Type': 'application/json',
             'Access-Control-Allow-Origin': '*',
@@ -7293,7 +8541,8 @@ const handleHttpRequest = async (req, res) => {
         ? VideoService.getVideoDevices()
         : null;
       const tileCacheStats = (typeof tileCache !== 'undefined' && tileCache.getStats) ? tileCache.getStats() : null;
-      res.write(`event: status\ndata: ${JSON.stringify({ ...cachedRc2Status, droneCount, videoDevices, tileCache: tileCacheStats, rtmp: rtmpStatus, version: VERSION })}\n\n`);
+      const poolSnapshot = (typeof bridgeClusterPool !== 'undefined' && bridgeClusterPool.getSnapshot) ? bridgeClusterPool.getSnapshot() : null;
+      res.write(`event: status\ndata: ${JSON.stringify({ ...cachedRc2Status, droneCount, videoDevices, tileCache: tileCacheStats, rtmp: rtmpStatus, version: VERSION, pool: poolSnapshot })}\n\n`);
       if (rtmpStatus) {
         res.write(`event: rtmp-status\ndata: ${JSON.stringify(rtmpStatus)}\n\n`);
       }
@@ -8260,7 +9509,18 @@ const handleHttpRequest = async (req, res) => {
     // 11. Heartbeat / Health Check
     if (pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'running', service: 'Aalaapi Sky Companion', version: VERSION, rc2: cachedRc2Status, scanners: getScannerStatus() }));
+      res.end(JSON.stringify({
+        status: 'running',
+        service: 'Aalaapi Sky Companion',
+        nodeId: companionIdentity.nodeId,
+        version: VERSION,
+        rc2: cachedRc2Status,
+        scanners: getScannerStatus(),
+        pool: {
+          activeNodes: bridgeClusterPool.getHealthyNodes().length,
+          reuseRatePercent: upstreamSocketPool.getStats().reuseRatePercent
+        }
+      }));
       return;
     }
 
@@ -8644,9 +9904,64 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
-    // 11. Static File Serving (Aalaapi Sky Web App)
+    // 11. Static File Serving (Aalaapi Sky Web App + Native ESM Dev Mode)
     if (req.method === 'GET' || req.method === 'HEAD') {
       const PROJECT_ROOT = path.resolve(__dirname, '../..');
+      const isEsmQuery = url.searchParams.get('esm') === '1';
+
+      // Native <script type="module"> dev entry point (Issue #117)
+      if (pathname === '/dev' || ((pathname === '/' || pathname === '/app') && isEsmQuery)) {
+        const templatePath = path.join(PROJECT_ROOT, 'index_template.html');
+        if (fs.existsSync(templatePath)) {
+          let html = fs.readFileSync(templatePath, 'utf8');
+          html = html.replace(
+            /<script\s+src="(?:dist\/index\.bundle\.js|index\.js)\?v=[\d\.]+"><\/script>/i,
+            '<script>window.AALAAPI_ESM_DEV_MODE = true;</script>\n  <script type="module" src="/src/main.js?esm=1"></script>'
+          );
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true',
+            'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0'
+          });
+          if (req.method === 'HEAD') { res.end(); return; }
+          res.end(html);
+          return;
+        }
+      }
+
+      // Native ES Module source serving with automatic globalThis symbol bridge for dev workflow
+      if (pathname.startsWith('/src/') && pathname.endsWith('.js') && isEsmQuery) {
+        let decodedRel = pathname;
+        try { decodedRel = decodeURIComponent(pathname); } catch (_) {}
+        const safePath = path.normalize(path.join(PROJECT_ROOT, decodedRel));
+        if (safePath.startsWith(path.join(PROJECT_ROOT, 'src')) && fs.existsSync(safePath) && fs.statSync(safePath).isFile()) {
+          let jsCode = fs.readFileSync(safePath, 'utf8');
+          if (pathname === '/src/main.js') {
+            jsCode = jsCode.replace(/^(\s*import\s+['"])(\.\/[^'"]+)(['"]\s*;?)/gm, '$1$2?esm=1$3');
+          } else {
+            const bridgeNames = new Set();
+            const fnMatches = jsCode.matchAll(/^(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)/gm);
+            for (const m of fnMatches) bridgeNames.add(m[1]);
+            const varMatches = jsCode.matchAll(/^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/gm);
+            for (const m of varMatches) bridgeNames.add(m[1]);
+            if (bridgeNames.size > 0) {
+              const exportsLines = [...bridgeNames].map(n => `  if (typeof ${n} !== 'undefined' && !Object.prototype.hasOwnProperty.call(globalThis, '${n}')) globalThis.${n} = ${n};`);
+              jsCode += `\n// [ESM Dev Bridge]\ntry {\n${exportsLines.join('\n')}\n} catch (_) {}\n`;
+            }
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true',
+            'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0'
+          });
+          if (req.method === 'HEAD') { res.end(); return; }
+          res.end(jsCode);
+          return;
+        }
+      }
+
       const targetRel = (pathname === '/' || pathname === '/app') ? '/index.html' : pathname;
       let decodedRel = targetRel;
       try {
@@ -8872,6 +10187,7 @@ async function killExistingCompanion(port) {
       killPortPid(port).then(finish);
     });
 
+    upstreamSocketPool.trackRequest(req);
     req.on('timeout', () => {
       req.destroy();
       killPortPid(port).then(finish);
@@ -8895,6 +10211,7 @@ function startDashboard() {
     getRtmpStatus: () => (typeof videoService !== 'undefined' && videoService.getRtmpStatus) ? videoService.getRtmpStatus() : null,
     getScannerStatus: () => getScannerStatus(),
     getTileCacheStats: () => (typeof tileCache !== 'undefined' && tileCache.getStats) ? tileCache.getStats() : { totalFiles: 0, sizeMb: 0, maxSizeMb: 2048, hitRatePercent: 0, lruPruneCount: 0, bypassCount: 0 },
+    getDbStats: () => (typeof dbBackupManager !== 'undefined' && dbBackupManager.getCompactSummary) ? dbBackupManager.getCompactSummary() : null,
     getClientCounts: () => {
       const sseObj = typeof getSseClientsCount === 'function' ? getSseClientsCount() : {};
       return {

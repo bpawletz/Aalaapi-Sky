@@ -568,8 +568,104 @@ const FlightDiagnostics = {
     }
   },
 
+  /**
+   * Single source of truth for Diagnostics 3D Controls toggle buttons & status dots.
+   * Keeps button `.active`, `aria-pressed`, and `.diag-indicator.active` strictly locked in sync.
+   * @param {string} btnId
+   * @param {string} indId
+   * @param {boolean} isActive
+   */
+  setDiagToggleState(btnId, indId, isActive) {
+    if (typeof document === 'undefined') return;
+    const active = Boolean(isActive);
+    const btn = btnId ? document.getElementById(btnId) : null;
+    const ind = indId ? document.getElementById(indId) : null;
+    if (btn) {
+      if (btn.classList) {
+        if (active && typeof btn.classList.add === 'function') btn.classList.add('active');
+        else if (!active && typeof btn.classList.remove === 'function') btn.classList.remove('active');
+      }
+      if (typeof btn.setAttribute === 'function') {
+        btn.setAttribute('aria-pressed', String(active));
+      }
+    }
+    if (ind) {
+      if (ind.classList) {
+        if (active && typeof ind.classList.add === 'function') ind.classList.add('active');
+        else if (!active && typeof ind.classList.remove === 'function') ind.classList.remove('active');
+      }
+      // Clear any legacy inline background so CSS (.diag-indicator / .diag-indicator.active) drives color
+      if (ind.style) ind.style.background = '';
+    }
+  },
+
+  /**
+   * Apply independent visibility for Camera Cones and Ground Footprints on all photo markers.
+   * - Camera Cones (`diagShowCones`): controls 3D frustum pyramids, edge wires, ghost variance cones, and live drone frustum.
+   * - Footprints (`diagShowFootprints`): controls 2D ground coverage polygons painted on the ground canvas.
+   * - Photo capture spheres remain visible whenever EITHER cones OR footprints is active so photos stay clickable in 3D,
+   *   and hide cleanly when both are disabled.
+   */
+  applyPhotoMarkerVisibility() {
+    const showCones = Boolean(this.diagShowCones);
+    const showFootprints = Boolean(this.diagShowFootprints);
+    const showMarkerGroup = showCones || showFootprints;
+
+    if (this.photoMarkers && this.photoMarkers.length > 0) {
+      this.photoMarkers.forEach(marker => {
+        if (!marker) return;
+        marker.visible = showMarkerGroup;
+        if (marker.children && marker.children.length > 0) {
+          marker.children.forEach(child => {
+            if (!child) return;
+            const isSphere = child.type === 'Mesh' && child.geometry && child.geometry.type === 'SphereGeometry';
+            if (isSphere) {
+              child.visible = showMarkerGroup;
+            } else if (child.type === 'Mesh' || child.type === 'LineSegments') {
+              child.visible = showCones;
+            }
+          });
+        }
+      });
+    }
+    if (this.frustumMesh) {
+      this.frustumMesh.visible = showCones;
+    }
+  },
+
+  /**
+   * Apply visibility for the Planned Flight Path and Actual Flight Log Path 3D lines.
+   */
+  applyFlightPathVisibility() {
+    if (this.plannedLineMesh) {
+      this.plannedLineMesh.visible = Boolean(this.diagShowPlannedPath);
+    }
+    if (this.actualLineMesh) {
+      this.actualLineMesh.visible = Boolean(this.diagShowActualPath);
+    }
+  },
+
+  /**
+   * Synchronize all Diagnostics 3D Controls toggle buttons and status dots with current state.
+   */
+  syncAllDiagControlsUi() {
+    this.setDiagToggleState('diag-btn-autorotate', 'diag-indicator-autorotate', this.diagAutoRotate);
+    this.setDiagToggleState('diag-btn-toggle-planned-path', 'diag-indicator-planned-path', this.diagShowPlannedPath);
+    this.setDiagToggleState('diag-btn-toggle-actual-path', 'diag-indicator-actual-path', this.diagShowActualPath);
+    this.setDiagToggleState('diag-btn-toggle-cones', 'diag-indicator-cones', this.diagShowCones);
+    this.setDiagToggleState('diag-btn-toggle-footprints', 'diag-indicator-footprints', this.diagShowFootprints);
+    this.setDiagToggleState('diag-btn-toggle-noise', 'diag-indicator-noise', this.diagShowNoise);
+    this.setDiagToggleState('diag-btn-toggle-drones', 'diag-indicator-drones', this.diagShowDrones);
+    this.setDiagToggleState('diag-btn-toggle-remoteid', 'diag-indicator-remoteid', this.diagShowRemoteId);
+    this.setDiagToggleState('diag-btn-toggle-mesh', 'diag-indicator-mesh', Boolean(this.aiMeshObject && this.diagShowAiMesh));
+    this.setDiagToggleState('diag-btn-fpv', 'diag-indicator-fpv', this.diagFpvMode);
+    this.setDiagToggleState('diag-btn-eco-gpu', 'diag-indicator-eco-gpu', this.diagEcoGpuMode);
+  },
+
   // HUD overlay toggle state (Diagnostics 3D replay)
   diagAutoRotate: false,
+  diagShowPlannedPath: true,
+  diagShowActualPath: true,
   diagShowCones: true,
   diagShowFootprints: true,
   diagShowNoise: (function() {
@@ -580,14 +676,45 @@ const FlightDiagnostics = {
     }
   })(),
   diagShowDrones: true,
-  diagShowWireframe: true,
+  diagShowRemoteId: true,
+  diagRemoteIdFilter: 'all', // 'all' | 'third_party' | 'ownship'
+  diagRemoteIdShowTrail: true,
+  diagRemoteIdShowGcs: true,
+  remoteIdTrailGroup: null,
+  diagShowWireframe: false,
+  diagShowSplatCloud: true,
   diagShowPlanes: false,
   diagShowAiMesh: true,
   aiMeshObject: null,
   aiMeshWireframe: false,
-  aiMeshOpacity: 0.9,
+  aiMeshShadingMode: 'rgb',
+  aiMeshOpacity: 0.92,
   aiMeshElevationOffset: 0.0,
   aiMeshLoading: false,
+  aiMeshLastMissionUuid: null,
+  _aiMeshJobState: null,
+  rough3dCloudMesh: null,
+  rough3dVisible: true,
+  rough3dPointSize: 0.55,
+  rough3dHeightScale: 1.0,
+  rough3dOpacity: 1.0,
+  rough3dMaxPoints: 250000,
+  rough3dInputSize: 518,
+  rough3dColorMode: 'rgb',
+  rough3dLastPlyBuffer: null,
+  rough3dLastAdvice: null,
+  rough3dFocalWorld: null,
+  rough3dFocalBoxMesh: null,
+  rough3dHoleOverlayGroup: null,
+  rough3dShowHoles: true,
+  rough3dPickFocalMode: false,
+  rough3dMergedMissionIds: [],
+  rough3dCapabilities: null,
+  diagEcoGpuMode: true,
+  _threeDirty: true,
+  _lastCamSig: '',
+  rough3dActiveMissionId: null,
+  rough3dLoading: false,
   diagFpvMode: false,
   diagAcoustic3DGroup: null,
   diagLiveAcousticRingGroup: null,
@@ -595,6 +722,11 @@ const FlightDiagnostics = {
   wireframeLinesMesh: null,
   wireframePlanesMesh: null,
   wireframeHighlightMesh: null,
+  splatPointsMesh: null,
+  splatSpriteTexture: null,
+  splatSizeMultiplier: 1.0,
+  splatOpacity: 0.90,
+  splatBaseSize: 0.55,
   wireframeSelectedLineIndex: null,
   wireframeElevationOffset: 0.0,
   wireframeMinLengthFilter: 0.5,
@@ -1242,22 +1374,11 @@ const FlightDiagnostics = {
     }
 
     // ── Diagnostics HUD Overlay Controls ─────────────────────────────────────
-    const _setDiagIndicator = (id, active) => {
-      const el = document.getElementById(id);
-      if (el) el.style.background = active ? '#10b981' : '#ef4444';
-    };
-
-    // Initialise indicators to match initial state
-    _setDiagIndicator('diag-indicator-cones', this.diagShowCones);
-    _setDiagIndicator('diag-indicator-footprints', this.diagShowFootprints);
-    _setDiagIndicator('diag-indicator-noise', this.diagShowNoise);
-    _setDiagIndicator('diag-indicator-drones', this.diagShowDrones);
-    _setDiagIndicator('diag-indicator-autorotate', this.diagAutoRotate);
-    _setDiagIndicator('diag-indicator-fpv', this.diagFpvMode);
+    // Initialise all toggle buttons and indicators to match initial state
+    this.syncAllDiagControlsUi();
 
     const diagBtnNoise = document.getElementById('diag-btn-toggle-noise');
     if (diagBtnNoise && typeof diagBtnNoise.addEventListener === 'function') {
-      diagBtnNoise.classList.toggle('active', this.diagShowNoise);
       diagBtnNoise.addEventListener('click', () => {
         this.diagShowNoise = !this.diagShowNoise;
         if (typeof set3DAcousticOverlayEnabled === 'function') {
@@ -1269,8 +1390,8 @@ const FlightDiagnostics = {
         if (this.diagLiveAcousticRingGroup) {
           this.diagLiveAcousticRingGroup.visible = this.diagShowNoise;
         }
-        diagBtnNoise.classList.toggle('active', this.diagShowNoise);
-        _setDiagIndicator('diag-indicator-noise', this.diagShowNoise);
+        this.setDiagToggleState('diag-btn-toggle-noise', 'diag-indicator-noise', this.diagShowNoise);
+        this._threeDirty = true;
       });
     }
 
@@ -1279,8 +1400,8 @@ const FlightDiagnostics = {
       diagBtnAutoRotate.addEventListener('click', () => {
         this.diagAutoRotate = !this.diagAutoRotate;
         if (this.threeControls) this.threeControls.autoRotate = this.diagAutoRotate;
-        diagBtnAutoRotate.classList.toggle('active', this.diagAutoRotate);
-        _setDiagIndicator('diag-indicator-autorotate', this.diagAutoRotate);
+        this.setDiagToggleState('diag-btn-autorotate', 'diag-indicator-autorotate', this.diagAutoRotate);
+        this._threeDirty = true;
       });
     }
 
@@ -1291,9 +1412,7 @@ const FlightDiagnostics = {
         if (this.diagFpvMode) {
           this.diagFpvMode = false;
           if (this.threeControls) this.threeControls.enabled = true;
-          const fpvBtn = document.getElementById('diag-btn-fpv');
-          if (fpvBtn) fpvBtn.classList.remove('active');
-          _setDiagIndicator('diag-indicator-fpv', false);
+          this.setDiagToggleState('diag-btn-fpv', 'diag-indicator-fpv', false);
         }
         // Pause playback, reset timeline to start, and reset ground footprints
         this.pause();
@@ -1306,32 +1425,33 @@ const FlightDiagnostics = {
       });
     }
 
+    const diagBtnPlannedPath = document.getElementById('diag-btn-toggle-planned-path');
+    if (diagBtnPlannedPath && typeof diagBtnPlannedPath.addEventListener === 'function') {
+      diagBtnPlannedPath.addEventListener('click', () => {
+        this.diagShowPlannedPath = !this.diagShowPlannedPath;
+        this.applyFlightPathVisibility();
+        this.setDiagToggleState('diag-btn-toggle-planned-path', 'diag-indicator-planned-path', this.diagShowPlannedPath);
+        this._threeDirty = true;
+      });
+    }
+
+    const diagBtnActualPath = document.getElementById('diag-btn-toggle-actual-path');
+    if (diagBtnActualPath && typeof diagBtnActualPath.addEventListener === 'function') {
+      diagBtnActualPath.addEventListener('click', () => {
+        this.diagShowActualPath = !this.diagShowActualPath;
+        this.applyFlightPathVisibility();
+        this.setDiagToggleState('diag-btn-toggle-actual-path', 'diag-indicator-actual-path', this.diagShowActualPath);
+        this._threeDirty = true;
+      });
+    }
+
     const diagBtnCones = document.getElementById('diag-btn-toggle-cones');
     if (diagBtnCones && typeof diagBtnCones.addEventListener === 'function') {
       diagBtnCones.addEventListener('click', () => {
         this.diagShowCones = !this.diagShowCones;
-        // Toggle visibility of cone children in each photo marker group
-        if (this.photoMarkers && this.photoMarkers.length > 0) {
-          this.photoMarkers.forEach(marker => {
-            if (marker && marker.children) {
-              marker.children.forEach(child => {
-                // Cone meshes have a ConeGeometry / pyramid shape — sphere is index 0
-                if (child.type === 'Mesh' && child.geometry &&
-                    child.geometry.type !== 'SphereGeometry') {
-                  child.visible = this.diagShowCones;
-                }
-                // LineSegments edge wires inside the cone mesh
-                if (child.type === 'LineSegments') {
-                  child.visible = this.diagShowCones;
-                }
-              });
-            }
-          });
-        }
-        // Also toggle the drone-body frustum
-        if (this.frustumMesh) this.frustumMesh.visible = this.diagShowCones;
-        diagBtnCones.classList.toggle('active', this.diagShowCones);
-        _setDiagIndicator('diag-indicator-cones', this.diagShowCones);
+        this.applyPhotoMarkerVisibility();
+        this.setDiagToggleState('diag-btn-toggle-cones', 'diag-indicator-cones', this.diagShowCones);
+        this._threeDirty = true;
       });
     }
 
@@ -1339,20 +1459,16 @@ const FlightDiagnostics = {
     if (diagBtnFootprints && typeof diagBtnFootprints.addEventListener === 'function') {
       diagBtnFootprints.addEventListener('click', () => {
         this.diagShowFootprints = !this.diagShowFootprints;
-        // Show/hide photo sphere markers (ground coverage footprint indicators)
-        if (this.photoMarkers && this.photoMarkers.length > 0) {
-          this.photoMarkers.forEach(marker => {
-            if (marker) marker.visible = this.diagShowFootprints;
-          });
-        }
+        // Keep Camera Cones independent from Ground Footprints
+        this.applyPhotoMarkerVisibility();
         // Synchronously update ground canvas footprints
         if (!this.diagShowFootprints) {
           this.resetGroundCanvas();
         } else {
           this.redrawGroundFootprints(this.currentPointIndex);
         }
-        diagBtnFootprints.classList.toggle('active', this.diagShowFootprints);
-        _setDiagIndicator('diag-indicator-footprints', this.diagShowFootprints);
+        this.setDiagToggleState('diag-btn-toggle-footprints', 'diag-indicator-footprints', this.diagShowFootprints);
+        this._threeDirty = true;
       });
     }
 
@@ -1368,8 +1484,48 @@ const FlightDiagnostics = {
       diagBtnDrones.addEventListener('click', () => {
         this.diagShowDrones = !this.diagShowDrones;
         if (this.droneMesh) this.droneMesh.visible = this.diagShowDrones;
-        diagBtnDrones.classList.toggle('active', this.diagShowDrones);
-        _setDiagIndicator('diag-indicator-drones', this.diagShowDrones);
+        this.setDiagToggleState('diag-btn-toggle-drones', 'diag-indicator-drones', this.diagShowDrones);
+        this._threeDirty = true;
+      });
+    }
+
+    const diagBtnRemoteId = document.getElementById('diag-btn-toggle-remoteid');
+    const diagRemoteIdOptionsRow = document.getElementById('diag-remoteid-options-row');
+    if (diagBtnRemoteId && typeof diagBtnRemoteId.addEventListener === 'function') {
+      if (diagRemoteIdOptionsRow) diagRemoteIdOptionsRow.style.display = this.diagShowRemoteId ? 'flex' : 'none';
+      diagBtnRemoteId.addEventListener('click', () => {
+        this.diagShowRemoteId = !this.diagShowRemoteId;
+        this.setDiagToggleState('diag-btn-toggle-remoteid', 'diag-indicator-remoteid', this.diagShowRemoteId);
+        if (diagRemoteIdOptionsRow) diagRemoteIdOptionsRow.style.display = this.diagShowRemoteId ? 'flex' : 'none';
+        if (typeof this.refreshRemoteId3D === 'function') this.refreshRemoteId3D();
+        this._threeDirty = true;
+      });
+    }
+
+    const diagRemoteIdFilterSelect = document.getElementById('diag-remoteid-filter-select');
+    if (diagRemoteIdFilterSelect && typeof diagRemoteIdFilterSelect.addEventListener === 'function') {
+      diagRemoteIdFilterSelect.value = this.diagRemoteIdFilter || 'all';
+      diagRemoteIdFilterSelect.addEventListener('change', (e) => {
+        this.diagRemoteIdFilter = e.target.value || 'all';
+        if (typeof this.refreshRemoteId3D === 'function') this.refreshRemoteId3D();
+      });
+    }
+
+    const diagRemoteIdTrailCb = document.getElementById('diag-remoteid-show-trail');
+    if (diagRemoteIdTrailCb && typeof diagRemoteIdTrailCb.addEventListener === 'function') {
+      diagRemoteIdTrailCb.checked = this.diagRemoteIdShowTrail !== false;
+      diagRemoteIdTrailCb.addEventListener('change', (e) => {
+        this.diagRemoteIdShowTrail = Boolean(e.target.checked);
+        if (typeof this.refreshRemoteId3D === 'function') this.refreshRemoteId3D();
+      });
+    }
+
+    const diagRemoteIdGcsCb = document.getElementById('diag-remoteid-show-gcs');
+    if (diagRemoteIdGcsCb && typeof diagRemoteIdGcsCb.addEventListener === 'function') {
+      diagRemoteIdGcsCb.checked = this.diagRemoteIdShowGcs !== false;
+      diagRemoteIdGcsCb.addEventListener('change', (e) => {
+        this.diagRemoteIdShowGcs = Boolean(e.target.checked);
+        if (typeof this.refreshRemoteId3D === 'function') this.refreshRemoteId3D();
       });
     }
 
@@ -1493,10 +1649,178 @@ const FlightDiagnostics = {
     const diagMeshOpacityVal = document.getElementById('diag-ai-mesh-opacity-val');
     if (diagMeshOpacitySlider && typeof diagMeshOpacitySlider.addEventListener === 'function') {
       diagMeshOpacitySlider.addEventListener('input', (e) => {
-        const val = parseFloat(e.target.value) || 90;
+        const val = parseFloat(e.target.value) || 92;
         this.updateAiMeshOpacity(val / 100);
         if (diagMeshOpacityVal) diagMeshOpacityVal.textContent = `${val}%`;
       });
+    }
+
+    const diagMeshShadingSelect = document.getElementById('diag-ai-mesh-shading-select');
+    if (diagMeshShadingSelect && typeof diagMeshShadingSelect.addEventListener === 'function') {
+      diagMeshShadingSelect.addEventListener('change', (e) => {
+        this.setAiMeshShadingMode(e.target.value || 'rgb');
+      });
+    }
+
+    const diagMeshExportGlbBtn = document.getElementById('diag-btn-export-ai-mesh-glb');
+    if (diagMeshExportGlbBtn && typeof diagMeshExportGlbBtn.addEventListener === 'function') {
+      diagMeshExportGlbBtn.addEventListener('click', () => {
+        this.downloadAiMesh('glb');
+      });
+    }
+
+    const diagMeshExportObjBtn = document.getElementById('diag-btn-export-ai-mesh-obj');
+    if (diagMeshExportObjBtn && typeof diagMeshExportObjBtn.addEventListener === 'function') {
+      diagMeshExportObjBtn.addEventListener('click', () => {
+        this.downloadAiMesh('obj');
+      });
+    }
+
+    // Near-Real-Time Rough 3D Preview controls (Issue #328)
+    const diagBtnRough3d = document.getElementById('diag-btn-generate-rough-3d');
+    if (diagBtnRough3d && typeof diagBtnRough3d.addEventListener === 'function') {
+      diagBtnRough3d.addEventListener('click', () => {
+        this.triggerRough3dPreview();
+      });
+    }
+    const diagRough3dVisToggle = document.getElementById('diag-rough-3d-visible-toggle');
+    if (diagRough3dVisToggle && typeof diagRough3dVisToggle.addEventListener === 'function') {
+      diagRough3dVisToggle.addEventListener('change', (e) => {
+        this.toggleRough3dPointCloud(Boolean(e.target.checked));
+      });
+    }
+    const diagRough3dSizeSlider = document.getElementById('diag-rough-3d-size-slider');
+    const diagRough3dSizeVal = document.getElementById('diag-rough-3d-size-val');
+    if (diagRough3dSizeSlider && typeof diagRough3dSizeSlider.addEventListener === 'function') {
+      diagRough3dSizeSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value) || 0.55;
+        this.updateRough3dPointSize(val);
+        if (diagRough3dSizeVal) diagRough3dSizeVal.textContent = `${val.toFixed(2)}m`;
+      });
+    }
+    const diagRough3dHeightScaleSlider = document.getElementById('diag-rough-3d-height-scale-slider');
+    const diagRough3dHeightScaleVal = document.getElementById('diag-rough-3d-height-scale-val');
+    if (diagRough3dHeightScaleSlider && typeof diagRough3dHeightScaleSlider.addEventListener === 'function') {
+      diagRough3dHeightScaleSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value) || 1.0;
+        this.updateRough3dHeightScale(val);
+        if (diagRough3dHeightScaleVal) diagRough3dHeightScaleVal.textContent = `${val.toFixed(1)}x`;
+      });
+    }
+    const diagRough3dOpacitySlider = document.getElementById('diag-rough-3d-opacity-slider');
+    const diagRough3dOpacityVal = document.getElementById('diag-rough-3d-opacity-val');
+    if (diagRough3dOpacitySlider && typeof diagRough3dOpacitySlider.addEventListener === 'function') {
+      diagRough3dOpacitySlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value) || 92;
+        this.updateRough3dOpacity(val / 100);
+        if (diagRough3dOpacityVal) diagRough3dOpacityVal.textContent = `${Math.round(val)}%`;
+      });
+    }
+    const diagRough3dDensitySlider = document.getElementById('diag-rough-3d-density-slider');
+    const diagRough3dDensityVal = document.getElementById('diag-rough-3d-density-val');
+    if (diagRough3dDensitySlider && typeof diagRough3dDensitySlider.addEventListener === 'function') {
+      diagRough3dDensitySlider.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10) || 250000;
+        this.updateRough3dDensity(val);
+        if (diagRough3dDensityVal) diagRough3dDensityVal.textContent = `${Math.round(val / 1000)}k pts`;
+      });
+    }
+    const diagRough3dQualitySlider = document.getElementById('diag-rough-3d-quality-slider');
+    const diagRough3dQualityVal = document.getElementById('diag-rough-3d-quality-val');
+    if (diagRough3dQualitySlider && typeof diagRough3dQualitySlider.addEventListener === 'function') {
+      const qualityPresets = {
+        1: { size: 392, label: 'Fast (392px)' },
+        2: { size: 518, label: 'Balanced (518px)' },
+        3: { size: 770, label: 'High (770px)' },
+        4: { size: 1036, label: 'Ultra (1036px)' }
+      };
+      diagRough3dQualitySlider.addEventListener('input', (e) => {
+        const tier = parseInt(e.target.value, 10) || 2;
+        const preset = qualityPresets[tier] || qualityPresets[2];
+        this.rough3dInputSize = preset.size;
+        if (diagRough3dQualityVal) diagRough3dQualityVal.textContent = preset.label;
+      });
+    }
+    const diagRough3dColorMode = document.getElementById('diag-rough-3d-color-mode');
+    if (diagRough3dColorMode && typeof diagRough3dColorMode.addEventListener === 'function') {
+      diagRough3dColorMode.addEventListener('change', (e) => {
+        this.setRough3dColorMode(e.target.value);
+      });
+    }
+    const diagRough3dExportBtn = document.getElementById('diag-rough-3d-export-ply-btn');
+    if (diagRough3dExportBtn && typeof diagRough3dExportBtn.addEventListener === 'function') {
+      diagRough3dExportBtn.addEventListener('click', () => {
+        this.exportRough3dPly();
+      });
+    }
+    const diagRough3dAdviseBtn = document.getElementById('diag-rough-3d-advise-btn');
+    if (diagRough3dAdviseBtn && typeof diagRough3dAdviseBtn.addEventListener === 'function') {
+      diagRough3dAdviseBtn.addEventListener('click', () => {
+        this.analyzeDigitalTwinForFlightPlan();
+      });
+    }
+    const diagRough3dApplyPlanBtn = document.getElementById('diag-rough-3d-apply-plan-btn');
+    if (diagRough3dApplyPlanBtn && typeof diagRough3dApplyPlanBtn.addEventListener === 'function') {
+      diagRough3dApplyPlanBtn.addEventListener('click', () => {
+        this.applyDigitalTwinRecommendedPlan();
+      });
+    }
+    const diagRough3dFitBoundaryBtn = document.getElementById('diag-rough-3d-fit-boundary-btn');
+    if (diagRough3dFitBoundaryBtn && typeof diagRough3dFitBoundaryBtn.addEventListener === 'function') {
+      diagRough3dFitBoundaryBtn.addEventListener('click', () => {
+        this.fitBoundaryToRough3dStructure();
+      });
+    }
+    const diagRough3dPickFocalBtn = document.getElementById('diag-rough-3d-pick-focal-btn');
+    if (diagRough3dPickFocalBtn && typeof diagRough3dPickFocalBtn.addEventListener === 'function') {
+      diagRough3dPickFocalBtn.addEventListener('click', () => {
+        this.rough3dPickFocalMode = !this.rough3dPickFocalMode;
+        diagRough3dPickFocalBtn.textContent = this.rough3dPickFocalMode
+          ? '🎯 Click a Building in 3D...'
+          : '📍 Pick Focal Target in 3D';
+        if (this.rough3dPickFocalMode && typeof showToast === 'function') {
+          showToast('📍 Click any building in the 3D viewport to isolate it as the focal target.', 'info');
+        }
+      });
+    }
+    const diagRough3dHolesToggle = document.getElementById('diag-rough-3d-holes-toggle');
+    if (diagRough3dHolesToggle && typeof diagRough3dHolesToggle.addEventListener === 'function') {
+      diagRough3dHolesToggle.addEventListener('change', (e) => {
+        this.rough3dShowHoles = Boolean(e.target.checked);
+        if (this.rough3dHoleOverlayGroup) {
+          this.rough3dHoleOverlayGroup.visible = this.rough3dShowHoles;
+          this._threeDirty = true;
+          if (this.threeRenderer && this.threeScene && this.threeCamera) {
+            this.threeRenderer.render(this.threeScene, this.threeCamera);
+          }
+        }
+      });
+    }
+
+    // Eco GPU (On-Demand WebGL Rendering) toggle — avoids spinning GPU when 3D view is idle
+    try {
+      const savedEco = (typeof localStorage !== 'undefined') ? localStorage.getItem('aalaapi-diag-eco-gpu') : null;
+      if (savedEco === 'false') this.diagEcoGpuMode = false;
+    } catch (_) {}
+    const diagBtnEcoGpu = document.getElementById('diag-btn-eco-gpu');
+    const syncEcoGpuUi = () => {
+      this.setDiagToggleState('diag-btn-eco-gpu', 'diag-indicator-eco-gpu', this.diagEcoGpuMode);
+    };
+    syncEcoGpuUi();
+    if (diagBtnEcoGpu && typeof diagBtnEcoGpu.addEventListener === 'function') {
+      diagBtnEcoGpu.addEventListener('click', () => {
+        this.diagEcoGpuMode = !this.diagEcoGpuMode;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('aalaapi-diag-eco-gpu', String(this.diagEcoGpuMode)); } catch (_) {}
+        syncEcoGpuUi();
+        this._threeDirty = true;
+      });
+    }
+    const diagModalRoot = document.getElementById('flight-diagnostics-modal');
+    if (diagModalRoot && typeof diagModalRoot.addEventListener === 'function') {
+      const markDirty = () => { this._threeDirty = true; };
+      diagModalRoot.addEventListener('click', markDirty, { passive: true });
+      diagModalRoot.addEventListener('input', markDirty, { passive: true });
+      diagModalRoot.addEventListener('change', markDirty, { passive: true });
     }
 
     const diagExtractWfBtn = document.getElementById('diag-btn-extract-wireframe');
@@ -1653,6 +1977,20 @@ const FlightDiagnostics = {
       });
     }
 
+    const diagNodeOdmRestartBtn = document.getElementById('diag-btn-nodeodm-restart');
+    if (diagNodeOdmRestartBtn && typeof diagNodeOdmRestartBtn.addEventListener === 'function') {
+      diagNodeOdmRestartBtn.addEventListener('click', () => {
+        this.restartNodeOdmJob();
+      });
+    }
+
+    const diagNodeOdmRemoveBtn = document.getElementById('diag-btn-nodeodm-remove');
+    if (diagNodeOdmRemoveBtn && typeof diagNodeOdmRemoveBtn.addEventListener === 'function') {
+      diagNodeOdmRemoveBtn.addEventListener('click', () => {
+        this.removeNodeOdmTaskFromServer();
+      });
+    }
+
     const diagNodeOdmCancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
     if (diagNodeOdmCancelBtn && typeof diagNodeOdmCancelBtn.addEventListener === 'function') {
       diagNodeOdmCancelBtn.addEventListener('click', () => {
@@ -1667,6 +2005,114 @@ const FlightDiagnostics = {
       });
     }
 
+    // Local 3DGS Splat Service UI bindings (Issue #361 Phase 1 & Phase 2)
+    const diagBtnSplatPanel = document.getElementById('diag-btn-splat-panel');
+    if (diagBtnSplatPanel && typeof diagBtnSplatPanel.addEventListener === 'function') {
+      diagBtnSplatPanel.addEventListener('click', () => this.toggleSplatPanel());
+    }
+    const diagSplatDismissBtn = document.getElementById('diag-splat-dismiss-btn');
+    if (diagSplatDismissBtn && typeof diagSplatDismissBtn.addEventListener === 'function') {
+      diagSplatDismissBtn.addEventListener('click', () => this.toggleSplatPanel(false));
+    }
+    const diagSplatHelpBtn = document.getElementById('diag-btn-splat-help');
+    if (diagSplatHelpBtn && typeof diagSplatHelpBtn.addEventListener === 'function') {
+      diagSplatHelpBtn.addEventListener('click', () => this.toggleSplatHelper());
+    }
+    const diagSplatLogBtn = document.getElementById('diag-btn-splat-log');
+    if (diagSplatLogBtn && typeof diagSplatLogBtn.addEventListener === 'function') {
+      diagSplatLogBtn.addEventListener('click', () => this.toggleSplatLogDrawer());
+    }
+    const diagSplatLogClearBtn = document.getElementById('diag-btn-splat-log-clear');
+    if (diagSplatLogClearBtn && typeof diagSplatLogClearBtn.addEventListener === 'function') {
+      diagSplatLogClearBtn.addEventListener('click', () => {
+        this._splatLogLines = [];
+        const pre = document.getElementById('diag-splat-log-pre');
+        if (pre) pre.textContent = 'Log cleared.';
+      });
+    }
+    const diagSplatProbeBtn = document.getElementById('diag-btn-splat-probe');
+    if (diagSplatProbeBtn && typeof diagSplatProbeBtn.addEventListener === 'function') {
+      diagSplatProbeBtn.addEventListener('click', () => this.probeSplatServer());
+    }
+    const diagSplatSaveCfgBtn = document.getElementById('diag-btn-splat-save-cfg');
+    if (diagSplatSaveCfgBtn && typeof diagSplatSaveCfgBtn.addEventListener === 'function') {
+      diagSplatSaveCfgBtn.addEventListener('click', () => this.saveSplatServerConfig());
+    }
+    const diagSplatSubmitBtn = document.getElementById('diag-btn-splat-submit');
+    if (diagSplatSubmitBtn && typeof diagSplatSubmitBtn.addEventListener === 'function') {
+      diagSplatSubmitBtn.addEventListener('click', () => this.submitSplatJob());
+    }
+    const diagSplatCancelBtn = document.getElementById('diag-btn-splat-cancel');
+    if (diagSplatCancelBtn && typeof diagSplatCancelBtn.addEventListener === 'function') {
+      diagSplatCancelBtn.addEventListener('click', () => this.cancelActiveSplatJob());
+    }
+    const diagSplatDeleteBtn = document.getElementById('diag-btn-splat-delete');
+    if (diagSplatDeleteBtn && typeof diagSplatDeleteBtn.addEventListener === 'function') {
+      diagSplatDeleteBtn.addEventListener('click', () => this.deleteSplatTaskFromServer());
+    }
+    const diagSplatOpenViewerBtn = document.getElementById('diag-btn-splat-open-viewer');
+    if (diagSplatOpenViewerBtn && typeof diagSplatOpenViewerBtn.addEventListener === 'function') {
+      diagSplatOpenViewerBtn.addEventListener('click', () => this.openSplatViewerModal());
+    }
+    const diagSplatLoad3dBtn = document.getElementById('diag-btn-splat-load-3d');
+    if (diagSplatLoad3dBtn && typeof diagSplatLoad3dBtn.addEventListener === 'function') {
+      diagSplatLoad3dBtn.addEventListener('click', () => this.toggleSplatOverlayIn3dViewer());
+    }
+    const splatViewerCloseBtn = document.getElementById('splat-viewer-btn-close');
+    if (splatViewerCloseBtn && typeof splatViewerCloseBtn.addEventListener === 'function') {
+      splatViewerCloseBtn.addEventListener('click', () => this.closeSplatViewerModal());
+    }
+    const splatViewerResetBtn = document.getElementById('splat-viewer-btn-reset');
+    if (splatViewerResetBtn && typeof splatViewerResetBtn.addEventListener === 'function') {
+      splatViewerResetBtn.addEventListener('click', () => {
+        const iframe = document.getElementById('splat-viewer-iframe');
+        if (iframe && iframe.contentWindow) {
+          iframe.contentWindow.postMessage({ type: 'viewer:reset' }, '*');
+        }
+      });
+    }
+
+    // Phase 2: Native 3DGS Overlay Controls inside Three.js Digital Twin
+    const splat3dVisChk = document.getElementById('diag-splat-3d-visible');
+    if (splat3dVisChk && typeof splat3dVisChk.addEventListener === 'function') {
+      splat3dVisChk.addEventListener('change', (e) => {
+        if (this.splat3dOverlayMesh) {
+          this.splat3dOverlayMesh.visible = Boolean(e.target.checked);
+          this._threeDirty = true;
+          if (this.threeRenderer && this.threeScene && this.threeCamera) {
+            this.threeRenderer.render(this.threeScene, this.threeCamera);
+          }
+        }
+      });
+    }
+    ['diag-splat-3d-size', 'diag-splat-3d-opacity'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && typeof el.addEventListener === 'function') {
+        el.addEventListener('input', () => this.updateSplat3dOverlayStyle());
+      }
+    });
+    ['diag-splat-3d-y-offset', 'diag-splat-3d-scale', 'diag-splat-3d-yaw'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && typeof el.addEventListener === 'function') {
+        el.addEventListener('input', () => this.updateSplat3dOverlayTransform());
+      }
+    });
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !this._splatMsgBound) {
+      this._splatMsgBound = true;
+      window.addEventListener('message', (event) => {
+        const msg = event && event.data;
+        if (!msg || typeof msg !== 'object') return;
+        const metaEl = document.getElementById('splat-viewer-modal-meta');
+        if (msg.type === 'viewer:ready' && metaEl) {
+          const count = this.lastSplatResult?.manifest?.splatCount;
+          metaEl.textContent = count ? `${Number(count).toLocaleString()} Gaussians Ready` : 'Interactive 3DGS Ready';
+        } else if (msg.type === 'viewer:error' && metaEl) {
+          metaEl.textContent = `Viewer Error: ${msg.error || 'Unable to load'}`;
+        }
+      });
+    }
+
     const diagNodeOdmImportDtmBtn = document.getElementById('diag-btn-nodeodm-import-dtm');
     if (diagNodeOdmImportDtmBtn && typeof diagNodeOdmImportDtmBtn.addEventListener === 'function') {
       diagNodeOdmImportDtmBtn.addEventListener('click', () => {
@@ -1678,6 +2124,155 @@ const FlightDiagnostics = {
     if (diagNodeOdmImportDsmBtn && typeof diagNodeOdmImportDsmBtn.addEventListener === 'function') {
       diagNodeOdmImportDsmBtn.addEventListener('click', () => {
         this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm');
+      });
+    }
+
+    const diagNodeOdmDownloadZipBtn = document.getElementById('diag-btn-nodeodm-download-zip');
+    if (diagNodeOdmDownloadZipBtn && typeof diagNodeOdmDownloadZipBtn.addEventListener === 'function') {
+      diagNodeOdmDownloadZipBtn.addEventListener('click', () => {
+        this.downloadNodeOdmAllZip();
+      });
+    }
+
+    const diagNodeOdmViewGlbBtn = document.getElementById('diag-btn-nodeodm-view-glb');
+    if (diagNodeOdmViewGlbBtn && typeof diagNodeOdmViewGlbBtn.addEventListener === 'function') {
+      diagNodeOdmViewGlbBtn.addEventListener('click', () => {
+        this.toggleNodeOdmGlbIn3dViewer();
+      });
+    }
+
+    const diagOdmGlbVisibleChk = document.getElementById('diag-odm-glb-visible');
+    if (diagOdmGlbVisibleChk && typeof diagOdmGlbVisibleChk.addEventListener === 'function') {
+      diagOdmGlbVisibleChk.addEventListener('change', (e) => {
+        if (this.nodeOdmGlbGroup) {
+          this.nodeOdmGlbGroup.visible = Boolean(e.target.checked);
+          this._threeDirty = true;
+          if (this.threeRenderer && this.threeScene && this.threeCamera) {
+            this.threeRenderer.render(this.threeScene, this.threeCamera);
+          }
+        }
+      });
+    }
+
+    const diagOdmGlbYOffsetIn = document.getElementById('diag-odm-glb-y-offset');
+    if (diagOdmGlbYOffsetIn && typeof diagOdmGlbYOffsetIn.addEventListener === 'function') {
+      diagOdmGlbYOffsetIn.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value) || 0;
+        const lbl = document.getElementById('diag-odm-glb-y-offset-val');
+        if (lbl) lbl.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(2)}m`;
+        if (this.nodeOdmGlbGroup && typeof this._nodeOdmGlbBaseY === 'number') {
+          this.nodeOdmGlbGroup.position.y = this._nodeOdmGlbBaseY + val;
+          this._threeDirty = true;
+          if (this.threeRenderer && this.threeScene && this.threeCamera) {
+            this.threeRenderer.render(this.threeScene, this.threeCamera);
+          }
+        }
+      });
+    }
+
+    const diagNodeOdmViewPcBtn = document.getElementById('diag-btn-nodeodm-view-pc');
+    if (diagNodeOdmViewPcBtn && typeof diagNodeOdmViewPcBtn.addEventListener === 'function') {
+      diagNodeOdmViewPcBtn.addEventListener('click', () => {
+        this.toggleNodeOdmPointCloudIn3dViewer();
+      });
+    }
+
+    const diagOdmPcVisibleChk = document.getElementById('diag-odm-pc-visible');
+    if (diagOdmPcVisibleChk && typeof diagOdmPcVisibleChk.addEventListener === 'function') {
+      diagOdmPcVisibleChk.addEventListener('change', (e) => {
+        if (this.nodeOdmPointCloudMesh) {
+          this.nodeOdmPointCloudMesh.visible = Boolean(e.target.checked);
+          this._threeDirty = true;
+          if (this.threeRenderer && this.threeScene && this.threeCamera) {
+            this.threeRenderer.render(this.threeScene, this.threeCamera);
+          }
+        }
+      });
+    }
+
+    const diagOdmPcSizeIn = document.getElementById('diag-odm-pc-size');
+    if (diagOdmPcSizeIn && typeof diagOdmPcSizeIn.addEventListener === 'function') {
+      diagOdmPcSizeIn.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        const lbl = document.getElementById('diag-odm-pc-size-val');
+        if (lbl && Number.isFinite(val)) lbl.textContent = `${val.toFixed(2)}m`;
+        this.updateNodeOdmPointCloudStyle({ size: val });
+      });
+    }
+
+    const diagOdmPcOpacityIn = document.getElementById('diag-odm-pc-opacity');
+    if (diagOdmPcOpacityIn && typeof diagOdmPcOpacityIn.addEventListener === 'function') {
+      diagOdmPcOpacityIn.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        const lbl = document.getElementById('diag-odm-pc-opacity-val');
+        if (lbl && Number.isFinite(val)) lbl.textContent = `${Math.round(val * 100)}%`;
+        this.updateNodeOdmPointCloudStyle({ opacity: val });
+      });
+    }
+
+    const diagOdmPcColorSel = document.getElementById('diag-odm-pc-color-mode');
+    if (diagOdmPcColorSel && typeof diagOdmPcColorSel.addEventListener === 'function') {
+      diagOdmPcColorSel.addEventListener('change', (e) => {
+        this.updateNodeOdmPointCloudStyle({ colorMode: e.target.value });
+      });
+    }
+
+    const diagBtnWebOdmToggle = document.getElementById('diag-btn-webodm-toggle');
+    if (diagBtnWebOdmToggle && typeof diagBtnWebOdmToggle.addEventListener === 'function') {
+      diagBtnWebOdmToggle.addEventListener('click', () => {
+        const row = document.getElementById('diag-webodm-sync-row');
+        if (row) row.classList.toggle('hidden');
+      });
+    }
+
+    const diagBtnWebOdmAuth = document.getElementById('diag-btn-webodm-auth');
+    if (diagBtnWebOdmAuth && typeof diagBtnWebOdmAuth.addEventListener === 'function') {
+      diagBtnWebOdmAuth.addEventListener('click', () => {
+        this.connectWebOdmDashboard();
+      });
+    }
+
+    const diagBtnWebOdmImport = document.getElementById('diag-btn-webodm-import');
+    if (diagBtnWebOdmImport && typeof diagBtnWebOdmImport.addEventListener === 'function') {
+      diagBtnWebOdmImport.addEventListener('click', () => {
+        this.sendNodeOdmResultToWebOdm();
+      });
+    }
+
+    const diagBtnNodeOdmConsole = document.getElementById('diag-btn-nodeodm-console');
+    if (diagBtnNodeOdmConsole && typeof diagBtnNodeOdmConsole.addEventListener === 'function') {
+      diagBtnNodeOdmConsole.addEventListener('click', () => {
+        const drawer = document.getElementById('diag-nodeodm-console-drawer');
+        if (drawer) {
+          drawer.classList.toggle('hidden');
+          if (!drawer.classList.contains('hidden')) this.refreshNodeOdmConsoleLog();
+        }
+      });
+    }
+
+    const diagBtnNodeOdmConsoleRefresh = document.getElementById('diag-btn-nodeodm-console-refresh');
+    if (diagBtnNodeOdmConsoleRefresh && typeof diagBtnNodeOdmConsoleRefresh.addEventListener === 'function') {
+      diagBtnNodeOdmConsoleRefresh.addEventListener('click', () => {
+        this.refreshNodeOdmConsoleLog();
+      });
+    }
+
+    const globalNodeOdmPill = document.getElementById('global-nodeodm-pill');
+    if (globalNodeOdmPill && typeof globalNodeOdmPill.addEventListener === 'function') {
+      globalNodeOdmPill.addEventListener('click', (e) => {
+        if (e.target && e.target.id === 'global-nodeodm-pill-dismiss') return;
+        const modal = document.getElementById('diag-flight-modal') || document.getElementById('flight-diagnostics-modal');
+        if (modal) modal.classList.remove('hidden');
+        this.toggleNodeOdmPanel(true);
+      });
+    }
+
+    const globalNodeOdmPillDismiss = document.getElementById('global-nodeodm-pill-dismiss');
+    if (globalNodeOdmPillDismiss && typeof globalNodeOdmPillDismiss.addEventListener === 'function') {
+      globalNodeOdmPillDismiss.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pill = document.getElementById('global-nodeodm-pill');
+        if (pill) pill.classList.add('hidden');
       });
     }
 
@@ -1715,8 +2310,8 @@ const FlightDiagnostics = {
             this.threeControls.update();
           }
         }
-        diagBtnFpv.classList.toggle('active', this.diagFpvMode);
-        _setDiagIndicator('diag-indicator-fpv', this.diagFpvMode);
+        this.setDiagToggleState('diag-btn-fpv', 'diag-indicator-fpv', this.diagFpvMode);
+        this._threeDirty = true;
       });
     }
     // ─────────────────────────────────────────────────────────────────────────
@@ -2406,8 +3001,7 @@ const FlightDiagnostics = {
           opt.value = `diag:${identifier}`;
           const dateClean = (m.created_at || '').replace('T', ' ').replace(/\..+/, '').replace('Z', ' UTC');
           const errCount = m.validation_errors ? m.validation_errors.length : (m.validation_errors_count || 0);
-          const photoCount = typeof m.photo_count === 'number' ? m.photo_count : 0;
-          const photoText = ` • 📸 ${photoCount} photos`;
+          const photoText = this.formatFlightMediaSuffix(m);
           opt.textContent = `❌ [FAIL: ${errCount} Issues] ${m.filename || m.uuid} (${m.waypoint_count || 0} wps${photoText} • ${dateClean})`;
           groupBad.appendChild(opt);
         });
@@ -2423,8 +3017,7 @@ const FlightDiagnostics = {
           const identifier = m.archive_id || m.id || m.uuid;
           opt.value = `diag:${identifier}`;
           const dateClean = (m.created_at || '').replace('T', ' ').replace(/\..+/, '').replace('Z', ' UTC');
-          const photoCount = typeof m.photo_count === 'number' ? m.photo_count : 0;
-          const photoText = ` • 📸 ${photoCount} photos`;
+          const photoText = this.formatFlightMediaSuffix(m);
           opt.textContent = `💾 ${m.filename || m.uuid} (${m.waypoint_count || 0} wps${photoText} • ${dateClean})`;
           groupSaved.appendChild(opt);
         });
@@ -2438,8 +3031,8 @@ const FlightDiagnostics = {
         rc2Flights.forEach(f => {
           const opt = document.createElement('option');
           opt.value = f.filename;
-          const photoSuffix = (typeof f.photoCount === 'number' && f.photoCount > 0) ? ` • 📸 ${f.photoCount} photos` : '';
-          opt.textContent = `🛰️ ${f.label}${photoSuffix}`;
+          const mediaSuffix = this.formatFlightMediaSuffix(f);
+          opt.textContent = `🛰️ ${f.label}${mediaSuffix}`;
           groupRc2.appendChild(opt);
         });
         flightSel.appendChild(groupRc2);
@@ -2461,6 +3054,23 @@ const FlightDiagnostics = {
     }
   },
 
+  formatFlightMediaSuffix(flightInfo = {}) {
+    const rawCnt = Number(flightInfo.rawPhotoCount) || 0;
+    const thumbCnt = Number(flightInfo.thumbPhotoCount) || 0;
+    const photoCnt = Number(flightInfo.photoCount ?? flightInfo.photo_count) || 0;
+    const has3d = Boolean(flightInfo.has3dPreview);
+    const parts = [];
+    if (rawCnt > 0 || thumbCnt > 0) {
+      parts.push(`📸 ${rawCnt} raw / ${thumbCnt} thumb`);
+    } else if (photoCnt > 0) {
+      parts.push(`📸 ${photoCnt} photos`);
+    }
+    if (has3d) {
+      parts.push('⚡ 3D');
+    }
+    return parts.length > 0 ? ` • ${parts.join(' • ')}` : '';
+  },
+
   async loadSelectedFlight(flightId) {
     if (!flightId || flightId === '0' || (!flightId.startsWith('FlightRecord_') && !flightId.startsWith('diag:') && flightId !== 'active-mission')) {
       flightId = 'active-mission';
@@ -2468,6 +3078,34 @@ const FlightDiagnostics = {
     this._loadGeneration = (this._loadGeneration || 0) + 1;
     const myGeneration = this._loadGeneration;
     this._pendingFlightId = flightId;
+
+    const prevFlightId = this.selectedFlightId;
+    const prevMissionId = (prevFlightId && prevFlightId !== flightId && typeof this.resolveRough3dMissionId === 'function')
+      ? this.resolveRough3dMissionId()
+      : null;
+    const mergeToggle = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-merge-toggle') : null;
+    const isMerging = Boolean(mergeToggle && mergeToggle.checked && this.rough3dCloudMesh && prevMissionId);
+    if (prevFlightId !== flightId && typeof this.resetNodeOdmFlightState === 'function') {
+      this.resetNodeOdmFlightState();
+    }
+    if (isMerging) {
+      if (!Array.isArray(this.rough3dMergedMissionIds)) this.rough3dMergedMissionIds = [];
+      if (!this.rough3dMergedMissionIds.includes(prevMissionId)) {
+        this.rough3dMergedMissionIds.push(prevMissionId);
+      }
+    } else if (prevFlightId !== flightId) {
+      this.rough3dMergedMissionIds = [];
+      if (typeof this.clearRough3dPointCloud === 'function') this.clearRough3dPointCloud();
+      this.rough3dFocalWorld = null;
+      this.rough3dLastAdvice = null;
+      this.rough3dLastPlyBuffer = null;
+      const ctrlCard = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-controls-card') : null;
+      const advCard = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-advisor-card') : null;
+      const progCard = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-card') : null;
+      if (ctrlCard) ctrlCard.style.display = 'none';
+      if (advCard) advCard.style.display = 'none';
+      if (progCard) progCard.style.display = 'none';
+    }
 
     const flightStatusLabel = flightId === 'active-mission' ? 'Generating 3D mission simulation...' : `Loading ${flightId}...`;
     const flightSubLabel = flightId === 'active-mission' ? 'Synchronizing waypoints and camera frustums' : 'Fetching and decrypting flight log telemetry';
@@ -2714,6 +3352,13 @@ const FlightDiagnostics = {
     this.flightPhotos = null;
     this.flightPhotosFlightId = null;
     this.flightManifest = null;
+    this.activeInspectionManifest = null;
+    if (typeof MissionStore !== 'undefined' && MissionStore.state) {
+      MissionStore.state.activeInspectionManifest = null;
+    }
+    this.stitchedResults = null;
+    this.stitchedResultsFlightId = null;
+    this.renderStitchedResultsBar();
     try {
       let tStart = null;
       let tEnd = null;
@@ -2749,24 +3394,18 @@ const FlightDiagnostics = {
             this.flightPhotosFlightId = flightId;
             this.flightManifest = { ...mData, photos: filtered, totalPhotos: filtered.length };
             this.activeInspectionManifest = this.flightManifest;
-            activeInspectionManifest = this.flightManifest;
-            if (mData.wireframe && mData.wireframe.success && Array.isArray(mData.wireframe.lines) && mData.wireframe.lines.length > 0 && mData.wireframe.engine !== 'javascript_fallback') {
-              this.wireframeData = mData.wireframe;
+            MissionStore.state.activeInspectionManifest = this.flightManifest;
+            if (mData.stitched && typeof mData.stitched === 'object') {
+              const normStitched = (mData.stitched.success && mData.stitched.mode)
+                ? { [mData.stitched.mode]: mData.stitched }
+                : mData.stitched;
+              this.stitchedResults = normStitched;
+              this.stitchedResultsFlightId = flightId;
+            }
+            if (mData.wireframe && mData.wireframe.success && Array.isArray(mData.wireframe.splatPoints) && mData.wireframe.splatPoints.length > 0 && mData.wireframe.engine !== 'javascript_fallback') {
+              this.wireframeData = { splatPoints: mData.wireframe.splatPoints, splatSummary: mData.wireframe.splatSummary };
             }
           }
-        }
-        if (!this.wireframeData && (!mData || mData.found !== false)) {
-          try {
-            const wfRes = await fetch(`${apiBase}/api/process/wireframe?missionUuid=${encodeURIComponent(mUuid)}`, {
-              signal: (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') ? AbortSignal.timeout(1500) : undefined
-            });
-            if (wfRes.ok) {
-              const wfData = await wfRes.json();
-              if (wfData && wfData.success && Array.isArray(wfData.lines) && wfData.lines.length > 0 && wfData.engine !== 'javascript_fallback') {
-                this.wireframeData = wfData;
-              }
-            }
-          } catch (_) {}
         }
       }
     } catch (e) {}
@@ -2795,6 +3434,18 @@ const FlightDiagnostics = {
     this.seekTo(resumeIdx, true, true);
     this.frameCameraToScene('3d');
     this.pause();
+
+    // Auto-hydrate cached Rough 3D .ply for the newly selected flight when not merging
+    const mergeCb = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-merge-toggle') : null;
+    if (!(mergeCb && mergeCb.checked) && typeof this.isCompanionBridgeOnline === 'function' && this.isCompanionBridgeOnline() && this.rough3dCapabilities?.available) {
+      const nextMissionId = this.resolveRough3dMissionId();
+      if (nextMissionId) {
+        this.hydrateRough3dStatus(nextMissionId).catch(() => {});
+      }
+    }
+    if (typeof this.rehydrateNodeOdmMissionState === 'function') {
+      this.rehydrateNodeOdmMissionState({ silent: true }).catch(() => {});
+    }
   } finally {
     if (this._loadGeneration === myGeneration) {
       this.setWorkingState(false);
@@ -2937,6 +3588,7 @@ const FlightDiagnostics = {
         await this.loadSelectedFlight(selectedFlightId);
       }
     }
+    this.refreshRough3dCapabilities().catch(() => {});
   },
 
   close() {
@@ -3434,6 +4086,9 @@ const FlightDiagnostics = {
         this.threeControls.enableDamping = true;
         this.threeControls.dampingFactor = 0.05;
         this.threeControls.maxPolarAngle = Math.PI / 2 - 0.01;
+        if (typeof this.threeControls.addEventListener === 'function') {
+          this.threeControls.addEventListener('change', () => { this._threeDirty = true; });
+        }
       }
 
       if (!this._raycasterBound && typeof THREE !== 'undefined' && THREE.Raycaster && THREE.Vector2 && this.threeRenderer && this.threeRenderer.domElement) {
@@ -3447,6 +4102,21 @@ const FlightDiagnostics = {
           mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
           if (typeof raycaster.setFromCamera === 'function') {
             raycaster.setFromCamera(mouse, this.threeCamera);
+          }
+
+          // -1. Rough 3D Focal Structure Picker
+          if (this.rough3dPickFocalMode && typeof THREE.Plane === 'function' && typeof THREE.Vector3 === 'function') {
+            const targetPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -3.0);
+            const hit = new THREE.Vector3();
+            if (raycaster.ray && raycaster.ray.intersectPlane(targetPlane, hit)) {
+              this.rough3dFocalWorld = { x: hit.x, z: hit.z };
+              this.rough3dPickFocalMode = false;
+              const pickBtn = document.getElementById('diag-rough-3d-pick-focal-btn');
+              if (pickBtn) pickBtn.textContent = '📍 Pick Focal Target in 3D';
+              this.analyzeDigitalTwinForFlightPlan();
+              this._threeDirty = true;
+              return;
+            }
           }
 
           // 0. Bridge Edge 3D interactive vertex connection
@@ -3563,9 +4233,18 @@ const FlightDiagnostics = {
       this.threeScene.add(this.replayedTraffic3DGroup);
     }
 
+    // 3D Remote ID Breadcrumb Trail Group (Issue #327)
+    if (!this.remoteIdTrailGroup || (this.threeScene && !this.threeScene.children.includes(this.remoteIdTrailGroup))) {
+      this.remoteIdTrailGroup = new THREE.Group();
+      this.threeScene.add(this.remoteIdTrailGroup);
+    }
+
     // Dynamic flight visualizers
     this.addSatelliteFloor();
     this.buildTrajectoryMeshes();
+    if (typeof this.rebuildRemoteIdBreadcrumbs3D === 'function') {
+      this.rebuildRemoteIdBreadcrumbs3D();
+    }
 
     // Auto-frame camera to encompass trajectory meshes, drone avatar, and home point
     this.frameCameraToScene('3d');
@@ -4274,6 +4953,10 @@ const FlightDiagnostics = {
       this.threeScene.add(this.plannedLineMesh);
     }
 
+    // Apply current user toggle visibility to newly built paths and photo markers/cones
+    this.applyFlightPathVisibility();
+    this.applyPhotoMarkerVisibility();
+
     // Render Flight Boundaries / Parcels in 3D
     const boundaries = this.getDiagnosticsBoundaries();
     const legendBoundary = (typeof document !== 'undefined') ? document.getElementById('diag-legend-boundary') : null;
@@ -4537,7 +5220,21 @@ const FlightDiagnostics = {
 
     if (this.threeControls && this.threeControls.update) this.threeControls.update();
     if (this.threeRenderer && this.threeScene && this.threeCamera) {
-      this.threeRenderer.render(this.threeScene, this.threeCamera);
+      let shouldRender = !this.diagEcoGpuMode || this._threeDirty || this.isPlaying || this.diagAutoRotate;
+      if (!shouldRender && this.threeCamera.position) {
+        const p = this.threeCamera.position;
+        const q = this.threeCamera.quaternion || { x: 0, y: 0, z: 0, w: 1 };
+        const t = (this.threeControls && this.threeControls.target) ? this.threeControls.target : { x: 0, y: 0, z: 0 };
+        const sig = `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}|${q.x.toFixed(4)},${q.y.toFixed(4)},${q.z.toFixed(4)},${q.w.toFixed(4)}|${t.x.toFixed(3)},${t.y.toFixed(3)},${t.z.toFixed(3)}`;
+        if (sig !== this._lastCamSig) {
+          this._lastCamSig = sig;
+          shouldRender = true;
+        }
+      }
+      if (shouldRender) {
+        this._threeDirty = false;
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
     }
   },
 
@@ -4635,10 +5332,7 @@ const FlightDiagnostics = {
     if (this.diagFpvMode) {
       this.diagFpvMode = false;
       this.threeControls.enabled = true;
-      const fpvBtn = document.getElementById('diag-btn-fpv');
-      if (fpvBtn) { fpvBtn.classList.remove('active'); }
-      const fpvInd = document.getElementById('diag-indicator-fpv');
-      if (fpvInd) fpvInd.style.background = '#ef4444';
+      this.setDiagToggleState('diag-btn-fpv', 'diag-indicator-fpv', false);
     }
     this.frameCameraToScene(mode);
   },
@@ -4892,6 +5586,166 @@ const FlightDiagnostics = {
     }
   },
 
+  shouldShowRemoteIdTrack(isOwnship) {
+    if (this.diagShowRemoteId === false) return false;
+    const filter = this.diagRemoteIdFilter || 'all';
+    if (filter === 'third_party') return !isOwnship;
+    if (filter === 'ownship') return Boolean(isOwnship);
+    return true;
+  },
+
+  createRemoteIdLabelSprite(line1, line2 = null, accentColor = '#06b6d4') {
+    if (typeof document === 'undefined' || !document.createElement || typeof THREE === 'undefined' || !THREE.CanvasTexture || !THREE.Sprite) return null;
+    try {
+      const hasTwoLines = Boolean(line2);
+      const canvas = document.createElement('canvas');
+      canvas.width = hasTwoLines ? 460 : 220;
+      canvas.height = hasTwoLines ? 96 : 56;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.fillStyle = 'rgba(11, 18, 32, 0.92)';
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 4;
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(4, 4, canvas.width - 8, canvas.height - 8, 12);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(4, 4, canvas.width - 8, canvas.height - 8);
+        ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const maxTextWidth = canvas.width - 28;
+      if (hasTwoLines) {
+        ctx.font = 'bold 21px sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(line1, canvas.width / 2, 32, maxTextWidth);
+
+        ctx.font = '600 18px monospace';
+        ctx.fillStyle = accentColor;
+        ctx.fillText(line2, canvas.width / 2, 66, maxTextWidth);
+      } else {
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillStyle = accentColor;
+        ctx.fillText(line1, canvas.width / 2, canvas.height / 2, maxTextWidth);
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(hasTwoLines ? 22 : 10, hasTwoLines ? 4.8 : 2.8, 1);
+      return sprite;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  rebuildRemoteIdBreadcrumbs3D() {
+    const envData = this.environmentalReplay || (typeof PlaybackManager !== 'undefined' ? PlaybackManager.environmentalData : null);
+    const hasRemoteIdData = Boolean(envData && Array.isArray(envData.remoteId) && envData.remoteId.length > 0);
+
+    if (typeof document !== 'undefined') {
+      const legendRid = document.getElementById('diag-legend-remoteid');
+      if (legendRid) {
+        legendRid.style.display = (hasRemoteIdData && this.diagShowRemoteId !== false) ? 'flex' : 'none';
+      }
+    }
+
+    if (!this.threeScene || typeof THREE === 'undefined' || typeof THREE.Group !== 'function') return;
+    if (!this.remoteIdTrailGroup || (this.threeScene.children && !this.threeScene.children.includes(this.remoteIdTrailGroup))) {
+      this.remoteIdTrailGroup = new THREE.Group();
+      if (this.threeScene.add) this.threeScene.add(this.remoteIdTrailGroup);
+    }
+
+    // Clear existing trail meshes
+    while (this.remoteIdTrailGroup.children && this.remoteIdTrailGroup.children.length > 0) {
+      const obj = this.remoteIdTrailGroup.children[0];
+      if (this.remoteIdTrailGroup.remove) this.remoteIdTrailGroup.remove(obj);
+      else this.remoteIdTrailGroup.children.shift();
+      if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
+      if (obj.material && obj.material.dispose) obj.material.dispose();
+    }
+
+    if (!hasRemoteIdData || this.diagShowRemoteId === false || this.diagRemoteIdShowTrail === false) return;
+
+    // Group recorded Remote ID packets by UAS ID
+    const tracksById = new Map();
+    envData.remoteId.forEach(entry => {
+      if (!entry) return;
+      const lat = entry.lat !== undefined ? entry.lat : entry.latitude;
+      const lon = entry.lon !== undefined ? entry.lon : entry.longitude;
+      if (typeof lat !== 'number' || typeof lon !== 'number' || isNaN(lat) || isNaN(lon)) return;
+      const uasId = entry.uasId || entry.serialNumber || entry.id || 'UNKNOWN';
+      const ts = entry.timestamp ? new Date(entry.timestamp).getTime() : (entry.timeMs || 0);
+      const alt = (typeof entry.heightAgl === 'number' && !isNaN(entry.heightAgl)) ? entry.heightAgl
+        : ((typeof entry.altAgl === 'number' && !isNaN(entry.altAgl)) ? entry.altAgl
+        : ((typeof entry.alt === 'number' && !isNaN(entry.alt)) ? entry.alt : 30));
+      if (!tracksById.has(uasId)) tracksById.set(uasId, []);
+      tracksById.get(uasId).push({ lat, lon, alt, ts, isOwnshipHint: entry.isOwnship });
+    });
+
+    const flightPts = (this.telemetryData && Array.isArray(this.telemetryData.points)) ? this.telemetryData.points : [];
+    const haversine = (typeof TelemetryInterpolator !== 'undefined' && typeof TelemetryInterpolator._haversine === 'function')
+      ? TelemetryInterpolator._haversine.bind(TelemetryInterpolator)
+      : (lat1, lon1, lat2, lon2) => {
+          const R = 6371000;
+          const dLat = (lat2 - lat1) * Math.PI / 180;
+          const dLon = (lon2 - lon1) * Math.PI / 180;
+          const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+          return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        };
+
+    tracksById.forEach((pts, uasId) => {
+      if (pts.length < 2) return;
+      pts.sort((a, b) => a.ts - b.ts);
+
+      // Classify whether this Remote ID track is ownship by checking proximity to actual flight log
+      let isOwnship = pts.some(p => p.isOwnshipHint === true);
+      if (!isOwnship && flightPts.length > 0) {
+        const samplePt = pts[Math.floor(pts.length / 2)];
+        const step = Math.max(1, Math.floor(flightPts.length / 30));
+        let minDist = Infinity;
+        for (let i = 0; i < flightPts.length; i += step) {
+          const fp = flightPts[i];
+          if (typeof fp.lat === 'number' && typeof fp.lon === 'number') {
+            const d = haversine(fp.lat, fp.lon, samplePt.lat, samplePt.lon);
+            if (d < minDist) minDist = d;
+          }
+        }
+        if (minDist <= 35) isOwnship = true;
+      }
+
+      if (!this.shouldShowRemoteIdTrack(isOwnship)) return;
+
+      const vecs = pts.map(p => this.projectToWorld(p.lat, p.lon, p.alt));
+      const geo = new THREE.BufferGeometry().setFromPoints(vecs);
+      const colorHex = isOwnship ? 0x06b6d4 : 0x14b8a6;
+      const mat = (typeof THREE.LineDashedMaterial === 'function')
+        ? new THREE.LineDashedMaterial({ color: colorHex, dashSize: 2.5, gapSize: 1.5, transparent: true, opacity: 0.85 })
+        : new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 });
+      const line = new THREE.Line(geo, mat);
+      if (typeof line.computeLineDistances === 'function') line.computeLineDistances();
+      line.userData = { type: 'remoteIdTrail', uasId, isOwnship };
+      this.remoteIdTrailGroup.add(line);
+    });
+  },
+
+  refreshRemoteId3D() {
+    this.rebuildRemoteIdBreadcrumbs3D();
+    if (this.telemetryData && Array.isArray(this.telemetryData.points) && this.telemetryData.points.length > 0) {
+      const safeIdx = Math.max(0, Math.min(this.currentPointIndex || 0, this.telemetryData.points.length - 1));
+      const pt = this.telemetryData.points[safeIdx];
+      if (pt) this.updateReplayedTraffic3D(pt, safeIdx);
+    }
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
   createAircraftLabelSprite(text, isBreached, isHistorical = true) {
     if (typeof document === 'undefined' || !document.createElement || typeof THREE === 'undefined' || !THREE.CanvasTexture || !THREE.Sprite) return null;
     try {
@@ -5059,20 +5913,145 @@ const FlightDiagnostics = {
       }
     });
 
-    // Render active Remote ID drones as cyan spheres
-    (airspace.activeRemoteId || []).forEach(drone => {
-      if (typeof drone.lat === 'number' && typeof drone.lon === 'number') {
-        const dronePos = this.projectToWorld(drone.lat, drone.lon, drone.alt || 50);
-        const droneGeo = new THREE.SphereGeometry(2, 12, 12);
-        const droneMat = new THREE.MeshStandardMaterial({
-          color: 0x06b6d4,
-          roughness: 0.3
-        });
-        const mesh = new THREE.Mesh(droneGeo, droneMat);
-        mesh.position.copy(dronePos);
-        this.replayedTraffic3DGroup.add(mesh);
+    // Render active Remote ID drones with directional marker, telemetry billboard, and Operator GCS tether (Issue #327)
+    const activeRidList = airspace.activeRemoteId || [];
+    if (typeof document !== 'undefined') {
+      const legendRid = document.getElementById('diag-legend-remoteid');
+      if (legendRid && envData.remoteId && envData.remoteId.length > 0) {
+        legendRid.style.display = this.diagShowRemoteId !== false ? 'flex' : 'none';
       }
-    });
+    }
+
+    if (this.diagShowRemoteId !== false) {
+      activeRidList.forEach(drone => {
+        if (typeof drone.lat !== 'number' || typeof drone.lon !== 'number') return;
+        const isOwnship = Boolean(drone.isOwnship);
+        if (!this.shouldShowRemoteIdTrack(isOwnship)) return;
+
+        const altM = (typeof drone.heightAgl === 'number' && !isNaN(drone.heightAgl))
+          ? drone.heightAgl
+          : ((typeof drone.alt === 'number' && !isNaN(drone.alt)) ? drone.alt : 30);
+        const dronePos = this.projectToWorld(drone.lat, drone.lon, altM);
+        const trackDeg = (typeof drone.track === 'number' && !isNaN(drone.track)) ? drone.track : 0;
+        const isBreached = Boolean(drone.isBreach || drone.isBreached);
+        const meshColor = isBreached ? 0xf43f5e : (isOwnship ? 0x06b6d4 : 0x14b8a6);
+        const accentHex = isBreached ? '#f43f5e' : (isOwnship ? '#06b6d4' : '#14b8a6');
+        const uasId = String(drone.uasId || drone.serialNumber || drone.id || 'RID');
+
+        const droneGroup = new THREE.Group();
+        droneGroup.position.copy(dronePos);
+        droneGroup.rotation.y = -(trackDeg * Math.PI) / 180;
+        droneGroup.userData = { type: 'remoteId', uasId, isOwnship };
+
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: meshColor,
+          emissive: meshColor,
+          emissiveIntensity: 0.35,
+          roughness: 0.25
+        });
+        const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(1.35, 14, 14), bodyMat);
+        droneGroup.add(bodyMesh);
+
+        if (typeof THREE.ConeGeometry === 'function') {
+          const noseGeo = new THREE.ConeGeometry(0.85, 2.6, 8);
+          noseGeo.rotateX(-Math.PI / 2);
+          const noseMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: meshColor,
+            emissiveIntensity: 0.5,
+            roughness: 0.2
+          });
+          const noseMesh = new THREE.Mesh(noseGeo, noseMat);
+          noseMesh.position.z = -1.9;
+          droneGroup.add(noseMesh);
+        }
+
+        if (typeof THREE.RingGeometry === 'function') {
+          const haloGeo = new THREE.RingGeometry(1.85, 2.25, 24);
+          haloGeo.rotateX(-Math.PI / 2);
+          const haloMat = new THREE.MeshBasicMaterial({
+            color: meshColor,
+            side: THREE.DoubleSide || 2,
+            transparent: true,
+            opacity: 0.65
+          });
+          droneGroup.add(new THREE.Mesh(haloGeo, haloMat));
+        }
+
+        this.replayedTraffic3DGroup.add(droneGroup);
+
+        // Floating 2-line Remote ID telemetry billboard
+        const shortId = uasId.length > 16 ? `${uasId.slice(0, 15)}…` : uasId;
+        const badge = isOwnship ? 'OWNSHIP' : 'TRAFFIC';
+        const spdStr = (typeof drone.speed === 'number' && !isNaN(drone.speed)) ? `${drone.speed.toFixed(1)} m/s` : '--';
+        const hdgStr = (typeof drone.track === 'number' && !isNaN(drone.track)) ? `${Math.round(drone.track)}°` : '--';
+        const ridSprite = this.createRemoteIdLabelSprite(
+          `🛸 ${shortId} [${badge}]`,
+          `Alt: ${altM.toFixed(1)}m • ${spdStr} • Hdg ${hdgStr}`,
+          accentHex
+        );
+        if (ridSprite) {
+          ridSprite.position.set(dronePos.x, dronePos.y + 5.2, dronePos.z);
+          ridSprite.userData = { type: 'remoteIdLabel', uasId, isOwnship };
+          this.replayedTraffic3DGroup.add(ridSprite);
+        }
+
+        // Operator / Pilot GCS ground beacon + dashed 3D tether line
+        if (
+          this.diagRemoteIdShowGcs !== false &&
+          typeof drone.operatorLat === 'number' && !isNaN(drone.operatorLat) &&
+          typeof drone.operatorLon === 'number' && !isNaN(drone.operatorLon)
+        ) {
+          const opPos = this.projectToWorld(drone.operatorLat, drone.operatorLon, 0.3);
+          const gcsGroup = new THREE.Group();
+          gcsGroup.position.set(opPos.x, 0.25, opPos.z);
+          gcsGroup.userData = { type: 'remoteIdGcs', uasId, isOwnship };
+
+          if (typeof THREE.RingGeometry === 'function') {
+            const gcsRingGeo = new THREE.RingGeometry(1.5, 2.3, 24);
+            gcsRingGeo.rotateX(-Math.PI / 2);
+            const gcsRingMat = new THREE.MeshBasicMaterial({
+              color: 0xfbbf24,
+              side: THREE.DoubleSide || 2,
+              transparent: true,
+              opacity: 0.9
+            });
+            gcsGroup.add(new THREE.Mesh(gcsRingGeo, gcsRingMat));
+          }
+          if (typeof THREE.CylinderGeometry === 'function') {
+            const pinGeo = new THREE.CylinderGeometry(0.22, 0.22, 3.0, 8);
+            const pinMat = new THREE.MeshStandardMaterial({
+              color: 0xfbbf24,
+              emissive: 0xf59e0b,
+              emissiveIntensity: 0.4
+            });
+            const pinMesh = new THREE.Mesh(pinGeo, pinMat);
+            pinMesh.position.y = 1.5;
+            gcsGroup.add(pinMesh);
+          }
+          this.replayedTraffic3DGroup.add(gcsGroup);
+
+          const gcsSprite = this.createRemoteIdLabelSprite('🎮 GCS', null, '#fbbf24');
+          if (gcsSprite) {
+            gcsSprite.position.set(opPos.x, 4.8, opPos.z);
+            gcsSprite.userData = { type: 'remoteIdGcsLabel', uasId };
+            this.replayedTraffic3DGroup.add(gcsSprite);
+          }
+
+          if (typeof THREE.BufferGeometry === 'function' && typeof THREE.Line === 'function') {
+            const tetherStart = new THREE.Vector3(opPos.x, 0.5, opPos.z);
+            const tetherGeo = new THREE.BufferGeometry().setFromPoints([tetherStart, dronePos]);
+            const tetherMat = (typeof THREE.LineDashedMaterial === 'function')
+              ? new THREE.LineDashedMaterial({ color: 0xfbbf24, dashSize: 2.0, gapSize: 1.5, transparent: true, opacity: 0.78 })
+              : new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.78 });
+            const tetherLine = new THREE.Line(tetherGeo, tetherMat);
+            if (typeof tetherLine.computeLineDistances === 'function') tetherLine.computeLineDistances();
+            tetherLine.userData = { type: 'remoteIdGcsTether', uasId, isOwnship };
+            this.replayedTraffic3DGroup.add(tetherLine);
+          }
+        }
+      });
+    }
   },
 
   exportGeoJSON() {
@@ -5413,18 +6392,10 @@ const FlightDiagnostics = {
   loadWireframeGeometry(data) {
     if (!data) return;
     this.wireframeData = data;
-    this.diagShowWireframe = true;
-    this.rebuildWireframeMesh();
-
-    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-panel') : null;
-    if (panel) panel.style.display = 'block';
-
-    const legendWf = (typeof document !== 'undefined') ? document.getElementById('diag-legend-wireframe') : null;
-    if (legendWf) legendWf.style.display = 'flex';
-
-    const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-toggle-wireframe') : null;
-    if (btn) btn.classList.add('active');
-    if (typeof _setDiagIndicator === 'function') _setDiagIndicator('diag-indicator-wireframe', true);
+    this.rebuildSplatCloudMesh();
+    const hasSplats = Array.isArray(data.splatPoints) && data.splatPoints.length > 0;
+    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-mesh-splat-panel') : null;
+    if (panel && hasSplats) panel.style.display = 'block';
   },
 
   rebuildWireframeMesh() {
@@ -5444,7 +6415,8 @@ const FlightDiagnostics = {
       this.wireframeHighlightMesh = null;
     }
 
-    if (!this.wireframeData || !Array.isArray(this.wireframeData.lines) || this.wireframeData.lines.length === 0) {
+    if (!this.wireframeData || ((!Array.isArray(this.wireframeData.lines) || this.wireframeData.lines.length === 0) && (!Array.isArray(this.wireframeData.splatPoints) || this.wireframeData.splatPoints.length === 0))) {
+      this.rebuildSplatCloudMesh();
       const badge = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-count-badge') : null;
       if (badge) badge.textContent = '0 lines';
       const panel = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-panel') : null;
@@ -5454,6 +6426,18 @@ const FlightDiagnostics = {
       const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-toggle-wireframe') : null;
       if (btn && btn.classList) btn.classList.remove('active');
       if (typeof _setDiagIndicator === 'function') _setDiagIndicator('diag-indicator-wireframe', false);
+      return;
+    }
+
+    // Always rebuild OpenCV 3D RGB Gaussian Splat preview cloud when wireframeData updates
+    this.rebuildSplatCloudMesh();
+
+    if (!Array.isArray(this.wireframeData.lines) || this.wireframeData.lines.length === 0) {
+      const badge = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-count-badge') : null;
+      const sc = Array.isArray(this.wireframeData.splatPoints) ? this.wireframeData.splatPoints.length : 0;
+      if (badge) badge.textContent = sc > 0 ? `${sc} splats` : '0 lines';
+      const panel = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-panel') : null;
+      if (panel) panel.style.display = sc > 0 ? 'block' : 'none';
       return;
     }
 
@@ -5573,8 +6557,281 @@ const FlightDiagnostics = {
     }
   },
 
+  getGaussianSplatTexture() {
+    if (this.splatSpriteTexture) return this.splatSpriteTexture;
+    if (typeof document === 'undefined' || typeof THREE === 'undefined' || typeof THREE.CanvasTexture !== 'function') {
+      return null;
+    }
+    try {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return null;
+      const imgData = ctx.createImageData(size, size);
+      const data = imgData.data;
+      const half = (size - 1) / 2.0;
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const dx = (x - half) / half;
+          const dy = (y - half) / half;
+          const r2 = dx * dx + dy * dy;
+          const alpha = r2 <= 1.0 ? Math.exp(-4.5 * r2) : 0.0;
+          const idx = (y * size + x) * 4;
+          data[idx] = 255;
+          data[idx + 1] = 255;
+          data[idx + 2] = 255;
+          data[idx + 3] = Math.max(0, Math.min(255, Math.round(alpha * 255)));
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      // Disable mipmaps so sub-3px distant point sprites sample the full-resolution
+      // Gaussian center instead of the diluted ~0.17 mean alpha mip level (Issue #337).
+      tex.generateMipmaps = false;
+      if (typeof THREE.LinearFilter !== 'undefined') {
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+      }
+      tex.needsUpdate = true;
+      this.splatSpriteTexture = tex;
+      return tex;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  rebuildSplatCloudMesh() {
+    if (this.splatPointsMesh && this.threeScene) {
+      this.threeScene.remove(this.splatPointsMesh);
+      if (this.splatPointsMesh.geometry) this.splatPointsMesh.geometry.dispose();
+      if (this.splatPointsMesh.material) this.splatPointsMesh.material.dispose();
+      this.splatPointsMesh = null;
+    }
+
+    const rawSplats = (this.wireframeData && Array.isArray(this.wireframeData.splatPoints))
+      ? this.wireframeData.splatPoints
+      : [];
+    const validSplats = rawSplats.filter(
+      p => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) && Number.isFinite(Number(p.z))
+    );
+
+    const card = (typeof document !== 'undefined') ? document.getElementById('diag-splat-controls-card') : null;
+    const badge = (typeof document !== 'undefined') ? document.getElementById('diag-splat-count-badge') : null;
+    const toggleBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-toggle-splats') : null;
+
+    if (badge) badge.textContent = `${validSplats.length} splats`;
+    if (card) card.style.display = validSplats.length > 0 ? 'flex' : 'none';
+
+    if (validSplats.length === 0) {
+      this.setDiagToggleState('diag-btn-toggle-splats', 'diag-indicator-splats', false);
+      return;
+    }
+
+    this.setDiagToggleState('diag-btn-toggle-splats', 'diag-indicator-splats', this.diagShowSplatCloud !== false);
+
+    if (typeof THREE === 'undefined' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function' || typeof THREE.Points !== 'function' || typeof THREE.PointsMaterial !== 'function') {
+      return;
+    }
+
+    const elevOffset = typeof this.wireframeElevationOffset === 'number' ? this.wireframeElevationOffset : 0.0;
+    const positions = new Float32Array(validSplats.length * 3);
+    const colors = new Float32Array(validSplats.length * 3);
+    let scaleSum = 0;
+
+    for (let i = 0; i < validSplats.length; i++) {
+      const p = validSplats[i];
+      const off = i * 3;
+      positions[off] = Number(p.x);
+      positions[off + 1] = Number(p.y) + elevOffset;
+      positions[off + 2] = Number(p.z);
+
+      const r = Number.isFinite(Number(p.r)) ? Math.max(0, Math.min(255, Number(p.r))) / 255.0 : 0.7;
+      const g = Number.isFinite(Number(p.g)) ? Math.max(0, Math.min(255, Number(p.g))) / 255.0 : 0.85;
+      const b = Number.isFinite(Number(p.b)) ? Math.max(0, Math.min(255, Number(p.b))) / 255.0 : 0.95;
+      colors[off] = r;
+      colors[off + 1] = g;
+      colors[off + 2] = b;
+
+      scaleSum += Number.isFinite(Number(p.scale)) ? Number(p.scale) : 0.25;
+    }
+
+    const avgScale = Math.max(0.12, Math.min(1.5, scaleSum / validSplats.length));
+    this.splatBaseSize = avgScale * 2.4;
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const tex = this.getGaussianSplatTexture();
+    const matOpts = {
+      size: this.splatBaseSize * (this.splatSizeMultiplier || 1.0),
+      sizeAttenuation: true,
+      vertexColors: true,
+      transparent: true,
+      opacity: typeof this.splatOpacity === 'number' ? this.splatOpacity : 0.90,
+      alphaTest: 0.04,
+      depthWrite: false
+    };
+    if (tex) matOpts.map = tex;
+
+    const mat = new THREE.PointsMaterial(matOpts);
+    const cloud = new THREE.Points(geom, mat);
+    cloud.name = 'OpenCV_RGB_Splat_Cloud';
+    cloud.visible = this.diagShowSplatCloud !== false;
+    cloud.userData = { isSplatCloud: true, count: validSplats.length };
+
+    this.splatPointsMesh = cloud;
+    this._threeDirty = true;
+    if (this.threeScene) {
+      this.threeScene.add(cloud);
+      if (this.threeRenderer && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+    }
+  },
+
+  toggleSplatCloud(visible) {
+    const hasSplats = !!(this.wireframeData && Array.isArray(this.wireframeData.splatPoints) && this.wireframeData.splatPoints.length > 0);
+    if (!hasSplats) {
+      if (this._extractingWireframe) {
+        if (typeof showToast === 'function') {
+          showToast('⏳ OpenCV 3D Splat Cloud extraction is already in progress...', 'info');
+        }
+        return;
+      }
+      if (this.hasPhysicalWireframePhotos()) {
+        if (typeof showToast === 'function') {
+          showToast('ℹ️ No OpenCV 3D Splat Cloud generated yet. Starting OpenCV MVS splat triangulation...', 'info');
+        }
+        this.extractWireframeFromCurrentPhotos({ splatOnly: true });
+        return;
+      }
+      if (typeof showToast === 'function') {
+        showToast('ℹ️ Ingest overlapping survey photos and run OpenCV MVS extraction to generate a 3D RGB Splat Preview.', 'info');
+      }
+      return;
+    }
+
+    if (visible === undefined) {
+      this.diagShowSplatCloud = !this.diagShowSplatCloud;
+    } else {
+      this.diagShowSplatCloud = Boolean(visible);
+    }
+
+    if (this.splatPointsMesh) {
+      this.splatPointsMesh.visible = this.diagShowSplatCloud;
+    }
+    this._threeDirty = true;
+    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-mesh-splat-panel') : null;
+    if (panel) {
+      panel.style.display = (this.diagShowSplatCloud || this.diagShowAiMesh) ? 'block' : 'none';
+    }
+    this.setDiagToggleState('diag-btn-toggle-splats', 'diag-indicator-splats', this.diagShowSplatCloud);
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  updateSplatSize(mult) {
+    this.splatSizeMultiplier = Math.max(0.2, Math.min(3.0, Number(mult) || 1.0));
+    this._threeDirty = true;
+    if (this.splatPointsMesh && this.splatPointsMesh.material) {
+      this.splatPointsMesh.material.size = (this.splatBaseSize || 0.55) * this.splatSizeMultiplier;
+      this.splatPointsMesh.material.needsUpdate = true;
+    }
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  updateSplatOpacity(opacity) {
+    this.splatOpacity = Math.max(0.1, Math.min(1.0, Number(opacity) || 0.90));
+    this._threeDirty = true;
+    if (this.splatPointsMesh && this.splatPointsMesh.material) {
+      this.splatPointsMesh.material.opacity = this.splatOpacity;
+      this.splatPointsMesh.material.needsUpdate = true;
+    }
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  buildSplatPlyText(splatPoints = null, elevOffset = null) {
+    const pts = Array.isArray(splatPoints)
+      ? splatPoints
+      : (Array.isArray(this.wireframeData?.splatPoints) ? this.wireframeData.splatPoints : []);
+    const yOff = typeof elevOffset === 'number'
+      ? elevOffset
+      : (typeof this.wireframeElevationOffset === 'number' ? this.wireframeElevationOffset : 0.0);
+    const valid = pts.filter(p => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) && Number.isFinite(Number(p.z)));
+    const lines = [
+      'ply',
+      'format ascii 1.0',
+      'comment Generated by Aalaapi Sky OpenCV cv2.triangulatePoints RGB Splat Preview',
+      `element vertex ${valid.length}`,
+      'property float x',
+      'property float y',
+      'property float z',
+      'property float nx',
+      'property float ny',
+      'property float nz',
+      'property uchar red',
+      'property uchar green',
+      'property uchar blue',
+      'property float scale',
+      'end_header'
+    ];
+    for (const p of valid) {
+      const x = Number(p.x).toFixed(4);
+      const y = (Number(p.y) + yOff).toFixed(4);
+      const z = Number(p.z).toFixed(4);
+      const nx = Number.isFinite(Number(p.nx)) ? Number(p.nx).toFixed(4) : '0.0000';
+      const ny = Number.isFinite(Number(p.ny)) ? Number(p.ny).toFixed(4) : '1.0000';
+      const nz = Number.isFinite(Number(p.nz)) ? Number(p.nz).toFixed(4) : '0.0000';
+      const r = Math.max(0, Math.min(255, Math.round(Number(p.r) || 0)));
+      const g = Math.max(0, Math.min(255, Math.round(Number(p.g) || 0)));
+      const b = Math.max(0, Math.min(255, Math.round(Number(p.b) || 0)));
+      const sc = Number.isFinite(Number(p.scale)) ? Number(p.scale).toFixed(4) : '0.2500';
+      lines.push(`${x} ${y} ${z} ${nx} ${ny} ${nz} ${r} ${g} ${b} ${sc}`);
+    }
+    return lines.join('\n') + '\n';
+  },
+
+  exportSplatCloudPly() {
+    const pts = Array.isArray(this.wireframeData?.splatPoints) ? this.wireframeData.splatPoints : [];
+    if (pts.length === 0) {
+      if (typeof showToast === 'function') showToast('No triangulated RGB splat points available to export.', 'warning');
+      return null;
+    }
+    const plyText = this.buildSplatPlyText(pts);
+    try {
+      const blob = new Blob([plyText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aalaapi_opencv_splat_preview_${Date.now()}.ply`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast(`💾 Exported ${pts.length} RGB 3D splat points (.ply)`, 'success');
+    }
+    return plyText;
+  },
+
   toggleWireframe(visible) {
     if (!this.wireframeData || !Array.isArray(this.wireframeData.lines) || this.wireframeData.lines.length === 0) {
+      if (this.rough3dCloudMesh && this.rough3dActiveMissionId) {
+        if (typeof showToast === 'function') {
+          showToast('🏗️ Extracting clean 3D wireframe from Rough 3D Map...', 'info');
+        }
+        this.extractWireframeFromRough3d();
+        return;
+      }
       if (this.hasPhysicalWireframePhotos()) {
         if (typeof showToast === 'function') {
           showToast('ℹ️ No 3D wireframe generated yet. Starting OpenCV extraction...', 'info');
@@ -5602,6 +6859,14 @@ const FlightDiagnostics = {
     if (this.wireframeHighlightMesh) {
       this.wireframeHighlightMesh.visible = this.diagShowWireframe;
     }
+    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-panel') : null;
+    if (panel) {
+      panel.style.display = this.diagShowWireframe ? 'block' : 'none';
+    }
+    const legendWf = (typeof document !== 'undefined') ? document.getElementById('diag-legend-wireframe') : null;
+    if (legendWf) {
+      legendWf.style.display = this.diagShowWireframe ? 'flex' : 'none';
+    }
     const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-toggle-wireframe') : null;
     if (btn && btn.classList) {
       if (typeof btn.classList.toggle === 'function') {
@@ -5614,6 +6879,9 @@ const FlightDiagnostics = {
     }
     if (typeof _setDiagIndicator === 'function') {
       _setDiagIndicator('diag-indicator-wireframe', this.diagShowWireframe);
+    }
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
     }
   },
 
@@ -5782,6 +7050,14 @@ const FlightDiagnostics = {
     }
     const suppVeg = document.getElementById('diag-wf-suppress-veg');
     opts.suppressVegetation = suppVeg ? suppVeg.checked : true;
+
+    const focalOnlyCb = document.getElementById('diag-wf-focal-only');
+    opts.focalOnly = (focalOnlyCb && typeof focalOnlyCb.checked === 'boolean') ? focalOnlyCb.checked : true;
+    if (this.rough3dFocalWorld && Number.isFinite(this.rough3dFocalWorld.x) && Number.isFinite(this.rough3dFocalWorld.z)) {
+      opts.focalTarget = { x: this.rough3dFocalWorld.x, z: this.rough3dFocalWorld.z };
+    } else {
+      opts.focalTarget = { x: 0, z: 0 };
+    }
 
     const eaveInput = document.getElementById('diag-wf-eave-height');
     if (eaveInput && eaveInput.value) {
@@ -6090,10 +7366,10 @@ const FlightDiagnostics = {
     if (btn) {
       if (hasPhys) {
         btn.innerHTML = '<span>🏗️</span> Project 3D Wireframe';
-        btn.title = 'Run OpenCV 5 edge extraction and project 3D wireframe';
+        btn.title = 'Run OpenCV edge extraction and project 3D wireframe & RGB splats';
       } else {
         btn.innerHTML = '<span>📐</span> Analyze 3D Wireframe Readiness';
-        btn.title = 'Precalculate whether this flight plan produces valid photos & stereo baselines for OpenCV 5 3D wireframe';
+        btn.title = 'Precalculate whether this flight plan produces valid photos & stereo baselines for OpenCV 3D wireframe';
       }
     }
 
@@ -6159,8 +7435,15 @@ const FlightDiagnostics = {
     }
 
     box.style.display = 'block';
+    const isRough3d = data.source === 'rough_3d_ply' || data.engine === 'rough_3d_ply' || (data.diagnostics && data.diagnostics.source === 'rough_3d_ply');
     if (badge) {
-      badge.textContent = data.opencvVersion ? `OpenCV ${data.opencvVersion}` : (data.engine || 'cv2_mvs');
+      if (isRough3d) {
+        badge.textContent = '⚡ 3D-Map Anchored';
+        badge.style.color = '#34d399';
+      } else {
+        badge.textContent = data.opencvVersion ? `📷 MVS · OpenCV ${data.opencvVersion}` : `📷 MVS (${data.engine || 'cv2_mvs'})`;
+        badge.style.color = '#fbbf24';
+      }
     }
 
     const execTime = typeof data.executionTimeMs === 'number' ? `${(data.executionTimeMs / 1000).toFixed(1)}s` : null;
@@ -6169,7 +7452,7 @@ const FlightDiagnostics = {
     const totalLines = (data.lines && Array.isArray(data.lines)) ? data.lines.length : 0;
     const validCount = filterStats.validLinesCount !== undefined ? filterStats.validLinesCount : totalLines;
     const filteredCount = totalLines - validCount;
-    const baselines = data.stereoPairsCount !== undefined ? `${data.stereoPairsCount} baselines` : null;
+    const baselines = !isRough3d && data.stereoPairsCount !== undefined ? `${data.stereoPairsCount} baselines` : null;
     const diag = data.diagnostics || {};
 
     let html = '';
@@ -6180,10 +7463,18 @@ const FlightDiagnostics = {
 
     html += `<div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
       <span><strong>Lines:</strong> ${validCount} rendered${filteredCount > 0 ? ` <span style="color: #fbbf24;">(${filteredCount} pruned)</span>` : ''}</span>
-      ${baselines ? `<span style="color: #38bdf8;">${baselines}</span>` : ''}
+      ${baselines ? `<span style="color: #38bdf8;">${baselines}</span>` : (isRough3d ? `<span style="color: #34d399;">${data.buildingsDetected || diag.buildingsDetected || 0} struct(s)</span>` : '')}
     </div>`;
 
-    if (diag.totalInputPhotos) {
+    if (isRough3d) {
+      const plyPts = data.plyPointsUsed || diag.plyPointsUsed || 0;
+      const vegFilt = diag.vegFilteredCount || 0;
+      const treesRej = diag.treesRejectedPlanar || 0;
+      const modeTag = diag.focalOnly !== false ? 'Focal' : 'All';
+      html += `<div style="color: var(--text-muted); font-size: 0.62rem; margin-top: 2px;">
+        Source: Rough 3D .ply (${modeTag} • ${plyPts.toLocaleString()} pts${vegFilt > 0 ? ` • ${vegFilt.toLocaleString()} veg pts` : ''}${treesRej > 0 ? ` • ${treesRej} non-planar tree(s) filtered` : ''})
+      </div>`;
+    } else if (diag.totalInputPhotos) {
       html += `<div style="color: var(--text-muted); font-size: 0.62rem; margin-top: 2px;">
         Photos: ${diag.validPitchPhotos || 0}/${diag.totalInputPhotos} downward
         ${diag.clippedByBoundaryCount ? ` • ${diag.clippedByBoundaryCount} clipped by boundary` : ''}
@@ -6194,16 +7485,86 @@ const FlightDiagnostics = {
     content.innerHTML = html;
   },
 
-  async extractWireframeFromCurrentPhotos() {
+  async extractWireframeFromRough3d() {
+    const btn = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-to-wireframe-btn') : null;
+    const missionId = this.rough3dActiveMissionId
+      || (typeof this.resolveRough3dMissionId === 'function' ? this.resolveRough3dMissionId() : null)
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null);
+
+    if (!missionId) {
+      if (typeof showToast === 'function') showToast('Generate a Rough 3D Map first before extracting a 3D-map wireframe.', 'warning');
+      return null;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Extracting Wireframe...';
+    }
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const authHeaders = (typeof getCompanionAuthHeaders === 'function') ? getCompanionAuthHeaders() : {};
+      const origin = this.getSceneOrigin();
+      const assistedOpts = this.getAssisted3dOptions();
+
+      const res = await fetch(`${apiBase}/api/process/wireframe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({
+          missionUuid: missionId,
+          missionId,
+          flightId: this.selectedFlightId,
+          origin,
+          options: assistedOpts
+        })
+      });
+
+      if (!res.ok) throw new Error(`Bridge returned HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !data.success || !Array.isArray(data.lines) || data.lines.length === 0) {
+        throw new Error((data && data.error) || 'No elevated structures found in Rough 3D Map.');
+      }
+
+      this.loadWireframeGeometry(data);
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+      const isPly = data.source === 'rough_3d_ply' || data.engine === 'rough_3d_ply';
+      const srcTag = isPly ? 'Rough 3D Map' : 'OpenCV MVS';
+      if (typeof showToast === 'function') {
+        showToast(`🏗️ Extracted ${data.lines.length} clean 3D wireframe edges from ${srcTag}`, 'success');
+      }
+      return data;
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast(`Wireframe extraction failed: ${err.message}`, 'error');
+      }
+      return null;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🏗️ Extract Wireframe from 3D Map';
+      }
+    }
+  },
+
+  async extractWireframeFromCurrentPhotos(extractOpts = {}) {
+    if (this._extractingWireframe) return;
+    const splatOnly = (extractOpts && extractOpts.splatOnly !== undefined) ? Boolean(extractOpts.splatOnly) : true;
     const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-extract-wireframe') : null;
+    const splatBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-toggle-splats') : null;
+    const splatBtnLabelSpan = (splatBtn && typeof splatBtn.querySelector === 'function') ? splatBtn.querySelector('span') : null;
+    const prevSplatBtnLabel = splatBtnLabelSpan ? splatBtnLabelSpan.innerHTML : null;
     const hasPhys = this.hasPhysicalWireframePhotos();
     const readiness = this.getWireframeReadinessReport();
 
     if (!hasPhys) {
       if (readiness) {
         const msg = readiness.status === 'ready'
-          ? `✅ Flight Plan Ready for 3D Wireframe: ${readiness.validPitchPhotos} downward/oblique photos & ${readiness.stereoPairsCount} stereo baselines (avg ${readiness.avgBaselineMeters}m). Fly mission & ingest photos to run OpenCV 5 extraction.`
-          : `⚠️ Flight Plan Not Ready for 3D Wireframe (${readiness.stereoPairsCount} baselines): ${readiness.reasons.join(' ')} ${readiness.recommendations.join(' ')}`;
+          ? `✅ Flight Plan Ready for 3D Splat Cloud: ${readiness.validPitchPhotos} downward/oblique photos & ${readiness.stereoPairsCount} stereo baselines (avg ${readiness.avgBaselineMeters}m). Fly mission & ingest photos to run OpenCV extraction.`
+          : `⚠️ Flight Plan Not Ready for 3D Splat Cloud (${readiness.stereoPairsCount} baselines): ${readiness.reasons.join(' ')} ${readiness.recommendations.join(' ')}`;
         if (typeof showToast === 'function') {
           showToast(msg, readiness.status === 'ready' ? 'success' : 'warning');
         } else {
@@ -6214,18 +7575,26 @@ const FlightDiagnostics = {
           info.textContent = msg;
         }
       } else {
-        const noPhotoMsg = 'No physical drone photos ingested yet. Fly mission and ingest photos from SD card / RC 2 to run OpenCV 5 3D wireframe extraction.';
+        const noPhotoMsg = 'No physical drone photos ingested yet. Fly mission and ingest photos from SD card / RC 2 to run OpenCV 3D splat extraction.';
         if (typeof showToast === 'function') showToast(noPhotoMsg, 'warning');
         else alert(noPhotoMsg);
       }
       return;
     }
 
+    this._extractingWireframe = true;
+
     if (btn) {
       btn.disabled = true;
-      btn.setAttribute('aria-busy', 'true');
-      btn.classList.add('diag-btn-working');
+      if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-busy', 'true');
+      if (btn.classList) btn.classList.add('diag-btn-working');
       btn.textContent = '⏳ Extracting...';
+    }
+    if (splatBtn) {
+      splatBtn.disabled = true;
+      if (typeof splatBtn.setAttribute === 'function') splatBtn.setAttribute('aria-busy', 'true');
+      if (splatBtn.classList) splatBtn.classList.add('diag-btn-working');
+      if (splatBtnLabelSpan) splatBtnLabelSpan.textContent = '⏳ Extracting Splats...';
     }
 
     const statusBar = (typeof document !== 'undefined') ? document.getElementById('diag-wf-live-status-bar') : null;
@@ -6242,7 +7611,7 @@ const FlightDiagnostics = {
     }
     if (statusSpinner) statusSpinner.style.display = 'block';
     if (view3dBtn) view3dBtn.style.display = 'none';
-    if (statusText) statusText.textContent = 'Extracting 3D Architectural Wireframe...';
+    if (statusText) statusText.textContent = splatOnly ? 'Extracting OpenCV 3D RGB Splat Cloud...' : 'Extracting 3D Architectural Wireframe...';
     if (statusDetail) statusDetail.textContent = 'Stage 1/3: Reading photo baselines & telemetry...';
     if (statusTimer) statusTimer.textContent = '0.0s';
 
@@ -6251,7 +7620,9 @@ const FlightDiagnostics = {
       const elapsed = ((Date.now() - startT) / 1000).toFixed(1);
       if (statusTimer) statusTimer.textContent = `${elapsed}s`;
       if (statusDetail && Date.now() - startT > 1600 && statusDetail.textContent.includes('Stage 1/3')) {
-        statusDetail.textContent = 'Stage 2/3: OpenCV Canny/Hough line detection & epipolar MVS triangulation...';
+        statusDetail.textContent = splatOnly
+          ? 'Stage 2/3: OpenCV SIFT/ORB feature matching & epipolar RGB splat triangulation...'
+          : 'Stage 2/3: OpenCV Canny/Hough line detection & epipolar MVS triangulation...';
       }
     }, 200);
 
@@ -6263,6 +7634,11 @@ const FlightDiagnostics = {
       const missionUuid = this.resolveCurrentMissionUuid();
       const origin = this.getSceneOrigin();
       const assistedOpts = this.getAssisted3dOptions();
+      const requestOptions = {
+        ...assistedOpts,
+        splatOnly,
+        forceMvsOnly: splatOnly || Boolean(assistedOpts && assistedOpts.forceMvsOnly)
+      };
       const rawPhotosToProcess = (this.flightPhotos && this.flightPhotos.length > 0)
         ? this.flightPhotos
         : ((typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest && Array.isArray(activeInspectionManifest.photos)) ? activeInspectionManifest.photos : []);
@@ -6275,9 +7651,10 @@ const FlightDiagnostics = {
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           missionUuid,
+          missionId: this.rough3dActiveMissionId || missionUuid,
           flightId: this.selectedFlightId,
           origin,
-          options: assistedOpts,
+          options: requestOptions,
           photos: photosToProcess
         })
       });
@@ -6288,8 +7665,21 @@ const FlightDiagnostics = {
       const elapsed = ((Date.now() - startT) / 1000).toFixed(1);
 
       if (data && data.success) {
+        const splatCount = Array.isArray(data.splatPoints) ? data.splatPoints.length : 0;
+        const pairsCount = (data.splatSummary && typeof data.splatSummary.pairsTriangulated === 'number')
+          ? data.splatSummary.pairsTriangulated
+          : (typeof data.stereoPairsCount === 'number' ? data.stereoPairsCount : 0);
+
+        if (splatOnly && splatCount === 0) {
+          throw new Error(data.error || `OpenCV triangulated 0 RGB splat points across ${pairsCount} stereo pairs.`);
+        }
+
         if (statusSpinner) statusSpinner.style.display = 'none';
-        if (statusText) statusText.textContent = `✅ Wireframe Extracted (${data.count || 0} lines)`;
+        if (statusText) {
+          statusText.textContent = splatOnly
+            ? `✅ 3D Splat Cloud Extracted (${splatCount.toLocaleString()} RGB splats)`
+            : `✅ Wireframe Extracted (${data.count || 0} lines)`;
+        }
         if (statusDetail) statusDetail.textContent = `Stage 3/3: Rendered in 3D viewport (${elapsed}s)`;
         if (statusTimer) statusTimer.textContent = `${elapsed}s`;
         if (view3dBtn) {
@@ -6305,7 +7695,11 @@ const FlightDiagnostics = {
           };
         }
 
+        if (splatCount > 0) {
+          this.diagShowSplatCloud = true;
+        }
         this.loadWireframeGeometry(data);
+        this._threeDirty = true;
         this.switchTab('3d');
         if (typeof this.frameCameraToScene === 'function') {
           this.frameCameraToScene('3d');
@@ -6319,15 +7713,24 @@ const FlightDiagnostics = {
           pairsBadge.textContent = `${data.stereoPairsCount} Baselines`;
           pairsBadge.style.display = 'inline-block';
         }
-        const cvTag = data.opencvVersion ? ` [OpenCV ${data.opencvVersion}]` : '';
-        if (typeof showToast === 'function') showToast(`✨ 3D MVS Wireframe extracted (${data.count || 0} lines)${cvTag}`, 'success');
+        const isPlySrc = data.source === 'rough_3d_ply' || data.engine === 'rough_3d_ply';
+        const cvTag = isPlySrc ? ' [⚡ 3D-Map Anchored]' : (data.opencvVersion ? ` [OpenCV ${data.opencvVersion}]` : '');
+        if (typeof showToast === 'function') {
+          if (splatOnly) {
+            const pairsLabel = pairsCount > 0 ? ` across ${pairsCount} stereo pairs` : '';
+            showToast(`✨ OpenCV 3D Splat Cloud generated (${splatCount.toLocaleString()} RGB splats${pairsLabel})${cvTag}`, 'success');
+          } else {
+            const splatSuffix = splatCount > 0 ? ` + ${splatCount} RGB splats` : '';
+            showToast(`✨ 3D Wireframe extracted (${data.count || 0} lines${splatSuffix})${cvTag}`, 'success');
+          }
+        }
       } else {
-        throw new Error(data.error || 'Extraction failed');
+        throw new Error(data.error || (splatOnly ? 'OpenCV 3D Splat Cloud extraction failed' : 'Extraction failed'));
       }
     } catch (err) {
       clearInterval(timerInterval);
       if (statusSpinner) statusSpinner.style.display = 'none';
-      if (statusText) statusText.textContent = '⚠️ Wireframe Extraction Note';
+      if (statusText) statusText.textContent = splatOnly ? '⚠️ Splat Cloud Extraction Note' : '⚠️ Wireframe Extraction Note';
       if (statusDetail) statusDetail.textContent = err.message;
       if (dismissBtn) {
         dismissBtn.onclick = () => {
@@ -6337,15 +7740,24 @@ const FlightDiagnostics = {
           }
         };
       }
-      if (typeof showToast === 'function') showToast(`Wireframe extraction note: ${err.message}`, 'warning');
-      else alert(`Wireframe extraction note: ${err.message}`);
+      if (typeof showToast === 'function') showToast(`${splatOnly ? 'Splat Cloud' : 'Wireframe'} extraction note: ${err.message}`, 'warning');
+      else alert(`${splatOnly ? 'Splat Cloud' : 'Wireframe'} extraction note: ${err.message}`);
     } finally {
       clearInterval(timerInterval);
+      this._extractingWireframe = false;
       if (btn) {
         btn.disabled = false;
-        btn.removeAttribute('aria-busy');
-        btn.classList.remove('diag-btn-working');
+        if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-busy');
+        if (btn.classList) btn.classList.remove('diag-btn-working');
         this.updateWireframeButtonState();
+      }
+      if (splatBtn) {
+        splatBtn.disabled = false;
+        if (typeof splatBtn.removeAttribute === 'function') splatBtn.removeAttribute('aria-busy');
+        if (splatBtn.classList) splatBtn.classList.remove('diag-btn-working');
+        if (splatBtnLabelSpan && prevSplatBtnLabel !== null) {
+          splatBtnLabelSpan.innerHTML = prevSplatBtnLabel;
+        }
       }
     }
   },
@@ -6359,11 +7771,11 @@ const FlightDiagnostics = {
     if (this.aiMeshObject) {
       this.aiMeshObject.visible = this.diagShowAiMesh;
     }
-    const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-toggle-mesh') : null;
-    if (btn) btn.classList.toggle('active', this.diagShowAiMesh);
-    if (typeof _setDiagIndicator === 'function') {
-      _setDiagIndicator('diag-indicator-mesh', this.diagShowAiMesh);
+    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-mesh-splat-panel') : null;
+    if (panel) {
+      panel.style.display = this.diagShowAiMesh ? 'block' : 'none';
     }
+    this.setDiagToggleState('diag-btn-toggle-mesh', 'diag-indicator-mesh', this.diagShowAiMesh);
     if (this.threeRenderer && this.threeScene && this.threeCamera) {
       this.threeRenderer.render(this.threeScene, this.threeCamera);
     }
@@ -6381,6 +7793,74 @@ const FlightDiagnostics = {
     }
   },
 
+  setAiMeshShadingMode(mode = 'rgb') {
+    const valid = ['rgb', 'clay', 'elevation', 'wireframe'].includes(mode) ? mode : 'rgb';
+    this.aiMeshShadingMode = valid;
+    this.aiMeshWireframe = (valid === 'wireframe');
+
+    const sel = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-shading-select') : null;
+    if (sel && sel.value !== valid) sel.value = valid;
+
+    if (!this.aiMeshObject || !this.aiMeshObject.geometry || !this.aiMeshObject.material) return;
+    const geom = this.aiMeshObject.geometry;
+    const mat = this.aiMeshObject.material;
+    const ud = this.aiMeshObject.userData || {};
+
+    if (valid === 'clay') {
+      mat.vertexColors = false;
+      mat.color.setHex(0xdbeafe);
+      mat.wireframe = false;
+    } else if (valid === 'elevation' && ud.elevationColors) {
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(ud.elevationColors, 3));
+      mat.vertexColors = true;
+      mat.color.setHex(0xffffff);
+      mat.wireframe = false;
+    } else if (valid === 'wireframe') {
+      mat.vertexColors = Boolean(ud.hasVertexColors && ud.rgbColors);
+      if (ud.hasVertexColors && ud.rgbColors) {
+        geom.setAttribute('color', new THREE.Float32BufferAttribute(ud.rgbColors, 3));
+      }
+      mat.color.setHex(ud.hasVertexColors ? 0xffffff : 0x38bdf8);
+      mat.wireframe = true;
+    } else {
+      // 'rgb' (Photo RGB default)
+      if (ud.hasVertexColors && ud.rgbColors) {
+        geom.setAttribute('color', new THREE.Float32BufferAttribute(ud.rgbColors, 3));
+        mat.vertexColors = true;
+        mat.color.setHex(0xffffff);
+      } else {
+        mat.vertexColors = false;
+        mat.color.setHex(0x38bdf8);
+      }
+      mat.wireframe = false;
+    }
+
+    mat.needsUpdate = true;
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  downloadAiMesh(format = 'glb') {
+    const fmt = format === 'obj' ? 'obj' : 'glb';
+    const apiBase = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+    const missionUuid = this.aiMeshLastMissionUuid
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || 'mission_latest';
+    const url = `${apiBase}/api/ai3d/mesh?format=${fmt}&missionUuid=${encodeURIComponent(missionUuid)}&t=${Date.now()}`;
+    if (typeof document !== 'undefined') {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aalaapi_3d_mesh_${missionUuid.replace(/[^a-zA-Z0-9_-]/g, '_')}.${fmt}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+  },
+
   loadAiMeshGeometry(objText) {
     if (!objText || typeof objText !== 'string') return;
     if (typeof THREE === 'undefined') return;
@@ -6393,9 +7873,13 @@ const FlightDiagnostics = {
     }
 
     const lines = objText.split('\n');
-    const positions = [];
     const rawVertices = [];
+    const rawColors = [];
     const rawNormals = [];
+    const indices = [];
+    let hasVertexColors = false;
+    let minY = Infinity;
+    let maxY = -Infinity;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
@@ -6404,40 +7888,101 @@ const FlightDiagnostics = {
       const tag = parts[0];
 
       if (tag === 'v' && parts.length >= 4) {
-        rawVertices.push([parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3])]);
+        const vx = parseFloat(parts[1]);
+        const vy = parseFloat(parts[2]);
+        const vz = parseFloat(parts[3]);
+        rawVertices.push(vx, vy, vz);
+        if (Number.isFinite(vy)) {
+          if (vy < minY) minY = vy;
+          if (vy > maxY) maxY = vy;
+        }
+        if (parts.length >= 7) {
+          let r = parseFloat(parts[4]);
+          let g = parseFloat(parts[5]);
+          let b = parseFloat(parts[6]);
+          if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+            if (r > 1.0 || g > 1.0 || b > 1.0) { r /= 255.0; g /= 255.0; b /= 255.0; }
+            rawColors.push(Math.max(0, Math.min(1, r)), Math.max(0, Math.min(1, g)), Math.max(0, Math.min(1, b)));
+            hasVertexColors = true;
+          } else {
+            rawColors.push(0.22, 0.74, 0.97);
+          }
+        } else {
+          rawColors.push(0.22, 0.74, 0.97);
+        }
       } else if (tag === 'vn' && parts.length >= 4) {
-        rawNormals.push([parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3])]);
+        rawNormals.push(parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3]));
       } else if (tag === 'f' && parts.length >= 4) {
         const faceIndices = [];
         for (let j = 1; j < parts.length; j++) {
           const vertPart = parts[j].split('/')[0];
           const vIdx = parseInt(vertPart, 10) - 1;
-          faceIndices.push(vIdx);
+          if (Number.isInteger(vIdx) && vIdx >= 0) faceIndices.push(vIdx);
         }
         for (let j = 1; j < faceIndices.length - 1; j++) {
-          const v0 = rawVertices[faceIndices[0]];
-          const v1 = rawVertices[faceIndices[j]];
-          const v2 = rawVertices[faceIndices[j + 1]];
-          if (v0 && v1 && v2) {
-            positions.push(v0[0], v0[1], v0[2]);
-            positions.push(v1[0], v1[1], v1[2]);
-            positions.push(v2[0], v2[1], v2[2]);
-          }
+          indices.push(faceIndices[0], faceIndices[j], faceIndices[j + 1]);
         }
       }
     }
 
-    if (positions.length === 0) return;
+    const vertexCount = rawVertices.length / 3;
+    if (vertexCount === 0 || indices.length === 0) return;
 
+    // Build indexed BufferGeometry so Three.js computes smooth vertex normals instead of flat facets (Issue #341)
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.computeVertexNormals();
+    const posArr = new Float32Array(rawVertices);
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
 
+    const indexArr = vertexCount > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    if (typeof geometry.setIndex === 'function') {
+      geometry.setIndex(new THREE.BufferAttribute(indexArr, 1));
+    }
+
+    const rgbColors = new Float32Array(rawColors);
+    // Precompute elevation heatmap colors for instant shading mode toggle
+    const elevationColors = new Float32Array(vertexCount * 3);
+    const ySpan = Math.max(0.5, (Number.isFinite(maxY) && Number.isFinite(minY)) ? (maxY - minY) : 1.0);
+    const yBase = Number.isFinite(minY) ? minY : 0;
+    for (let vi = 0; vi < vertexCount; vi++) {
+      const t = Math.max(0, Math.min(1, (posArr[vi * 3 + 1] - yBase) / ySpan));
+      // Smooth Viridis-like terrain ramp: deep blue -> teal -> green -> amber -> red
+      let r, g, b;
+      if (t < 0.25) {
+        const u = t / 0.25;
+        r = 0.12 + 0.04 * u; g = 0.30 + 0.38 * u; b = 0.68 + 0.17 * u;
+      } else if (t < 0.5) {
+        const u = (t - 0.25) / 0.25;
+        r = 0.16 + 0.08 * u; g = 0.68 + 0.14 * u; b = 0.85 - 0.38 * u;
+      } else if (t < 0.75) {
+        const u = (t - 0.5) / 0.25;
+        r = 0.24 + 0.70 * u; g = 0.82 - 0.10 * u; b = 0.47 - 0.35 * u;
+      } else {
+        const u = (t - 0.75) / 0.25;
+        r = 0.94 + 0.04 * u; g = 0.72 - 0.44 * u; b = 0.12 + 0.06 * u;
+      }
+      elevationColors[vi * 3] = r;
+      elevationColors[vi * 3 + 1] = g;
+      elevationColors[vi * 3 + 2] = b;
+    }
+
+    if (hasVertexColors && rgbColors.length === posArr.length) {
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(rgbColors, 3));
+    }
+
+    if (rawNormals.length === rawVertices.length) {
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(rawNormals), 3));
+    } else if (typeof geometry.computeVertexNormals === 'function') {
+      geometry.computeVertexNormals();
+    }
+
+    // Matte photogrammetry PBR material (eliminates aluminum-foil specular glare)
     const material = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      metalness: 0.15,
-      roughness: 0.65,
-      transparent: true,
+      color: hasVertexColors ? 0xffffff : 0x38bdf8,
+      vertexColors: hasVertexColors,
+      metalness: 0.0,
+      roughness: 0.92,
+      flatShading: false,
+      transparent: this.aiMeshOpacity < 1.0,
       opacity: this.aiMeshOpacity,
       side: THREE.DoubleSide,
       wireframe: this.aiMeshWireframe
@@ -6447,8 +7992,17 @@ const FlightDiagnostics = {
     mesh.name = 'AI_Reconstructed_3D_Mesh';
     mesh.position.set(0, this.aiMeshElevationOffset, 0);
     mesh.visible = this.diagShowAiMesh;
+    mesh.userData = {
+      hasVertexColors,
+      rgbColors,
+      elevationColors,
+      vertexCount,
+      triangleCount: Math.floor(indices.length / 3)
+    };
 
     this.aiMeshObject = mesh;
+    this.setAiMeshShadingMode(this.aiMeshShadingMode || 'rgb');
+
     if (this.threeScene) {
       this.threeScene.add(mesh);
       if (this.threeRenderer && this.threeCamera) {
@@ -6456,10 +8010,80 @@ const FlightDiagnostics = {
       }
     }
 
-    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-wireframe-panel') : null;
+    const panel = (typeof document !== 'undefined') ? document.getElementById('diag-mesh-splat-panel') : null;
     if (panel) panel.style.display = 'block';
     const controlsCard = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-controls-card') : null;
     if (controlsCard) controlsCard.style.display = 'flex';
+    this.setDiagToggleState('diag-btn-toggle-mesh', 'diag-indicator-mesh', this.diagShowAiMesh);
+  },
+
+  async _finalizeAiMeshJob(job, ctx) {
+    if (!ctx || ctx.finished) return;
+    ctx.finished = true;
+    if (ctx.fallbackTimer) {
+      clearInterval(ctx.fallbackTimer);
+      ctx.fallbackTimer = null;
+    }
+
+    const { progressBar, progressPct, statusText, summaryMeta, apiBase, missionUuid, resetMeshBtns } = ctx;
+
+    if (job.status === 'completed') {
+      if (progressBar) progressBar.style.width = '100%';
+      if (progressPct) progressPct.textContent = '100%';
+      if (statusText) statusText.textContent = 'Loading 3D mesh...';
+
+      try {
+        const meshRes = await fetch(`${apiBase}/api/ai3d/mesh?format=obj&missionUuid=${encodeURIComponent(missionUuid)}&t=${Date.now()}`);
+        if (meshRes.ok) {
+          const objText = await meshRes.text();
+          this.aiMeshLastMissionUuid = missionUuid;
+          this.loadAiMeshGeometry(objText);
+          this.switchTab('3d');
+
+          const triCnt = job.assets?.triangleCount;
+          const srcRaw = job.assets?.pointSource || '';
+          const srcLabel = srcRaw === 'rough_3d_preview'
+            ? 'Rough 3D Preview'
+            : (srcRaw === 'splat_points' ? 'Splat Cloud' : (srcRaw === 'planes' ? 'Planar MVS' : 'Fallback'));
+          const triStr = triCnt ? `${Number(triCnt).toLocaleString()} tris` : '';
+          if (statusText) statusText.textContent = triStr ? `✅ Ready (${triStr})` : '✅ Mesh ready';
+          if (summaryMeta) {
+            summaryMeta.textContent = [triStr, srcLabel].filter(Boolean).join(' • ');
+            summaryMeta.style.display = 'block';
+          }
+          if (typeof showToast === 'function') {
+            showToast(`🤖 3D Mesh loaded (${[triStr, srcLabel].filter(Boolean).join(' • ')})!`, 'success');
+          }
+        }
+      } catch (err) {
+        if (statusText) statusText.textContent = `Error: ${err.message}`;
+        if (typeof showToast === 'function') showToast(`AI 3D Mesh load failed: ${err.message}`, 'error');
+      } finally {
+        resetMeshBtns();
+      }
+    } else if (job.status === 'error') {
+      const msg = job.error || 'AI reconstruction failed';
+      if (statusText) statusText.textContent = `Error: ${msg}`;
+      resetMeshBtns();
+      if (typeof showToast === 'function') showToast(`AI 3D Assist: ${msg}`, 'error');
+    }
+  },
+
+  onAiMeshProgress(data) {
+    const ctx = this._aiMeshJobState;
+    if (!ctx || ctx.finished) return;
+    const job = data?.job || data;
+    if (!job) return;
+    if (ctx.jobId && job.id && job.id !== ctx.jobId) return;
+
+    const pct = job.progress || 10;
+    if (ctx.progressBar) ctx.progressBar.style.width = `${pct}%`;
+    if (ctx.progressPct) ctx.progressPct.textContent = `${pct}%`;
+    if (ctx.statusText && job.stage) ctx.statusText.textContent = job.stage;
+
+    if (job.status === 'completed' || job.status === 'error') {
+      this._finalizeAiMeshJob(job, ctx);
+    }
   },
 
   async triggerAiMeshReconstruction() {
@@ -6470,7 +8094,10 @@ const FlightDiagnostics = {
     const progressBar = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-progress-bar') : null;
     const progressPct = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-progress-pct') : null;
     const statusText = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-status-text') : null;
+    const summaryMeta = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-summary-meta') : null;
     const engineSelect = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-engine-select') : null;
+    const detailSelect = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-detail-select') : null;
+    const smoothingSelect = (typeof document !== 'undefined') ? document.getElementById('diag-ai-mesh-smoothing-select') : null;
 
     allMeshBtns.forEach(b => {
       b.disabled = true;
@@ -6478,7 +8105,7 @@ const FlightDiagnostics = {
       b.classList.add('diag-btn-working');
       b.textContent = '⏳ Processing 3D...';
     });
-    this.setWorkingState(true, 'AI 3D Reconstruction in progress...', 'Extracting features from aerial photos');
+    this.setWorkingState(true, 'AI 3D Reconstruction in progress...', 'Meshing 3D surface geometry');
 
     const resetMeshBtns = () => {
       allMeshBtns.forEach(b => {
@@ -6497,26 +8124,47 @@ const FlightDiagnostics = {
     if (progressCard) progressCard.style.display = 'flex';
     if (progressBar) progressBar.style.width = '10%';
     if (progressPct) progressPct.textContent = '10%';
-    if (statusText) statusText.textContent = 'Analyzing photo telemetry...';
+    if (statusText) statusText.textContent = 'Preparing 3D point cloud...';
 
     try {
       const apiBase = (typeof getCompanionApiBase === 'function')
         ? getCompanionApiBase()
         : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
-      const missionUuid = (typeof activeLayerId !== 'undefined' && activeLayerId)
-        || (this.selectedFlightId && `mission_${this.selectedFlightId.replace(/[^a-zA-Z0-9_-]/g, '_')}`)
+      const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+        || this.activeInspectionManifest?.missionUuid
+        || this.flightManifest?.missionUuid
+        || (this.selectedFlightId && `mission_${this.selectedFlightId.replace(/\.txt$/i, '').replace(/[^a-zA-Z0-9_-]/g, '_')}`)
         || 'mission_latest';
 
       const engine = engineSelect ? engineSelect.value : 'auto';
+      const detail = detailSelect ? detailSelect.value : 'balanced';
+      const smoothing = smoothingSelect ? smoothingSelect.value : 'medium';
       const assistedOpts = this.getAssisted3dOptions();
+
+      const ctx = {
+        jobId: null,
+        finished: false,
+        fallbackTimer: null,
+        progressBar,
+        progressPct,
+        statusText,
+        summaryMeta,
+        apiBase,
+        missionUuid,
+        resetMeshBtns
+      };
+      this._aiMeshJobState = ctx;
 
       const res = await fetch(`${apiBase}/api/ai3d/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           missionUuid,
+          flightId: this.selectedFlightId || null,
           engine,
-          options: assistedOpts,
+          detail,
+          smoothing,
+          options: { ...assistedOpts, detail, smoothing },
           wireframe: this.wireframeData || null,
           elevationOffset: this.wireframeElevationOffset || 0,
           photos: (this.flightPhotos && this.flightPhotos.length > 0) ? this.flightPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false) : []
@@ -6526,346 +8174,1386 @@ const FlightDiagnostics = {
       if (!res.ok) throw new Error(`Bridge returned HTTP ${res.status}`);
       const startData = await res.json();
       if (!startData.success) throw new Error(startData.error || 'Failed to start AI 3D job');
+      ctx.jobId = startData.job?.id || null;
 
-      // Poll status
-      let attempts = 0;
-      const poll = setInterval(async () => {
-        attempts++;
-        try {
-          const sRes = await fetch(`${apiBase}/api/ai3d/status`);
-          if (sRes.ok) {
-            const sData = await sRes.json();
-            const job = sData.job;
-            if (job) {
-              const pct = job.progress || 10;
-              if (progressBar) progressBar.style.width = `${pct}%`;
-              if (progressPct) progressPct.textContent = `${pct}%`;
-              if (statusText && job.stage) statusText.textContent = job.stage;
-
-              if (job.status === 'completed') {
-                clearInterval(poll);
-                if (progressBar) progressBar.style.width = '100%';
-                if (progressPct) progressPct.textContent = '100%';
-                if (statusText) statusText.textContent = 'Mesh ready! Loading 3D...';
-
-                // Fetch OBJ mesh to render
-                const meshRes = await fetch(`${apiBase}/api/ai3d/mesh?format=obj&missionUuid=${encodeURIComponent(missionUuid)}`);
-                if (meshRes.ok) {
-                  const objText = await meshRes.text();
-                  this.loadAiMeshGeometry(objText);
-                  this.switchTab('3d');
-                  if (typeof showToast === 'function') {
-                    showToast('🤖 AI 3D Reconstructed Mesh loaded into viewport!', 'success');
-                  }
-                }
-
-                resetMeshBtns();
-              } else if (job.status === 'error') {
-                clearInterval(poll);
-                throw new Error(job.error || 'AI reconstruction failed');
-              }
+      // SSE-first: live progress arrives via 'ai3d-progress' on companionStatusEventSource.
+      // Only run a lightweight fallback check when SSE transport is disconnected.
+      const sseActive = typeof isCompanionStatusStreaming !== 'undefined' && Boolean(isCompanionStatusStreaming);
+      if (!sseActive) {
+        let attempts = 0;
+        ctx.fallbackTimer = setInterval(async () => {
+          if (ctx.finished) {
+            clearInterval(ctx.fallbackTimer);
+            return;
+          }
+          attempts++;
+          try {
+            const sRes = await fetch(`${apiBase}/api/ai3d/status`);
+            if (sRes.ok) {
+              const sData = await sRes.json();
+              if (sData.job) this.onAiMeshProgress(sData);
+            }
+          } catch (err) {
+            if (!ctx.finished) {
+              ctx.finished = true;
+              clearInterval(ctx.fallbackTimer);
+              if (statusText) statusText.textContent = `Error: ${err.message}`;
+              resetMeshBtns();
+              if (typeof showToast === 'function') showToast(`AI 3D Assist: ${err.message}`, 'error');
             }
           }
-        } catch (err) {
-          clearInterval(poll);
-          if (statusText) statusText.textContent = `Error: ${err.message}`;
-          resetMeshBtns();
-          if (typeof showToast === 'function') showToast(`AI 3D Assist: ${err.message}`, 'error');
-        }
-
-        if (attempts > 60) {
-          clearInterval(poll);
-          resetMeshBtns();
-        }
-      }, 500);
+          if (attempts > 60 && !ctx.finished) {
+            ctx.finished = true;
+            clearInterval(ctx.fallbackTimer);
+            resetMeshBtns();
+          }
+        }, 600);
+      }
 
     } catch (err) {
+      if (this._aiMeshJobState) this._aiMeshJobState.finished = true;
       if (statusText) statusText.textContent = `Error: ${err.message}`;
       resetMeshBtns();
       if (typeof showToast === 'function') showToast(`AI 3D Assist: ${err.message}`, 'error');
     }
   },
 
-  buildClientFallbackStitch(mode = 'scans', photos = []) {
-    if (typeof document === 'undefined') {
-      return {
-        success: true,
-        mode,
-        method: 'client_deterministic_fallback',
-        photoCount: photos.length,
-        dimensions: mode === 'panorama' ? [2048, 1024] : [1280, 960],
-        bounds: [[41.3200, -88.9980], [41.3230, -88.9920]],
-        previewUrl: '',
-        imageUrl: ''
-      };
+  // ─── Near-Real-Time Rough 3D Preview Engine (Issue #328) ─────────────────
+
+  parseBinaryPly(arrayBuffer) {
+    if (!arrayBuffer || arrayBuffer.byteLength < 16) {
+      throw new Error('Empty or truncated PLY buffer');
+    }
+    const bytes = new Uint8Array(arrayBuffer);
+    const maxHeaderLen = Math.min(bytes.length, 4096);
+    let headerEnd = -1;
+    // Locate "end_header\n" (or \r\n)
+    const decoder = new TextDecoder('ascii');
+    const headStr = decoder.decode(bytes.subarray(0, maxHeaderLen));
+    const markerIdx = headStr.indexOf('end_header');
+    if (markerIdx === -1) {
+      throw new Error('Invalid PLY header: missing end_header');
+    }
+    const nlIdx = headStr.indexOf('\n', markerIdx);
+    if (nlIdx === -1) {
+      throw new Error('Invalid PLY header: missing newline after end_header');
+    }
+    headerEnd = nlIdx + 1;
+
+    const lines = headStr.slice(0, nlIdx).split(/\r?\n/);
+    let format = '';
+    let vertexCount = 0;
+    let inVertex = false;
+    const props = [];
+    const typeSizes = {
+      char: 1, int8: 1, uchar: 1, uint8: 1,
+      short: 2, int16: 2, ushort: 2, uint16: 2,
+      int: 4, int32: 4, uint: 4, uint32: 4,
+      float: 4, float32: 4, double: 8, float64: 8
+    };
+
+    for (const rawLine of lines) {
+      const parts = rawLine.trim().split(/\s+/);
+      if (parts[0] === 'format') {
+        format = parts[1] || '';
+      } else if (parts[0] === 'element') {
+        inVertex = (parts[1] === 'vertex');
+        if (inVertex) vertexCount = parseInt(parts[2] || '0', 10) || 0;
+      } else if (parts[0] === 'property' && inVertex && parts.length >= 3) {
+        const type = parts[1];
+        const name = parts[2];
+        const size = typeSizes[type] || 0;
+        if (size > 0) props.push({ type, name, size });
+      }
     }
 
-    if (mode === 'panorama') {
-      const w = 2048, h = 1024;
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    if (format !== 'binary_little_endian') {
+      throw new Error(`Unsupported PLY format '${format}' (expected binary_little_endian)`);
+    }
+    const stride = props.reduce((acc, p) => acc + p.size, 0);
+    if (stride === 0 || vertexCount <= 0) {
+      return { positions: new Float32Array(0), colors: new Float32Array(0), count: 0 };
+    }
 
-      if (!ctx) {
-        return {
-          success: true,
-          mode: 'panorama',
-          method: 'client_headless_fallback',
-          photoCount: photos.length,
-          dimensions: [w, h],
-          aspectRatio: 2.0,
-          projection: 'equirectangular',
-          hasGpanoXmp: true,
-          previewUrl: '',
-          imageUrl: '',
-          timestamp: new Date().toISOString()
-        };
+    let xOff = -1, yOff = -1, zOff = -1, rOff = -1, gOff = -1, bOff = -1, clsOff = -1;
+    let off = 0;
+    for (const p of props) {
+      if (p.name === 'x') xOff = off;
+      else if (p.name === 'y') yOff = off;
+      else if (p.name === 'z') zOff = off;
+      else if (p.name === 'red' || p.name === 'r') rOff = off;
+      else if (p.name === 'green' || p.name === 'g') gOff = off;
+      else if (p.name === 'blue' || p.name === 'b') bOff = off;
+      else if (p.name === 'classification' || p.name === 'class') clsOff = off;
+      off += p.size;
+    }
+
+    const availableCount = Math.min(vertexCount, Math.floor((arrayBuffer.byteLength - headerEnd) / stride));
+    const view = new DataView(arrayBuffer, headerEnd, availableCount * stride);
+    const positions = new Float32Array(availableCount * 3);
+    const colors = new Float32Array(availableCount * 3);
+    const classifications = clsOff >= 0 ? new Uint8Array(availableCount) : null;
+
+    for (let i = 0; i < availableCount; i++) {
+      const base = i * stride;
+      const o3 = i * 3;
+      positions[o3] = xOff >= 0 ? view.getFloat32(base + xOff, true) : 0;
+      positions[o3 + 1] = yOff >= 0 ? view.getFloat32(base + yOff, true) : 0;
+      positions[o3 + 2] = zOff >= 0 ? view.getFloat32(base + zOff, true) : 0;
+      colors[o3] = rOff >= 0 ? view.getUint8(base + rOff) / 255.0 : 0.7;
+      colors[o3 + 1] = gOff >= 0 ? view.getUint8(base + gOff) / 255.0 : 0.85;
+      colors[o3 + 2] = bOff >= 0 ? view.getUint8(base + bOff) / 255.0 : 0.95;
+      if (classifications) classifications[i] = view.getUint8(base + clsOff);
+    }
+
+    return { positions, colors, classifications, count: availableCount };
+  },
+
+  clearRough3dPointCloud() {
+    if (this.rough3dCloudMesh && this.threeScene) {
+      this.threeScene.remove(this.rough3dCloudMesh);
+      if (this.rough3dCloudMesh.geometry) this.rough3dCloudMesh.geometry.dispose();
+      if (this.rough3dCloudMesh.material) this.rough3dCloudMesh.material.dispose();
+    }
+    this.rough3dCloudMesh = null;
+    if (typeof this.clearRough3dFocalBox === 'function') this.clearRough3dFocalBox();
+  },
+
+  renderRough3dPointCloud(plyArrayBuffer) {
+    if (typeof THREE === 'undefined' || !this.threeScene) return null;
+    const parsed = this.parseBinaryPly(plyArrayBuffer);
+    this.clearRough3dPointCloud();
+    if (!parsed || parsed.count === 0) return null;
+
+    this.rough3dLastPlyBuffer = plyArrayBuffer.slice(0);
+    const rgbCopy = new Float32Array(parsed.colors);
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(parsed.positions, 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(parsed.colors, 3));
+    geom.computeBoundingSphere();
+
+    const splatTex = (typeof this.getGaussianSplatTexture === 'function') ? this.getGaussianSplatTexture() : null;
+    const opacityVal = typeof this.rough3dOpacity === 'number' ? this.rough3dOpacity : 1.0;
+    const matOpts = {
+      size: typeof this.rough3dPointSize === 'number' ? this.rough3dPointSize : 0.55,
+      sizeAttenuation: true,
+      vertexColors: true,
+      transparent: opacityVal < 1.0,
+      opacity: opacityVal,
+      depthWrite: true
+    };
+    if (splatTex) {
+      matOpts.map = splatTex;
+      // Relaxed alphaTest (0.08 vs 0.22) keeps ~75% of Gaussian sprite radius for fuller tree canopies (Issue #344)
+      matOpts.alphaTest = Math.max(0.01, 0.08 * opacityVal);
+    }
+    const mat = new THREE.PointsMaterial(matOpts);
+
+    const cloud = new THREE.Points(geom, mat);
+    cloud.name = 'Rough_3D_Preview_Cloud';
+    cloud.visible = this.rough3dVisible !== false;
+    const yScale = typeof this.rough3dHeightScale === 'number' ? Math.max(0.5, Math.min(3.0, this.rough3dHeightScale)) : 1.0;
+    if (cloud.scale && typeof cloud.scale.set === 'function') {
+      cloud.scale.set(1, yScale, 1);
+    }
+    cloud.userData = { isRough3dPreview: true, count: parsed.count, rgbColors: rgbCopy };
+
+    this.rough3dCloudMesh = cloud;
+    this.threeScene.add(cloud);
+    if (this.rough3dColorMode === 'elevation') {
+      this.setRough3dColorMode('elevation');
+    }
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+
+    const controlsCard = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-controls-card') : null;
+    const countBadge = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-point-count') : null;
+    const visToggle = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-visible-toggle') : null;
+    if (controlsCard) controlsCard.style.display = 'flex';
+    if (countBadge) countBadge.textContent = `${parsed.count.toLocaleString()} pts`;
+    if (visToggle) visToggle.checked = this.rough3dVisible !== false;
+
+    return cloud;
+  },
+
+  toggleRough3dPointCloud(visible) {
+    this.rough3dVisible = Boolean(visible);
+    if (this.rough3dCloudMesh) {
+      this.rough3dCloudMesh.visible = this.rough3dVisible;
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
       }
+    }
+  },
 
-      // Sky gradient
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, h / 2);
-      skyGrad.addColorStop(0, '#0284c7');
-      skyGrad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, w, h / 2);
+  updateRough3dPointSize(size) {
+    const val = Math.max(0.05, Math.min(2.0, Number(size) || 0.55));
+    this.rough3dPointSize = val;
+    if (this.rough3dCloudMesh && this.rough3dCloudMesh.material) {
+      this.rough3dCloudMesh.material.size = val;
+      this.rough3dCloudMesh.material.needsUpdate = true;
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+    }
+  },
 
-      // Ground gradient
-      const groundGrad = ctx.createLinearGradient(0, h / 2, 0, h);
-      groundGrad.addColorStop(0, '#15803d');
-      groundGrad.addColorStop(1, '#052e16');
-      ctx.fillStyle = groundGrad;
-      ctx.fillRect(0, h / 2, w, h / 2);
+  updateRough3dHeightScale(scale) {
+    const val = Math.max(0.5, Math.min(3.0, Number(scale) || 1.0));
+    this.rough3dHeightScale = val;
+    this._threeDirty = true;
+    if (this.rough3dCloudMesh && this.rough3dCloudMesh.scale && typeof this.rough3dCloudMesh.scale.set === 'function') {
+      this.rough3dCloudMesh.scale.set(1, val, 1);
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+    }
+    return val;
+  },
 
-      // Horizon line & compass grid
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, h / 2);
-      ctx.lineTo(w, h / 2);
-      ctx.stroke();
+  updateRough3dOpacity(opacity) {
+    const val = Math.max(0.1, Math.min(1.0, Number(opacity) || 0.92));
+    this.rough3dOpacity = val;
+    if (this.rough3dCloudMesh && this.rough3dCloudMesh.material) {
+      this.rough3dCloudMesh.material.opacity = val;
+      this.rough3dCloudMesh.material.transparent = val < 1.0;
+      if (this.rough3dCloudMesh.material.map) {
+        this.rough3dCloudMesh.material.alphaTest = Math.max(0.01, 0.08 * val);
+      }
+      this.rough3dCloudMesh.material.needsUpdate = true;
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+    }
+  },
 
-      const cardinals = [
-        { label: 'N (0°)', x: 0 },
-        { label: 'E (90°)', x: w * 0.25 },
-        { label: 'S (180°)', x: w * 0.5 },
-        { label: 'W (270°)', x: w * 0.75 },
-        { label: 'N (360°)', x: w }
-      ];
-      ctx.font = 'bold 15px monospace';
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      cardinals.forEach(c => {
-        ctx.beginPath();
-        ctx.moveTo(c.x, h / 2 - 10);
-        ctx.lineTo(c.x, h / 2 + 10);
-        ctx.stroke();
-        ctx.fillText(c.label, c.x === 0 ? 34 : (c.x === w ? w - 34 : c.x), h / 2 - 16);
-      });
+  updateRough3dDensity(maxPoints) {
+    const val = Math.max(50000, Math.min(500000, parseInt(maxPoints, 10) || 250000));
+    this.rough3dMaxPoints = val;
+    if (this.rough3dCloudMesh && this.rough3dCloudMesh.geometry) {
+      const total = this.rough3dCloudMesh.userData?.count || 0;
+      const drawCount = Math.min(total, val);
+      this.rough3dCloudMesh.geometry.setDrawRange(0, drawCount);
+      const countBadge = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-point-count') : null;
+      if (countBadge) countBadge.textContent = `${drawCount.toLocaleString()} pts`;
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+    }
+  },
 
-      // Photos / Camera frame tiles
-      const photoList = (Array.isArray(photos) && photos.length > 0) ? photos : [
-        { yaw: 0, pitch: 0, filename: 'FRAME_001.JPG' },
-        { yaw: 45, pitch: 0, filename: 'FRAME_002.JPG' },
-        { yaw: 90, pitch: 0, filename: 'FRAME_003.JPG' },
-        { yaw: 135, pitch: 0, filename: 'FRAME_004.JPG' },
-        { yaw: 180, pitch: 0, filename: 'FRAME_005.JPG' },
-        { yaw: 225, pitch: 0, filename: 'FRAME_006.JPG' },
-        { yaw: 270, pitch: 0, filename: 'FRAME_007.JPG' },
-        { yaw: 315, pitch: 0, filename: 'FRAME_008.JPG' },
-        { yaw: 0, pitch: -30, filename: 'FRAME_009.JPG' },
-        { yaw: 90, pitch: -30, filename: 'FRAME_010.JPG' },
-        { yaw: 180, pitch: -30, filename: 'FRAME_011.JPG' },
-        { yaw: 270, pitch: -30, filename: 'FRAME_012.JPG' }
-      ];
+  setRough3dColorMode(mode) {
+    const nextMode = mode === 'elevation' ? 'elevation' : 'rgb';
+    this.rough3dColorMode = nextMode;
+    const cloud = this.rough3dCloudMesh;
+    if (!cloud || !cloud.geometry) return nextMode;
+    const posAttr = cloud.geometry.getAttribute('position');
+    const colAttr = cloud.geometry.getAttribute('color');
+    if (!posAttr || !colAttr) return nextMode;
 
-      photoList.forEach((p, idx) => {
-        const yaw = Number(p.yaw || p.heading || (p.actual ? p.actual.heading : (idx * (360 / photoList.length)))) % 360;
-        const pitch = Number(p.pitch || p.gimbalPitch || (p.actual ? p.actual.gimbalPitch : 0));
-        const cx = (yaw / 360) * w;
-        const cy = ((90 - pitch) / 180) * h;
-        const pw = 160, ph = 110;
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') {
-          ctx.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 8);
-        } else {
-          ctx.rect(cx - pw / 2, cy - ph / 2, pw, ph);
-        }
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.font = '12px sans-serif';
-        ctx.fillStyle = '#38bdf8';
-        ctx.textAlign = 'center';
-        ctx.fillText(p.filename || `Photo #${idx + 1}`, cx, cy - 8);
-        ctx.font = '10px monospace';
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(`Y:${Math.round(yaw)}° P:${Math.round(pitch)}°`, cx, cy + 12);
-        ctx.restore();
-      });
-
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-      return {
-        success: true,
-        mode: 'panorama',
-        method: 'client_canvas_panorama',
-        photoCount: photoList.length,
-        dimensions: [w, h],
-        aspectRatio: 2.0,
-        projection: 'equirectangular',
-        hasGpanoXmp: true,
-        previewUrl: dataUrl,
-        imageUrl: dataUrl,
-        timestamp: new Date().toISOString()
-      };
+    const colArr = colAttr.array;
+    const rgbSrc = cloud.userData?.rgbColors;
+    if (nextMode === 'rgb') {
+      if (rgbSrc && rgbSrc.length === colArr.length) {
+        colArr.set(rgbSrc);
+      }
     } else {
-      // 2D Orthomosaic
-      const w = 1280, h = 960;
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext ? canvas.getContext('2d') : null;
-
-      if (!ctx) {
-        return {
-          success: true,
-          mode: 'scans',
-          method: 'client_headless_fallback',
-          photoCount: photos.length,
-          dimensions: [w, h],
-          bounds: [
-            [41.3200, -88.9980],
-            [41.3230, -88.9920]
-          ],
-          coveragePercent: 95.0,
-          hasCoverageGaps: false,
-          previewUrl: '',
-          imageUrl: '',
-          timestamp: new Date().toISOString()
-        };
+      const posArr = posAttr.array;
+      const n = Math.floor(posArr.length / 3);
+      let yMin = Infinity;
+      let yMax = -Infinity;
+      const step = Math.max(1, Math.floor(n / 4000));
+      const samples = [];
+      for (let i = 0; i < n; i += step) {
+        samples.push(posArr[i * 3 + 1]);
       }
-
-      // Aerial terrain background
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 0, w, h);
-
-      // Subtle grid
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x < w; x += 64) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      if (samples.length > 0) {
+        samples.sort((a, b) => a - b);
+        yMin = samples[Math.floor(samples.length * 0.05)];
+        yMax = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.98))];
       }
-      for (let y = 0; y < h; y += 64) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      const span = Math.max(1.0, yMax - yMin);
+      for (let i = 0; i < n; i++) {
+        const t = Math.max(0, Math.min(1, (posArr[i * 3 + 1] - yMin) / span));
+        // High-contrast 4-stop elevation gradient: teal(0) -> emerald(0.33) -> amber(0.66) -> coral(1.0)
+        let r, g, b;
+        if (t < 0.33) {
+          const u = t / 0.33;
+          r = 0.08 + u * 0.12; g = 0.52 + u * 0.30; b = 0.72 - u * 0.32;
+        } else if (t < 0.66) {
+          const u = (t - 0.33) / 0.33;
+          r = 0.20 + u * 0.76; g = 0.82 - u * 0.10; b = 0.40 - u * 0.28;
+        } else {
+          const u = (t - 0.66) / 0.34;
+          r = 0.96 + u * 0.02; g = 0.72 - u * 0.46; b = 0.12 + u * 0.30;
+        }
+        const o = i * 3;
+        colArr[o] = r;
+        colArr[o + 1] = g;
+        colArr[o + 2] = b;
       }
+    }
+    colAttr.needsUpdate = true;
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+    return nextMode;
+  },
 
-      // Geo bounds calculation
-      let lats = [], lons = [];
-      if (Array.isArray(photos)) {
-        photos.forEach(p => {
-          const lat = p.lat !== undefined ? p.lat : (p.actual && p.actual.lat);
-          const lon = p.lon !== undefined ? p.lon : (p.actual && p.actual.lon);
-          if (typeof lat === 'number' && typeof lon === 'number' && !isNaN(lat) && !isNaN(lon)) {
-            lats.push(lat); lons.push(lon);
-          }
+  exportRough3dPly() {
+    if (!this.rough3dLastPlyBuffer || this.rough3dLastPlyBuffer.byteLength === 0) {
+      if (typeof showToast === 'function') showToast('No Rough 3D Preview point cloud loaded to export.', 'warning');
+      return 0;
+    }
+    const missionId = this.rough3dActiveMissionId || this.resolveRough3dMissionId() || 'preview';
+    const safeName = String(missionId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    try {
+      const blob = new Blob([this.rough3dLastPlyBuffer], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aalaapi_rough_3d_${safeName}.ply`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {}
+    const mb = (this.rough3dLastPlyBuffer.byteLength / 1048576).toFixed(2);
+    if (typeof showToast === 'function') {
+      showToast(`💾 Exported Rough 3D Point Cloud (${mb} MB .ply)`, 'success');
+    }
+    return this.rough3dLastPlyBuffer.byteLength;
+  },
+
+  // ─── Digital Twin Flight Plan Advisor & One-Click Optimizer ──────────────
+
+  clearRough3dFocalBox() {
+    if (this.rough3dFocalBoxMesh && this.threeScene) {
+      this.threeScene.remove(this.rough3dFocalBoxMesh);
+      if (this.rough3dFocalBoxMesh.geometry) this.rough3dFocalBoxMesh.geometry.dispose();
+      if (this.rough3dFocalBoxMesh.material) this.rough3dFocalBoxMesh.material.dispose();
+    }
+    this.rough3dFocalBoxMesh = null;
+    if (typeof this.clearRough3dHoleOverlay === 'function') this.clearRough3dHoleOverlay();
+  },
+
+  clearRough3dHoleOverlay() {
+    if (this.rough3dHoleOverlayGroup && this.threeScene) {
+      this.threeScene.remove(this.rough3dHoleOverlayGroup);
+      if (Array.isArray(this.rough3dHoleOverlayGroup.children)) {
+        this.rough3dHoleOverlayGroup.children.forEach(ch => {
+          if (ch.geometry) ch.geometry.dispose();
+          if (ch.material) ch.material.dispose();
         });
       }
-      if (lats.length === 0) {
-        lats = [41.3205, 41.3225];
-        lons = [-88.9970, -88.9930];
+    }
+    this.rough3dHoleOverlayGroup = null;
+  },
+
+  renderRough3dHoleOverlay(holePatches = []) {
+    this.clearRough3dHoleOverlay();
+    const holesRow = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-holes-row') : null;
+    const holesLabel = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-holes-label') : null;
+    if (!Array.isArray(holePatches) || holePatches.length === 0) {
+      if (holesRow) holesRow.style.display = 'none';
+      return null;
+    }
+    if (holesRow) holesRow.style.display = 'flex';
+    if (holesLabel) holesLabel.textContent = `🕳️ Highlight ${holePatches.length} 3D Hole(s)`;
+
+    if (typeof THREE === 'undefined' || !this.threeScene || typeof THREE.Group !== 'function' || typeof THREE.PlaneGeometry !== 'function') {
+      return null;
+    }
+    const group = new THREE.Group();
+    group.name = 'Rough_3D_Hole_Overlay';
+    group.visible = this.rough3dShowHoles !== false;
+
+    const wallMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const roofMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.40,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    for (const h of holePatches) {
+      const geom = new THREE.PlaneGeometry(Math.max(0.8, h.w), Math.max(0.8, h.h));
+      const mesh = new THREE.Mesh(geom, h.surface === 'ROOF' ? roofMat : wallMat);
+      mesh.position.set(h.x, h.y, h.z);
+      if (h.surface === 'ROOF') {
+        mesh.rotation.x = -Math.PI / 2;
+      } else if (h.surface === 'E' || h.surface === 'W') {
+        mesh.rotation.y = Math.PI / 2;
       }
-      const minLat = Math.min(...lats), maxLat = Math.max(...lats);
-      const minLon = Math.min(...lons), maxLon = Math.max(...lons);
-      const latBuf = Math.max(0.0004, (maxLat - minLat) * 0.2);
-      const lonBuf = Math.max(0.0005, (maxLon - minLon) * 0.2);
-      const south = minLat - latBuf, north = maxLat + latBuf;
-      const west = minLon - lonBuf, east = maxLon + lonBuf;
+      group.add(mesh);
+    }
 
-      const photoList = (Array.isArray(photos) && photos.length > 0) ? photos : [
-        { lat: minLat, lon: minLon, filename: 'ORTHO_001.JPG' },
-        { lat: minLat, lon: maxLon, filename: 'ORTHO_002.JPG' },
-        { lat: maxLat, lon: maxLon, filename: 'ORTHO_003.JPG' },
-        { lat: maxLat, lon: minLon, filename: 'ORTHO_004.JPG' },
-        { lat: (minLat + maxLat) / 2, lon: (minLon + maxLon) / 2, filename: 'ORTHO_005.JPG' }
-      ];
+    this.rough3dHoleOverlayGroup = group;
+    this.threeScene.add(group);
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+    return group;
+  },
 
-      // Draw photo tiles
-      photoList.forEach((p, idx) => {
-        const plat = p.lat !== undefined ? p.lat : (p.actual ? p.actual.lat : (minLat + (maxLat - minLat) * (idx / photoList.length)));
-        const plon = p.lon !== undefined ? p.lon : (p.actual ? p.actual.lon : (minLon + (maxLon - minLon) * (idx / photoList.length)));
-        const u = (plon - west) / Math.max(1e-6, east - west);
-        const v = (north - plat) / Math.max(1e-6, north - south);
-        const cx = Math.max(80, Math.min(w - 80, u * w));
-        const cy = Math.max(80, Math.min(h - 80, v * h));
-        const tw = 180, th = 135;
+  auditDigitalTwinReconstructionReadiness(advice, elevatedPoints = []) {
+    if (!advice || !advice.bounds) return null;
+    const { xMin, xMax, zMin, zMax, peakHeightM } = advice.bounds;
+    const roofH = Math.max(3.0, advice.roofHeightM || peakHeightM || 5.0);
+    const cx = (xMin + xMax) / 2;
+    const cz = (zMin + zMax) / 2;
+    const width = Math.max(4.0, xMax - xMin);
+    const depth = Math.max(4.0, zMax - zMin);
 
-        ctx.save();
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
-        ctx.strokeStyle = '#34d399';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') {
-          ctx.roundRect(cx - tw / 2, cy - th / 2, tw, th, 6);
-        } else {
-          ctx.rect(cx - tw / 2, cy - th / 2, tw, th);
-        }
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-        ctx.fillStyle = '#34d399';
-        ctx.fill();
-
-        ctx.font = 'bold 11px monospace';
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.fillText(p.filename || `Photo #${idx + 1}`, cx, cy + 22);
-        ctx.restore();
+    // Collect valid camera poses in local world space
+    const camPoses = [];
+    const photos = Array.isArray(this.flightPhotos)
+      ? this.flightPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false)
+      : [];
+    for (const p of photos) {
+      const lat = Number(p.actual_lat ?? p.actual?.lat ?? p.telemetry?.lat ?? p.lat);
+      const lon = Number(p.actual_lon ?? p.actual?.lon ?? p.telemetry?.lon ?? p.lon);
+      const alt = Number(p.actual_alt_agl ?? p.actual?.alt ?? p.telemetry?.alt ?? p.alt ?? 30);
+      const pitch = Number(p.actual_pitch ?? p.actual?.pitch ?? p.telemetry?.pitch ?? p.pitch ?? -90);
+      const yaw = Number(p.actual_yaw ?? p.actual?.yaw ?? p.telemetry?.yaw ?? p.yaw ?? 0);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const w = (typeof this.projectToWorld === 'function')
+        ? this.projectToWorld(lat, lon, alt)
+        : { x: 0, y: alt, z: 0 };
+      const psi = (yaw * Math.PI) / 180;
+      const theta = (pitch * Math.PI) / 180;
+      camPoses.push({
+        x: w.x, y: alt, z: w.z, pitch, yaw,
+        fwdX: Math.cos(theta) * Math.sin(psi),
+        fwdY: Math.sin(theta),
+        fwdZ: -Math.cos(theta) * Math.cos(psi)
       });
+    }
 
-      // Compass & scale overlay
-      ctx.fillStyle = 'rgba(11, 16, 27, 0.85)';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(20, 20, 210, 60, 8);
-      } else {
-        ctx.rect(20, 20, 210, 60);
+    // 1. 8-Octant 360° Camera Ring Coverage around focal centroid
+    const octantNames = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const octantCounts = [0, 0, 0, 0, 0, 0, 0, 0];
+    let obliqueCount = 0;
+    let nadirCount = 0;
+    for (const c of camPoses) {
+      const az = ((Math.atan2(c.x - cx, -(c.z - cz)) * 180 / Math.PI) + 360) % 360;
+      const idx = Math.floor(((az + 22.5) % 360) / 45);
+      octantCounts[idx]++;
+      if (c.pitch > -72 && c.pitch < -15) obliqueCount++;
+      else if (c.pitch <= -72) nadirCount++;
+    }
+    const coveredOctants = octantCounts.filter(cnt => cnt >= 1).length;
+    const missingOctants = octantNames.filter((_, i) => octantCounts[i] === 0);
+
+    // Helper: count how many cameras view a surface patch from its outward normal side
+    const countViews = (px, py, pz, nx, ny, nz, requireOblique = false) => {
+      let views = 0;
+      for (const c of camPoses) {
+        if (requireOblique && c.pitch <= -76) continue;
+        const vx = c.x - px, vy = c.y - py, vz = c.z - pz;
+        const dist = Math.hypot(vx, vy, vz);
+        if (dist < 2 || dist > 95) continue;
+        // Camera must be on the outward side of the face (angle to normal < 72 deg)
+        const cosInc = (vx * nx + vy * ny + vz * nz) / dist;
+        if (cosInc < 0.30) continue;
+        // Point must be inside camera's approximate 42-deg half-cone
+        const cosCone = ((-vx * c.fwdX) + (-vy * c.fwdY) + (-vz * c.fwdZ)) / dist;
+        if (cosCone >= 0.68) views++;
       }
-      ctx.fill();
-      ctx.stroke();
+      return views;
+    };
 
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillStyle = '#34d399';
-      ctx.textAlign = 'left';
-      ctx.fillText('🗺️ Field Orthomosaic', 32, 42);
-      ctx.font = '11px monospace';
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillText(`${photoList.length} photos • 96.4% coverage`, 32, 62);
+    // 2. Per-Wall Facade Patch Audit (N, E, S, W — 5 cols x 3 rows each)
+    const wallYMin = 1.2;
+    const wallYMax = Math.max(2.6, roofH * 0.90);
+    const wallH = wallYMax - wallYMin;
+    const cols = 5, rows = 3;
+    const wallConfigs = [
+      { id: 'N', nx: 0, ny: 0, nz: -1, span: width, fixedVal: zMin, axis: 'z' },
+      { id: 'S', nx: 0, ny: 0, nz: 1, span: width, fixedVal: zMax, axis: 'z' },
+      { id: 'E', nx: 1, ny: 0, nz: 0, span: depth, fixedVal: xMax, axis: 'x' },
+      { id: 'W', nx: -1, ny: 0, nz: 0, span: depth, fixedVal: xMin, axis: 'x' }
+    ];
 
-      const dataUrl = canvas.toDataURL('image/png');
-      return {
-        success: true,
-        mode: 'scans',
-        method: 'client_canvas_scans',
-        photoCount: photoList.length,
-        dimensions: [w, h],
-        bounds: [
-          [Math.round(south * 1e7) / 1e7, Math.round(west * 1e7) / 1e7],
-          [Math.round(north * 1e7) / 1e7, Math.round(east * 1e7) / 1e7]
-        ],
-        coveragePercent: 96.4,
-        hasCoverageGaps: false,
-        previewUrl: dataUrl,
-        imageUrl: dataUrl,
-        timestamp: new Date().toISOString()
-      };
+    const wallCoverage = {};
+    const holePatches = [];
+    const wallHoleCounts = { N: 0, E: 0, S: 0, W: 0 };
+
+    for (const wc of wallConfigs) {
+      let covered = 0;
+      const cellW = wc.span / cols;
+      const cellH = wallH / rows;
+      for (let r = 0; r < rows; r++) {
+        const py = wallYMin + (r + 0.5) * cellH;
+        for (let c = 0; c < cols; c++) {
+          const px = wc.axis === 'z' ? (xMin + (c + 0.5) * cellW) : wc.fixedVal;
+          const pz = wc.axis === 'z' ? wc.fixedVal : (zMin + (c + 0.5) * cellW);
+
+          // Count elevated points near this wall patch
+          let ptsNear = 0;
+          const halfW = cellW * 0.65;
+          const halfH = cellH * 0.65;
+          for (let i = 0; i < elevatedPoints.length; i++) {
+            const pt = elevatedPoints[i];
+            if (Math.abs(pt.y - py) > halfH) continue;
+            if (wc.axis === 'z') {
+              if (Math.abs(pt.z - pz) <= 1.8 && Math.abs(pt.x - px) <= halfW) ptsNear++;
+            } else {
+              if (Math.abs(pt.x - px) <= 1.8 && Math.abs(pt.z - pz) <= halfW) ptsNear++;
+            }
+            if (ptsNear >= 3) break;
+          }
+
+          const obliqueViews = camPoses.length > 0 ? countViews(px, py, pz, wc.nx, wc.ny, wc.nz, true) : 0;
+          const isCovered = (ptsNear >= 2) || (obliqueViews >= 2);
+          if (isCovered) {
+            covered++;
+          } else {
+            wallHoleCounts[wc.id]++;
+            holePatches.push({ surface: wc.id, x: px, y: py, z: pz, w: cellW * 0.9, h: cellH * 0.9 });
+          }
+        }
+      }
+      wallCoverage[wc.id] = Math.round((covered / (cols * rows)) * 100);
+    }
+
+    // 3. Roof Completeness & Multi-View Overlap Grid (5 x 5)
+    const rCols = 5, rRows = 5;
+    let roofCovered = 0;
+    let overlapSum = 0;
+    const rCellW = width / rCols;
+    const rCellD = depth / rRows;
+    const roofYThresh = Math.max(2.0, roofH * 0.55);
+    for (let r = 0; r < rRows; r++) {
+      const pz = zMin + (r + 0.5) * rCellD;
+      for (let c = 0; c < rCols; c++) {
+        const px = xMin + (c + 0.5) * rCellW;
+        let ptsNear = 0;
+        for (let i = 0; i < elevatedPoints.length; i++) {
+          const pt = elevatedPoints[i];
+          if (pt.y >= roofYThresh && Math.abs(pt.x - px) <= rCellW * 0.6 && Math.abs(pt.z - pz) <= rCellD * 0.6) {
+            ptsNear++;
+            if (ptsNear >= 3) break;
+          }
+        }
+        const views = camPoses.length > 0 ? countViews(px, roofH, pz, 0, 1, 0, false) : 0;
+        overlapSum += views;
+        if (ptsNear >= 2 || views >= 3) {
+          roofCovered++;
+        } else {
+          holePatches.push({ surface: 'ROOF', x: px, y: roofH + 0.2, z: pz, w: rCellW * 0.85, h: rCellD * 0.85 });
+        }
+      }
+    }
+    const roofCoveragePct = Math.round((roofCovered / (rCols * rRows)) * 100);
+    const avgRoofViews = Number((overlapSum / (rCols * rRows)).toFixed(1));
+    const avgWallPct = Math.round((wallCoverage.N + wallCoverage.E + wallCoverage.S + wallCoverage.W) / 4);
+
+    // 4. Compute WebODM & 3DGS Splat Readiness Scores (0-100)
+    const hasPoseData = camPoses.length >= 4;
+    const photoScoreWebOdm = hasPoseData ? Math.min(100, Math.round((camPoses.length / 25) * 100)) : 75;
+    const photoScoreSplat = hasPoseData ? Math.min(100, Math.round((camPoses.length / 40) * 100)) : 70;
+    const overlapScore = hasPoseData ? Math.min(100, Math.round((avgRoofViews / 4.0) * 100)) : roofCoveragePct;
+    const octantScore = hasPoseData ? Math.round((coveredOctants / 8) * 100) : avgWallPct;
+    const pitchDiversityScore = hasPoseData
+      ? ((obliqueCount >= 6 && nadirCount >= 4) ? 100 : (obliqueCount >= 4 ? 75 : (nadirCount >= 6 ? 35 : 50)))
+      : 65;
+
+    const webodmScore = Math.max(0, Math.min(100, Math.round(
+      roofCoveragePct * 0.40 +
+      overlapScore * 0.30 +
+      avgWallPct * 0.20 +
+      photoScoreWebOdm * 0.10
+    )));
+    const splatScore = Math.max(0, Math.min(100, Math.round(
+      octantScore * 0.35 +
+      avgWallPct * 0.35 +
+      pitchDiversityScore * 0.20 +
+      photoScoreSplat * 0.10
+    )));
+
+    const gradeOf = (s) => s >= 78 ? 'PASS' : (s >= 55 ? 'MARGINAL' : 'LIKELY_FAIL');
+    const holeWalls = Object.entries(wallHoleCounts)
+      .filter(([, cnt]) => cnt >= 3)
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id);
+
+    let gapFixAdvice = 'Coverage looks solid for both WebODM and 3DGS Splatting.';
+    if (holeWalls.length > 0 && hasPoseData && obliqueCount < 6) {
+      gapFixAdvice = `Holes on ${holeWalls.join('/')} walls — add a -45° oblique orbit (~${Math.max(15, Math.round(roofH + 10))}m AGL).`;
+    } else if (holeWalls.length > 0) {
+      gapFixAdvice = `Sparse lower-wall patches on ${holeWalls.join('/')} — add closer oblique passes facing ${holeWalls.join('/')}.`;
+    } else if (missingOctants.length >= 2 && hasPoseData) {
+      gapFixAdvice = `Missing camera angles in ${missingOctants.slice(0, 4).join('/')} octant(s) — complete 360° orbit to avoid 3DGS floaters.`;
+    } else if (roofCoveragePct < 80) {
+      gapFixAdvice = `Roof gaps detected (${roofCoveragePct}%) — increase grid overlap to 80/75%.`;
+    }
+
+    return {
+      webodmScore,
+      webodmGrade: gradeOf(webodmScore),
+      splatScore,
+      splatGrade: gradeOf(splatScore),
+      roofCoveragePct,
+      avgRoofViews,
+      wallCoverage,
+      wallHoleCounts,
+      holeWalls,
+      holePatches,
+      coveredOctants,
+      missingOctants,
+      obliqueCount,
+      nadirCount,
+      photoCount: camPoses.length,
+      gapFixAdvice
+    };
+  },
+
+  renderRough3dFocalBox({ xMin, xMax, zMin, zMax, peakHeightM }) {
+    this.clearRough3dFocalBox();
+    if (typeof THREE === 'undefined' || !this.threeScene || typeof THREE.BoxGeometry !== 'function' || typeof THREE.EdgesGeometry !== 'function') {
+      return null;
+    }
+    const w = Math.max(2, xMax - xMin);
+    const d = Math.max(2, zMax - zMin);
+    const h = Math.max(2, peakHeightM || 6);
+    const boxGeom = new THREE.BoxGeometry(w, h, d);
+    const edgesGeom = new THREE.EdgesGeometry(boxGeom);
+    boxGeom.dispose();
+    const mat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 });
+    const mesh = new THREE.LineSegments(edgesGeom, mat);
+    mesh.name = 'Rough_3D_Focal_Box';
+    mesh.position.set((xMin + xMax) / 2, h / 2, (zMin + zMax) / 2);
+    this.rough3dFocalBoxMesh = mesh;
+    this.threeScene.add(mesh);
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+    return mesh;
+  },
+
+  resolveDigitalTwinFocalPoint() {
+    // 1. Explicit user-picked 3D focal point
+    if (this.rough3dFocalWorld && Number.isFinite(this.rough3dFocalWorld.x) && Number.isFinite(this.rough3dFocalWorld.z)) {
+      return { x: this.rough3dFocalWorld.x, z: this.rough3dFocalWorld.z, source: 'Picked 3D', polygonXZ: null };
+    }
+
+    // 2. Active layer boundary polygon
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && Array.isArray(activeLayer.boundaryPolygon) && activeLayer.boundaryPolygon.length >= 3 && typeof this.projectToWorld === 'function') {
+      const polyXZ = activeLayer.boundaryPolygon.map(pt => {
+        const w = this.projectToWorld(pt.lat, pt.lon !== undefined ? pt.lon : pt.lng, 0);
+        return { x: w.x, z: w.z };
+      });
+      const cx = polyXZ.reduce((s, p) => s + p.x, 0) / polyXZ.length;
+      const cz = polyXZ.reduce((s, p) => s + p.z, 0) / polyXZ.length;
+      return { x: cx, z: cz, source: 'Layer Boundary', polygonXZ: polyXZ };
+    }
+
+    // 3. Mission POI (MissionStore.state.pois[0])
+    const poisList = (typeof MissionStore !== 'undefined' && MissionStore.state && Array.isArray(MissionStore.state.pois))
+      ? MissionStore.state.pois
+      : (typeof pois !== 'undefined' && Array.isArray(pois) ? pois : []);
+    if (poisList.length > 0 && typeof this.projectToWorld === 'function') {
+      const p0 = poisList[0];
+      const lat = p0.lat ?? p0.marker?.getLatLng?.()?.lat;
+      const lon = p0.lon ?? p0.lng ?? p0.marker?.getLatLng?.()?.lng;
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const w = this.projectToWorld(lat, lon, 0);
+        return { x: w.x, z: w.z, source: 'Mission POI', polygonXZ: null };
+      }
+    }
+
+    // 4. Camera-gaze convergence of oblique mission photos (intersect rays with Y = 3m)
+    if (Array.isArray(this.flightPhotos) && this.flightPhotos.length >= 3 && typeof this.projectToWorld === 'function') {
+      const hitX = [];
+      const hitZ = [];
+      for (const p of this.flightPhotos) {
+        const lat = Number(p.actual_lat ?? p.actual?.lat ?? p.telemetry?.lat ?? p.lat);
+        const lon = Number(p.actual_lon ?? p.actual?.lon ?? p.telemetry?.lon ?? p.lon);
+        const alt = Number(p.actual_alt_agl ?? p.actual?.alt ?? p.telemetry?.alt ?? p.alt ?? 30);
+        const pitch = Number(p.actual_pitch ?? p.actual?.pitch ?? p.telemetry?.pitch ?? p.pitch ?? -90);
+        const yaw = Number(p.actual_yaw ?? p.actual?.yaw ?? p.telemetry?.yaw ?? p.yaw ?? 0);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || pitch > -20 || pitch < -82) continue;
+        const w = this.projectToWorld(lat, lon, alt);
+        const psi = (yaw * Math.PI) / 180;
+        const theta = (pitch * Math.PI) / 180;
+        const fwdX = Math.cos(theta) * Math.sin(psi);
+        const fwdY = Math.sin(theta);
+        const fwdZ = -Math.cos(theta) * Math.cos(psi);
+        if (fwdY >= -0.15) continue;
+        const t = (3.0 - alt) / fwdY;
+        if (t > 2 && t < 90) {
+          hitX.push(w.x + fwdX * t);
+          hitZ.push(w.z + fwdZ * t);
+        }
+      }
+      if (hitX.length >= 3) {
+        hitX.sort((a, b) => a - b);
+        hitZ.sort((a, b) => a - b);
+        const mid = Math.floor(hitX.length / 2);
+        return { x: hitX[mid], z: hitZ[mid], source: 'Camera Gaze', polygonXZ: null };
+      }
+    }
+
+    // 5. Fallback: scene origin (0, 0)
+    return { x: 0, z: 0, source: 'Mission Center', polygonXZ: null };
+  },
+
+  _isolateFocalStructurePoints(elevated, focal) {
+    if (!Array.isArray(elevated) || elevated.length === 0) return [];
+
+    // If an explicit boundary polygon exists, filter strictly inside it first
+    if (focal && Array.isArray(focal.polygonXZ) && focal.polygonXZ.length >= 3) {
+      const poly = focal.polygonXZ;
+      const inside = elevated.filter(pt => {
+        let ins = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i].x, zi = poly[i].z;
+          const xj = poly[j].x, zj = poly[j].z;
+          if (((zi > pt.z) !== (zj > pt.z)) && (pt.x < (xj - xi) * (pt.z - zi) / ((zj - zi) || 1e-12) + xi)) {
+            ins = !ins;
+          }
+        }
+        return ins;
+      });
+      if (inside.length >= 12) return inside;
+    }
+
+    const fx = focal ? focal.x : 0;
+    const fz = focal ? focal.z : 0;
+    const cellSize = 1.0;
+
+    // Bin elevated points into 1m x 1m horizontal occupancy grid
+    const grid = new Map();
+    for (const p of elevated) {
+      const gx = Math.floor(p.x / cellSize);
+      const gz = Math.floor(p.z / cellSize);
+      const key = `${gx},${gz}`;
+      let arr = grid.get(key);
+      if (!arr) {
+        arr = [];
+        grid.set(key, arr);
+      }
+      arr.push(p);
+    }
+
+    const avgPerCell = grid.size > 0 ? (elevated.length / grid.size) : 1;
+    const minPtsPerCell = avgPerCell >= 6 ? Math.max(2, Math.floor(avgPerCell * 0.25)) : 1;
+    const occupied = new Set();
+    for (const [key, arr] of grid.entries()) {
+      if (arr.length >= minPtsPerCell) occupied.add(key);
+    }
+    if (occupied.size === 0) return elevated;
+
+    // Find occupied seed cell closest to focal point (fx, fz) within 15m
+    const fgx = Math.floor(fx / cellSize);
+    const fgz = Math.floor(fz / cellSize);
+    let seedKey = null;
+    let bestD2 = 15 * 15;
+    for (const key of occupied) {
+      const [gx, gz] = key.split(',').map(Number);
+      const d2 = (gx - fgx) * (gx - fgx) + (gz - fgz) * (gz - fgz);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        seedKey = key;
+      }
+    }
+    if (!seedKey) return elevated;
+
+    // 4-connected BFS flood-fill from seed cell (stops at yard/driveway gaps, capped at 22m radius)
+    const [sgx, sgz] = seedKey.split(',').map(Number);
+    const maxRadius2 = 22 * 22;
+    const visited = new Set([seedKey]);
+    const queue = [[sgx, sgz]];
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (queue.length > 0) {
+      const [cx, cz] = queue.shift();
+      for (const [dx, dz] of dirs) {
+        const nx = cx + dx;
+        const nz = cz + dz;
+        const nKey = `${nx},${nz}`;
+        if (visited.has(nKey) || !occupied.has(nKey)) continue;
+        if ((nx - sgx) * (nx - sgx) + (nz - sgz) * (nz - sgz) > maxRadius2) continue;
+        visited.add(nKey);
+        queue.push([nx, nz]);
+      }
+    }
+
+    const isolated = [];
+    for (const key of visited) {
+      const arr = grid.get(key);
+      if (arr) {
+        for (const p of arr) isolated.push(p);
+      }
+    }
+    return isolated.length >= 12 ? isolated : elevated;
+  },
+
+  _collectDigitalTwinElevatedPoints(minElevationM = 1.8, maxRadiusM = 45.0) {
+    const elevated = [];
+    const maxR2 = maxRadiusM * maxRadiusM;
+
+    const extractFromPointsMesh = (mesh) => {
+      if (!mesh || !mesh.geometry) return;
+      const posAttr = mesh.geometry.getAttribute('position');
+      if (!posAttr || !posAttr.array) return;
+      const arr = posAttr.array;
+      const yScale = (mesh.scale && Number.isFinite(Number(mesh.scale.y)) && Number(mesh.scale.y) > 0) ? Number(mesh.scale.y) : 1.0;
+      const n = Math.floor(arr.length / 3);
+      const step = Math.max(1, Math.floor(n / 12000));
+      for (let i = 0; i < n; i += step) {
+        const x = arr[i * 3];
+        const y = arr[i * 3 + 1] * yScale;
+        const z = arr[i * 3 + 2];
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+        if (y >= minElevationM && (x * x + z * z) <= maxR2) {
+          elevated.push({ x, y, z });
+        }
+      }
+    };
+
+    if (this.rough3dCloudMesh) {
+      extractFromPointsMesh(this.rough3dCloudMesh);
+    } else if (this.splatPointsMesh) {
+      extractFromPointsMesh(this.splatPointsMesh);
+    } else if (this.wireframeData && Array.isArray(this.wireframeData.lines)) {
+      for (const l of this.wireframeData.lines) {
+        if (Array.isArray(l) && l.length >= 6) {
+          if (l[1] >= minElevationM) elevated.push({ x: l[0], y: l[1], z: l[2] });
+          if (l[4] >= minElevationM) elevated.push({ x: l[3], y: l[4], z: l[5] });
+        }
+      }
+    }
+    return elevated;
+  },
+
+  analyzeDigitalTwinForFlightPlan() {
+    const allElevated = this._collectDigitalTwinElevatedPoints(1.8, 55.0);
+    if (allElevated.length < 12) {
+      if (typeof showToast === 'function') {
+        showToast('Not enough elevated 3D structure points (Y >= 1.8m) to analyze a flight plan.', 'warning');
+      }
+      return null;
+    }
+
+    const focal = this.resolveDigitalTwinFocalPoint();
+    const elevated = this._isolateFocalStructurePoints(allElevated, focal);
+
+    const xs = elevated.map(p => p.x).sort((a, b) => a - b);
+    const ys = elevated.map(p => p.y).sort((a, b) => a - b);
+    const zs = elevated.map(p => p.z).sort((a, b) => a - b);
+    const pct = (arr, q) => arr[Math.min(arr.length - 1, Math.max(0, Math.floor(arr.length * q)))];
+
+    const roofHeightM = Number(pct(ys, 0.85).toFixed(1));
+    const peakHeightM = Number(pct(ys, 0.99).toFixed(1));
+    const xMin = pct(xs, 0.05), xMax = pct(xs, 0.95);
+    const zMin = pct(zs, 0.05), zMax = pct(zs, 0.95);
+    const footprintWidthM = Math.max(8, Number((xMax - xMin).toFixed(1)));
+    const footprintDepthM = Math.max(8, Number((zMax - zMin).toFixed(1)));
+    const cx = (xMin + xMax) / 2;
+    const cz = (zMin + zMax) / 2;
+
+    // 2D PCA principal axis orientation for optimal grid alignment
+    let sxx = 0, szz = 0, sxz = 0;
+    for (const p of elevated) {
+      const dx = p.x - cx;
+      const dz = p.z - cz;
+      sxx += dx * dx;
+      szz += dz * dz;
+      sxz += dx * dz;
+    }
+    const angleRad = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+    let principalAngleDeg = Math.round(((angleRad * 180) / Math.PI + 360) % 180);
+    if (principalAngleDeg > 90) principalAngleDeg -= 180;
+
+    // Directional facade coverage density (N = -Z, S = +Z, E = +X, W = -X)
+    const quadrants = { N: 0, E: 0, S: 0, W: 0 };
+    for (const p of elevated) {
+      const dx = p.x - cx;
+      const dz = p.z - cz;
+      if (Math.abs(dz) >= Math.abs(dx)) {
+        if (dz < 0) quadrants.N++;
+        else quadrants.S++;
+      } else {
+        if (dx >= 0) quadrants.E++;
+        else quadrants.W++;
+      }
+    }
+    const avgQuad = (quadrants.N + quadrants.E + quadrants.S + quadrants.W) / 4;
+    const weakFacades = Object.entries(quadrants)
+      .filter(([, cnt]) => avgQuad > 0 && cnt < avgQuad * 0.45)
+      .map(([dir]) => dir);
+
+    // Compute recommended safe altitude (+12m clearance above tallest detected obstacle)
+    const safeClearanceM = 12;
+    const recommendedAltM = Math.min(120, Math.max(18, Math.ceil(peakHeightM + safeClearanceM)));
+    const footprintMax = Math.max(footprintWidthM, footprintDepthM);
+
+    // Select optimal flight pattern & camera parameters
+    let pattern = 'grid-orbit-combo';
+    let patternLabel = 'Grid + Orbit Combo';
+    let gimbalPitch = -60;
+    let frontOverlap = 80;
+    let sideOverlap = 75;
+    const reasons = [];
+
+    if (footprintMax > 65) {
+      pattern = 'double';
+      patternLabel = 'Double Grid (Crosshatch)';
+      gimbalPitch = -65;
+      reasons.push(`Wide ${footprintWidthM.toFixed(0)}m × ${footprintDepthM.toFixed(0)}m area suits a crosshatch grid.`);
+    } else if (peakHeightM >= 8.0 || weakFacades.length >= 2) {
+      pattern = 'grid-multi-orbit-combo';
+      patternLabel = 'Grid + Multi-Orbit Combo';
+      gimbalPitch = -55;
+      reasons.push(`Tall peak (${peakHeightM}m) or blind facades benefit from multi-altitude oblique orbits.`);
+    } else if (footprintMax <= 30 && weakFacades.length >= 1) {
+      pattern = 'target-splat';
+      patternLabel = 'Target Splat (3DGS)';
+      gimbalPitch = -55;
+      frontOverlap = 82;
+      sideOverlap = 78;
+      reasons.push(`Compact structure (${footprintWidthM.toFixed(0)}m × ${footprintDepthM.toFixed(0)}m) with weak ${weakFacades.join('/')} facade suits Target Splat.`);
+    } else {
+      reasons.push(`Balanced ${footprintWidthM.toFixed(0)}m × ${footprintDepthM.toFixed(0)}m structure suits Grid + Orbit Combo.`);
+    }
+
+    if (weakFacades.length > 0) {
+      reasons.push(`Low 3D point density detected on ${weakFacades.join(', ')} facade(s).`);
+    }
+    reasons.push(`Safe altitude set to ${recommendedAltM}m (+${safeClearanceM}m above ${peakHeightM}m detected peak).`);
+
+    const centerGeo = (typeof this.unprojectFromWorld === 'function')
+      ? this.unprojectFromWorld(cx, cz)
+      : this.getSceneOrigin();
+
+    const planWidthM = Math.min(200, Math.max(20, Math.round(footprintWidthM + 14)));
+    const planDepthM = Math.min(200, Math.max(20, Math.round(footprintDepthM + 14)));
+
+    const advice = {
+      sampleCount: elevated.length,
+      focalSource: focal.source,
+      roofHeightM,
+      peakHeightM,
+      footprintWidthM,
+      footprintDepthM,
+      bounds: { xMin, xMax, zMin, zMax, peakHeightM },
+      centerWorld: { x: cx, z: cz },
+      centerGeo,
+      principalAngleDeg,
+      quadrants,
+      weakFacades,
+      recommended: {
+        pattern,
+        patternLabel,
+        altitudeM: recommendedAltM,
+        widthM: planWidthM,
+        heightM: planDepthM,
+        gimbalPitch,
+        frontOverlap,
+        sideOverlap,
+        rotationDeg: principalAngleDeg
+      },
+      reasons
+    };
+
+    advice.readiness = this.auditDigitalTwinReconstructionReadiness(advice, elevated);
+    this.rough3dLastAdvice = advice;
+    this.renderRough3dFocalBox(advice.bounds);
+    if (advice.readiness) {
+      this.renderRough3dHoleOverlay(advice.readiness.holePatches);
+    }
+
+    const card = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-advisor-card') : null;
+    const summaryEl = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-advisor-summary') : null;
+    if (card && summaryEl) {
+      const rd = advice.readiness;
+      const badge = (score) => score >= 78
+        ? `<span style="color:#34d399;font-weight:700;">✅ ${score}%</span>`
+        : (score >= 55
+          ? `<span style="color:#fbbf24;font-weight:700;">⚠️ ${score}%</span>`
+          : `<span style="color:#f87171;font-weight:700;">❌ ${score}%</span>`);
+      const readinessHtml = rd
+        ? `<div style="border-top:1px solid rgba(255,255,255,0.08);margin-top:3px;padding-top:3px;">` +
+          `<div>WebODM: ${badge(rd.webodmScore)} • 3DGS: ${badge(rd.splatScore)}</div>` +
+          `<div style="font-size:0.57rem;color:var(--text-muted);">Roof ${rd.roofCoveragePct}% • N:${rd.wallCoverage.N}% E:${rd.wallCoverage.E}% S:${rd.wallCoverage.S}% W:${rd.wallCoverage.W}%</div>` +
+          `<div style="font-size:0.57rem;color:#fcd34d;margin-top:1px;">${rd.gapFixAdvice}</div>` +
+          `</div>`
+        : '';
+      summaryEl.innerHTML =
+        `<div style="color:#c084fc;font-weight:700;margin-bottom:2px;">🧠 Focal Structure (${focal.source})</div>` +
+        `<div>Peak: <strong>${peakHeightM}m</strong> (Roof ~${roofHeightM}m) • <strong>${footprintWidthM.toFixed(0)}×${footprintDepthM.toFixed(0)}m</strong></div>` +
+        readinessHtml +
+        `<div style="border-top:1px solid rgba(255,255,255,0.08);margin-top:3px;padding-top:3px;">` +
+        `Rec: <strong style="color:#38bdf8;">${patternLabel}</strong><br>` +
+        `Alt <strong>${recommendedAltM}m</strong> • Pitch <strong>${gimbalPitch}°</strong> • <strong>${frontOverlap}/${sideOverlap}%</strong>` +
+        `</div>`;
+      card.style.display = 'flex';
+    }
+
+    return advice;
+  },
+
+  applyDigitalTwinRecommendedPlan() {
+    const advice = this.rough3dLastAdvice || this.analyzeDigitalTwinForFlightPlan();
+    if (!advice || !advice.recommended) return null;
+
+    if (typeof pushUndoSnapshot === 'function') {
+      pushUndoSnapshot('Digital Twin Recommended Plan');
+    }
+
+    const rec = advice.recommended;
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer) {
+      activeLayer.pattern = rec.pattern;
+      activeLayer.altitude = rec.altitudeM;
+      activeLayer.width = rec.widthM;
+      activeLayer.height = rec.heightM;
+      activeLayer.gimbalPitch = rec.gimbalPitch;
+      activeLayer.overlapFront = rec.frontOverlap;
+      activeLayer.overlapSide = rec.sideOverlap;
+      activeLayer.rotation = rec.rotationDeg;
+    }
+
+    const setEl = (id, val) => {
+      const el = (typeof document !== 'undefined') ? document.getElementById(id) : null;
+      if (el) el.value = String(val);
+    };
+    setEl('grid-type', rec.pattern);
+    setEl('altitude', rec.altitudeM);
+    setEl('grid-width', rec.widthM);
+    setEl('grid-height', rec.heightM);
+    setEl('gimbal-pitch', rec.gimbalPitch);
+    setEl('front-overlap', rec.frontOverlap);
+    setEl('side-overlap', rec.sideOverlap);
+    setEl('grid-rotation', rec.rotationDeg);
+
+    if (advice.centerGeo && typeof setGridCenter === 'function') {
+      setGridCenter(advice.centerGeo.lat, advice.centerGeo.lon);
+    }
+    if (typeof syncDisplayValues === 'function') syncDisplayValues();
+    if (typeof togglePatternParameters === 'function') togglePatternParameters();
+    if (typeof updateGrid === 'function') updateGrid();
+
+    // Refresh planned flight trajectory overlay in 3D viewport immediately
+    if (typeof getActiveMissionWaypoints === 'function' && typeof this.renderPlannedTrajectory === 'function') {
+      try {
+        this.plannedWaypoints = getActiveMissionWaypoints();
+        this.renderPlannedTrajectory(this.plannedWaypoints);
+      } catch (_) {}
+    }
+    this._threeDirty = true;
+    if (typeof showToast === 'function') {
+      showToast(`🎯 Applied ${rec.patternLabel} (${rec.altitudeM}m AGL, ${rec.gimbalPitch}° pitch) — Ctrl+Z to undo`, 'success');
+    }
+    return advice;
+  },
+
+  fitBoundaryToRough3dStructure() {
+    const allElevated = this._collectDigitalTwinElevatedPoints(1.8, 55.0);
+    const focal = this.resolveDigitalTwinFocalPoint();
+    const elevated = this._isolateFocalStructurePoints(allElevated, focal);
+    if (elevated.length < 3 || typeof this.unprojectFromWorld !== 'function') {
+      if (typeof showToast === 'function') showToast('Requires elevated 3D points to compute a structure boundary.', 'warning');
+      return null;
+    }
+
+    // 2D Convex Hull (Monotone Chain)
+    const sorted = elevated.map(p => ({ x: p.x, z: p.z }))
+      .sort((a, b) => (a.x === b.x ? a.z - b.z : a.x - b.x));
+    const cross = (o, a, b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+    const lower = [];
+    for (const p of sorted) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+      lower.push(p);
+    }
+    const upper = [];
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const p = sorted[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+      upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    const hull = lower.concat(upper);
+    if (hull.length < 3) return null;
+
+    // Expand hull outward by +3.0m safety margin from centroid
+    const hx = hull.reduce((s, p) => s + p.x, 0) / hull.length;
+    const hz = hull.reduce((s, p) => s + p.z, 0) / hull.length;
+    const paddedHull = hull.map(p => {
+      const dx = p.x - hx;
+      const dz = p.z - hz;
+      const len = Math.hypot(dx, dz) || 1;
+      return { x: p.x + (dx / len) * 3.0, z: p.z + (dz / len) * 3.0 };
+    });
+
+    const geoPoly = paddedHull.map(wp => this.unprojectFromWorld(wp.x, wp.z));
+    if (typeof pushUndoSnapshot === 'function') {
+      pushUndoSnapshot('Fit Boundary to 3D Structure');
+    }
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer) {
+      activeLayer.boundaryPolygon = geoPoly;
+      activeLayer.boundaryColor = '#38bdf8';
+      activeLayer.boundaryStyle = 'solid';
+      activeLayer.boundaryFillOpacity = 20;
+      if (typeof updateLayerBoundaryUI === 'function') updateLayerBoundaryUI();
+      if (typeof renderAllLayerBoundaries === 'function') renderAllLayerBoundaries();
+    }
+    this._threeDirty = true;
+    if (typeof showToast === 'function') {
+      showToast(`🗺️ Fitted layer boundary to 3D structure (${geoPoly.length} vertices, +3m buffer)`, 'success');
+    }
+    return geoPoly;
+  },
+
+  isCompanionBridgeOnline() {
+    if (typeof window !== 'undefined' && typeof window.isCompanionOnline === 'boolean') {
+      return window.isCompanionOnline;
+    }
+    return (typeof isCompanionOnline !== 'undefined' && Boolean(isCompanionOnline));
+  },
+
+  async refreshRough3dCapabilities() {
+    const card = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-card') : null;
+    const badge = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-badge') : null;
+
+    // Progressive disclosure: zero network noise and hidden card when Bridge is offline
+    if (!this.isCompanionBridgeOnline()) {
+      this.rough3dCapabilities = null;
+      if (card) card.style.display = 'none';
+      return null;
+    }
+
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const res = await fetch(`${apiBase}/api/3d-preview/capabilities`, { cache: 'no-store' });
+      if (!res.ok) {
+        if (card) card.style.display = 'none';
+        return null;
+      }
+      const caps = await res.json();
+      this.rough3dCapabilities = caps;
+      if (caps && caps.available) {
+        if (card) card.style.display = 'flex';
+        if (badge) {
+          badge.textContent = caps.gpu ? 'Depth-Anything-V2 • GPU' : 'Depth-Anything-V2 • CPU';
+        }
+        // One-shot hydration: if a cached preview already exists for this mission, show controls
+        const missionId = this.resolveRough3dMissionId();
+        if (missionId) {
+          this.hydrateRough3dStatus(missionId).catch(() => {});
+        }
+      } else {
+        if (card) card.style.display = 'none';
+      }
+      return caps;
+    } catch (_) {
+      if (card) card.style.display = 'none';
+      return null;
+    }
+  },
+
+  resolveRough3dMissionId() {
+    const raw = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || (this.selectedFlightId && `mission_${String(this.selectedFlightId).replace(/\.txt$/i, '').replace(/[^a-zA-Z0-9_\[\]-]/g, '_')}`)
+      || 'mission_latest';
+    return String(raw).replace(/[^a-zA-Z0-9_\[\]-]/g, '_').slice(0, 128);
+  },
+
+  async hydrateRough3dStatus(missionId) {
+    if (!missionId || !this.isCompanionBridgeOnline()) return null;
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function')
+        ? getCompanionApiBase()
+        : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+      const res = await fetch(`${apiBase}/api/3d-preview/status/${encodeURIComponent(missionId)}`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data && data.status === 'ready' && data.plyUrl) {
+        await this.loadRough3dPly(missionId);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async loadRough3dPly(missionId) {
+    const apiBase = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+    const res = await fetch(`${apiBase}/api/3d-preview/${encodeURIComponent(missionId)}.ply?t=${Date.now()}`);
+    if (!res.ok) throw new Error(`Failed to fetch rough 3D PLY (HTTP ${res.status})`);
+    const buf = await res.arrayBuffer();
+    return this.renderRough3dPointCloud(buf);
+  },
+
+  onRough3dPreviewProgress(data) {
+    if (!data) return;
+    if (data.missionId && this.rough3dActiveMissionId && data.missionId !== this.rough3dActiveMissionId) {
+      return;
+    }
+    const progressCard = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-card') : null;
+    const progressBar = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-bar') : null;
+    const progressPct = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-pct') : null;
+    const statusText = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-status-text') : null;
+    const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-generate-rough-3d') : null;
+
+    const pct = Math.max(0, Math.min(100, Number(data.progress) || 0));
+    if (progressCard) progressCard.style.display = 'flex';
+    if (progressBar) progressBar.style.width = `${pct}%`;
+    if (progressPct) progressPct.textContent = `${pct}%`;
+    if (statusText && data.stage) statusText.textContent = data.stage;
+
+    if (data.event === 'model-download') return;
+
+    if (data.status === 'ready' && data.missionId) {
+      this.rough3dLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '⚡ Generate Rough 3D Map';
+      }
+      this.loadRough3dPly(data.missionId)
+        .then((cloud) => {
+          const pts = cloud?.userData?.count || data.pointCount || 0;
+          if (statusText) statusText.textContent = `✅ Ready (${pts.toLocaleString()} pts)`;
+          if (typeof showToast === 'function') {
+            showToast(`⚡ Rough 3D Preview loaded (${pts.toLocaleString()} points)`, 'success');
+          }
+        })
+        .catch((err) => {
+          if (statusText) statusText.textContent = `Error: ${err.message}`;
+        });
+    } else if (data.status === 'error') {
+      this.rough3dLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '⚡ Generate Rough 3D Map';
+      }
+      if (statusText) statusText.textContent = `Error: ${data.error || 'Preview failed'}`;
+      if (typeof showToast === 'function') {
+        showToast(`Rough 3D Preview: ${data.error || 'Generation failed'}`, 'error');
+      }
+    }
+  },
+
+  async triggerRough3dPreview() {
+    if (this.rough3dLoading) return;
+    if (!this.isCompanionBridgeOnline()) {
+      if (typeof showToast === 'function') showToast('Aalaapi Bridge must be online to generate a Rough 3D Preview.', 'warning');
+      return;
+    }
+
+    const btn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-generate-rough-3d') : null;
+    const progressCard = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-card') : null;
+    const progressBar = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-bar') : null;
+    const progressPct = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-progress-pct') : null;
+    const statusText = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-status-text') : null;
+
+    const apiBase = (typeof getCompanionApiBase === 'function')
+      ? getCompanionApiBase()
+      : (typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765');
+
+    try {
+      let caps = this.rough3dCapabilities || await this.refreshRough3dCapabilities();
+      if (!caps || !caps.available) {
+        throw new Error(caps?.hint || 'Python Rough 3D Preview environment is not available.');
+      }
+
+      // First-use confirmed model download (~100 MB, Apache-2.0)
+      if (!caps.modelInstalled) {
+        const confirmed = (typeof window !== 'undefined' && typeof window.confirm === 'function')
+          ? window.confirm(
+            'Depth-Anything-V2-Small ONNX (~100 MB, Apache-2.0) is not downloaded yet.\n\n' +
+            'Download it into scratch/models/ via Aalaapi Bridge now?'
+          )
+          : false;
+        if (!confirmed) return;
+
+        this.rough3dLoading = true;
+        if (btn) { btn.disabled = true; btn.textContent = '⬇️ Downloading Model...'; }
+        if (progressCard) progressCard.style.display = 'flex';
+        if (statusText) statusText.textContent = 'Downloading Depth-Anything-V2-Small ONNX...';
+
+        const dlRes = await fetch(`${apiBase}/api/3d-preview/model/download`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: true })
+        });
+        const dlData = await dlRes.json();
+        if (!dlRes.ok || !dlData.success) {
+          throw new Error(dlData.error || `Model download failed (HTTP ${dlRes.status})`);
+        }
+        caps = await this.refreshRough3dCapabilities();
+      }
+
+      const missionId = this.resolveRough3dMissionId();
+      this.rough3dActiveMissionId = missionId;
+      this.rough3dLoading = true;
+
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating 3D Map...'; }
+      if (progressCard) progressCard.style.display = 'flex';
+      if (progressBar) progressBar.style.width = '5%';
+      if (progressPct) progressPct.textContent = '5%';
+      if (statusText) statusText.textContent = 'Starting depth preview worker...';
+
+      const targetPts = Math.max(50000, Math.min(500000, Number(this.rough3dMaxPoints) || 250000));
+      const densityRatio = (targetPts - 50000) / 450000; // 0..1
+      const targetVoxel = Number((0.25 - densityRatio * 0.17).toFixed(2)); // 0.25m -> 0.08m
+      const targetPhotos = Math.round(20 + densityRatio * 30); // 20 -> 50 photos
+
+      const mergeCb = (typeof document !== 'undefined') ? document.getElementById('diag-rough-3d-merge-toggle') : null;
+      const mergeMissionIds = (mergeCb && mergeCb.checked && Array.isArray(this.rough3dMergedMissionIds))
+        ? this.rough3dMergedMissionIds.filter(id => id && id !== missionId)
+        : [];
+
+      const res = await fetch(`${apiBase}/api/3d-preview/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          missionId,
+          mergeMissionIds,
+          engine: 'depth-anything',
+          origin: this.getSceneOrigin(),
+          maxPhotos: targetPhotos,
+          voxelSize: targetVoxel,
+          maxPoints: targetPts,
+          inputSize: this.rough3dInputSize || 518,
+          photos: (this.flightPhotos && this.flightPhotos.length > 0)
+            ? this.flightPhotos.filter(p => p && !p.quarantined && p.includedIn3d !== false)
+            : []
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Bridge returned HTTP ${res.status}`);
+      }
+      // Progress and completion now arrive via SSE '3d-preview-progress' (zero polling)
+    } catch (err) {
+      this.rough3dLoading = false;
+      if (btn) { btn.disabled = false; btn.textContent = '⚡ Generate Rough 3D Map'; }
+      if (statusText) statusText.textContent = `Error: ${err.message}`;
+      if (typeof showToast === 'function') showToast(`Rough 3D Preview: ${err.message}`, 'error');
     }
   },
 
@@ -6931,12 +9619,28 @@ const FlightDiagnostics = {
     const bar = document.getElementById('diag-stitched-results-bar');
     if (!bar) return;
 
-    const stitchedObj = this.stitchedResults
-      || this.activeInspectionManifest?.stitched
-      || this.flightManifest?.stitched
-      || null;
+    // Prevent stale stitched results from another flight bleeding into the current flight
+    const hasFlightMismatch = Boolean(
+      this.stitchedResultsFlightId
+      && this.selectedFlightId
+      && this.stitchedResultsFlightId !== this.selectedFlightId
+    );
+    const activeStitched = hasFlightMismatch ? null : this.stitchedResults;
+    const manifestStitched = this.flightManifest?.stitched
+      || (this.activeInspectionManifest && (!this.selectedFlightId || this.activeInspectionManifest === this.flightManifest || this.selectedFlightId === 'active-mission')
+        ? this.activeInspectionManifest.stitched
+        : null);
 
-    if (!stitchedObj || Object.keys(stitchedObj).length === 0) {
+    let stitchedObj = activeStitched || manifestStitched || null;
+    if (stitchedObj && stitchedObj.success && stitchedObj.mode) {
+      stitchedObj = { [stitchedObj.mode]: stitchedObj };
+    }
+
+    const validEntries = stitchedObj
+      ? Object.entries(stitchedObj).filter(([, r]) => r && r.success)
+      : [];
+
+    if (!stitchedObj || validEntries.length === 0) {
       bar.classList.add('hidden');
       bar.style.display = 'none';
       bar.innerHTML = '';
@@ -7014,8 +9718,18 @@ const FlightDiagnostics = {
 
       const thumbEl = card.querySelector('img');
       const inspectBtn = card.querySelector('.diag-action-inspect');
-      const openInspect = () => {
+      const openInspect = (auto360 = false) => {
         if (typeof PhotoInspector !== 'undefined' && typeof PhotoInspector.open === 'function') {
+          const firstPhoto = (Array.isArray(this.flightPhotos) && this.flightPhotos[0]) || null;
+          const fallbackActual = firstPhoto && firstPhoto.actual
+            ? {
+                lat: firstPhoto.actual.lat,
+                lon: firstPhoto.actual.lon,
+                altAgl: firstPhoto.actual.altAgl,
+                gimbalPitch: isPano ? 0 : (firstPhoto.actual.gimbalPitch ?? -90),
+                heading: firstPhoto.actual.heading ?? 0
+              }
+            : {};
           PhotoInspector.open({
             isOrthomosaic: !isPano,
             isPanorama: isPano,
@@ -7025,23 +9739,26 @@ const FlightDiagnostics = {
             imageUrl: imgUrl,
             dimensions: result.dimensions,
             bounds: result.bounds,
+            actual: fallbackActual,
             gpano: result.gpano || (isPano ? { projectionType: 'equirectangular', usePanoramaViewer: true } : null)
           });
-          if (isPano) {
+          if (isPano && auto360) {
             setTimeout(() => {
               if (typeof PhotoInspector.toggle360Viewer === 'function') {
                 PhotoInspector.toggle360Viewer(true);
               }
-            }, 120);
+            }, 80);
+          } else if (PhotoInspector.is360Mode && typeof PhotoInspector.toggle360Viewer === 'function') {
+            PhotoInspector.toggle360Viewer(false);
           }
         }
       };
 
-      if (thumbEl) thumbEl.onclick = openInspect;
-      if (inspectBtn) inspectBtn.onclick = openInspect;
+      if (thumbEl) thumbEl.onclick = () => openInspect(isPano);
+      if (inspectBtn) inspectBtn.onclick = () => openInspect(false);
 
       const panoBtn = card.querySelector('.diag-action-pano-view');
-      if (panoBtn) panoBtn.onclick = openInspect;
+      if (panoBtn) panoBtn.onclick = () => openInspect(true);
 
       const mapBtn = card.querySelector('.diag-action-map-view');
       if (mapBtn) {
@@ -7083,7 +9800,7 @@ const FlightDiagnostics = {
       btn.classList.add('diag-btn-working');
       btn.innerHTML = isPano ? '<span>⏳</span> Stitching 360° Sphere...' : '<span>⏳</span> Stitching Orthomosaic...';
     }
-    this.setWorkingState(true, isPano ? 'Stitching 360° Photo Sphere...' : 'Stitching 2D Field Orthomosaic...', 'Extracting features with OpenCV 5');
+    this.setWorkingState(true, isPano ? 'Stitching 360° Photo Sphere...' : 'Stitching 2D Field Orthomosaic...', 'Extracting features with OpenCV');
 
     const resetBtn = () => {
       if (btn) {
@@ -7145,14 +9862,15 @@ const FlightDiagnostics = {
           }
         }
       } catch (netErr) {
-        console.warn('[DigitalTwin] Network/companion stitch call failed, using client fallback stitcher:', netErr);
+        console.warn('[DigitalTwin] Network/companion stitch call failed:', netErr);
       }
 
       if (!result || !result.success || !result.result) {
-        result = {
-          success: true,
-          result: this.buildClientFallbackStitch(mode, photos)
-        };
+        resetBtn();
+        if (typeof showToast === 'function') {
+          showToast('⚠️ OpenCV Field Stitcher requires Companion Bridge with Python OpenCV.', 'warning');
+        }
+        return null;
       }
 
       resetBtn();
@@ -7162,8 +9880,11 @@ const FlightDiagnostics = {
         if (!stitchRes.previewUrl && stitchRes.imageUrl) stitchRes.previewUrl = stitchRes.imageUrl;
         if (!stitchRes.imageUrl && stitchRes.previewUrl) stitchRes.imageUrl = stitchRes.previewUrl;
 
-        if (!this.stitchedResults) this.stitchedResults = {};
+        if (!this.stitchedResults || (this.stitchedResultsFlightId && this.stitchedResultsFlightId !== this.selectedFlightId)) {
+          this.stitchedResults = {};
+        }
         this.stitchedResults[mode] = stitchRes;
+        this.stitchedResultsFlightId = this.selectedFlightId || missionUuid;
         if (this.activeInspectionManifest) {
           if (!this.activeInspectionManifest.stitched) this.activeInspectionManifest.stitched = {};
           this.activeInspectionManifest.stitched[mode] = stitchRes;
@@ -7250,8 +9971,19 @@ const FlightDiagnostics = {
     }
     this.setWorkingState(false);
     if (data.mode && (data.imageUrl || data.previewUrl)) {
-      if (!this.stitchedResults) this.stitchedResults = {};
+      const activeUuid = this.activeInspectionManifest?.missionUuid
+        || this.flightManifest?.missionUuid
+        || (this.selectedFlightId && this.selectedFlightId !== 'active-mission'
+          ? `mission_${this.selectedFlightId.replace(/\.txt$/i, '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
+          : null);
+      if (data.missionUuid && activeUuid && data.missionUuid !== activeUuid && !this.selectedFlightId?.includes(data.missionUuid.replace(/^mission_/, ''))) {
+        return; // Ignore stitch-complete SSE event belonging to a different flight
+      }
+      if (!this.stitchedResults || (this.stitchedResultsFlightId && this.stitchedResultsFlightId !== this.selectedFlightId)) {
+        this.stitchedResults = {};
+      }
       this.stitchedResults[data.mode] = data;
+      this.stitchedResultsFlightId = this.selectedFlightId || data.missionUuid || null;
       this.renderStitchedResultsBar();
     }
   },
@@ -8150,6 +10882,33 @@ const FlightDiagnostics = {
             ? `🔒 Token Saved (${data.config.maskedToken || 'Host Only'})`
             : '';
         }
+        const webOdmUrlIn = document.getElementById('diag-webodm-url-input');
+        const webOdmUserIn = document.getElementById('diag-webodm-user-input');
+        const webOdmAutoChk = document.getElementById('diag-webodm-auto-import');
+        const webOdmPruneChk = document.getElementById('diag-webodm-prune-zip');
+        const rollingShutterChk = document.getElementById('diag-nodeodm-rolling-shutter');
+        const noResizeChk = document.getElementById('diag-nodeodm-no-resize');
+        const webOdmProjSel = document.getElementById('diag-webodm-project-select');
+        const webOdmBadge = document.getElementById('diag-webodm-status-badge');
+        if (webOdmUrlIn && data.config.webodmUrl) webOdmUrlIn.value = data.config.webodmUrl;
+        if (webOdmUserIn && data.config.webodmUsername) webOdmUserIn.value = data.config.webodmUsername;
+        if (webOdmAutoChk && typeof data.config.autoImportWebOdm === 'boolean') webOdmAutoChk.checked = data.config.autoImportWebOdm;
+        if (webOdmPruneChk && typeof data.config.pruneLocalZipAfterWebOdm === 'boolean') webOdmPruneChk.checked = data.config.pruneLocalZipAfterWebOdm;
+        if (rollingShutterChk && typeof data.config.rollingShutter === 'boolean') rollingShutterChk.checked = data.config.rollingShutter;
+        if (noResizeChk && typeof data.config.autoTuneMemory === 'boolean') noResizeChk.checked = !data.config.autoTuneMemory;
+        if (webOdmProjSel && data.config.webodmProjectId) this._savedWebOdmProjectId = String(data.config.webodmProjectId);
+        if (webOdmBadge && data.config.hasWebOdmToken) {
+          webOdmBadge.textContent = `🟢 Connected (${data.config.webodmUsername || 'Host Token'})`;
+          webOdmBadge.style.color = '#34d399';
+          this.loadWebOdmProjects({ silent: true });
+        }
+      }
+
+      // Rehydrate active background job or cached completed deliverables
+      if (data && data.activeJob && ['queued', 'running', 'downloading'].includes(data.activeJob.status)) {
+        this.onNodeOdmProgress(data.activeJob);
+      } else {
+        this.rehydrateNodeOdmMissionState({ silent: true });
       }
 
       const srv = data?.server || {};
@@ -8201,7 +10960,10 @@ const FlightDiagnostics = {
     const payload = {
       nodeodmUrl: urlInput ? urlInput.value.trim() : '',
       preset: presetSel ? presetSel.value : 'survey-dsm-dtm',
-      demType: demTypeSel ? demTypeSel.value : 'dtm'
+      demType: demTypeSel ? demTypeSel.value : 'dtm',
+      rollingShutter: document.getElementById('diag-nodeodm-rolling-shutter')?.checked !== false,
+      autoTuneMemory: !Boolean(document.getElementById('diag-nodeodm-no-resize')?.checked),
+      pruneLocalZipAfterWebOdm: Boolean(document.getElementById('diag-webodm-prune-zip')?.checked)
     };
     if (tokenInput && tokenInput.value.trim().length > 0) {
       payload.token = tokenInput.value.trim();
@@ -8260,12 +11022,24 @@ const FlightDiagnostics = {
     const isActive = ['queued', 'running', 'downloading'].includes(data.status);
     if (cancelBtn) cancelBtn.classList.toggle('hidden', !isActive);
     if (data.taskUuid) this.activeNodeOdmTaskUuid = data.taskUuid;
+
+    // Keep global floating background pill synchronized when modal is closed or job is active
+    const pill = document.getElementById('global-nodeodm-pill');
+    const pillText = document.getElementById('global-nodeodm-pill-text');
+    if (pill && pillText) {
+      if (isActive) {
+        pill.classList.remove('hidden');
+        pillText.textContent = `NodeODM ${pct}%`;
+      } else {
+        pill.classList.add('hidden');
+      }
+    }
   },
 
   async onNodeOdmComplete(result) {
     if (!result) return;
     this.lastNodeOdmResult = result;
-    this.activeNodeOdmTaskUuid = null;
+    this.activeNodeOdmTaskUuid = result.taskUuid || null;
 
     this.onNodeOdmProgress({
       progress: 100,
@@ -8276,15 +11050,33 @@ const FlightDiagnostics = {
     const outRow = document.getElementById('diag-nodeodm-outputs-row');
     const outSummary = document.getElementById('diag-nodeodm-outputs-summary');
     const cancelBtn = document.getElementById('diag-btn-nodeodm-cancel');
+    const restartBtn = document.getElementById('diag-btn-nodeodm-restart');
+    const webodmLink = document.getElementById('diag-link-webodm-task');
     if (cancelBtn) cancelBtn.classList.add('hidden');
+    if (restartBtn) {
+      const canRestart = Boolean(result.mode === 'live' && result.taskUuid && !String(result.taskUuid).startsWith('sim-') && !result.nodeodmCleaned);
+      restartBtn.classList.toggle('hidden', !canRestart);
+    }
     if (outRow) outRow.classList.remove('hidden');
     if (outSummary) {
-      const dtmMeta = result.assets?.dtm?.meta;
+      const dtmMeta = result.assets?.dtm?.meta || result.assets?.dsm?.meta;
       const elevStr = (dtmMeta && typeof dtmMeta.minElev === 'number')
         ? ` • Elev ${Math.round(dtmMeta.minElev)}m–${Math.round(dtmMeta.maxElev)}m MSL`
         : '';
-      outSummary.textContent = `✅ Deliverables Ready (${result.mode === 'live' ? 'Live NodeODM' : 'Local Fallback'}${elevStr})`;
+      const fallbackDetail = (result.mode !== 'live' && result.liveFallbackReason)
+        ? ` — ${result.liveFallbackReason}`
+        : '';
+      outSummary.textContent = `✅ Deliverables Ready (${result.mode === 'live' ? 'Live NodeODM' : `Local Fallback${fallbackDetail}`}${elevStr})`;
     }
+    if (webodmLink) {
+      if (result.webodm && result.webodm.url) {
+        webodmLink.href = result.webodm.url;
+        webodmLink.classList.remove('hidden');
+      } else {
+        webodmLink.classList.add('hidden');
+      }
+    }
+    this.renderNodeOdmQaScorecard(result);
 
     const autoOrtho = document.getElementById('diag-nodeodm-auto-ortho')?.checked !== false;
     const autoDem = document.getElementById('diag-nodeodm-auto-dem')?.checked !== false;
@@ -8351,6 +11143,27 @@ const FlightDiagnostics = {
     }
   },
 
+  getActiveFlightDisplayName() {
+    const sel = document.getElementById('diag-flight-selector');
+    if (sel && sel.selectedIndex >= 0) {
+      const opt = sel.options[sel.selectedIndex];
+      const raw = String(opt?.textContent || '').trim();
+      if (raw) {
+        const cleaned = raw
+          .replace(/^[^\p{L}\p{N}]+/u, '')
+          .replace(/\s*[•|].*$/, '')
+          .replace(/\s*\(\d+\s*[KMG]?B\)\s*$/i, '')
+          .trim();
+        if (cleaned) return cleaned;
+      }
+    }
+    const missionInput = document.getElementById('mission-name') || document.getElementById('kmz-mission-name');
+    if (missionInput && missionInput.value && missionInput.value.trim()) {
+      return missionInput.value.trim();
+    }
+    return this.flightManifest?.name || this.activeInspectionManifest?.missionName || '';
+  },
+
   async submitNodeOdmJob(overrideOptions = {}) {
     const photos = this.getActiveTriagePhotoList();
     const apiBase = this._getNodeOdmApiBase();
@@ -8376,11 +11189,25 @@ const FlightDiagnostics = {
 
     const payload = {
       missionUuid,
+      flightName: overrideOptions.flightName || this.getActiveFlightDisplayName(),
       nodeodmUrl: overrideOptions.nodeodmUrl || (urlInput ? urlInput.value.trim() : undefined),
       token: overrideOptions.token || (tokenInput && tokenInput.value.trim() ? tokenInput.value.trim() : undefined),
       preset: overrideOptions.preset || (presetSel ? presetSel.value : 'survey-dsm-dtm'),
       includeGcpList: includeGcp,
       gcpListTxt,
+      rollingShutter: overrideOptions.rollingShutter !== undefined
+        ? Boolean(overrideOptions.rollingShutter)
+        : (document.getElementById('diag-nodeodm-rolling-shutter')?.checked !== false),
+      autoTuneMemory: overrideOptions.autoTuneMemory !== undefined
+        ? Boolean(overrideOptions.autoTuneMemory)
+        : !Boolean(document.getElementById('diag-nodeodm-no-resize')?.checked),
+      pruneLocalZipAfterWebOdm: overrideOptions.pruneLocalZipAfterWebOdm !== undefined
+        ? Boolean(overrideOptions.pruneLocalZipAfterWebOdm)
+        : Boolean(document.getElementById('diag-webodm-prune-zip')?.checked),
+      async: overrideOptions.async !== false,
+      autoImportWebOdm: Boolean(document.getElementById('diag-webodm-auto-import')?.checked),
+      autoCleanNodeOdm: Boolean(document.getElementById('diag-nodeodm-auto-clean')?.checked),
+      webodmProjectId: document.getElementById('diag-webodm-project-select')?.value || undefined,
       simulate: Boolean(overrideOptions.simulate),
       photos: (photos || []).map(p => ({
         id: p.photoId || p.id || p.filename,
@@ -8413,17 +11240,35 @@ const FlightDiagnostics = {
         if (res.ok) response = await res.json();
       }
 
+      if (response && response.accepted) {
+        if (response.job) this.onNodeOdmProgress(response.job);
+        if (typeof showToast === 'function') {
+          showToast('🛰️ NodeODM job started in background — you can close this window and keep working!', 'info');
+        }
+        return response.job || response;
+      }
+
       if (response && response.success && response.result) {
         await this.onNodeOdmComplete(response.result);
         if (typeof showToast === 'function') {
-          showToast('🛰️ NodeODM job complete — GeoTIFF Orthomosaic & DSM/DTM ready!', 'success');
+          if (response.result.mode === 'live') {
+            showToast('🛰️ Live NodeODM job complete — GeoTIFF Orthomosaic & DSM/DTM ready!', 'success');
+          } else {
+            const reason = response.result.liveFallbackReason ? ` (${response.result.liveFallbackReason})` : '';
+            showToast(`⚠️ NodeODM unreachable — completed in Local Fallback mode${reason}`, 'warning');
+          }
         }
         return response.result;
       }
 
-      const errMsg = response?.error || 'NodeODM task submission failed';
+      if (response && response.result && response.result.canceled) {
+        this.onNodeOdmProgress({ progress: 0, status: 'canceled', stage: 'NodeODM task canceled.' });
+        return null;
+      }
+
+      const errMsg = response?.error || response?.result?.error || 'NodeODM task submission failed';
       this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${errMsg}` });
-      if (typeof showToast === 'function') showToast(errMsg, 'warning');
+      if (typeof showToast === 'function') showToast(`NodeODM error: ${errMsg}`, 'warning');
       return null;
     } catch (err) {
       this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${err.message}` });
@@ -8454,6 +11299,1855 @@ const FlightDiagnostics = {
       this.onNodeOdmProgress({ progress: 0, status: 'canceled', stage: 'NodeODM task canceled.' });
       if (typeof showToast === 'function') showToast('NodeODM task canceled.', 'info');
     } catch (_) {}
+  },
+
+  resetNodeOdmFlightState() {
+    if (typeof this.disposeNodeOdmGlbMesh === 'function') this.disposeNodeOdmGlbMesh();
+    if (typeof this.disposeNodeOdmPointCloud === 'function') this.disposeNodeOdmPointCloud();
+    this.lastNodeOdmResult = null;
+    this.activeNodeOdmTaskUuid = null;
+    if (typeof document === 'undefined') return;
+    const hideIds = [
+      'diag-nodeodm-outputs-row',
+      'diag-nodeodm-qa-strip',
+      'diag-link-webodm-task',
+      'diag-link-nodeodm-report',
+      'diag-link-nodeodm-glb',
+      'diag-link-nodeodm-pc',
+      'diag-btn-nodeodm-view-glb',
+      'diag-btn-nodeodm-restart'
+    ];
+    hideIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+    const qaStrip = document.getElementById('diag-nodeodm-qa-strip');
+    if (qaStrip) qaStrip.innerHTML = '';
+    const glbBtn = document.getElementById('diag-btn-nodeodm-view-glb');
+    if (glbBtn) glbBtn.innerHTML = '🧊 View 3D Mesh (.GLB)';
+    const pcBtn = document.getElementById('diag-btn-nodeodm-view-pc');
+    if (pcBtn) pcBtn.innerHTML = '☁️ View Point Cloud';
+  },
+
+  async rehydrateNodeOdmMissionState(options = {}) {
+    const apiBase = this._getNodeOdmApiBase();
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || null;
+    if (!missionUuid) return null;
+    try {
+      const data = (typeof Platform !== 'undefined' && typeof Platform.getNodeOdmTaskStatus === 'function')
+        ? await Platform.getNodeOdmTaskStatus(missionUuid, apiBase)
+        : await (await fetch(`${apiBase}/api/process/nodeodm/task?missionUuid=${encodeURIComponent(missionUuid)}`)).json();
+      if (data?.activeJob && ['queued', 'running', 'downloading'].includes(data.activeJob.status)) {
+        this.onNodeOdmProgress(data.activeJob);
+        return data.activeJob;
+      }
+      if (data?.found && data.manifest) {
+        this.lastNodeOdmResult = data.manifest;
+        this.activeNodeOdmTaskUuid = data.manifest.taskUuid || null;
+        const outRow = document.getElementById('diag-nodeodm-outputs-row');
+        const outSummary = document.getElementById('diag-nodeodm-outputs-summary');
+        const restartBtn = document.getElementById('diag-btn-nodeodm-restart');
+        const webodmLink = document.getElementById('diag-link-webodm-task');
+        if (outRow) outRow.classList.remove('hidden');
+        if (restartBtn) {
+          const canRestart = Boolean(data.manifest.mode === 'live' && data.manifest.taskUuid && !String(data.manifest.taskUuid).startsWith('sim-') && !data.manifest.nodeodmCleaned);
+          restartBtn.classList.toggle('hidden', !canRestart);
+        }
+        if (outSummary) {
+          outSummary.textContent = `✅ Deliverables Ready (${data.manifest.mode === 'live' ? 'Live NodeODM' : 'Local Fallback'})`;
+        }
+        if (webodmLink && data.manifest.webodm?.url) {
+          webodmLink.href = data.manifest.webodm.url;
+          webodmLink.classList.remove('hidden');
+        }
+        this.renderNodeOdmQaScorecard(data.manifest);
+        return data.manifest;
+      }
+    } catch (_) {}
+    return null;
+  },
+
+  async refreshNodeOdmConsoleLog() {
+    const pre = document.getElementById('diag-nodeodm-console-pre');
+    const apiBase = this._getNodeOdmApiBase();
+    const taskUuid = this.activeNodeOdmTaskUuid || this.lastNodeOdmResult?.taskUuid;
+    if (!taskUuid) {
+      if (pre) pre.textContent = 'No live NodeODM task UUID yet.';
+      return;
+    }
+    if (pre) pre.textContent = 'Loading NodeODM console output...';
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.getNodeOdmTaskOutput === 'function')
+        ? await Platform.getNodeOdmTaskOutput({ taskUuid, line: -50 }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/nodeodm/output?taskUuid=${encodeURIComponent(taskUuid)}&line=-50`)).json();
+      if (pre) {
+        pre.textContent = (res?.lines && res.lines.length > 0)
+          ? res.lines.join('\n')
+          : (res?.error || 'No console output returned.');
+        pre.scrollTop = pre.scrollHeight;
+      }
+    } catch (err) {
+      if (pre) pre.textContent = `Error fetching log: ${err.message}`;
+    }
+  },
+
+  downloadNodeOdmAllZip() {
+    const r = this.lastNodeOdmResult;
+    if (r?.assets?.allZip?.url) {
+      window.open(r.assets.allZip.url, '_blank');
+      return;
+    }
+    const taskUuid = r?.taskUuid || this.activeNodeOdmTaskUuid;
+    const nodeodmUrl = r?.nodeodmUrl || document.getElementById('diag-nodeodm-url-input')?.value?.trim() || 'http://127.0.0.1:3000';
+    if (taskUuid && !String(taskUuid).startsWith('sim-')) {
+      window.open(`${nodeodmUrl.replace(/\/+$/, '')}/task/${encodeURIComponent(taskUuid)}/download/all.zip`, '_blank');
+      return;
+    }
+    if (typeof showToast === 'function') showToast('No live NodeODM all.zip available for this mission.', 'warning');
+  },
+
+  async connectWebOdmDashboard() {
+    const apiBase = this._getNodeOdmApiBase();
+    const webodmUrl = document.getElementById('diag-webodm-url-input')?.value?.trim() || 'http://127.0.0.1:8000';
+    const username = document.getElementById('diag-webodm-user-input')?.value?.trim() || '';
+    const passEl = document.getElementById('diag-webodm-pass-input');
+    const password = passEl ? passEl.value : '';
+    const autoImportWebOdm = Boolean(document.getElementById('diag-webodm-auto-import')?.checked);
+    const badge = document.getElementById('diag-webodm-status-badge');
+
+    if (badge) { badge.textContent = '⏳ Connecting...'; badge.style.color = '#fbbf24'; }
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.authenticateWebOdm === 'function')
+        ? await Platform.authenticateWebOdm({ webodmUrl, username, password, autoImportWebOdm }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/webodm/auth`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ webodmUrl, username, password, autoImportWebOdm })
+          })).json();
+      if (passEl) passEl.value = '';
+      if (res && res.success) {
+        if (badge) { badge.textContent = `🟢 Connected (${username})`; badge.style.color = '#34d399'; }
+        this._populateWebOdmProjectSelect(res.projects || []);
+        if (typeof showToast === 'function') showToast('🌐 Connected to WebODM (:8000) — token saved securely on host.', 'success');
+      } else {
+        if (badge) { badge.textContent = '❌ Auth Failed'; badge.style.color = '#f87171'; }
+        if (typeof showToast === 'function') showToast(res?.error || 'WebODM authentication failed', 'warning');
+      }
+    } catch (err) {
+      if (badge) { badge.textContent = '❌ Unreachable'; badge.style.color = '#f87171'; }
+      if (typeof showToast === 'function') showToast(`WebODM connection error: ${err.message}`, 'warning');
+    }
+  },
+
+  async loadWebOdmProjects(options = {}) {
+    const apiBase = this._getNodeOdmApiBase();
+    const webodmUrl = document.getElementById('diag-webodm-url-input')?.value?.trim() || undefined;
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.listWebOdmProjects === 'function')
+        ? await Platform.listWebOdmProjects({ webodmUrl }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/webodm/projects${webodmUrl ? `?url=${encodeURIComponent(webodmUrl)}` : ''}`)).json();
+      if (res && res.success && Array.isArray(res.projects)) {
+        this._populateWebOdmProjectSelect(res.projects);
+      } else if (res && res.authRequired) {
+        const badge = document.getElementById('diag-webodm-status-badge');
+        if (badge) {
+          badge.textContent = '🔒 Session Expired — Sign In';
+          badge.style.color = '#fbbf24';
+        }
+      }
+    } catch (_) {}
+  },
+
+  _populateWebOdmProjectSelect(projects = []) {
+    const sel = document.getElementById('diag-webodm-project-select');
+    if (!sel) return;
+    const prev = sel.value || this._savedWebOdmProjectId || '__auto_flight__';
+    sel.innerHTML =
+      '<option value="__auto_flight__">Auto: Match Flight / Mission Name</option>' +
+      '<option value="__auto_shared__">Auto: Aalaapi Sky Missions (Shared)</option>';
+    projects.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = String(p.id);
+      opt.textContent = `${p.name} (#${p.id})`;
+      sel.appendChild(opt);
+    });
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) {
+      sel.value = prev;
+    } else {
+      sel.value = '__auto_flight__';
+    }
+  },
+
+  async sendNodeOdmResultToWebOdm() {
+    const apiBase = this._getNodeOdmApiBase();
+    const r = this.lastNodeOdmResult;
+    const missionUuid = r?.missionUuid
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid;
+    const taskUuid = r?.taskUuid || this.activeNodeOdmTaskUuid;
+    const projectId = document.getElementById('diag-webodm-project-select')?.value || undefined;
+    const presetSel = document.getElementById('diag-nodeodm-preset-select');
+    const flightName = this.getActiveFlightDisplayName();
+    const preset = r?.preset || (presetSel ? presetSel.value : undefined);
+    const taskName = r?.taskName || undefined;
+    const pruneLocalZipAfterWebOdm = Boolean(document.getElementById('diag-webodm-prune-zip')?.checked);
+    const btn = document.getElementById('diag-btn-webodm-import');
+    const orig = btn ? btn.innerHTML : '';
+
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Importing to :8000...'; }
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.importNodeOdmToWebOdm === 'function')
+        ? await Platform.importNodeOdmToWebOdm({ missionUuid, taskUuid, projectId, flightName, preset, taskName, pruneLocalZipAfterWebOdm }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/webodm/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ missionUuid, taskUuid, projectId, flightName, preset, taskName, pruneLocalZipAfterWebOdm })
+          })).json();
+      if (res && res.success && res.webodm) {
+        if (this.lastNodeOdmResult) this.lastNodeOdmResult.webodm = res.webodm;
+        const link = document.getElementById('diag-link-webodm-task');
+        if (link && res.webodm.url) {
+          link.href = res.webodm.url;
+          link.classList.remove('hidden');
+        }
+        if (typeof showToast === 'function') showToast('🌐 Imported into WebODM (:8000) dashboard!', 'success');
+      } else {
+        if (res?.authRequired) {
+          const syncRow = document.getElementById('diag-webodm-sync-row');
+          const badge = document.getElementById('diag-webodm-status-badge');
+          const userIn = document.getElementById('diag-webodm-user-input');
+          const passIn = document.getElementById('diag-webodm-pass-input');
+          if (syncRow) {
+            syncRow.classList.remove('hidden');
+            if (typeof syncRow.scrollIntoView === 'function') {
+              syncRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
+          if (badge) {
+            badge.textContent = '🔒 Sign In Required';
+            badge.style.color = '#fbbf24';
+          }
+          if (userIn && !userIn.value.trim()) {
+            userIn.focus();
+          } else if (passIn) {
+            passIn.focus();
+          }
+        }
+        if (typeof showToast === 'function') showToast(res?.error || 'WebODM import failed', 'warning');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`WebODM import error: ${err.message}`, 'warning');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig || '🌐 Send to WebODM (:8000)'; }
+    }
+  },
+
+  async restartNodeOdmJob() {
+    const apiBase = this._getNodeOdmApiBase();
+    const taskUuid = this.lastNodeOdmResult?.taskUuid || this.activeNodeOdmTaskUuid;
+    if (!taskUuid || String(taskUuid).startsWith('sim-')) {
+      if (typeof showToast === 'function') showToast('No existing live NodeODM task to reprocess. Use Submit Job first.', 'warning');
+      return null;
+    }
+
+    const urlInput = document.getElementById('diag-nodeodm-url-input');
+    const presetSel = document.getElementById('diag-nodeodm-preset-select');
+    const btn = document.getElementById('diag-btn-nodeodm-restart');
+    const orig = btn ? btn.innerHTML : '';
+    const missionUuid = this.lastNodeOdmResult?.missionUuid
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid;
+
+    const payload = {
+      missionUuid,
+      flightName: this.getActiveFlightDisplayName(),
+      taskUuid,
+      nodeodmUrl: urlInput ? urlInput.value.trim() : undefined,
+      preset: presetSel ? presetSel.value : 'ultra-1cm-ortho',
+      rollingShutter: document.getElementById('diag-nodeodm-rolling-shutter')?.checked !== false,
+      autoTuneMemory: !Boolean(document.getElementById('diag-nodeodm-no-resize')?.checked),
+      pruneLocalZipAfterWebOdm: Boolean(document.getElementById('diag-webodm-prune-zip')?.checked),
+      async: true,
+      autoImportWebOdm: Boolean(document.getElementById('diag-webodm-auto-import')?.checked),
+      autoCleanNodeOdm: Boolean(document.getElementById('diag-nodeodm-auto-clean')?.checked),
+      webodmProjectId: document.getElementById('diag-webodm-project-select')?.value || undefined
+    };
+
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Restarting...'; }
+    this.onNodeOdmProgress({ progress: 12, status: 'queued', taskUuid, stage: `Restarting NodeODM task ${taskUuid.slice(0, 8)} with ${payload.preset} (no re-upload)...` });
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.restartNodeOdmTask === 'function')
+        ? await Platform.restartNodeOdmTask(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/nodeodm/restart`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+      if (res && (res.accepted || res.success)) {
+        if (res.job) this.onNodeOdmProgress(res.job);
+        if (typeof showToast === 'function') showToast('🔄 Reprocessing existing NodeODM photos with new preset (no re-upload)!', 'info');
+        return res;
+      }
+      const errMsg = res?.error || 'NodeODM reprocess failed';
+      this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${errMsg}` });
+      if (typeof showToast === 'function') showToast(errMsg, 'warning');
+      return null;
+    } catch (err) {
+      this.onNodeOdmProgress({ progress: 0, status: 'failed', stage: `❌ ${err.message}` });
+      if (typeof showToast === 'function') showToast(`Reprocess error: ${err.message}`, 'warning');
+      return null;
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig || '🔄 Reprocess (No Re-Upload)'; }
+    }
+  },
+
+  renderNodeOdmQaScorecard(result) {
+    const qaStrip = document.getElementById('diag-nodeodm-qa-strip');
+    const reportLink = document.getElementById('diag-link-nodeodm-report');
+    const glbLink = document.getElementById('diag-link-nodeodm-glb');
+    const viewGlbBtn = document.getElementById('diag-btn-nodeodm-view-glb');
+    const pcLazLink = document.getElementById('diag-link-nodeodm-pc');
+    const viewPcBtn = document.getElementById('diag-btn-nodeodm-view-pc');
+
+    const reportUrl = result?.assets?.report?.url || null;
+    const glbUrl = result?.assets?.glb?.url || null;
+    const pcLazUrl = result?.assets?.pointCloudLaz?.url || null;
+    const hasPointCloudSource = Boolean(
+      result?.assets?.pointCloudPreview?.url || pcLazUrl || result?.assets?.allZip?.url
+    );
+    if (reportLink) {
+      if (reportUrl) {
+        reportLink.href = reportUrl;
+        reportLink.classList.remove('hidden');
+      } else {
+        reportLink.classList.add('hidden');
+      }
+    }
+    if (glbLink) {
+      if (glbUrl) {
+        glbLink.href = glbUrl;
+        glbLink.classList.remove('hidden');
+      } else {
+        glbLink.classList.add('hidden');
+      }
+    }
+    if (viewGlbBtn) {
+      viewGlbBtn.classList.toggle('hidden', !glbUrl);
+      if (glbUrl && !this.nodeOdmGlbGroup) {
+        viewGlbBtn.innerHTML = '🧊 View 3D Mesh (.GLB)';
+      }
+    }
+    if (pcLazLink) {
+      if (pcLazUrl) {
+        pcLazLink.href = pcLazUrl;
+        pcLazLink.classList.remove('hidden');
+      } else {
+        pcLazLink.classList.add('hidden');
+      }
+    }
+    if (viewPcBtn) {
+      viewPcBtn.classList.toggle('hidden', !hasPointCloudSource);
+      if (hasPointCloudSource && !this.nodeOdmPointCloudMesh) {
+        viewPcBtn.innerHTML = '☁️ View Point Cloud';
+      }
+    }
+
+    if (!qaStrip) return;
+    const qr = result?.qualityReport || null;
+    const obs = result?.obstacleHeightStats || null;
+    const lmt = result?.lowMemoryTuning || null;
+    const chips = [];
+
+    const makeChip = (label, color = '#cbd5e1', bg = 'rgba(15, 23, 42, 0.85)', border = 'rgba(148, 163, 184, 0.3)') =>
+      `<span style="padding: 1px 6px; border-radius: 4px; color: ${color}; background: ${bg}; border: 1px solid ${border}; white-space: nowrap;">${label}</span>`;
+
+    if (qr) {
+      if (qr.averageGsdCm != null) {
+        chips.push(makeChip(`📏 GSD: <strong>${qr.averageGsdCm} cm</strong>`, '#38bdf8', 'rgba(14, 165, 233, 0.12)', 'rgba(56, 189, 248, 0.35)'));
+      }
+      if (qr.areaSqm != null) {
+        chips.push(makeChip(`📐 Area: <strong>${Number(qr.areaSqm).toLocaleString()} m²</strong>`));
+      }
+      if (qr.pointCount != null) {
+        const ptsFmt = qr.pointCount >= 1e6 ? `${(qr.pointCount / 1e6).toFixed(2)}M` : `${Math.round(qr.pointCount / 1e3)}k`;
+        chips.push(makeChip(`☁️ Points: <strong>${ptsFmt}</strong>`));
+      }
+      if (qr.alignmentPct != null) {
+        const warnAlign = qr.alignmentPct < 90;
+        const shotTxt = (qr.reconstructedImages && qr.totalImages) ? ` (${qr.reconstructedImages}/${qr.totalImages})` : '';
+        chips.push(makeChip(
+          `${warnAlign ? '⚠️' : '✅'} Aligned: <strong>${qr.alignmentPct}%</strong>${shotTxt}`,
+          warnAlign ? '#fbbf24' : '#34d399',
+          warnAlign ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.12)',
+          warnAlign ? 'rgba(245, 158, 11, 0.45)' : 'rgba(16, 185, 129, 0.35)'
+        ));
+      }
+      if (qr.reprojectionErrorPx != null) {
+        const warnRms = qr.reprojectionErrorPx > 1.5;
+        chips.push(makeChip(
+          `${warnRms ? '⚠️' : '🎯'} RMS: <strong>${qr.reprojectionErrorPx} px</strong>`,
+          warnRms ? '#fbbf24' : '#a7f3d0',
+          warnRms ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.10)',
+          warnRms ? 'rgba(245, 158, 11, 0.45)' : 'rgba(16, 185, 129, 0.3)'
+        ));
+      }
+      if (qr.georeferencing) {
+        const isGcp = String(qr.georeferencing).toUpperCase() === 'GCP';
+        chips.push(makeChip(
+          `📍 Georef: <strong>${qr.georeferencing}</strong>`,
+          isGcp ? '#34d399' : '#93c5fd',
+          isGcp ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.12)',
+          isGcp ? 'rgba(16, 185, 129, 0.4)' : 'rgba(59, 130, 246, 0.35)'
+        ));
+      }
+    }
+
+    if (obs && typeof obs.maxObstacleHeightM === 'number') {
+      const p95Part = typeof obs.p95ObstacleHeightM === 'number' ? ` (p95 ${obs.p95ObstacleHeightM}m)` : '';
+      chips.push(makeChip(
+        `🌲 Max Obstacle (DSM−DTM): <strong>${obs.maxObstacleHeightM}m</strong>${p95Part}`,
+        '#fde68a',
+        'rgba(245, 158, 11, 0.12)',
+        'rgba(245, 158, 11, 0.35)'
+      ));
+    }
+
+    if (lmt && lmt.resizeToApplied) {
+      chips.push(makeChip(
+        `⚠️ Low-RAM resize-to=${lmt.resizeToApplied}px applied`,
+        '#fbbf24',
+        'rgba(245, 158, 11, 0.16)',
+        'rgba(245, 158, 11, 0.45)'
+      ));
+    }
+
+    if (chips.length > 0) {
+      qaStrip.innerHTML = chips.join('');
+      qaStrip.classList.remove('hidden');
+    } else {
+      qaStrip.innerHTML = '';
+      qaStrip.classList.add('hidden');
+    }
+  },
+
+  /**
+   * Zero-dependency Binary glTF 2.0 (.glb) parser producing Three.js BufferGeometry meshes
+   * with embedded PNG/JPEG baseColor textures, vertex normals, and node transforms.
+   */
+  parseGlbBinary(arrayBuffer) {
+    if (!arrayBuffer || arrayBuffer.byteLength < 20) {
+      throw new Error('Invalid GLB buffer (too short)');
+    }
+    const view = new DataView(arrayBuffer);
+    const magic = view.getUint32(0, true);
+    const version = view.getUint32(4, true);
+    if (magic !== 0x46546c67 || version !== 2) {
+      throw new Error('Unsupported or invalid glTF 2.0 binary (.glb) header');
+    }
+
+    let offset = 12;
+    let gltfJson = null;
+    let binChunk = null;
+    const totalLen = Math.min(arrayBuffer.byteLength, view.getUint32(8, true));
+
+    while (offset + 8 <= totalLen) {
+      const chunkLen = view.getUint32(offset, true);
+      const chunkType = view.getUint32(offset + 4, true);
+      const chunkStart = offset + 8;
+      if (chunkStart + chunkLen > arrayBuffer.byteLength) break;
+      if (chunkType === 0x4e4f534a) {
+        const jsonBytes = new Uint8Array(arrayBuffer, chunkStart, chunkLen);
+        const jsonStr = new TextDecoder('utf-8').decode(jsonBytes);
+        gltfJson = JSON.parse(jsonStr);
+      } else if (chunkType === 0x004e4942) {
+        binChunk = new Uint8Array(arrayBuffer, chunkStart, chunkLen);
+      }
+      offset = chunkStart + chunkLen;
+    }
+
+    if (!gltfJson || !Array.isArray(gltfJson.meshes)) {
+      throw new Error('GLB contains no valid glTF JSON mesh definitions');
+    }
+
+    const TYPE_COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+    const COMP_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+
+    const readAccessor = (accIndex, forceFloat32 = true) => {
+      const acc = gltfJson.accessors?.[accIndex];
+      if (!acc || acc.bufferView === undefined || !binChunk) return null;
+      const bv = gltfJson.bufferViews?.[acc.bufferView];
+      if (!bv) return null;
+      const numComp = TYPE_COMPONENTS[acc.type] || 1;
+      const compSize = COMP_BYTES[acc.componentType] || 4;
+      const stride = bv.byteStride || (numComp * compSize);
+      const baseOff = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      const count = acc.count || 0;
+      const dv = new DataView(binChunk.buffer, binChunk.byteOffset, binChunk.byteLength);
+
+      if (!forceFloat32 && (acc.componentType === 5123 || acc.componentType === 5125 || acc.componentType === 5121)) {
+        const out = acc.componentType === 5125 ? new Uint32Array(count * numComp) : new Uint16Array(count * numComp);
+        for (let i = 0; i < count; i++) {
+          const rowOff = baseOff + i * stride;
+          for (let c = 0; c < numComp; c++) {
+            const p = rowOff + c * compSize;
+            out[i * numComp + c] = acc.componentType === 5125
+              ? dv.getUint32(p, true)
+              : (acc.componentType === 5123 ? dv.getUint16(p, true) : dv.getUint8(p));
+          }
+        }
+        return { array: out, itemSize: numComp, count };
+      }
+
+      const out = new Float32Array(count * numComp);
+      const normDiv = acc.normalized
+        ? (acc.componentType === 5121 ? 255.0 : (acc.componentType === 5123 ? 65535.0 : (acc.componentType === 5120 ? 127.0 : (acc.componentType === 5122 ? 32767.0 : 1.0))))
+        : 1.0;
+
+      for (let i = 0; i < count; i++) {
+        const rowOff = baseOff + i * stride;
+        for (let c = 0; c < numComp; c++) {
+          const p = rowOff + c * compSize;
+          let v = 0;
+          if (acc.componentType === 5126) v = dv.getFloat32(p, true);
+          else if (acc.componentType === 5123) v = dv.getUint16(p, true);
+          else if (acc.componentType === 5125) v = dv.getUint32(p, true);
+          else if (acc.componentType === 5121) v = dv.getUint8(p);
+          else if (acc.componentType === 5122) v = dv.getInt16(p, true);
+          else if (acc.componentType === 5120) v = dv.getInt8(p);
+          out[i * numComp + c] = normDiv !== 1.0 ? v / normDiv : v;
+        }
+      }
+      return { array: out, itemSize: numComp, count };
+    };
+
+    const canBuildThree = typeof THREE !== 'undefined'
+      && typeof THREE.Group === 'function'
+      && typeof THREE.BufferGeometry === 'function'
+      && typeof THREE.BufferAttribute === 'function'
+      && typeof THREE.Mesh === 'function'
+      && typeof THREE.MeshStandardMaterial === 'function';
+
+    const textureUrls = [];
+    const textureCache = new Map();
+    const getTexture = (texIdx) => {
+      if (!canBuildThree || typeof THREE.Texture !== 'function' || texIdx === undefined || texIdx === null) return null;
+      if (textureCache.has(texIdx)) return textureCache.get(texIdx);
+      const texDef = gltfJson.textures?.[texIdx];
+      const imgDef = texDef !== undefined ? gltfJson.images?.[texDef.source] : null;
+      if (!imgDef || imgDef.bufferView === undefined || !binChunk) return null;
+      const bv = gltfJson.bufferViews?.[imgDef.bufferView];
+      if (!bv || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof Image === 'undefined') return null;
+      const slice = binChunk.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength);
+      const blob = new Blob([slice], { type: imgDef.mimeType || 'image/png' });
+      const objUrl = URL.createObjectURL(blob);
+      textureUrls.push(objUrl);
+      const tex = new THREE.Texture();
+      tex.flipY = false;
+      tex.generateMipmaps = false;
+      if (THREE.LinearFilter !== undefined) {
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxTex = Math.min(4096, this.threeRenderer?.capabilities?.maxTextureSize || 4096);
+        const nw = img.naturalWidth || img.width || 0;
+        const nh = img.naturalHeight || img.height || 0;
+        if ((nw > maxTex || nh > maxTex) && typeof document !== 'undefined') {
+          try {
+            const scale = Math.min(maxTex / nw, maxTex / nh);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(nw * scale));
+            canvas.height = Math.max(1, Math.round(nh * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            tex.image = canvas;
+          } catch (_) {
+            tex.image = img;
+          }
+        } else {
+          tex.image = img;
+        }
+        tex.needsUpdate = true;
+        this._threeDirty = true;
+        if (this.threeRenderer && this.threeScene && this.threeCamera) {
+          this.threeRenderer.render(this.threeScene, this.threeCamera);
+        }
+      };
+      img.src = objUrl;
+      textureCache.set(texIdx, tex);
+      return tex;
+    };
+
+    const group = canBuildThree ? new THREE.Group() : null;
+    let meshCount = 0;
+    let vertexCount = 0;
+    let triangleCount = 0;
+
+    const buildMeshObject = (meshIdx) => {
+      const meshDef = gltfJson.meshes[meshIdx];
+      if (!meshDef || !Array.isArray(meshDef.primitives)) return null;
+      const meshHolder = canBuildThree ? new THREE.Group() : null;
+
+      for (const prim of meshDef.primitives) {
+        const pos = readAccessor(prim.attributes?.POSITION, true);
+        if (!pos) continue;
+        vertexCount += pos.count;
+        const norm = prim.attributes?.NORMAL !== undefined ? readAccessor(prim.attributes.NORMAL, true) : null;
+        const uv = prim.attributes?.TEXCOORD_0 !== undefined ? readAccessor(prim.attributes.TEXCOORD_0, true) : null;
+        const col = prim.attributes?.COLOR_0 !== undefined ? readAccessor(prim.attributes.COLOR_0, true) : null;
+        const idx = prim.indices !== undefined ? readAccessor(prim.indices, false) : null;
+        triangleCount += idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+        meshCount += 1;
+
+        if (canBuildThree) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos.array, 3));
+          if (norm) geo.setAttribute('normal', new THREE.BufferAttribute(norm.array, 3));
+          if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv.array, 2));
+          if (col) geo.setAttribute('color', new THREE.BufferAttribute(col.array, col.itemSize));
+          if (idx) geo.setIndex(new THREE.BufferAttribute(idx.array, 1));
+          if (!norm) geo.computeVertexNormals();
+
+          const matDef = prim.material !== undefined ? gltfJson.materials?.[prim.material] : null;
+          const pbr = matDef?.pbrMetallicRoughness || {};
+          const matOpts = {
+            side: THREE.DoubleSide,
+            roughness: typeof pbr.roughnessFactor === 'number' ? pbr.roughnessFactor : 0.85,
+            metalness: typeof pbr.metallicFactor === 'number' ? pbr.metallicFactor : 0.05,
+            vertexColors: Boolean(col)
+          };
+          if (Array.isArray(pbr.baseColorFactor) && pbr.baseColorFactor.length >= 3 && typeof THREE.Color === 'function') {
+            matOpts.color = new THREE.Color(pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2]);
+          }
+          if (pbr.baseColorTexture && pbr.baseColorTexture.index !== undefined) {
+            const mapTex = getTexture(pbr.baseColorTexture.index);
+            if (mapTex) matOpts.map = mapTex;
+          }
+          // Photogrammetry textures already have real sunlight baked in; render textured meshes
+          // unlit (MeshBasicMaterial) so they stay bright and true-to-photo in the dark-mode 3D scene.
+          const mat = (matOpts.map && typeof THREE.MeshBasicMaterial === 'function')
+            ? new THREE.MeshBasicMaterial({
+                map: matOpts.map,
+                side: THREE.DoubleSide,
+                vertexColors: Boolean(col)
+              })
+            : new THREE.MeshStandardMaterial(matOpts);
+          meshHolder.add(new THREE.Mesh(geo, mat));
+        }
+      }
+      return meshHolder;
+    };
+
+    if (Array.isArray(gltfJson.nodes) && gltfJson.nodes.length > 0) {
+      const buildNode = (nodeIdx) => {
+        const node = gltfJson.nodes[nodeIdx];
+        if (!node) return null;
+        const obj = canBuildThree ? new THREE.Group() : null;
+        if (obj) {
+          if (Array.isArray(node.matrix) && node.matrix.length === 16 && typeof THREE.Matrix4 === 'function') {
+            const m = new THREE.Matrix4();
+            m.fromArray(node.matrix);
+            obj.applyMatrix4(m);
+          } else {
+            if (Array.isArray(node.translation)) obj.position.fromArray(node.translation);
+            if (Array.isArray(node.rotation)) obj.quaternion.fromArray(node.rotation);
+            if (Array.isArray(node.scale)) obj.scale.fromArray(node.scale);
+          }
+        }
+        if (node.mesh !== undefined) {
+          const mObj = buildMeshObject(node.mesh);
+          if (obj && mObj) obj.add(mObj);
+        }
+        if (Array.isArray(node.children)) {
+          node.children.forEach(cIdx => {
+            const cObj = buildNode(cIdx);
+            if (obj && cObj) obj.add(cObj);
+          });
+        }
+        return obj;
+      };
+      const sceneDef = gltfJson.scenes?.[gltfJson.scene || 0];
+      const rootNodes = Array.isArray(sceneDef?.nodes) ? sceneDef.nodes : gltfJson.nodes.map((_, i) => i);
+      rootNodes.forEach(nIdx => {
+        const nObj = buildNode(nIdx);
+        if (group && nObj) group.add(nObj);
+      });
+    } else {
+      gltfJson.meshes.forEach((_, idx) => {
+        const mObj = buildMeshObject(idx);
+        if (group && mObj) group.add(mObj);
+      });
+    }
+
+    return { group, meshCount, vertexCount, triangleCount, textureUrls };
+  },
+
+  disposeNodeOdmGlbMesh() {
+    if (this.nodeOdmGlbGroup && this.threeScene) {
+      this.threeScene.remove(this.nodeOdmGlbGroup);
+      this.nodeOdmGlbGroup.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach(m => {
+            if (m.map) m.map.dispose();
+            m.dispose();
+          });
+        }
+      });
+    }
+    if (Array.isArray(this._nodeOdmGlbTextureUrls)) {
+      this._nodeOdmGlbTextureUrls.forEach(u => {
+        try { if (typeof URL !== 'undefined') URL.revokeObjectURL(u); } catch (_) {}
+      });
+    }
+    this._nodeOdmGlbTextureUrls = [];
+    this.nodeOdmGlbGroup = null;
+    this._nodeOdmGlbBaseY = null;
+    const glbCtrlBox = document.getElementById('diag-odm-glb-controls');
+    if (glbCtrlBox) glbCtrlBox.classList.add('hidden');
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  async loadNodeOdmGlbInto3dViewer(resultOrUrl = null, options = {}) {
+    const apiBase = this._getNodeOdmApiBase();
+    const r = (resultOrUrl && typeof resultOrUrl === 'object' && !(resultOrUrl instanceof ArrayBuffer))
+      ? resultOrUrl
+      : this.lastNodeOdmResult;
+    let glbUrl = typeof resultOrUrl === 'string'
+      ? resultOrUrl
+      : (r?.assets?.glbWebGl?.url || r?.assets?.glb?.url);
+
+    if (!(resultOrUrl instanceof ArrayBuffer) && !glbUrl) {
+      if (typeof showToast === 'function') showToast('No NodeODM .glb 3D model available for this mission. Run a 3D / Ultra / Native preset first.', 'warning');
+      return null;
+    }
+
+    const btn = document.getElementById('diag-btn-nodeodm-view-glb');
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Optimizing .GLB...'; }
+
+    try {
+      // If only the raw full-res .glb exists (which may contain >4096px textures like 24576x24576),
+      // ask the Companion Bridge to generate a cached WebGL-safe textured_model_webgl.glb first.
+      if (!(resultOrUrl instanceof ArrayBuffer) && typeof resultOrUrl !== 'string' && !r?.assets?.glbWebGl?.url && r?.assets?.glb?.url) {
+        const missionUuid = r?.missionUuid
+          || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+          || this.activeInspectionManifest?.missionUuid;
+        if (missionUuid) {
+          try {
+            const prepRes = await (await fetch(`${apiBase}/api/process/nodeodm/glb/prepare`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ missionUuid, maxTexDim: 4096 })
+            })).json();
+            if (prepRes && prepRes.success && prepRes.glbWebGl?.url) {
+              glbUrl = prepRes.glbWebGl.url;
+              if (this.lastNodeOdmResult) {
+                this.lastNodeOdmResult.assets = this.lastNodeOdmResult.assets || {};
+                this.lastNodeOdmResult.assets.glbWebGl = prepRes.glbWebGl;
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (btn) btn.innerHTML = '⏳ Loading .GLB...';
+      const arrayBuffer = (resultOrUrl instanceof ArrayBuffer)
+        ? resultOrUrl
+        : await (await fetch(glbUrl)).arrayBuffer();
+
+      this.disposeNodeOdmGlbMesh();
+      const parsed = this.parseGlbBinary(arrayBuffer);
+      this._nodeOdmGlbTextureUrls = parsed.textureUrls || [];
+
+      if (parsed.group && typeof THREE !== 'undefined' && this.threeScene) {
+        // OpenDroneMap exports odm_textured_model_geo.glb in geospatial Z-up (+X=East, +Y=North, +Z=Up).
+        // Detect Z-up outdoor terrain/structure geometry and rotate -90 deg around X into Three.js Y-up
+        // (+X=East, +Y=Up, -Z=North) so it lies flat on the ground plane aligned with flight waypoints.
+        const rawBox = new THREE.Box3().setFromObject(parsed.group);
+        if (!rawBox.isEmpty()) {
+          const rawSize = rawBox.getSize(new THREE.Vector3());
+          const looksZUp = rawSize.z > 0 && rawSize.z < rawSize.y * 0.75 && rawSize.z < rawSize.x * 0.75;
+          if (looksZUp || options.forceZUp === true) {
+            parsed.group.rotation.x = -Math.PI / 2;
+            parsed.group.updateMatrixWorld(true);
+            parsed.rotatedZUpToYUp = true;
+          }
+        }
+        const box = new THREE.Box3().setFromObject(parsed.group);
+        if (!box.isEmpty()) {
+          const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3());
+          const maxSpan = Math.max(size.x, size.y, size.z, 1e-3);
+          const targetSpan = Math.min(Math.max((this.planeSize || 120) * 0.65, 40), 220);
+          const scale = (maxSpan > 1000 || maxSpan < 1) ? (targetSpan / maxSpan) : 1.0;
+
+          // Compute 5th-percentile world Y across mesh vertices so a single low perimeter outlier
+          // doesn't float the entire yard several meters above the ground plane.
+          const sampledYs = [];
+          const tmpV = new THREE.Vector3();
+          parsed.group.traverse((child) => {
+            const posAttr = child.geometry?.attributes?.position;
+            if (!posAttr) return;
+            const step = Math.max(1, Math.floor(posAttr.count / 4000));
+            for (let i = 0; i < posAttr.count; i += step) {
+              tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(child.matrixWorld);
+              if (Number.isFinite(tmpV.y)) sampledYs.push(tmpV.y);
+            }
+          });
+          let groundY = box.min.y;
+          if (sampledYs.length >= 20) {
+            sampledYs.sort((a, b) => a - b);
+            groundY = sampledYs[Math.floor(sampledYs.length * 0.05)];
+          }
+
+          parsed.group.scale.setScalar(scale);
+          // Center over the flight origin (0, 0, 0) with the 5th-percentile ground flush at y = -0.15
+          const baseY = -groundY * scale - 0.15;
+          this._nodeOdmGlbBaseY = baseY;
+          const userOffset = parseFloat(document.getElementById('diag-odm-glb-y-offset')?.value) || 0;
+          parsed.group.position.set(
+            -center.x * scale,
+            baseY + userOffset,
+            -center.z * scale
+          );
+        }
+        this.nodeOdmGlbGroup = parsed.group;
+        this.threeScene.add(this.nodeOdmGlbGroup);
+        this._threeDirty = true;
+        if (this.threeRenderer && this.threeScene && this.threeCamera) {
+          this.threeRenderer.render(this.threeScene, this.threeCamera);
+        }
+      }
+
+      const glbCtrlBox = document.getElementById('diag-odm-glb-controls');
+      const glbVisChk = document.getElementById('diag-odm-glb-visible');
+      if (glbCtrlBox) glbCtrlBox.classList.remove('hidden');
+      if (glbVisChk) glbVisChk.checked = true;
+
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '🧊 Hide 3D Mesh (.GLB)';
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`🧊 Loaded ODM 3D Mesh (${parsed.triangleCount.toLocaleString()} tris) into Three.js 3D Viewer!`, 'success');
+      }
+      return parsed;
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '🧊 View 3D Mesh (.GLB)';
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`Failed to load ODM .GLB 3D mesh: ${err.message}`, 'warning');
+      }
+      return null;
+    }
+  },
+
+  async toggleNodeOdmGlbIn3dViewer() {
+    if (this.nodeOdmGlbGroup) {
+      this.disposeNodeOdmGlbMesh();
+      const btn = document.getElementById('diag-btn-nodeodm-view-glb');
+      if (btn) btn.innerHTML = '🧊 View 3D Mesh (.GLB)';
+      if (typeof showToast === 'function') showToast('Hidden ODM .GLB 3D mesh from viewport.', 'info');
+      return false;
+    }
+    const loaded = await this.loadNodeOdmGlbInto3dViewer();
+    return Boolean(loaded);
+  },
+
+  disposeNodeOdmPointCloud() {
+    if (this.nodeOdmPointCloudMesh && this.threeScene) {
+      this.threeScene.remove(this.nodeOdmPointCloudMesh);
+      if (this.nodeOdmPointCloudMesh.geometry) this.nodeOdmPointCloudMesh.geometry.dispose();
+      if (this.nodeOdmPointCloudMesh.material) {
+        if (this.nodeOdmPointCloudMesh.material.map) this.nodeOdmPointCloudMesh.material.map.dispose();
+        this.nodeOdmPointCloudMesh.material.dispose();
+      }
+    }
+    this.nodeOdmPointCloudMesh = null;
+    this._nodeOdmPointCloudData = null;
+    const ctrlBox = document.getElementById('diag-odm-pc-controls');
+    if (ctrlBox) ctrlBox.classList.add('hidden');
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  _buildNodeOdmPointCloudColors(mode = 'rgb') {
+    const data = this._nodeOdmPointCloudData;
+    if (!data || !data.positions) return null;
+    const n = data.count;
+    if (mode === 'rgb' || !mode) {
+      return new Float32Array(data.rgbColors);
+    }
+    const out = new Float32Array(n * 3);
+    if (mode === 'classification' && data.classifications) {
+      // ASPRS LAS Standard Classification Palette
+      const palette = {
+        0: [0.58, 0.64, 0.72], // Never classified (slate)
+        1: [0.58, 0.64, 0.72], // Unclassified (slate)
+        2: [0.68, 0.50, 0.32], // Ground (earthy brown)
+        3: [0.45, 0.78, 0.35], // Low vegetation (light green)
+        4: [0.22, 0.68, 0.28], // Medium vegetation (green)
+        5: [0.10, 0.52, 0.22], // High vegetation (deep green)
+        6: [0.95, 0.62, 0.18], // Building (amber/terracotta)
+        7: [0.92, 0.25, 0.25], // Low point / noise (red)
+        9: [0.22, 0.58, 0.95]  // Water (blue)
+      };
+      const cls = data.classifications;
+      for (let i = 0; i < n; i++) {
+        const c = palette[cls[i]] || palette[1];
+        const o3 = i * 3;
+        out[o3] = c[0];
+        out[o3 + 1] = c[1];
+        out[o3 + 2] = c[2];
+      }
+      return out;
+    }
+    // Elevation heatmap (blue -> cyan -> green -> yellow -> red)
+    const pos = data.positions;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const y = pos[i * 3 + 1];
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const span = Math.max(0.5, maxY - minY);
+    for (let i = 0; i < n; i++) {
+      const t = Math.max(0, Math.min(1, (pos[i * 3 + 1] - minY) / span));
+      let r = 0, g = 0, b = 0;
+      if (t < 0.25) {
+        const u = t / 0.25;
+        r = 0.1; g = 0.25 + 0.65 * u; b = 0.95;
+      } else if (t < 0.5) {
+        const u = (t - 0.25) / 0.25;
+        r = 0.1; g = 0.9; b = 0.95 * (1 - u);
+      } else if (t < 0.75) {
+        const u = (t - 0.5) / 0.25;
+        r = 0.1 + 0.88 * u; g = 0.9; b = 0.08;
+      } else {
+        const u = (t - 0.75) / 0.25;
+        r = 0.98; g = 0.9 * (1 - 0.75 * u); b = 0.08;
+      }
+      const o3 = i * 3;
+      out[o3] = r;
+      out[o3 + 1] = g;
+      out[o3 + 2] = b;
+    }
+    return out;
+  },
+
+  updateNodeOdmPointCloudStyle(opts = {}) {
+    if (!this.nodeOdmPointCloudMesh) return;
+    const mat = this.nodeOdmPointCloudMesh.material;
+    if (typeof opts.size === 'number' && Number.isFinite(opts.size) && mat) {
+      mat.size = Math.max(0.04, Math.min(2.0, opts.size));
+      mat.needsUpdate = true;
+    }
+    if (typeof opts.opacity === 'number' && Number.isFinite(opts.opacity) && mat) {
+      mat.opacity = Math.max(0.1, Math.min(1.0, opts.opacity));
+      mat.transparent = mat.opacity < 0.99;
+      mat.needsUpdate = true;
+    }
+    if (opts.colorMode && this._nodeOdmPointCloudData) {
+      const nextColors = this._buildNodeOdmPointCloudColors(opts.colorMode);
+      if (nextColors && this.nodeOdmPointCloudMesh.geometry) {
+        this.nodeOdmPointCloudMesh.geometry.setAttribute('color', new THREE.BufferAttribute(nextColors, 3));
+        this.nodeOdmPointCloudMesh.geometry.attributes.color.needsUpdate = true;
+      }
+    }
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  async loadNodeOdmPointCloudInto3dViewer(resultOrBuffer = null, options = {}) {
+    const apiBase = this._getNodeOdmApiBase();
+    const r = (resultOrBuffer && typeof resultOrBuffer === 'object' && !(resultOrBuffer instanceof ArrayBuffer))
+      ? resultOrBuffer
+      : this.lastNodeOdmResult;
+    const btn = document.getElementById('diag-btn-nodeodm-view-pc');
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Preparing Point Cloud...'; }
+
+    try {
+      let arrayBuffer = null;
+      if (resultOrBuffer instanceof ArrayBuffer) {
+        arrayBuffer = resultOrBuffer;
+      } else {
+        let previewUrl = r?.assets?.pointCloudPreview?.url || null;
+        if (!previewUrl) {
+          const missionUuid = r?.missionUuid
+            || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+            || this.activeInspectionManifest?.missionUuid;
+          if (!missionUuid) throw new Error('No active NodeODM mission selected.');
+          const prepRes = await (await fetch(`${apiBase}/api/process/nodeodm/pointcloud/prepare`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ missionUuid, maxPoints: options.maxPoints || 500000 })
+          })).json();
+          if (!prepRes || !prepRes.success || !prepRes.pointCloudPreview?.url) {
+            throw new Error(prepRes?.error || 'Failed to prepare ODM point cloud preview');
+          }
+          previewUrl = prepRes.pointCloudPreview.url;
+          if (this.lastNodeOdmResult) {
+            this.lastNodeOdmResult.assets = this.lastNodeOdmResult.assets || {};
+            this.lastNodeOdmResult.assets.pointCloudPreview = prepRes.pointCloudPreview;
+            if (prepRes.pointCloudLaz) this.lastNodeOdmResult.assets.pointCloudLaz = prepRes.pointCloudLaz;
+          }
+          const pcLazLink = document.getElementById('diag-link-nodeodm-pc');
+          if (pcLazLink && prepRes.pointCloudLaz?.url) {
+            pcLazLink.href = prepRes.pointCloudLaz.url;
+            pcLazLink.classList.remove('hidden');
+          }
+        }
+        if (btn) btn.innerHTML = '⏳ Loading Point Cloud...';
+        arrayBuffer = await (await fetch(previewUrl)).arrayBuffer();
+      }
+
+      this.disposeNodeOdmPointCloud();
+      const parsed = this.parseBinaryPly(arrayBuffer);
+      this._nodeOdmPointCloudData = {
+        positions: parsed.positions,
+        rgbColors: new Float32Array(parsed.colors),
+        classifications: parsed.classifications || null,
+        count: parsed.count
+      };
+
+      const canBuildThree = typeof THREE !== 'undefined'
+        && typeof THREE.BufferGeometry === 'function'
+        && typeof THREE.BufferAttribute === 'function'
+        && typeof THREE.Points === 'function'
+        && typeof THREE.PointsMaterial === 'function';
+
+      if (canBuildThree && this.threeScene) {
+        const colorMode = document.getElementById('diag-odm-pc-color-mode')?.value || 'rgb';
+        const ptSize = parseFloat(document.getElementById('diag-odm-pc-size')?.value) || 0.25;
+        const ptOpacity = parseFloat(document.getElementById('diag-odm-pc-opacity')?.value) || 1.0;
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(parsed.positions, 3));
+        const initColors = this._buildNodeOdmPointCloudColors(colorMode) || parsed.colors;
+        geom.setAttribute('color', new THREE.BufferAttribute(initColors, 3));
+        geom.computeBoundingBox();
+
+        const mat = new THREE.PointsMaterial({
+          size: ptSize,
+          vertexColors: true,
+          sizeAttenuation: true,
+          transparent: ptOpacity < 0.99,
+          opacity: ptOpacity
+        });
+
+        const cloud = new THREE.Points(geom, mat);
+        cloud.name = 'nodeOdmPointCloud';
+        this.nodeOdmPointCloudMesh = cloud;
+        this.threeScene.add(cloud);
+        this._threeDirty = true;
+        if (this.threeRenderer && this.threeScene && this.threeCamera) {
+          this.threeRenderer.render(this.threeScene, this.threeCamera);
+        }
+      }
+
+      const ctrlBox = document.getElementById('diag-odm-pc-controls');
+      const countEl = document.getElementById('diag-odm-pc-count');
+      const visChk = document.getElementById('diag-odm-pc-visible');
+      if (ctrlBox) ctrlBox.classList.remove('hidden');
+      if (countEl) countEl.textContent = `${parsed.count.toLocaleString()} pts`;
+      if (visChk) visChk.checked = true;
+
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '☁️ Hide Point Cloud';
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`☁️ Loaded ODM Point Cloud (${parsed.count.toLocaleString()} pts) into Three.js 3D Viewer!`, 'success');
+      }
+      return parsed;
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '☁️ View Point Cloud';
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`Failed to load ODM Point Cloud: ${err.message}`, 'warning');
+      }
+      return null;
+    }
+  },
+
+  async toggleNodeOdmPointCloudIn3dViewer() {
+    if (this.nodeOdmPointCloudMesh) {
+      this.disposeNodeOdmPointCloud();
+      const btn = document.getElementById('diag-btn-nodeodm-view-pc');
+      if (btn) btn.innerHTML = '☁️ View Point Cloud';
+      if (typeof showToast === 'function') showToast('Hidden ODM Point Cloud from viewport.', 'info');
+      return false;
+    }
+    const loaded = await this.loadNodeOdmPointCloudInto3dViewer();
+    return Boolean(loaded);
+  },
+
+  async removeNodeOdmTaskFromServer() {
+    const apiBase = this._getNodeOdmApiBase();
+    const taskUuid = this.lastNodeOdmResult?.taskUuid || this.activeNodeOdmTaskUuid;
+    if (!taskUuid || String(taskUuid).startsWith('sim-')) {
+      if (typeof showToast === 'function') showToast('No live NodeODM task to remove.', 'info');
+      return null;
+    }
+    const btn = document.getElementById('diag-btn-nodeodm-remove');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Removing...'; }
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.removeNodeOdmTask === 'function')
+        ? await Platform.removeNodeOdmTask({ taskUuid }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/nodeodm/remove`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ taskUuid })
+          })).json();
+      if (res && res.success) {
+        if (this.lastNodeOdmResult) this.lastNodeOdmResult.nodeodmCleaned = true;
+        const restartBtn = document.getElementById('diag-btn-nodeodm-restart');
+        if (restartBtn) restartBtn.classList.add('hidden');
+        if (typeof showToast === 'function') showToast('🗑️ Removed task from NodeODM (:3000) — local Aalaapi Sky files preserved!', 'success');
+      } else {
+        if (typeof showToast === 'function') showToast(res?.error || 'Failed to remove task from NodeODM', 'warning');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Remove error: ${err.message}`, 'warning');
+      return null;
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig || '🗑️ Free NodeODM Space'; }
+    }
+  },
+
+  // ─── Local 3DGS Splat Service Integration (Issue #361 Phase 1 & Phase 2) ────
+  splat3dOverlayMesh: null,
+  splat3dBaseSize: 0.22,
+  splat3dAutoScale: 1.0,
+  splat3dBaseOffset: null,
+  lastSplatResult: null,
+  activeSplatTaskId: null,
+  _splatLogLines: [],
+
+  _getSplatApiBase() {
+    if (typeof this._getNodeOdmApiBase === 'function') return this._getNodeOdmApiBase();
+    if (typeof COMPANION_API_BASE === 'string' && COMPANION_API_BASE) return COMPANION_API_BASE;
+    return 'http://127.0.0.1:8765';
+  },
+
+  toggleSplatPanel(forceState) {
+    const panel = document.getElementById('diag-splat-panel');
+    if (!panel) return;
+    const isHidden = panel.classList.contains('hidden');
+    const shouldShow = typeof forceState === 'boolean' ? forceState : isHidden;
+    panel.classList.toggle('hidden', !shouldShow);
+    if (shouldShow) {
+      this.probeSplatServer({ silent: true }).catch(() => {});
+      this.restoreSplatMissionState().catch(() => {});
+    }
+  },
+
+  toggleSplatHelper() {
+    const drawer = document.getElementById('diag-splat-helper-drawer');
+    if (drawer) drawer.classList.toggle('hidden');
+  },
+
+  toggleSplatLogDrawer(forceState) {
+    const drawer = document.getElementById('diag-splat-log-drawer');
+    if (!drawer) return;
+    const shouldShow = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !shouldShow);
+  },
+
+  async probeSplatServer(options = {}) {
+    const apiInput = document.getElementById('diag-splat-api-url-input');
+    const viewerInput = document.getElementById('diag-splat-viewer-url-input');
+    const statusBadge = document.getElementById('diag-splat-status-badge');
+    const keyBadge = document.getElementById('diag-splat-key-badge');
+    const targetUrl = (apiInput && apiInput.value.trim()) ? apiInput.value.trim() : undefined;
+    const apiBase = this._getSplatApiBase();
+
+    if (statusBadge) {
+      statusBadge.textContent = '⏳ Probing...';
+      statusBadge.style.color = '#fbbf24';
+    }
+
+    try {
+      let data;
+      if (typeof Platform !== 'undefined' && typeof Platform.probeSplatServer === 'function') {
+        data = await Platform.probeSplatServer({ splatApiUrl: targetUrl }, apiBase);
+      } else {
+        const q = targetUrl ? `?url=${encodeURIComponent(targetUrl)}` : '';
+        const res = await fetch(`${apiBase}/api/process/splat/info${q}`);
+        data = await res.json();
+      }
+
+      if (data && data.config) {
+        if (apiInput && !targetUrl && data.config.splatApiUrl) apiInput.value = data.config.splatApiUrl;
+        if (viewerInput && data.config.splatViewerUrl) viewerInput.value = data.config.splatViewerUrl;
+        const presetSel = document.getElementById('diag-splat-preset-select');
+        const vramSel = document.getElementById('diag-splat-vram-select');
+        const trainerSel = document.getElementById('diag-splat-trainer-select');
+        const exqChk = document.getElementById('diag-splat-exclude-quarantined');
+        const dlChk = document.getElementById('diag-splat-auto-download');
+        if (presetSel && data.config.preset) presetSel.value = data.config.preset;
+        if (vramSel && data.config.vramProfile) vramSel.value = data.config.vramProfile;
+        if (trainerSel && data.config.trainerBackend) trainerSel.value = data.config.trainerBackend;
+        if (exqChk && data.config.excludeQuarantined !== undefined) exqChk.checked = Boolean(data.config.excludeQuarantined);
+        if (dlChk && data.config.autoDownloadAssets !== undefined) dlChk.checked = Boolean(data.config.autoDownloadAssets);
+        if (keyBadge) {
+          keyBadge.style.display = data.config.hasApiKey ? 'inline-flex' : 'none';
+        }
+      }
+
+      const srv = data?.server || {};
+      if (statusBadge) {
+        if (srv.online && srv.authenticated) {
+          statusBadge.textContent = `🟢 Online (${srv.projectCount ?? 0} projects)`;
+          statusBadge.style.color = '#34d399';
+          statusBadge.style.borderColor = 'rgba(16, 185, 129, 0.45)';
+        } else if (srv.online && !srv.authenticated) {
+          statusBadge.textContent = '🟠 Online (Auth Rejected)';
+          statusBadge.style.color = '#fbbf24';
+          statusBadge.style.borderColor = 'rgba(245, 158, 11, 0.45)';
+        } else {
+          statusBadge.textContent = '🔴 Offline';
+          statusBadge.style.color = '#f87171';
+          statusBadge.style.borderColor = 'rgba(239, 68, 68, 0.45)';
+        }
+      }
+
+      if (data && data.activeJob) {
+        this.onSplatProgress(data.activeJob);
+      }
+
+      if (!options.silent && typeof showToast === 'function') {
+        if (srv.online && srv.authenticated) {
+          showToast(`✨ Splat Service online at ${srv.apiUrl}`, 'success');
+        } else {
+          showToast(srv.error || 'Splat Service is offline. Start Docker stack on :8100/:3100.', 'warning');
+        }
+      }
+      return data;
+    } catch (err) {
+      if (statusBadge) {
+        statusBadge.textContent = '🔴 Bridge Error';
+        statusBadge.style.color = '#f87171';
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`Splat probe failed: ${err.message}`, 'warning');
+      }
+      return null;
+    }
+  },
+
+  async saveSplatServerConfig() {
+    const apiBase = this._getSplatApiBase();
+    const apiInput = document.getElementById('diag-splat-api-url-input');
+    const viewerInput = document.getElementById('diag-splat-viewer-url-input');
+    const keyInput = document.getElementById('diag-splat-apikey-input');
+    const payload = {
+      splatApiUrl: apiInput?.value?.trim() || undefined,
+      splatViewerUrl: viewerInput?.value?.trim() || undefined,
+      apiKey: keyInput?.value?.trim() || undefined,
+      preset: document.getElementById('diag-splat-preset-select')?.value || 'balanced',
+      vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
+      trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
+      excludeQuarantined: document.getElementById('diag-splat-exclude-quarantined')?.checked !== false,
+      autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false
+    };
+
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.saveSplatConfig === 'function')
+        ? await Platform.saveSplatConfig(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/config`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+      if (keyInput) keyInput.value = '';
+      if (typeof showToast === 'function') {
+        showToast('💾 Splat Service configuration saved on Companion Host.', 'success');
+      }
+      await this.probeSplatServer({ silent: true });
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Failed to save Splat config: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async restoreSplatMissionState() {
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || this.activeMissionUuid
+      || this.currentMissionUuid;
+    if (!missionUuid) return null;
+    const apiBase = this._getSplatApiBase();
+    const theme = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light') ? 'light' : 'dark';
+    try {
+      const data = (typeof Platform !== 'undefined' && typeof Platform.getSplatTaskStatus === 'function')
+        ? await Platform.getSplatTaskStatus(missionUuid, { theme }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/task?missionUuid=${encodeURIComponent(missionUuid)}&theme=${theme}`)).json();
+      if (data && data.activeJob) {
+        this.onSplatProgress(data.activeJob);
+      }
+      if (data && data.found && data.manifest) {
+        this.onSplatComplete({
+          success: true,
+          missionUuid,
+          manifest: data.manifest,
+          viewerEmbedUrl: data.viewerEmbedUrl
+        });
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async submitSplatJob() {
+    const apiBase = this._getSplatApiBase();
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || this.activeMissionUuid
+      || this.currentMissionUuid
+      || `mission_${Date.now()}`;
+    const missionName = (typeof this.getActiveFlightDisplayName === 'function' ? this.getActiveFlightDisplayName() : null)
+      || this.activeMissionName
+      || missionUuid;
+    const rawPhotos = (typeof this.getActiveTriagePhotoList === 'function' ? this.getActiveTriagePhotoList() : null)
+      || (Array.isArray(this.flightPhotos) ? this.flightPhotos : null)
+      || (Array.isArray(this.missionPhotos) ? this.missionPhotos : []);
+    const photos = (rawPhotos || []).map((p) => ({
+      photoId: p.photoId || p.id || p.filename || p.fileName,
+      filename: p.filename || p.fileName || p.photoId || p.id,
+      filePath: p.filePath || p.rawPath || undefined,
+      rawPath: p.rawPath || p.filePath || undefined,
+      includedIn3d: p.includedIn3d !== false,
+      quarantined: Boolean(p.quarantined),
+      lat: p.actual?.lat ?? p.lat,
+      lon: p.actual?.lon ?? p.lon,
+      alt: p.actual?.altAgl ?? p.alt ?? p.altitude
+    }));
+    const excludeQuarantined = document.getElementById('diag-splat-exclude-quarantined')?.checked !== false;
+    const autoDownloadAssets = document.getElementById('diag-splat-auto-download')?.checked !== false;
+
+    const payload = {
+      async: true,
+      missionUuid,
+      missionName,
+      photos,
+      splatApiUrl: document.getElementById('diag-splat-api-url-input')?.value?.trim() || undefined,
+      splatViewerUrl: document.getElementById('diag-splat-viewer-url-input')?.value?.trim() || undefined,
+      preset: document.getElementById('diag-splat-preset-select')?.value || 'balanced',
+      vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
+      trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
+      excludeQuarantined,
+      autoDownloadAssets
+    };
+
+    const submitBtn = document.getElementById('diag-btn-splat-submit');
+    if (submitBtn) submitBtn.disabled = true;
+    this._splatLogLines = [];
+
+    this.onSplatProgress({
+      status: 'starting',
+      progress: 1,
+      stage: 'Submitting clean mission photos to 3DGS Splat Service...'
+    });
+
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.submitSplatTask === 'function')
+        ? await Platform.submitSplatTask(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/task`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+      if (!res || !res.success) {
+        throw new Error(res?.error || 'Splat task submission rejected');
+      }
+      if (typeof showToast === 'function') {
+        showToast('✨ 3DGS Splat training job queued! Streaming live SSE progress...', 'info');
+      }
+      return res;
+    } catch (err) {
+      if (submitBtn) submitBtn.disabled = false;
+      this.onSplatProgress({
+        status: 'failed',
+        progress: 0,
+        stage: `❌ ${err.message}`
+      });
+      if (typeof showToast === 'function') showToast(`3DGS Splat failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  onSplatProgress(data) {
+    if (!data) return;
+    if (data.taskId) this.activeSplatTaskId = data.taskId;
+    const wrap = document.getElementById('diag-splat-progress-wrap');
+    const stageEl = document.getElementById('diag-splat-stage-text');
+    const pctEl = document.getElementById('diag-splat-progress-text');
+    const barEl = document.getElementById('diag-splat-progress-bar');
+    const submitBtn = document.getElementById('diag-btn-splat-submit');
+    const cancelBtn = document.getElementById('diag-btn-splat-cancel');
+
+    const pct = Math.max(0, Math.min(100, Number(data.progress) || 0));
+    const isTerminal = data.status === 'completed' || data.status === 'failed' || data.status === 'canceled';
+
+    if (wrap) wrap.classList.remove('hidden');
+    if (stageEl) stageEl.textContent = data.stage || data.stage_message || `Status: ${data.status || 'running'}`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (barEl) barEl.style.width = `${pct}%`;
+    if (submitBtn) submitBtn.disabled = !isTerminal;
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', isTerminal);
+  },
+
+  onSplatLog(data) {
+    if (!data || !data.message) return;
+    this._splatLogLines.push(String(data.message));
+    if (this._splatLogLines.length > 200) {
+      this._splatLogLines = this._splatLogLines.slice(-200);
+    }
+    const pre = document.getElementById('diag-splat-log-pre');
+    if (pre) {
+      pre.textContent = this._splatLogLines.join('\n');
+      pre.scrollTop = pre.scrollHeight;
+    }
+  },
+
+  onSplatComplete(data) {
+    if (!data || !data.manifest) return;
+    this.lastSplatResult = data;
+    this.activeSplatTaskId = data.manifest.taskId;
+
+    const outRow = document.getElementById('diag-splat-outputs-row');
+    const summaryEl = document.getElementById('diag-splat-outputs-summary');
+    const submitBtn = document.getElementById('diag-btn-splat-submit');
+    const cancelBtn = document.getElementById('diag-btn-splat-cancel');
+
+    if (submitBtn) submitBtn.disabled = false;
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    if (outRow) outRow.classList.remove('hidden');
+
+    const m = data.manifest;
+    const countLabel = m.splatCount ? `${Number(m.splatCount).toLocaleString()} Gaussians` : '3DGS Ready';
+    const exqLabel = m.quarantinedExcluded > 0 ? ` · ${m.quarantinedExcluded} quarantined skipped` : '';
+    if (summaryEl) {
+      summaryEl.textContent = `✅ ${countLabel} (${m.preset || 'balanced'} · ${m.vramProfile || 'standard_8gb'}${exqLabel})`;
+    }
+
+    const viewerLink = document.getElementById('diag-link-splat-viewer');
+    const embedUrl = data.viewerEmbedUrl || m.viewerUrl || '';
+    if (viewerLink && embedUrl) {
+      viewerLink.href = embedUrl;
+      viewerLink.classList.remove('hidden');
+    }
+
+    const bindAssetLink = (elId, kind) => {
+      const el = document.getElementById(elId);
+      const asset = m.assets && m.assets[kind];
+      if (!el) return;
+      if (asset && asset.proxyUrl) {
+        const sep = asset.proxyUrl.includes('?') ? '&' : '?';
+        el.href = `${asset.proxyUrl}${sep}missionUuid=${encodeURIComponent(m.missionUuid || '')}`;
+        el.download = asset.filename || el.download;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    };
+
+    bindAssetLink('diag-link-splat-spz', 'spz');
+    bindAssetLink('diag-link-splat-splat', 'splat');
+    bindAssetLink('diag-link-splat-ply', 'ply');
+    bindAssetLink('diag-link-splat-cameras', 'cameras');
+    bindAssetLink('diag-link-splat-zip', 'training_zip');
+  },
+
+  async cancelActiveSplatJob() {
+    const apiBase = this._getSplatApiBase();
+    const taskId = this.activeSplatTaskId;
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.cancelSplatTask === 'function')
+        ? await Platform.cancelSplatTask({ taskId }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/cancel`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ taskId })
+          })).json();
+      if (typeof showToast === 'function') showToast('3DGS Splat task canceled.', 'info');
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Cancel failed: ${err.message}`, 'warning');
+      return null;
+    }
+  },
+
+  async deleteSplatTaskFromServer() {
+    const apiBase = this._getSplatApiBase();
+    const taskId = this.lastSplatResult?.manifest?.taskId || this.activeSplatTaskId;
+    if (!taskId) return null;
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.deleteSplatTask === 'function')
+        ? await Platform.deleteSplatTask({ taskId }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/task`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ taskId })
+          })).json();
+      if (typeof showToast === 'function') {
+        showToast('🗑️ Deleted remote Splat task (local cached files remain intact).', 'success');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Delete failed: ${err.message}`, 'warning');
+      return null;
+    }
+  },
+
+  openSplatViewerModal(explicitUrl = null) {
+    const modal = document.getElementById('splat-viewer-modal');
+    const iframe = document.getElementById('splat-viewer-iframe');
+    const titleEl = document.getElementById('splat-viewer-modal-title');
+    const metaEl = document.getElementById('splat-viewer-modal-meta');
+    const popoutEl = document.getElementById('splat-viewer-btn-popout');
+    const url = explicitUrl || this.lastSplatResult?.viewerEmbedUrl || this.lastSplatResult?.manifest?.viewerUrl;
+    if (!modal || !iframe || !url) {
+      if (typeof showToast === 'function') showToast('No completed 3DGS Splat viewer URL available yet.', 'warning');
+      return false;
+    }
+
+    const m = this.lastSplatResult?.manifest;
+    const theme = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light') ? 'light' : 'dark';
+    let finalUrl = url;
+    try {
+      const parsed = new URL(url);
+      parsed.searchParams.set('theme', theme);
+      finalUrl = parsed.toString();
+    } catch (_) {}
+
+    if (titleEl) titleEl.textContent = `✨ ${m?.name || '3D Gaussian Splat Viewer'}`;
+    if (metaEl) metaEl.textContent = m?.splatCount ? `${Number(m.splatCount).toLocaleString()} Gaussians` : 'Loading...';
+    if (popoutEl) popoutEl.href = finalUrl;
+
+    iframe.src = finalUrl;
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+    return true;
+  },
+
+  closeSplatViewerModal() {
+    const modal = document.getElementById('splat-viewer-modal');
+    const iframe = document.getElementById('splat-viewer-iframe');
+    if (iframe) iframe.src = 'about:blank';
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
+    }
+  },
+
+  // ─── Phase 2: Pure-JS 32-Byte .splat Parser & Native Three.js r128 Overlay ──
+  parseSplatBinaryBuffer(arrayBuffer, maxSplats = 450000) {
+    if (!arrayBuffer || arrayBuffer.byteLength < 32) {
+      throw new Error('Invalid or empty .splat binary buffer');
+    }
+    const BYTES_PER_SPLAT = 32;
+    const totalCount = Math.floor(arrayBuffer.byteLength / BYTES_PER_SPLAT);
+    const count = Math.min(totalCount, Math.max(1, Number(maxSplats) || 450000));
+    const view = new DataView(arrayBuffer);
+
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    let sumX = 0, sumY = 0, sumZ = 0, minY = Infinity, scaleSum = 0;
+
+    for (let i = 0; i < count; i++) {
+      const byteOff = i * BYTES_PER_SPLAT;
+      // COLMAP Y-down -> Three.js Y-up
+      const x = view.getFloat32(byteOff, true);
+      const y = -view.getFloat32(byteOff + 4, true);
+      const z = -view.getFloat32(byteOff + 8, true);
+      const sx = Math.abs(view.getFloat32(byteOff + 12, true));
+      const sy = Math.abs(view.getFloat32(byteOff + 16, true));
+      const sz = Math.abs(view.getFloat32(byteOff + 20, true));
+      const r = view.getUint8(byteOff + 24) / 255.0;
+      const g = view.getUint8(byteOff + 25) / 255.0;
+      const b = view.getUint8(byteOff + 26) / 255.0;
+      const a = view.getUint8(byteOff + 27) / 255.0;
+
+      const off3 = i * 3;
+      positions[off3] = Number.isFinite(x) ? x : 0;
+      positions[off3 + 1] = Number.isFinite(y) ? y : 0;
+      positions[off3 + 2] = Number.isFinite(z) ? z : 0;
+
+      // Premultiply subtle alpha weighting into vertex RGB for clean visual contrast
+      const alphaWeight = Math.max(0.25, Math.min(1.0, a));
+      colors[off3] = r * alphaWeight;
+      colors[off3 + 1] = g * alphaWeight;
+      colors[off3 + 2] = b * alphaWeight;
+
+      sumX += positions[off3];
+      sumY += positions[off3 + 1];
+      sumZ += positions[off3 + 2];
+      if (positions[off3 + 1] < minY) minY = positions[off3 + 1];
+
+      const meanScale = Math.cbrt(Math.max(1e-9, sx * sy * sz));
+      if (Number.isFinite(meanScale) && meanScale < 20) scaleSum += meanScale;
+    }
+
+    const xs = new Float32Array(count), ys = new Float32Array(count), zs = new Float32Array(count);
+    for (let i = 0; i < count; i++) { const o = i * 3; xs[i] = positions[o]; ys[i] = positions[o + 1]; zs[i] = positions[o + 2]; }
+    xs.sort(); ys.sort(); zs.sort();
+    const cx = xs[Math.floor(count * 0.5)];
+    const cy = ys[Math.floor(count * 0.05)];
+    const cz = zs[Math.floor(count * 0.5)];
+
+    // Center horizontally and ground at Y=0 in local splat space
+    for (let i = 0; i < count; i++) {
+      const off3 = i * 3;
+      positions[off3] -= cx;
+      positions[off3 + 1] -= cy;
+      positions[off3 + 2] -= cz;
+    }
+
+    const avgScale = Math.max(0.05, Math.min(1.2, (scaleSum / count) * 2.8));
+    return {
+      count,
+      totalCount,
+      positions,
+      colors,
+      avgScale,
+      centroid: { x: cx, y: cy, z: cz }
+    };
+  },
+
+  computeSplatCameraScale(camerasJson) {
+    if (!Array.isArray(camerasJson) || camerasJson.length < 2) return 1.0;
+    const photos = (typeof this.getActiveTriagePhotoList === 'function' && this.getActiveTriagePhotoList().length > 0) ? this.getActiveTriagePhotoList() : (Array.isArray(this.missionPhotos) ? this.missionPhotos : []);
+    const gpsMap = new Map();
+    for (const p of photos) {
+      if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))) {
+        const key = String(p.filename || p.fileName || p.photoId || '').toLowerCase();
+        if (key) gpsMap.set(key, { lat: Number(p.lat), lon: Number(p.lon), alt: Number(p.alt || p.altitude || 0) });
+      }
+    }
+    const matched = [];
+    for (const cam of camerasJson) {
+      if (!cam || !cam.img_name || !Array.isArray(cam.position) || cam.position.length < 3) continue;
+      const gps = gpsMap.get(String(cam.img_name).toLowerCase());
+      if (gps) matched.push({ cam: cam.position, gps });
+    }
+    if (matched.length < 2) return 1.0;
+
+    // Compare pairwise spread in meters (equirectangular) vs COLMAP units
+    const lat0 = matched[0].gps.lat;
+    const cosLat = Math.cos(lat0 * Math.PI / 180);
+    let distMeters = 0;
+    let distColmap = 0;
+    for (let i = 1; i < matched.length; i++) {
+      const dLat = (matched[i].gps.lat - matched[0].gps.lat) * 111320;
+      const dLon = (matched[i].gps.lon - matched[0].gps.lon) * 111320 * cosLat;
+      const dAlt = (matched[i].gps.alt - matched[0].gps.alt);
+      distMeters += Math.hypot(dLat, dLon, dAlt);
+
+      const dx = matched[i].cam[0] - matched[0].cam[0];
+      const dy = matched[i].cam[1] - matched[0].cam[1];
+      const dz = matched[i].cam[2] - matched[0].cam[2];
+      distColmap += Math.hypot(dx, dy, dz);
+    }
+    if (distColmap < 1e-4 || distMeters < 0.5) return 1.0;
+    const ratio = distMeters / distColmap;
+    return Math.max(0.05, Math.min(50.0, ratio));
+  },
+
+  disposeSplat3dOverlay() {
+    if (this.splat3dOverlayMesh && this.threeScene) {
+      this.threeScene.remove(this.splat3dOverlayMesh);
+      if (this.splat3dOverlayMesh.geometry) this.splat3dOverlayMesh.geometry.dispose();
+      if (this.splat3dOverlayMesh.material) this.splat3dOverlayMesh.material.dispose();
+      this.splat3dOverlayMesh = null;
+      this._threeDirty = true;
+      if (this.threeRenderer && this.threeScene && this.threeCamera) {
+        this.threeRenderer.render(this.threeScene, this.threeCamera);
+      }
+    }
+    const ctrlBox = document.getElementById('diag-splat-3d-controls');
+    if (ctrlBox) ctrlBox.classList.add('hidden');
+  },
+
+  updateSplat3dOverlayStyle() {
+    if (!this.splat3dOverlayMesh || !this.splat3dOverlayMesh.material) return;
+    const sizeSlider = document.getElementById('diag-splat-3d-size');
+    const sizeVal = document.getElementById('diag-splat-3d-size-val');
+    const opSlider = document.getElementById('diag-splat-3d-opacity');
+    const opVal = document.getElementById('diag-splat-3d-opacity-val');
+
+    const mult = sizeSlider ? Number(sizeSlider.value) || 1.0 : 1.0;
+    const opacity = opSlider ? Number(opSlider.value) || 0.92 : 0.92;
+    if (sizeVal) sizeVal.textContent = `${mult.toFixed(2)}x`;
+    if (opVal) opVal.textContent = `${Math.round(opacity * 100)}%`;
+
+    this.splat3dOverlayMesh.material.size = (this.splat3dBaseSize || 0.22) * mult;
+    this.splat3dOverlayMesh.material.opacity = opacity;
+    this.splat3dOverlayMesh.material.needsUpdate = true;
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  updateSplat3dOverlayTransform() {
+    if (!this.splat3dOverlayMesh) return;
+    const ySlider = document.getElementById('diag-splat-3d-y-offset');
+    const yVal = document.getElementById('diag-splat-3d-y-offset-val');
+    const scaleSlider = document.getElementById('diag-splat-3d-scale');
+    const scaleVal = document.getElementById('diag-splat-3d-scale-val');
+    const yawSlider = document.getElementById('diag-splat-3d-yaw');
+    const yawVal = document.getElementById('diag-splat-3d-yaw-val');
+
+    const yOffset = ySlider ? Number(ySlider.value) || 0 : 0;
+    const scaleMult = scaleSlider ? Number(scaleSlider.value) || 1.0 : 1.0;
+    const yawDeg = yawSlider ? Number(yawSlider.value) || 0 : 0;
+
+    if (yVal) yVal.textContent = `${yOffset.toFixed(2)}m`;
+    if (scaleVal) scaleVal.textContent = `${scaleMult.toFixed(2)}x`;
+    if (yawVal) yawVal.textContent = `${Math.round(yawDeg)}°`;
+
+    const finalScale = (this.splat3dAutoScale || 1.0) * scaleMult;
+    this.splat3dOverlayMesh.scale.set(finalScale, finalScale, finalScale);
+    this.splat3dOverlayMesh.position.y = yOffset;
+    this.splat3dOverlayMesh.rotation.y = (yawDeg * Math.PI) / 180;
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  async loadSplatOverlayInto3dViewer(options = {}) {
+    const m = this.lastSplatResult?.manifest;
+    const splatAsset = m?.assets?.splat;
+    if (!splatAsset || !splatAsset.proxyUrl) {
+      if (typeof showToast === 'function') showToast('No .splat asset available to overlay in 3D Digital Twin.', 'warning');
+      return null;
+    }
+
+    const btn = document.getElementById('diag-btn-splat-load-3d');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Loading .SPLAT...';
+    }
+
+    try {
+      const sep = splatAsset.proxyUrl.includes('?') ? '&' : '?';
+      const url = `${splatAsset.proxyUrl}${sep}missionUuid=${encodeURIComponent(m.missionUuid || '')}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      const parsed = this.parseSplatBinaryBuffer(buf);
+
+      // Optional auto-scale from cameras.json + mission photo EXIF GPS
+      let autoScale = 1.0;
+      if (m.assets?.cameras?.proxyUrl) {
+        try {
+          const cSep = m.assets.cameras.proxyUrl.includes('?') ? '&' : '?';
+          const cRes = await fetch(`${m.assets.cameras.proxyUrl}${cSep}missionUuid=${encodeURIComponent(m.missionUuid || '')}`);
+          if (cRes.ok) {
+            const cams = await cRes.json();
+            autoScale = this.computeSplatCameraScale(cams);
+          }
+        } catch (_) {}
+      }
+
+      this.disposeSplat3dOverlay();
+      this.splat3dAutoScale = autoScale;
+      this.splat3dBaseSize = parsed.avgScale;
+
+      if (typeof THREE !== 'undefined' && this.threeScene) {
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(parsed.positions, 3));
+        geom.setAttribute('color', new THREE.BufferAttribute(parsed.colors, 3));
+
+        const tex = typeof this.getGaussianSplatTexture === 'function' ? this.getGaussianSplatTexture() : null;
+        const matOpts = {
+          size: this.splat3dBaseSize,
+          sizeAttenuation: true,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.92,
+          alphaTest: 0.03,
+          depthWrite: false
+        };
+        if (tex) matOpts.map = tex;
+
+        const mat = new THREE.PointsMaterial(matOpts);
+        const cloud = new THREE.Points(geom, mat);
+        cloud.name = 'aalaapiSplat3dOverlay';
+        cloud.scale.set(autoScale, autoScale, autoScale);
+        this.splat3dOverlayMesh = cloud;
+        this.threeScene.add(cloud);
+        this._threeDirty = true;
+        if (this.threeRenderer && this.threeCamera) {
+          this.threeRenderer.render(this.threeScene, this.threeCamera);
+        }
+      }
+
+      const ctrlBox = document.getElementById('diag-splat-3d-controls');
+      const countEl = document.getElementById('diag-splat-3d-count');
+      const visChk = document.getElementById('diag-splat-3d-visible');
+      if (ctrlBox) ctrlBox.classList.remove('hidden');
+      if (countEl) countEl.textContent = `${parsed.count.toLocaleString()} splats`;
+      if (visChk) visChk.checked = true;
+
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '🧊 Hide 3DGS Overlay';
+      }
+      if (!options.stayOnTab && typeof this.switchTab === 'function') {
+        this.switchTab('3d');
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`✨ Overlaid ${parsed.count.toLocaleString()} 3DGS Gaussians in 3D Digital Twin!`, 'success');
+      }
+      return parsed;
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '🧊 Overlay in 3D Digital Twin';
+      }
+      if (!options.silent && typeof showToast === 'function') {
+        showToast(`Failed to load 3DGS overlay: ${err.message}`, 'warning');
+      }
+      return null;
+    }
+  },
+
+  async toggleSplatOverlayIn3dViewer() {
+    if (this.splat3dOverlayMesh) {
+      this.disposeSplat3dOverlay();
+      const btn = document.getElementById('diag-btn-splat-load-3d');
+      if (btn) btn.innerHTML = '🧊 Overlay in 3D Digital Twin';
+      if (typeof showToast === 'function') showToast('Hidden 3DGS Splat overlay from 3D Digital Twin.', 'info');
+      return false;
+    }
+    const loaded = await this.loadSplatOverlayInto3dViewer();
+    return Boolean(loaded);
   }
 };
 

@@ -134,7 +134,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
     }
     const clusterSize = cj - ci;
     const isExemptCluster = (gridType === 'light-art' || gridType === 'continuous-helix' || gridType === 'vertical-facade') ||
-      (waypoints[ci] && (waypoints[ci].isLightArtPoint || waypoints[ci].isContinuousHelix || waypoints[ci].isVerticalFacade || waypoints[ci].gridType === 'light-art' || waypoints[ci].gridType === 'continuous-helix' || waypoints[ci].gridType === 'vertical-facade' || waypoints[ci].layerPattern === 'light-art' || waypoints[ci].layerPattern === 'continuous-helix' || waypoints[ci].layerPattern === 'vertical-facade'));
+      (waypoints[ci] && (waypoints[ci].isPreCaptureSetup || waypoints[ci].isLightArtPoint || waypoints[ci].isContinuousHelix || waypoints[ci].isVerticalFacade || waypoints[ci].gridType === 'light-art' || waypoints[ci].gridType === 'continuous-helix' || waypoints[ci].gridType === 'vertical-facade' || waypoints[ci].layerPattern === 'light-art' || waypoints[ci].layerPattern === 'continuous-helix' || waypoints[ci].layerPattern === 'vertical-facade'));
     if (clusterSize > 1 && !isExemptCluster) {
       const clusterLat = waypoints[ci].lat;
       const clusterLon = waypoints[ci].lon;
@@ -438,7 +438,13 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
 
 // isPhotoSphere already declared above
 
-    if ((isStopAndShoot || isPhotoSphere) && autoSettlingEnabled && !wp.skipPhoto && !wp.isDetour && !wp.isTransition) {
+    if (wp.isPreCaptureSetup) {
+      // Pre-capture setup waypoint: always enforce settling hover after gimbalRotate so the gimbal finishes slewing before departing to WP 1 (Issue #364)
+      const minSetupHover = Math.abs(effectivePitch) >= 65.0 ? 3 : 2;
+      if (effectiveHover < minSetupHover) {
+        effectiveHover = minSetupHover;
+      }
+    } else if ((isStopAndShoot || isPhotoSphere) && autoSettlingEnabled && !wp.skipPhoto && !wp.isDetour && !wp.isTransition) {
       if (effectiveHover < baseSettling) {
         effectiveHover = baseSettling;
       }
@@ -1000,7 +1006,7 @@ ${waypointActions.join('\n')}
     }
 
     const isWpVariableAlt = Boolean(
-      wp.isModified ||
+      wp.isModified || wp.isPreCaptureSetup ||
       wp.isPerimeterOrbit ||
       wp.isTransition ||
       wp.isPerimeterTransit ||

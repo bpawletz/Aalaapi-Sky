@@ -800,9 +800,9 @@ async function executeMediaPull() {
         FlightDiagnostics.flightPhotos = filteredPhotos;
         FlightDiagnostics.flightPhotosFlightId = FlightDiagnostics.selectedFlightId;
         FlightDiagnostics.flightManifest = { ...data.manifest, photos: filteredPhotos, totalPhotos: filteredPhotos.length };
-        activeInspectionManifest = FlightDiagnostics.flightManifest;
+        MissionStore.state.activeInspectionManifest = FlightDiagnostics.flightManifest;
       } else {
-        activeInspectionManifest = data.manifest;
+        MissionStore.state.activeInspectionManifest = data.manifest;
       }
       if (typeof renderPhotoInspectionMapLayer === 'function') {
         renderPhotoInspectionMapLayer(activeInspectionManifest);
@@ -1165,6 +1165,25 @@ async function runPreflightAutoChecks() {
         }
       }
     } catch (_) {}
+  }
+
+  // Client-side METAR weather check (also runs when Companion Bridge is offline)
+  if (!weatherStatus.warn && typeof currentWeatherDirections !== 'undefined' && currentWeatherDirections && currentWeatherDirections.closest) {
+    const closest = currentWeatherDirections.closest;
+    const evalStatus = (typeof evaluateWeatherFlightStatus === 'function')
+      ? evaluateWeatherFlightStatus(closest)
+      : null;
+    if (evalStatus && (evalStatus.level === 'nogo' || evalStatus.hasPrecipitation || evalStatus.wxSeverity === 'nogo')) {
+      const wxText = evalStatus.weatherPhenomena && evalStatus.weatherPhenomena.length > 0
+        ? evalStatus.weatherPhenomena.map(p => `${p.icon} ${p.label} (${p.code})`).join(', ')
+        : (closest.fltCat || 'Adverse Weather');
+      weatherStatus = {
+        ok: false,
+        warn: true,
+        text: 'WEATHER ADVISORY WARNING',
+        desc: `METAR ${closest.icaoId || 'Station'} (${closest.fltCat || 'Unknown'}): ${wxText}`
+      };
+    }
   }
 
   // Client-side airspace checks

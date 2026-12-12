@@ -723,13 +723,13 @@ function togglePatternParameters() {
       }
       if (previousPattern === 'road-following') {
         activeLayer.roadWaypoints = [];
-        roadWaypoints = [];
+        MissionStore.state.roadWaypoints = [];
         if (typeof roadPathGroup !== 'undefined' && roadPathGroup && typeof roadPathGroup.clearLayers === 'function') {
           roadPathGroup.clearLayers();
         }
       } else if (previousPattern === 'corridor') {
         activeLayer.corridorCenterline = null;
-        if (typeof corridorCenterline !== 'undefined') corridorCenterline = null;
+        if (typeof corridorCenterline !== 'undefined') MissionStore.state.corridorCenterline = null;
       } else if (previousPattern === 'freeform') {
         activeLayer.freeformWaypoints = [];
         activeLayer.freeformPhotos = [];
@@ -749,7 +749,7 @@ function togglePatternParameters() {
       if (activeLayer.roadWaypoints && activeLayer.roadWaypoints.length > 0) {
         activeLayer.roadWaypoints = [];
       }
-      roadWaypoints = [];
+      MissionStore.state.roadWaypoints = [];
       if (typeof roadPathGroup !== 'undefined' && roadPathGroup && typeof roadPathGroup.clearLayers === 'function') {
         roadPathGroup.clearLayers();
       }
@@ -762,8 +762,8 @@ function togglePatternParameters() {
   // Transition out of Imported KMZ mode if active
   if (importedWaypoints) {
     if (gridType === 'freeform') {
-      generatedWaypoints = [...importedWaypoints];
-      generatedPhotos = [...importedPhotos];
+      MissionStore.state.generatedWaypoints = [...importedWaypoints];
+      MissionStore.state.generatedPhotos = [...importedPhotos];
       if (activeLayer) {
         activeLayer.freeformWaypoints = generatedWaypoints.map(w => ({
           ...w,
@@ -780,7 +780,7 @@ function togglePatternParameters() {
       }
     } else if (gridType === 'road-following') {
       const altitude = parseFloat(document.getElementById('altitude').value);
-      roadWaypoints = importedWaypoints.map((wp, idx) => ({
+      MissionStore.state.roadWaypoints = importedWaypoints.map((wp, idx) => ({
         lat: wp.lat,
         lon: wp.lon,
         x: wp.x,
@@ -794,9 +794,9 @@ function togglePatternParameters() {
         idx: idx
       }));
     }
-    importedWaypoints = null;
-    importedPhotos = null;
-    importedFileName = null;
+    MissionStore.state.importedWaypoints = null;
+    MissionStore.state.importedPhotos = null;
+    MissionStore.state.importedFileName = null;
     const clearImportedBtn = document.getElementById('clear-imported-btn');
     if (clearImportedBtn) clearImportedBtn.classList.add('hidden');
     const importStatusText = document.getElementById('import-status-text');
@@ -1077,7 +1077,7 @@ function togglePatternParameters() {
 
   if (gridType === 'target-splat') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1112,7 +1112,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'exclusion-freeform') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1137,7 +1137,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'exclusion-box') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1163,7 +1163,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'freeform') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1195,7 +1195,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'boundary-polygon') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1264,7 +1264,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'fiducial-markers') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1345,7 +1345,7 @@ function togglePatternParameters() {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
     if (activeLayer) {
       if (!activeLayer.roadWaypoints) activeLayer.roadWaypoints = [];
-      roadWaypoints = activeLayer.roadWaypoints;
+      MissionStore.state.roadWaypoints = activeLayer.roadWaypoints;
     }
 
     syncDisplayValues();
@@ -1355,7 +1355,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'tower') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1387,7 +1387,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'photo-sphere') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1431,7 +1431,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'hyperlapse') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1498,7 +1498,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'light-art') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1554,7 +1554,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'vertical-facade') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1600,7 +1600,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'continuous-helix') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1647,7 +1647,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'dome-shell') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1668,7 +1668,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'polygon-grid') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1688,7 +1688,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'sar-search') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1708,7 +1708,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'perimeter-patrol') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1728,7 +1728,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'cinematic-reveal') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1753,7 +1753,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'star-pass') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1794,7 +1794,7 @@ function togglePatternParameters() {
 
   } else if (gridType === 'corridor') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) {
       gridGeometrySection.style.display = 'block';
       gridGeometrySection.classList.remove('collapsed');
@@ -1841,7 +1841,7 @@ function togglePatternParameters() {
     if (sideOverlapContainer) sideOverlapContainer.style.display = 'none';
 
   } else {
-    if (activeLayer && activeLayer.pattern !== 'road-following') roadWaypoints = [];
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
     if (gridGeometrySection) gridGeometrySection.style.display = 'block';
     if (layerCardGeometry) layerCardGeometry.style.display = 'block';
     if (layerCardGeometryTitle) layerCardGeometryTitle.textContent = "📐 Coverage & Geometry";
@@ -1925,9 +1925,9 @@ function togglePatternParameters() {
   if (isProcedural) {
     updateGrid();
   } else {
-    isChangingPattern = true;
+    MissionStore.state.isChangingPattern = true;
     updateGrid();
-    isChangingPattern = false;
+    MissionStore.state.isChangingPattern = false;
   }
 
   if (typeof updateLayerHierarchyBadge === 'function') updateLayerHierarchyBadge();
@@ -2352,8 +2352,8 @@ function syncDisplayValues() {
   if (hfovSlider && vfovSlider) {
     const parsedH = parseFloat(hfovSlider.value);
     const parsedV = parseFloat(vfovSlider.value);
-    if (!isNaN(parsedH) && parsedH > 0) CAMERA_HFOV = parsedH;
-    if (!isNaN(parsedV) && parsedV > 0) CAMERA_VFOV = parsedV;
+    if (!isNaN(parsedH) && parsedH > 0) MissionStore.state.CAMERA_HFOV = parsedH;
+    if (!isNaN(parsedV) && parsedV > 0) MissionStore.state.CAMERA_VFOV = parsedV;
     const hValEl = document.getElementById('camera-hfov-val');
     const vValEl = document.getElementById('camera-vfov-val');
     if (hValEl) hValEl.textContent = hfovSlider.value;
@@ -3407,7 +3407,7 @@ function renderCorridorNodeTable() {
       }
 
       if (activeLayer) activeLayer.corridorCenterline = nodes;
-      if (typeof corridorCenterline !== 'undefined') corridorCenterline = nodes;
+      if (typeof corridorCenterline !== 'undefined') MissionStore.state.corridorCenterline = nodes;
       if (typeof updateGrid === 'function') updateGrid();
     });
   });
@@ -3420,7 +3420,7 @@ function renderCorridorNodeTable() {
       nodes.splice(idx, 1);
       nodes.forEach((n, i) => { n.idx = i; });
       if (activeLayer) activeLayer.corridorCenterline = nodes;
-      if (typeof corridorCenterline !== 'undefined') corridorCenterline = nodes;
+      if (typeof corridorCenterline !== 'undefined') MissionStore.state.corridorCenterline = nodes;
       if (typeof updateGrid === 'function') updateGrid();
       renderCorridorNodeTable();
     });
@@ -3468,7 +3468,7 @@ function addCorridorNodeAction() {
 
   nodes.push(newNode);
   if (activeLayer) activeLayer.corridorCenterline = nodes;
-  if (typeof corridorCenterline !== 'undefined') corridorCenterline = nodes;
+  if (typeof corridorCenterline !== 'undefined') MissionStore.state.corridorCenterline = nodes;
 
   if (typeof updateGrid === 'function') updateGrid();
   if (typeof renderCorridorNodeTable === 'function') renderCorridorNodeTable();

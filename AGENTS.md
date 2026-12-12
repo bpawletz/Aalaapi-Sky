@@ -88,8 +88,10 @@ All unit and E2E tests must pass before a functional code change task can be mar
 Aalaapi Sky includes an interactive **Intro Guide Hub (`#quickstart-modal`)** with a dedicated **"What's New & Feature Highlights"** tab (`#intro-tab-features` / `#intro-pane-features`).
 - Whenever you introduce a major user-facing feature, workflow improvement, or new flight pattern, you **MUST** review and update the feature bullet points in the "What's New" pane inside `index_template.html` (and recompile `index.html`) so that pilots and field operators always see current capabilities.
 
-## 6. Automated Build, Test & Push Workflow
-To automate building, verifying tests, committing, and pushing changes to the remote repository, you can use the included convenience scripts:
+## 6. Automated Build, Test & Push Workflow (Mandatory Commit & Push)
+After completing and verifying any functional, behavioral, or structural change to the codebase, AI agents **MUST** commit and push their changes to the remote `origin` repository before marking the task complete (unless the user explicitly instructs to keep changes local or uncommitted).
+
+To automate building, verifying tests, committing, and pushing changes to the remote repository, use the included convenience scripts (or run the equivalent `git add`, `git commit`, and `git push -u origin HEAD` steps):
 
 - **Git Bash / Linux / macOS:**
   ```bash

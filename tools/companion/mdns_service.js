@@ -330,6 +330,7 @@ class MdnsService extends EventEmitter {
     this.hasHttps = Boolean(options.hasHttps);
     this.rtmpPort = options.rtmpPort || 1935;
     this.version = options.version || '1.0.0';
+    this.nodeId = options.nodeId || '';
 
     // ADS-B / SBS-1 dump1090 service config
     this.adsbHost = options.adsbHost || '127.0.0.1';
@@ -411,7 +412,9 @@ class MdnsService extends EventEmitter {
         sbsPort: advertiseLocalAdsb ? String(this.adsbPort) : '',
         sbsHost: advertiseLocalAdsb ? fqdn : '',
         mcp: '/api/mcp/sse',
-        stream: '/api/stream'
+        stream: '/api/stream',
+        nodeId: this.nodeId || '',
+        dbSync: '/api/db/sync/delta'
       }
     });
 

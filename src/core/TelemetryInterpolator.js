@@ -130,17 +130,19 @@ const TelemetryInterpolator = {
       if (interp) {
         interp.type = 'remote_id';
         interp.key = uasId;
+        interp.uasId = interp.uasId || interp.serialNumber || uasId;
         if (dronePt && typeof dronePt.lat === 'number') {
           const horizDist = haversineDistanceMeters(dronePt.lat, dronePt.lon, interp.lat, interp.lon);
           const droneAltMeters = dronePt.alt || 0;
-          const targetAltMeters = interp.alt || interp.altitude || 0;
+          const targetAltMeters = interp.heightAgl ?? interp.altAgl ?? interp.alt ?? interp.altitude ?? 0;
           const vertDelta = Math.abs(droneAltMeters - targetAltMeters);
           interp.horizDistMeters = horizDist;
           interp.distanceMeters = horizDist;
           interp.vertDeltaMeters = vertDelta;
           interp.bearing = initialBearingDegrees(dronePt.lat, dronePt.lon, interp.lat, interp.lon);
+          interp.isOwnship = horizDist <= 35;
 
-          if (horizDist <= 1000 && vertDelta <= 150) { // 1 km drone-to-drone buffer
+          if (!interp.isOwnship && horizDist <= 1000 && vertDelta <= 150) { // 1 km 3rd-party drone-to-drone buffer
             interp.isBreach = true;
             breaches.push(interp);
           }
@@ -169,13 +171,43 @@ const TelemetryInterpolator = {
 
     const getLat = f => (f && f.lat !== undefined && f.lat !== null) ? Number(f.lat) : ((f && f.latitude !== undefined && f.latitude !== null) ? Number(f.latitude) : null);
     const getLon = f => (f && f.lon !== undefined && f.lon !== null) ? Number(f.lon) : ((f && f.longitude !== undefined && f.longitude !== null) ? Number(f.longitude) : (f && f.lng !== undefined && f.lng !== null ? Number(f.lng) : null));
-    const getAlt = f => (f && f.alt !== undefined && f.alt !== null) ? Number(f.alt) : ((f && f.altitude !== undefined && f.altitude !== null) ? Number(f.altitude) : 0);
+    const getAlt = f => {
+      if (!f) return 0;
+      for (const k of ['heightAgl', 'altAgl', 'alt', 'altitude', 'altitudeGeodetic', 'altitudePressure']) {
+        if (f[k] !== undefined && f[k] !== null && Number.isFinite(Number(f[k]))) return Number(f[k]);
+      }
+      return 0;
+    };
+    const getSpeed = f => {
+      if (!f) return 0;
+      for (const k of ['speed', 'speedHorizontal', 'groundSpeed']) {
+        if (f[k] !== undefined && f[k] !== null && Number.isFinite(Number(f[k]))) return Number(f[k]);
+      }
+      return 0;
+    };
+    const getTrack = f => {
+      if (!f) return 0;
+      for (const k of ['track', 'trackDirection', 'heading']) {
+        if (f[k] !== undefined && f[k] !== null && Number.isFinite(Number(f[k]))) return Number(f[k]);
+      }
+      return 0;
+    };
 
-    const validFrames = sortedFrames.filter(f => getLat(f) !== null && getLon(f) !== null && !isNaN(getLat(f)) && !isNaN(getLon(f)));
+    const getTs = f => {
+      if (!f) return 0;
+      const raw = (f.timestamp !== undefined && f.timestamp !== null) ? f.timestamp : (f._receivedAt || 0);
+      if (typeof raw === 'number') return raw;
+      const parsed = new Date(raw).getTime();
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    const validFrames = sortedFrames
+      .filter(f => getLat(f) !== null && getLon(f) !== null && !isNaN(getLat(f)) && !isNaN(getLon(f)))
+      .sort((a, b) => getTs(a) - getTs(b));
     if (validFrames.length === 0) return null;
 
-    const firstTs = validFrames[0].timestamp || validFrames[0]._receivedAt || 0;
-    const lastTs = validFrames[validFrames.length - 1].timestamp || validFrames[validFrames.length - 1]._receivedAt || 0;
+    const firstTs = getTs(validFrames[0]);
+    const lastTs = getTs(validFrames[validFrames.length - 1]);
 
     // Reject frame if target time is before track discovery or past realistic stale timeout (15s)
     if (targetUtcMs < firstTs) {
@@ -187,26 +219,33 @@ const TelemetryInterpolator = {
       return null;
     }
 
-    const wrapResult = (f, lat, lon, alt, speed, track, interpolated) => ({
-      ...f,
-      lat,
-      latitude: lat,
-      lon,
-      longitude: lon,
-      alt,
-      altitude: alt,
-      speed,
-      track,
-      interpolated
-    });
+    const wrapResult = (f, lat, lon, alt, speed, track, interpolated) => {
+      const opLat = f.operatorLat ?? f.operatorLatitude ?? null;
+      const opLon = f.operatorLon ?? f.operatorLongitude ?? null;
+      return {
+        ...f,
+        lat,
+        latitude: lat,
+        lon,
+        longitude: lon,
+        alt,
+        altitude: alt,
+        heightAgl: (f.heightAgl !== undefined && f.heightAgl !== null) ? alt : (f.altAgl !== undefined && f.altAgl !== null ? alt : alt),
+        speed,
+        track,
+        operatorLat: (opLat !== null && Number.isFinite(Number(opLat))) ? Number(opLat) : null,
+        operatorLon: (opLon !== null && Number.isFinite(Number(opLon))) ? Number(opLon) : null,
+        interpolated
+      };
+    };
 
     if (targetUtcMs === firstTs) {
       const f = validFrames[0];
-      return wrapResult(f, getLat(f), getLon(f), getAlt(f), f.speed || 0, f.track !== undefined ? f.track : (f.heading || 0), false);
+      return wrapResult(f, getLat(f), getLon(f), getAlt(f), getSpeed(f), getTrack(f), false);
     }
     if (targetUtcMs >= lastTs) {
       const f = validFrames[validFrames.length - 1];
-      return wrapResult(f, getLat(f), getLon(f), getAlt(f), f.speed || 0, f.track !== undefined ? f.track : (f.heading || 0), false);
+      return wrapResult(f, getLat(f), getLon(f), getAlt(f), getSpeed(f), getTrack(f), false);
     }
 
     // Binary search for surrounding frames
@@ -214,10 +253,10 @@ const TelemetryInterpolator = {
     let high = validFrames.length - 1;
     while (low <= high) {
       const mid = Math.floor((low + high) / 2);
-      const midTs = validFrames[mid].timestamp || validFrames[mid]._receivedAt || 0;
+      const midTs = getTs(validFrames[mid]);
       if (midTs === targetUtcMs) {
         const f = validFrames[mid];
-        return wrapResult(f, getLat(f), getLon(f), getAlt(f), f.speed || 0, f.track !== undefined ? f.track : (f.heading || 0), false);
+        return wrapResult(f, getLat(f), getLon(f), getAlt(f), getSpeed(f), getTrack(f), false);
       }
       if (midTs < targetUtcMs) low = mid + 1;
       else high = mid - 1;
@@ -227,14 +266,14 @@ const TelemetryInterpolator = {
     const idx1 = Math.min(validFrames.length - 1, low);
     const f0 = validFrames[idx0];
     const f1 = validFrames[idx1];
-    const t0 = f0.timestamp || f0._receivedAt || 0;
-    const t1 = f1.timestamp || f1._receivedAt || 0;
+    const t0 = getTs(f0);
+    const t1 = getTs(f1);
 
     const lat0 = getLat(f0);
     const lon0 = getLon(f0);
     const alt0 = getAlt(f0);
-    const speed0 = f0.speed || 0;
-    const track0 = f0.track !== undefined ? f0.track : (f0.heading || 0);
+    const speed0 = getSpeed(f0);
+    const track0 = getTrack(f0);
 
     if (t0 === t1 || !f1) {
       return wrapResult(f0, lat0, lon0, alt0, speed0, track0, false);
@@ -243,7 +282,7 @@ const TelemetryInterpolator = {
     const lat1 = getLat(f1);
     const lon1 = getLon(f1);
     const alt1 = getAlt(f1);
-    const speed1 = f1.speed || 0;
+    const speed1 = getSpeed(f1);
 
     const alpha = (targetUtcMs - t0) / (t1 - t0);
     const lat = lat0 + (lat1 - lat0) * alpha;

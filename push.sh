@@ -67,6 +67,6 @@ echo "💾 Committing changes..."
 git commit -m "$COMMIT_MSG"
 
 echo "🚀 Pushing to remote repository..."
-git push
+git push -u origin HEAD
 
 echo "✅ Successfully built, tested, committed, and pushed!"

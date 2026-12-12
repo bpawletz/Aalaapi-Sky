@@ -23,6 +23,16 @@ docker run -ti -p 3000:3000 --gpus all opendronemap/nodeodm:gpu
 docker run -ti -p 3000:3000 opendronemap/nodeodm --token YOUR_STRONG_SECRET
 ```
 
+### Option D: One-Command WSL2 WebODM + NodeODM (+ Optional 3DGS Splat) Launcher (`bpawletz/aalaapi-processing`)
+```powershell
+# PowerShell (auto-clones https://github.com/bpawletz/aalaapi-processing.git if missing):
+.\start-webodm.ps1            # Full WebODM (:8000) + GPU NodeODM (:3000) + Companion Bridge
+.\start-webodm.ps1 -WithSplat # Full WebODM + GPU NodeODM + 3DGS Splat (:8100/:3100) + Companion Bridge
+.\start-webodm.ps1 -NodeOnly  # GPU NodeODM (:3000) only + Companion Bridge
+.\start-webodm.ps1 -Down      # Stop containers
+```
+*(Or `./start-webodm.sh` in Git Bash / `start-webodm.bat` on Windows. Set `PROCESSING_DIR` to override the sibling `../aalaapi-processing` lookup.)*
+
 > [!TIP]
 > If you already run **WebODM** or **ClusterODM**, you can point Aalaapi Sky directly at any underlying NodeODM worker node (default port `3000`) or ClusterODM endpoint.
 
@@ -57,9 +67,11 @@ flowchart LR
 1. **Quarantine Filtering**: Any photo flagged and quarantined in the **OpenCV Quality Triage Gate** (`#diag-triage-results-bar`) is automatically excluded from the NodeODM upload batch.
 2. **Automatic `gcp_list.txt` Bundling**: When **Detect GCPs** (`#diag-btn-scan-gcps`) has been run (or `gcp_list.txt` exists in the mission archive), enabling **Attach `gcp_list.txt`** automatically attaches the `EPSG:4326` ground control observations to the `/task/new` multipart payload.
 3. **Real-Time SSE Progress**: The Companion Bridge polls NodeODM's `/task/:uuid/info` server-side and pushes `event: nodeodm-progress` and `event: nodeodm-complete` over Aalaapi Sky's unified SSE channel (`/api/stream` & `/api/status/stream`) with zero browser polling.
-4. **Automatic GeoTIFF Import**:
-   - **2D Map Orthomosaic**: Projects the finished orthomosaic onto the Leaflet 2D map with opacity and zoom-to-bounds HUD controls.
-   - **Terrain Following DEM Engine**: Downloads `dtm.tif` (bare earth) or `dsm.tif` (surface/canopy) directly into `ElevationService.cachedDem`, switching Terrain Following to high-resolution `drone-recon` GeoTIFF bilinear sampling.
+4. **Automatic GeoTIFF, QA Report & 3D `.GLB` Deliverables**:
+   - **Optimized ODM Presets**: All presets emit lossless Cloud-Optimized GeoTIFFs (`cog`, `build-overviews`, `DEFLATE`), with seamline cutlines (`orthophoto-cutline`), classified/rectified point clouds (`pc-classify`, `pc-rectify`), and binary glTF 2.0 3D meshes (`gltf`) on 3D / Ultra / Native `0.5cm` presets.
+   - **2D Map Orthomosaic & Terrain Following DEM**: Projects the finished orthomosaic onto the Leaflet 2D map and loads `dtm.tif` / `dsm.tif` into `ElevationService.cachedDem` for high-resolution Terrain Following.
+   - **Photogrammetry QA Scorecard, Three.js `.GLB` & Classified Point Cloud Viewer**: Extracts `odm_report/stats.json`, `odm_report/report.pdf`, `textured_model.glb`, and `pointcloud.laz` (downsampled to a 500k-point local-origin WebGL `.ply` via optional `laspy` + `lazrs`), computes `DSM − DTM` obstacle heights, and renders both the textured `.glb` mesh and classified RGB point cloud directly in Aalaapi Sky's Three.js 3D viewport.
+   - **Hardware, RAM & Storage Controls**: Optional toggles for **Rolling Shutter Fix** (default ON for electronic-shutter DJI drones), **Keep Full Photo Res** (disable low-RAM `resize-to` downscaling), and **Prune local `all.zip` after WebODM import**.
 
 ---
 

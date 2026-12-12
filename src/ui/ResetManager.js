@@ -324,7 +324,7 @@ function resetStoredSettings(options = {}) {
     
     const unitSelect = document.getElementById('unit-system');
     if (unitSelect) unitSelect.value = 'imperial';
-    cachedUnitSystem = 'imperial';
+    MissionStore.state.cachedUnitSystem = 'imperial';
 
     const camPalSelect = document.getElementById('camera-palette-select');
     if (camPalSelect) camPalSelect.value = 'high-viz-amber';

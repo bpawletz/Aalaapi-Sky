@@ -43,6 +43,8 @@ class AndroidAdsbBridge(private val context: Context, private val webView: WebVi
     private var isConnecting = false
     private var messagesReceived = 0L
     private var lastError: String? = null
+    private val failoverPool = mutableListOf<Pair<String, Int>>()
+    private var failoverIndex = 0
 
     // ── USB OTG RTL-SDR Hardware State (Issue #278) ──
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
@@ -174,7 +176,42 @@ class AndroidAdsbBridge(private val context: Context, private val webView: WebVi
         }.toString()
     }
 
+    fun setServerPool(hostsJson: String): Boolean {
+        return try {
+            val arr = org.json.JSONArray(hostsJson)
+            synchronized(failoverPool) {
+                failoverPool.clear()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val h = obj.optString("host", "").trim()
+                    val p = obj.optInt("port", 30003)
+                    if (h.isNotEmpty() && p in 1..65535) {
+                        failoverPool.add(Pair(h, p))
+                    }
+                }
+                failoverIndex = 0
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun advanceFailoverTarget(): Pair<String, Int>? {
+        synchronized(failoverPool) {
+            if (failoverPool.size <= 1) return null
+            failoverIndex = (failoverIndex + 1) % failoverPool.size
+            val next = failoverPool[failoverIndex]
+            currentHost = next.first
+            currentPort = next.second
+            return next
+        }
+    }
+
     private suspend fun CoroutineScope.runTcpStreamingLoop(host: String, port: Int) {
+        var activeHost = host
+        var activePort = port
+        var consecutiveErrors = 0
         while (isActive && isRunning) {
             var socket: Socket? = null
             try {
@@ -182,10 +219,12 @@ class AndroidAdsbBridge(private val context: Context, private val webView: WebVi
                 notifyStatusChanged("connecting")
 
                 socket = Socket()
-                socket.connect(InetSocketAddress(host, port), 4000)
+                socket.keepAlive = true
+                socket.connect(InetSocketAddress(activeHost, activePort), 4000)
 
                 isConnecting = false
                 isConnected = true
+                consecutiveErrors = 0
                 lastError = null
                 notifyStatusChanged("connected")
 
@@ -200,7 +239,16 @@ class AndroidAdsbBridge(private val context: Context, private val webView: WebVi
             } catch (e: Exception) {
                 isConnecting = false
                 isConnected = false
+                consecutiveErrors++
                 lastError = e.message ?: "Connection failed"
+                if (consecutiveErrors >= 2) {
+                    val nextTarget = advanceFailoverTarget()
+                    if (nextTarget != null) {
+                        activeHost = nextTarget.first
+                        activePort = nextTarget.second
+                        consecutiveErrors = 0
+                    }
+                }
                 notifyStatusChanged("error", lastError)
                 delay(3000) // Backoff before reconnect
             } finally {

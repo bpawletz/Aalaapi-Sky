@@ -16,7 +16,7 @@ function updateFPVCamera(dt) {
     opacity -= dt * 6.0; // fade quickly
     if (opacity <= 0) {
       opacity = 0;
-      fpvPhotoFlashActive = false;
+      MissionStore.state.fpvPhotoFlashActive = false;
     }
     flashOverlay.style.opacity = opacity;
   }
@@ -44,15 +44,15 @@ function updateFPVCamera(dt) {
       const stepTime = dist / (speed > 0 ? speed : 5); // time in seconds
       
       if (stepTime > 0.05) {
-        fpvSubInterpolation += (dt / stepTime) * fpvSpeed;
+        MissionStore.state.fpvSubInterpolation += (dt / stepTime) * fpvSpeed;
       } else {
-        fpvSubInterpolation = 1.0;
+        MissionStore.state.fpvSubInterpolation = 1.0;
       }
 
       if (fpvSubInterpolation >= 1.0) {
         // Arrived at next waypoint!
-        fpvSubInterpolation = 0.0;
-        fpvProgressIndex++;
+        MissionStore.state.fpvSubInterpolation = 0.0;
+        MissionStore.state.fpvProgressIndex++;
         
         // Sync scrubber slider and text
         const scrubberSlider = document.getElementById('fpv-wp-scrubber-slider');
@@ -74,14 +74,14 @@ function updateFPVCamera(dt) {
       }
     } else {
       // Reached the end of flight path
-      fpvPlaying = false;
-      fpvSubInterpolation = 0.0;
-      fpvProgressIndex = waypoints.length - 1;
+      MissionStore.state.fpvPlaying = false;
+      MissionStore.state.fpvSubInterpolation = 0.0;
+      MissionStore.state.fpvProgressIndex = waypoints.length - 1;
       
       // Stop recording if active
       if (fpvRecordTimer) {
         clearInterval(fpvRecordTimer);
-        fpvRecordTimer = null;
+        MissionStore.state.fpvRecordTimer = null;
       }
       
       const playPauseBtn = document.getElementById('fpv-btn-play-pause');
@@ -236,11 +236,11 @@ function updateFPVCamera(dt) {
     const distDiff = lastFpvX === null ? 999 : Math.hypot(currentPos.x - lastFpvX, currentPos.z - lastFpvZ);
 
     if (timeSinceLastRedraw > 100 && (headingDiff >= 0.5 || pitchDiff >= 0.5 || distDiff >= 0.5 || timeSinceLastRedraw > 300)) {
-      lastFpvRedrawTime = now;
-      lastFpvHeading = heading;
-      lastFpvPitch = pitch;
-      lastFpvX = currentPos.x;
-      lastFpvZ = currentPos.z;
+      MissionStore.state.lastFpvRedrawTime = now;
+      MissionStore.state.lastFpvHeading = heading;
+      MissionStore.state.lastFpvPitch = pitch;
+      MissionStore.state.lastFpvX = currentPos.x;
+      MissionStore.state.lastFpvZ = currentPos.z;
       redrawGroundPlane(heading, pitch);
     }
   }
@@ -257,12 +257,12 @@ function triggerFPVPhotoCapture(hoverDurationSeconds = 0) {
     }
 
     const delayMs = (hoverDurationSeconds * 1000) / (fpvSpeed || 1.0);
-    fpvPhotoDelayTimer = setTimeout(() => {
-      fpvPhotoDelayTimer = null;
+    MissionStore.state.fpvPhotoDelayTimer = setTimeout(() => {
+      MissionStore.state.fpvPhotoDelayTimer = null;
       
       // Trigger the photo flash at the END of the hover duration
       if (flashOverlay) flashOverlay.style.opacity = '1.0';
-      fpvPhotoFlashActive = true;
+      MissionStore.state.fpvPhotoFlashActive = true;
       
       if (mediaDot && mediaText) {
         mediaDot.style.background = '#10b981';
@@ -277,7 +277,7 @@ function triggerFPVPhotoCapture(hoverDurationSeconds = 0) {
   } else {
     // No hover duration: trigger photo immediately
     if (flashOverlay) flashOverlay.style.opacity = '1.0';
-    fpvPhotoFlashActive = true;
+    MissionStore.state.fpvPhotoFlashActive = true;
 
     if (mediaDot && mediaText) {
       mediaDot.style.background = '#10b981';
@@ -301,13 +301,13 @@ function startFPVVideoRecording() {
     mediaText.textContent = 'Recording Video';
     mediaTimer.classList.remove('hidden');
     
-    fpvRecordSeconds = 0;
+    MissionStore.state.fpvRecordSeconds = 0;
     mediaTimer.textContent = '00:00';
 
     if (fpvRecordTimer) clearInterval(fpvRecordTimer);
-    fpvRecordTimer = setInterval(() => {
+    MissionStore.state.fpvRecordTimer = setInterval(() => {
       if (fpvPlaying) {
-        fpvRecordSeconds++;
+        MissionStore.state.fpvRecordSeconds++;
         const mins = Math.floor(fpvRecordSeconds / 60).toString().padStart(2, '0');
         const secs = (fpvRecordSeconds % 60).toString().padStart(2, '0');
         mediaTimer.textContent = `${mins}:${secs}`;
@@ -324,15 +324,15 @@ function toggleFPVWalkthrough(enable) {
   const instructions = document.getElementById('three-instructions');
 
   if (enable) {
-    fpvActive = true;
-    fpvPlaying = false;
-    fpvProgressIndex = 0;
-    fpvSubInterpolation = 0.0;
-    lastFpvHeading = null;
-    lastFpvPitch = null;
-    lastFpvX = null;
-    lastFpvZ = null;
-    lastFpvRedrawTime = 0;
+    MissionStore.state.fpvActive = true;
+    MissionStore.state.fpvPlaying = false;
+    MissionStore.state.fpvProgressIndex = 0;
+    MissionStore.state.fpvSubInterpolation = 0.0;
+    MissionStore.state.lastFpvHeading = null;
+    MissionStore.state.lastFpvPitch = null;
+    MissionStore.state.lastFpvX = null;
+    MissionStore.state.lastFpvZ = null;
+    MissionStore.state.lastFpvRedrawTime = 0;
 
     if (conesGroup) conesGroup.visible = false;
     if (typeof acoustic3DGroup !== 'undefined' && acoustic3DGroup) acoustic3DGroup.visible = showAcoustic3D;
@@ -342,8 +342,8 @@ function toggleFPVWalkthrough(enable) {
     const activeCamera = threeCamera || (typeof global !== 'undefined' && global.threeCamera) || (typeof window !== 'undefined' && window.threeCamera);
     const activeControls = threeControls || (typeof global !== 'undefined' && global.threeControls) || (typeof window !== 'undefined' && window.threeControls);
     if (activeCamera && activeControls) {
-      fpvOriginalCamPos = activeCamera.position.clone();
-      fpvOriginalCamTarget = activeControls.target.clone();
+      MissionStore.state.fpvOriginalCamPos = activeCamera.position.clone();
+      MissionStore.state.fpvOriginalCamTarget = activeControls.target.clone();
       activeControls.enabled = false;
     }
 
@@ -381,7 +381,7 @@ function toggleFPVWalkthrough(enable) {
     // Create active flying drone mesh if not present
     const activeScene = threeScene || (typeof global !== 'undefined' && global.threeScene) || (typeof window !== 'undefined' && window.threeScene);
     if (!fpvActiveDroneMesh && activeScene) {
-      fpvActiveDroneMesh = create3DDroneMesh(0x06b6d4, 0.85);
+      MissionStore.state.fpvActiveDroneMesh = create3DDroneMesh(0x06b6d4, 0.85);
       activeScene.add(fpvActiveDroneMesh);
     }
     if (fpvActiveDroneMesh) {
@@ -407,13 +407,13 @@ function toggleFPVWalkthrough(enable) {
     updateFPVEditorUI();
   } else {
     // Exit FPV Mode
-    fpvActive = false;
-    fpvPlaying = false;
-    lastFpvHeading = null;
-    lastFpvPitch = null;
-    lastFpvX = null;
-    lastFpvZ = null;
-    lastFpvRedrawTime = 0;
+    MissionStore.state.fpvActive = false;
+    MissionStore.state.fpvPlaying = false;
+    MissionStore.state.lastFpvHeading = null;
+    MissionStore.state.lastFpvPitch = null;
+    MissionStore.state.lastFpvX = null;
+    MissionStore.state.lastFpvZ = null;
+    MissionStore.state.lastFpvRedrawTime = 0;
 
     if (fpvActiveDroneMesh) {
       fpvActiveDroneMesh.visible = false;
@@ -437,11 +437,11 @@ function toggleFPVWalkthrough(enable) {
     
     if (fpvPhotoDelayTimer) {
       clearTimeout(fpvPhotoDelayTimer);
-      fpvPhotoDelayTimer = null;
+      MissionStore.state.fpvPhotoDelayTimer = null;
     }
     if (fpvRecordTimer) {
       clearInterval(fpvRecordTimer);
-      fpvRecordTimer = null;
+      MissionStore.state.fpvRecordTimer = null;
     }
 
     if (hudOverlay) hudOverlay.classList.add('hidden');
@@ -837,9 +837,9 @@ function fpvDeleteWaypoint() {
 
     const currentWps = getCurrentWaypoints();
     if (fpvProgressIndex >= currentWps.length) {
-      fpvProgressIndex = Math.max(0, currentWps.length - 1);
+      MissionStore.state.fpvProgressIndex = Math.max(0, currentWps.length - 1);
     }
-    fpvSubInterpolation = 0.0;
+    MissionStore.state.fpvSubInterpolation = 0.0;
 
     // Refresh FPV Editor sliders to active point
     updateFPVEditorUI();
@@ -941,8 +941,8 @@ function fpvInsertWaypoint() {
   }
 
   // Target focus on the newly inserted waypoint
-  fpvProgressIndex++;
-  fpvSubInterpolation = 0.0;
+  MissionStore.state.fpvProgressIndex++;
+  MissionStore.state.fpvSubInterpolation = 0.0;
 
   // Redraw overlays and UI
   if (targetLayer && targetLayer.pattern === 'freeform' && typeof updateGrid === 'function') {
@@ -977,15 +977,15 @@ function setupFPVListeners() {
 
       // Rewind to start if at the end of flight path
       if (!fpvPlaying && fpvProgressIndex >= waypoints.length - 1) {
-        fpvProgressIndex = 0;
-        fpvSubInterpolation = 0.0;
+        MissionStore.state.fpvProgressIndex = 0;
+        MissionStore.state.fpvSubInterpolation = 0.0;
         const scrubberSlider = document.getElementById('fpv-wp-scrubber-slider');
         if (scrubberSlider) scrubberSlider.value = 1;
         const scrubberText = document.getElementById('fpv-wp-scrubber-text');
         if (scrubberText) scrubberText.textContent = `1 / ${waypoints.length}`;
       }
 
-      fpvPlaying = !fpvPlaying;
+      MissionStore.state.fpvPlaying = !fpvPlaying;
       
       const playIcon = document.getElementById('fpv-icon-play');
       const pauseIcon = document.getElementById('fpv-icon-pause');
@@ -1011,7 +1011,7 @@ function setupFPVListeners() {
       } else {
         if (fpvPhotoDelayTimer) {
           clearTimeout(fpvPhotoDelayTimer);
-          fpvPhotoDelayTimer = null;
+          MissionStore.state.fpvPhotoDelayTimer = null;
         }
         if (playIcon) playIcon.classList.remove('hidden');
         if (pauseIcon) pauseIcon.classList.add('hidden');
@@ -1035,18 +1035,18 @@ function setupFPVListeners() {
     stepBackBtn.addEventListener('click', () => {
       if (fpvPhotoDelayTimer) {
         clearTimeout(fpvPhotoDelayTimer);
-        fpvPhotoDelayTimer = null;
+        MissionStore.state.fpvPhotoDelayTimer = null;
       }
-      fpvPlaying = false;
+      MissionStore.state.fpvPlaying = false;
       const playIcon = document.getElementById('fpv-icon-play');
       const pauseIcon = document.getElementById('fpv-icon-pause');
       if (playIcon) playIcon.classList.remove('hidden');
       if (pauseIcon) pauseIcon.classList.add('hidden');
 
       if (fpvProgressIndex > 0) {
-        fpvProgressIndex--;
+        MissionStore.state.fpvProgressIndex--;
       }
-      fpvSubInterpolation = 0.0;
+      MissionStore.state.fpvSubInterpolation = 0.0;
 
       const scrubberSlider = document.getElementById('fpv-wp-scrubber-slider');
       const scrubberText = document.getElementById('fpv-wp-scrubber-text');
@@ -1070,9 +1070,9 @@ function setupFPVListeners() {
     stepForwardBtn.addEventListener('click', () => {
       if (fpvPhotoDelayTimer) {
         clearTimeout(fpvPhotoDelayTimer);
-        fpvPhotoDelayTimer = null;
+        MissionStore.state.fpvPhotoDelayTimer = null;
       }
-      fpvPlaying = false;
+      MissionStore.state.fpvPlaying = false;
       const playIcon = document.getElementById('fpv-icon-play');
       const pauseIcon = document.getElementById('fpv-icon-pause');
       if (playIcon) playIcon.classList.remove('hidden');
@@ -1080,9 +1080,9 @@ function setupFPVListeners() {
 
       const waypoints = getCurrentWaypoints();
       if (waypoints && fpvProgressIndex < waypoints.length - 1) {
-        fpvProgressIndex++;
+        MissionStore.state.fpvProgressIndex++;
       }
-      fpvSubInterpolation = 0.0;
+      MissionStore.state.fpvSubInterpolation = 0.0;
 
       const scrubberSlider = document.getElementById('fpv-wp-scrubber-slider');
       const scrubberText = document.getElementById('fpv-wp-scrubber-text');
@@ -1122,7 +1122,7 @@ function setupFPVListeners() {
   const speedText = document.getElementById('fpv-speed-text');
   if (speedSlider && speedText) {
     speedSlider.addEventListener('input', (e) => {
-      fpvSpeed = parseFloat(e.target.value);
+      MissionStore.state.fpvSpeed = parseFloat(e.target.value);
       speedText.textContent = `${fpvSpeed.toFixed(1)}x`;
     });
   }
@@ -1133,14 +1133,14 @@ function setupFPVListeners() {
     scrubberSlider.addEventListener('input', (e) => {
       if (fpvPhotoDelayTimer) {
         clearTimeout(fpvPhotoDelayTimer);
-        fpvPhotoDelayTimer = null;
+        MissionStore.state.fpvPhotoDelayTimer = null;
       }
       const waypoints = getCurrentWaypoints();
       if (!waypoints || waypoints.length === 0) return;
       const targetIdx = parseInt(e.target.value) - 1;
       if (targetIdx >= 0 && targetIdx < waypoints.length) {
-        fpvProgressIndex = targetIdx;
-        fpvSubInterpolation = 0.0;
+        MissionStore.state.fpvProgressIndex = targetIdx;
+        MissionStore.state.fpvSubInterpolation = 0.0;
         const scrubberText = document.getElementById('fpv-wp-scrubber-text');
         if (scrubberText) scrubberText.textContent = `${targetIdx + 1} / ${waypoints.length}`;
         updateFPVEditorUI();
@@ -1413,7 +1413,7 @@ function setupFPVListeners() {
   const fpvStepDisplay = document.getElementById('fpv-nudge-step-display');
   if (fpvStepDisplay) {
     fpvStepDisplay.addEventListener('click', () => {
-      fpvNudgeStepIndex = (fpvNudgeStepIndex + 1) % 3;
+      MissionStore.state.fpvNudgeStepIndex = (fpvNudgeStepIndex + 1) % 3;
       updateFPVEditorUI();
     });
   }
@@ -1791,7 +1791,7 @@ function cleanup3DPreview() {
 
   if (threeAnimationId) {
     cancelAnimationFrame(threeAnimationId);
-    threeAnimationId = null;
+    MissionStore.state.threeAnimationId = null;
   }
 
   if (threeRenderer) {
@@ -1800,25 +1800,25 @@ function cleanup3DPreview() {
       dom.parentNode.removeChild(dom);
     }
     threeRenderer.dispose();
-    threeRenderer = null;
+    MissionStore.state.threeRenderer = null;
   }
 
   if (threeControls) {
     threeControls.dispose();
-    threeControls = null;
+    MissionStore.state.threeControls = null;
   }
 
-  threeScene = null;
-  threeCamera = null;
-  coneGroups = [];
-  cachedTileImages = [];
-  threeGroundCanvas = null;
-  threeGroundCtx = null;
-  threeGroundTexture = null;
-  threeSunLight = null;
-  threeSunMesh = null;
-  acoustic3DGroup = null;
-  fpvAcousticRingGroup = null;
+  MissionStore.state.threeScene = null;
+  MissionStore.state.threeCamera = null;
+  MissionStore.state.coneGroups = [];
+  MissionStore.state.cachedTileImages = [];
+  MissionStore.state.threeGroundCanvas = null;
+  MissionStore.state.threeGroundCtx = null;
+  MissionStore.state.threeGroundTexture = null;
+  MissionStore.state.threeSunLight = null;
+  MissionStore.state.threeSunMesh = null;
+  MissionStore.state.acoustic3DGroup = null;
+  MissionStore.state.fpvAcousticRingGroup = null;
 }
 
 // Auto-Plan State

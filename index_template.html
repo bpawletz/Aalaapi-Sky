@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.259.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.2</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -3442,6 +3442,46 @@
               </button>
             </div>
           </div>
+
+          <!-- Distributed Bridge Cluster Pool Status Footer & Target Priority Dashboard (Issue #93) -->
+          <div id="bridge-pool-footer-wrapper" class="bridge-pool-footer-wrapper" style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+            <div id="bridge-pool-footer-bar" class="bridge-pool-footer-bar" role="region" aria-label="Bridge Connection Pool Status" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; background: rgba(6, 182, 212, 0.07); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 8px; cursor: pointer;">
+              <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                <span id="bridge-pool-status-dot" style="width: 7px; height: 7px; border-radius: 50%; background: #64748b; display: inline-block; flex-shrink: 0;"></span>
+                <span id="bridge-pool-active-count-text" style="font-size: 0.73rem; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Bridge Pool: 0 Active Nodes</span>
+                <span id="bridge-pool-rtt-badge" style="font-family: monospace; font-size: 0.64rem; padding: 1px 5px; border-radius: 4px; background: rgba(15, 23, 42, 0.55); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.25);">-- ms</span>
+              </div>
+              <button id="bridge-pool-dashboard-toggle-btn" class="btn-secondary" type="button" aria-expanded="false" aria-controls="bridge-pool-dashboard-panel" style="padding: 2px 8px; font-size: 0.68rem; height: 22px; margin: 0; line-height: 1; white-space: nowrap;" title="Open Bridge Cluster Pool &amp; Target Priority Dashboard">Cluster ▾</button>
+            </div>
+
+            <!-- Expandable Cluster Dashboard & Target Priority Dropdown Panel -->
+            <div id="bridge-pool-dashboard-panel" class="bridge-pool-dashboard-panel hidden" style="background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 5px;">
+                <div style="display: flex; flex-direction: column;">
+                  <strong style="font-size: 0.74rem; color: #38bdf8;">🌐 Bridge Cluster &amp; Failover Pool</strong>
+                  <span id="bridge-pool-socket-reuse-text" style="font-size: 0.63rem; color: var(--text-muted);">Strategy: round-robin</span>
+                </div>
+                <button id="bridge-pool-dashboard-close-btn" type="button" aria-label="Close Cluster Dashboard" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.85rem; padding: 2px 6px;">✕</button>
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <label for="bridge-pool-strategy-select" style="font-size: 0.66rem; color: var(--text-muted); margin: 0;">Routing:</label>
+                <select id="bridge-pool-strategy-select" class="form-select" style="flex: 1; min-width: 110px; font-size: 0.68rem; padding: 3px 6px; height: 24px;">
+                  <option value="round-robin" selected>Round-Robin (Load Balance)</option>
+                  <option value="lowest-rtt">Lowest RTT (Fastest Node)</option>
+                  <option value="priority">Primary Only (Strict Priority)</option>
+                </select>
+                <button id="bridge-pool-scan-btn" type="button" class="btn-secondary" style="padding: 3px 8px; font-size: 0.66rem; height: 24px; border-color: rgba(34, 197, 94, 0.4); color: #4ade80;" title="Discover active Companion Bridges on LAN subnet via mDNS &amp; port probe">🔍 Scan Cluster</button>
+              </div>
+
+              <div id="bridge-pool-nodes-list" style="display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto;"></div>
+
+              <div style="display: flex; gap: 4px; align-items: center; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px;">
+                <input id="bridge-pool-add-input" type="text" placeholder="http://192.168.1.50:8765" aria-label="Add Bridge Node URL" style="flex: 1; font-size: 0.68rem; padding: 4px 6px; border-radius: 4px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.05); color: var(--text-main);" />
+                <button id="bridge-pool-add-btn" type="button" class="btn-primary" style="padding: 4px 8px; font-size: 0.66rem; line-height: 1; white-space: nowrap;">+ Add Node</button>
+              </div>
+            </div>
+          </div>
         </section> <!-- /#actions-and-sync-section -->
       </div> <!-- /.scroll-container -->
 
@@ -4099,6 +4139,15 @@
                 <button id="buffer-snapshot-btn" type="button" class="btn-primary" style="flex: 1; padding: 5px 8px; font-size: 0.72rem; line-height: 1.2;">💾 Snapshot to DB</button>
               </div>
             </div>
+          </div>
+
+          <!-- Companion SQLite Storage, Backup & Multi-Device Sync Card -->
+          <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-size: 0.75rem; font-weight: 700; color: #38bdf8;">🗄️ Companion DB &amp; Sync</span>
+              <span id="bridge-db-size-summary" style="font-size: 0.72rem; font-weight: 600; color: var(--text-main);">—</span>
+            </div>
+            <button id="open-db-sync-modal-btn" type="button" class="btn-secondary" style="width: 100%; padding: 6px 10px; font-size: 0.74rem;">💾 Storage, Backup, Restore &amp; Sync…</button>
           </div>
         </div>
       </div>
@@ -4907,10 +4956,6 @@
               <span class="stat-lbl">Est. Flight Time</span>
               <span class="stat-val" id="stat-flight-time">-</span>
             </div>
-            <div class="stat-item" style="grid-column: 1 / -1;">
-              <span class="stat-lbl">3D Wireframe (MVS)</span>
-              <span class="stat-val" id="stat-wireframe-readiness">-</span>
-            </div>
             <div class="stat-item weather-window" style="grid-column: 1 / -1; margin-top: 8px;">
               <span class="stat-lbl" style="display:flex; justify-content:space-between; align-items:center;">
                 <span>Weather</span>
@@ -5140,10 +5185,110 @@
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(192, 132, 252, 0.5); border-radius: 8px; padding: 12px;">
+            <strong style="color: #d8b4fe; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>✨</span>
+              Local 3D Gaussian Splatting (3DGS) Splat Service Integration (v1.277.0) (Closes #361)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>One-Click 3DGS Training &amp; Live SSE Progress:</strong> Submit clean (non-quarantined) mission photos directly from Flight Diagnostics to your local CUDA <code>gsplat</code> service (<code>:8100</code>/<code>:3100</code>) with configurable presets, VRAM profiles, and live worker log streaming.</li>
+              <li><strong>Embedded Viewer Modal &amp; Digital Twin 3DGS Overlay:</strong> Inspect full-fidelity splats in the embedded <code>@sparkjsdev/spark</code> viewer or overlay native <code>.splat</code> reconstructions directly onto your planned/actual flight trajectory in the Three.js 3D Digital Twin.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(192, 132, 252, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #c084fc; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🤖</span>
+              AI 3D Mesh Overhaul: Dense DSM Mesher &amp; Smooth Matte Shading (v1.270.0) (Closes #341)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Rough 3D Preview Auto-Meshing:</strong> Reconstructs smooth, edge-preserving 3D surfaces directly from your 250k-point Depth-Anything-V2 <code>preview.ply</code> cloud using vectorized NumPy + OpenCV bilateral filtering and island pruning.</li>
+              <li><strong>Matte Shading Modes &amp; Colored Export:</strong> Instantly switch between <strong>Photo RGB</strong>, <strong>Clay (Geometry)</strong>, <strong>Elevation Heatmap</strong>, and <strong>Wireframe</strong> modes with smooth vertex normals, plus one-click <strong>.GLB</strong> (with <code>COLOR_0</code>) and <strong>.OBJ</strong> export.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(6, 182, 212, 0.10); border: 1px solid rgba(34, 211, 238, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #22d3ee; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🎥</span>
+              Diagnostics 3D Path Toggles, Independent Camera Cones &amp; Unified Controls (v1.268.0) (Closes #339)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Flight Plan &amp; Flight Log Path Toggles:</strong> Independently toggle the 3D cyan Planned Flight Path and amber/red Actual Flight Log Path directly from the Diagnostics 3D Controls HUD.</li>
+              <li><strong>Decoupled Camera Cones &amp; Footprints:</strong> View airborne 3D camera frustum cones even with ground coverage footprints disabled (and vice versa), with unified cyan-highlight + green/red status indicators across all toggle controls.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🏗️</span>
+              3D-Map-Anchored Architectural Wireframe (v1.266.0) (Closes #334)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>One-Click Clean Wireframe from Rough 3D Map:</strong> Extract crisp building footprints, vertical corners, eaves, and clipped RANSAC roof ridges directly from your Depth-Anything-V2 Rough 3D <code>.ply</code> point cloud with RGB vegetation filtering.</li>
+              <li><strong>Zero Mid-Air Ghost Lines &amp; Clean Default View:</strong> Eliminated viewing-plane tautology artifacts in the standalone OpenCV MVS fallback and defaulted the Wireframe overlay to OFF on initial load until toggled or extracted.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(14, 165, 233, 0.10); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>⚡</span>
+              Near-Real-Time Rough 3D Preview Engine (v1.265.0) (Closes #328)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Telemetry-Anchored Point Cloud Preview:</strong> Generate a fast, rough binary <code>.ply</code> 3D point cloud directly from ingested mission photos using local <strong>Depth-Anything-V2-Small</strong> (Apache-2.0, ONNX Runtime) orchestrated by Aalaapi Bridge, aligned to your 3D flight path and camera frustums.</li>
+              <li><strong>Progressive Disclosure &amp; Live Controls:</strong> Completely hidden in standalone web mode (zero clutter/errors); when Bridge + Python are ready, reveals the <strong>⚡ Rough 3D Preview</strong> card with confirmed first-use model download, SSE progress streaming, Show/Hide, Point Size, and Opacity sliders.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(56, 189, 248, 0.09); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🌐</span>
+              Distributed Bridge Connection Pooling &amp; Failover (v1.264.0) (Closes #93)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Keep-Alive Socket Pool &amp; Round-Robin Spatial Proxy:</strong> Companion Bridges reuse warm HTTP/HTTPS sockets across tile, DEM, and TFR requests, while the client load-balances concurrent spatial proxy traffic across healthy cluster nodes.</li>
+              <li><strong>Automated Cluster Discovery, Seamless Failover &amp; Android Parity:</strong> Discover LAN Companion Bridges via mDNS/Bonjour (or native Android <code>NsdManager</code>), automatically serialize mission state and step down to backup nodes (or local Android Native Field Link) on drop, and manage target priority &amp; RTT metrics in the new <strong>Bridge Pool Cluster Dashboard</strong>.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(6, 182, 212, 0.09); border: 1px solid rgba(6, 182, 212, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #22d3ee; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🛸</span>
+              Dedicated Remote ID 3D Display Suite (v1.263.0) (Closes #327)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Dedicated 3D HUD Toggle &amp; Ownship Filter:</strong> Toggle recorded FAA Standard Remote ID broadcasts independently with <strong>🛸 Remote ID</strong> and filter between <code>All RID</code>, <code>3rd-Party Only</code>, and <code>Ownship Only</code>.</li>
+              <li><strong>Telemetry Billboards, GCS Tether &amp; Breadcrumb Trails:</strong> View directional 3D markers with live <code>UAS ID / Alt / Speed / Heading</code> callouts, an amber <code>🎮 GCS</code> ground beacon tethered to the aircraft, and dashed 3D Remote ID breadcrumb trails alongside your actual GPS track.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>✨</span>
+              OpenCV 3D RGB Gaussian Splat Preview &amp; Three.js Splat Cloud Renderer (v1.262.0) (Closes #324)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>True Multi-View RGB Point Triangulation:</strong> OpenCV now triangulates RANSAC-verified SIFT/ORB stereo keypoints via <code>cv2.triangulatePoints</code> with cheirality, parallax, and reprojection filtering to produce a fast, colored 3D splat preview directly on CPU.</li>
+              <li><strong>Interactive Digital Twin Splat Viewer &amp; PLY Export:</strong> Toggle the <strong>✨ Splat Cloud</strong> in Flight Diagnostics 3D view, adjust radial Gaussian splat size and opacity live, and export standard ASCII <code>.ply</code> clouds for Blender, CloudCompare, or 3DGS toolchains.</li>
+            </ul>
+          </div>
+          <div style="background: rgba(56, 189, 248, 0.09); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>💾</span>
+              Companion DB Portability, Size Telemetry, Hot Backup/Restore &amp; Multi-Device Sync (v1.261.0) (Closes #322)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Live DB Size &amp; OneDrive Conflict Protection:</strong> Inspect live SQLite sizes (including WAL journals), relocate DBs outside OneDrive via <code>--data-dir</code> or 1-click migration, and non-destructively merge OneDrive conflict <code>.db</code> files inside <code>#db-sync-modal</code>.</li>
+              <li><strong>Hot Atomic Backups &amp; Local-First Multi-Device Sync:</strong> Export verifiable <code>.aalaapi-backup.zip</code> bundles with configurable scope (<code>Metadata</code> / <code>+ Thumbnails</code> / <code>Full</code>), sync Companion-to-Companion over LAN mDNS, and cache missions/checklists offline in Android &amp; browser IndexedDB (<code>AalaapiSkyOfflineDB</code>).</li>
+            </ul>
+          </div>
+          <div style="background: rgba(167, 139, 250, 0.09); border: 1px solid rgba(167, 139, 250, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #c4b5fd; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🗄️</span>
+              Centralized Reactive MissionStore &amp; Native ESM Dev Readiness (v1.260.0) (Closes #117)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Unified Reactive State Container:</strong> Encapsulated all 105 shared mission, layer, map, airspace, weather, 3D scene, FPV, and undo/redo state properties into <code>MissionStore</code> (<code>MissionStore.get/set/update/subscribe</code>) with zero cross-module lexical variable mutations enforced by AST linting (<code>npm run check:modules</code>).</li>
+              <li><strong>Native <code>&lt;script type="module"&gt;</code> Dev Mode:</strong> Added optional native ES module serving at <code>/dev</code> (<code>/?esm=1</code>) on the Companion Bridge while retaining the self-contained single-file offline <code>index.html</code> bundle for field and Android RC 2 operations.</li>
+            </ul>
+          </div>
           <div style="background: rgba(6, 182, 212, 0.09); border: 1px solid rgba(6, 182, 212, 0.4); border-radius: 8px; padding: 12px;">
             <strong style="color: #22d3ee; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🛰️</span>
-              Direct NodeODM / WebODM REST Client with SSE Progress &amp; Auto GeoTIFF Import (v1.255.0) (Closes #308)
+              Direct NodeODM / WebODM REST Client with COG/GLB/Point Cloud 3D Viewer &amp; QA Scorecard (v1.276.0) (Closes #308, #355, #358)
             </strong>
             <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
               <li><strong>Direct <code>/task/new</code> Submission &amp; Auto <code>gcp_list.txt</code>:</strong> Submit clean (non-quarantined) mission photos and auto-detected <code>EPSG:4326</code> <code>gcp_list.txt</code> directly to a local/LAN <code>opendronemap/nodeodm</code> server from Flight Diagnostics (<code>#diag-nodeodm-panel</code>), with host-isolated gitignored token storage and an in-app Docker Quick-Start Helper.</li>
@@ -8164,7 +8309,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.259.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.2</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8324,8 +8469,16 @@
               <span style="color: var(--text-muted);">BSD-3 / MIT &copy; ETH Z&uuml;rich, Open3D &amp; Trimesh Contributors. Global SfM pose solving, surface reconstruction &amp; stockpile cut/fill volumetrics.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
+              <strong style="color: var(--text-main); display: block;">Depth-Anything-V2-Small &amp; ONNX Runtime</strong>
+              <span style="color: var(--text-muted);">Apache-2.0 / MIT &copy; Depth Anything Authors &amp; Microsoft Corp. Optional local rough 3D depth preview via Aalaapi Bridge.</span>
+            </div>
+            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
               <strong style="color: var(--text-main); display: block;">OpenDroneMap, NodeODM &amp; WebODM</strong>
-              <span style="color: var(--text-muted);">BSD 3-Clause / AGPL-3.0 &copy; OpenDroneMap Contributors. Direct REST photogrammetry &amp; GeoTIFF orthomosaic/DEM pipeline.</span>
+              <span style="color: var(--text-muted);">BSD 3-Clause / AGPL-3.0 &copy; OpenDroneMap Contributors. Direct REST photogrammetry, GeoTIFF orthomosaic/DEM, 3D GLB &amp; LAZ pipeline.</span>
+            </div>
+            <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
+              <strong style="color: var(--text-main); display: block;">laspy &amp; lazrs (Optional Python)</strong>
+              <span style="color: var(--text-muted);">BSD 2-Clause / MIT &copy; laspy &amp; laz-rs Contributors. Optional local LAZ/LAS point cloud decoding for Three.js WebGL previews.</span>
             </div>
             <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 6px 8px;">
               <strong style="color: var(--text-main); display: block;">AndroidX, Kotlin &amp; Playwright</strong>
@@ -8363,6 +8516,271 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>First-Shot Mid-Gimbal-Slew Fix (Closes #364):</strong> Automatically prepends a transparent 1.5m setback Pre-Capture Gimbal Setup Waypoint (<code>WP 0</code>, no photo) for <code>stopAndShoot</code> missions whose first photo waypoint requires a gimbal pitch slew (<code>|pitch| &gt;= 5°</code>), ensuring yaw and gimbal pitch are locked before WP 1 captures.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3DGS Splat Active Flight Photo Resolution Fix (Refs #361):</strong> Fixed <code>submitSplatJob()</code> reporting 0 photos on flights with ingested raw photos by resolving the active mission UUID and photo list via <code>resolveCurrentMissionUuid()</code> and <code>getActiveTriagePhotoList()</code>.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Local 3DGS Splat Service Integration, Embedded Viewer &amp; Digital Twin Overlay (Closes #361):</strong> Added the <strong>✨ 3DGS Splat</strong> panel in Flight Diagnostics backed by <code>tools/companion/splat_client.js</code> with host-only API key storage, automatic exclusion of quarantined triage frames, live SSE progress/worker log streaming, embedded <code>@sparkjsdev/spark</code> viewer modal, and native 32-byte <code>.splat</code> Three.js overlay controls inside the 3D Digital Twin.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.276.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Per-Flight NodeODM 3D Mesh &amp; Point Cloud Isolation (Closes #360):</strong> Switching flights in Flight Diagnostics now disposes the previous flight's loaded ODM <code>.GLB</code> mesh and point cloud, clears the deliverables bar/QA Scorecard, and auto-rehydrates deliverables for the newly selected flight.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.276.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>ODM <code>.GLB</code> Black Texture &amp; Floating Elevation Fix (Closes #359):</strong> Auto-downscales oversized <code>&gt; 4096px</code> ODM texture atlases (such as 24,576&times;24,576 px) into a fast WebGL-safe <code>textured_model_webgl.glb</code> so WebGL never rejects textures to black, snaps mesh elevation using 5th-percentile ground Y instead of low edge outliers, and adds a <strong>Ground Offset</strong> trim slider in the 3D Controls card.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.276.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OpenDroneMap Classified RGB Point Cloud in Three.js 3D Digital Twin (Closes #358):</strong> Added <strong>☁️ View Point Cloud</strong> and <strong>⬇ .LAZ</strong> deliverable controls, automatic/on-demand 500k-point WebGL <code>.ply</code> downsampling (via optional <code>laspy</code>/<code>lazrs</code>), and live <strong>Photo RGB</strong>, <strong>ASPRS Classification</strong>, and <strong>Elevation Heatmap</strong> shading modes with point size and opacity sliders.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.275.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>ODM <code>.GLB</code> 90&deg; Z-Up Orientation &amp; Unlit Texture Fix (Closes #357):</strong> Auto-rotates OpenDroneMap Z-up <code>.glb</code> meshes flat onto the Three.js Y-up ground plane, centers them directly under the flight path origin, and uses unlit <code>MeshBasicMaterial</code> for crisp, bright baked photo textures.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.275.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Low-RAM <code>mvstex</code> OOM Guard (Exit 137) for 3D Mesh / <code>.GLB</code> Runs (Closes #356):</strong> Automatically caps <code>mesh-size</code>, <code>mesh-octree-depth</code>, and global seam leveling on low-RAM Docker/WSL2 containers so 3D mesh and <code>.glb</code> presets finish texture atlas packing without Linux OOM kills.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.275.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>WebODM / NodeODM Output Quality, QA Scorecard &amp; Three.js <code>.GLB</code> Viewer (Closes #355):</strong> Upgraded ODM presets with lossless COG/DEFLATE GeoTIFFs, seamline cutlines, point cloud classification/rectification, textured <code>.glb</code> meshes, and a <strong>Native Sub-cm (0.5cm)</strong> preset; added Rolling Shutter, Keep Full Photo Res, and local <code>all.zip</code> prune controls, an in-app Photogrammetry QA Scorecard (<code>stats.json</code>, <code>report.pdf</code>, <code>DSM &minus; DTM</code> obstacle heights), and zero-dependency Three.js <code>.glb</code> 3D mesh rendering.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.274.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Flight-Matched WebODM (:8000) Project Grouping (Closes #354):</strong> Defaults WebODM imports to <strong>Auto: Match Flight / Mission Name</strong> so multiple builds of the same flight (<code>3cm</code>, <code>2cm</code>, <code>1.5cm</code>, <code>1.0cm</code>) are grouped as separate Tasks inside one reusable Flight Project for side-by-side map comparison.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.273.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Flight # / Mission Name + Build Type for NodeODM &amp; WebODM Tasks (Closes #353):</strong> Automatically names NodeODM and WebODM imported tasks using the active Flight # or Aalaapi Sky mission name plus the selected build preset (e.g., <code>Flight 60 — Ultra-Res 1cm Ortho + 3D Mesh + DEM (1.0cm)</code>).</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.273.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>WebODM (:8000) Task Import 405 Fix &amp; Auto-Login Prompt (Closes #352):</strong> Removed the erroneous trailing slash from <code>/api/projects/{id}/tasks/import</code> so WebODM accepts <code>POST</code> asset imports cleanly, and auto-opened + focused the WebODM sign-in drawer whenever a saved JWT expires.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.273.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>1.0 cm Ultra-Res NodeODM Preset, Zero-Reupload Reprocessing &amp; Disk Cleanup (Closes #351):</strong> Added the <strong>Ultra-Res 1cm Ortho + 3D Mesh + DEM (1.0cm)</strong> preset with low-RAM <code>max-concurrency=1</code> protection, a <strong>🔄 Reprocess (No Re-Upload)</strong> button powered by NodeODM <code>POST /task/restart</code>, and <strong>🗑️ Free NodeODM Space</strong> / optional <strong>Auto-Clean NodeODM after download</strong> via <code>POST /task/remove</code>.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.272.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Non-Blocking NodeODM Background Jobs, Real <code>all.zip</code> Extraction &amp; WebODM (:8000) Dashboard Sync (Closes #350):</strong> NodeODM jobs now launch asynchronously (<code>202 Accepted</code>) with a persistent floating progress pill (<code>#global-nodeodm-pill</code>) and automatic reload rehydration, extract real GeoTIFFs &amp; PNG previews from NodeODM <code>all.zip</code>, stream live ODM console logs, and support one-click or automatic import into WebODM (<code>:8000</code>) projects.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.271.5):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>NodeODM Low-RAM Auto-Tuning &amp; Preset Fidelity (Closes #349):</strong> Added automatic memory/CPU probing (<code>applyLowMemoryTuning()</code>) in <code>nodeodm_client.js</code> to cap <code>max-concurrency</code> and set <code>resize-to=2048</code> on low-RAM NodeODM containers (preventing OOM kills during parallel OpenSfM undistortion), and preserved <code>fast-ortho</code> preset defaults (<code>dtm: false</code>, <code>3cm</code> ortho, <code>5cm</code> DEM).</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.271.4):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Resilient NodeODM Polling &amp; Keep-Alive Fix (Closes #348):</strong> Disabled stale keep-alive socket reuse (<code>agent: false</code>, <code>Connection: close</code>) across NodeODM HTTP requests and added automatic retry with backoff for transient <code>socket hang up</code> / timeout drops during <code>/task/:uuid/info</code> polling and chunked upload batches.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.271.3):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>NodeODM Chunked Streaming Upload &amp; Live Error Reporting (Closes #347):</strong> Replaced single-buffer multipart uploads in <code>nodeodm_client.js</code> with NodeODM's 3-step chunked upload API (<code>/task/new/init</code> → <code>/task/new/upload/:uuid</code> → <code>/task/new/commit/:uuid</code>) and 64 KB backpressured disk streaming to eliminate Windows <code>write ENOBUFS</code> failures on large photo batches, streamed GeoTIFF downloads to disk, and prevented live server errors from silently falling back to Local Fallback.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.271.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Height-Agnostic 3D Sky Floater Filter &amp; Dynamic Altitude Ceilings (Closes #346):</strong> Added a vectorized 3D voxel density and vertical-continuity outlier filter (<code>filter_isolated_3d_floaters()</code>) in <code>generate_preview.py</code> to eliminate faint floating sky dots at Ultra/500k density, and removed all hardcoded upper height caps (<code>28m</code>, <code>22m</code>, <code>8m</code>) so relief scales dynamically with flight AGL for tall buildings, towers, and trees.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.271.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Eliminate Duplicate Stacked Rooftops &amp; Sky Outliers in Rough 3D Preview (Closes #345):</strong> Anchored nadir depth frames to oblique frame <code>P98</code> relief so roofs align at one consistent height across mixed oblique/nadir missions, removed thin detached secondary sheets from <code>filter_height_column_ghosts()</code> (tightening cluster gap to <code>1.0m</code> and requiring true 3D volumetric canopy spread), dropped sparse high-altitude sky dots, and tightened the edge-gradient cutoff to <code>5.5%</code> while keeping tall tree canopies intact.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.271.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Rough 3D Preview Tree Canopy Preservation &amp; Live Height Scale (Closes #344):</strong> Upgraded <code>generate_preview.py</code> with canopy-aware 1D vertical clustering in <code>filter_height_column_ghosts()</code> so upper tree crowns are no longer shaved down to <code>±1.15m</code> around the column median, raised the elevation ceiling to <code>min(0.65×AGL, 28m)</code>, removed the nadir <code>0.55×</code> relief compression, hardened 2D quadratic ground detrending against wooded cells, relaxed the edge-gradient cutoff to <code>8.5%</code>, added a live <strong>Height Scale</strong> (<code>0.5x–3.0x</code>) slider in <strong>Rough 3D Preview</strong>, and lowered Gaussian splat <code>alphaTest</code> (<code>0.22 → 0.08</code>) with a <code>0.55m</code> default point size for fuller tree canopies.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.270.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>METAR Present Weather Icons &amp; Precipitation Readiness Override (Closes #342):</strong> Added FAA/WMO FMH-1 present weather parsing (<code>-RA</code>, <code>RA</code>, <code>DZ</code>, <code>SN</code>, <code>FZRA</code>, <code>TS</code>, <code>VCTS</code>, <code>VCSH</code>, <code>FG</code>, <code>BR</code>, etc.) with per-activity icons (🌧️, 🌦️, ⛈️, ❄️, 🧊, 🌫️, 🌪️), preserving official FAA flight categories (<code>VFR</code>/<code>MVFR</code>/<code>IFR</code>/<code>LIFR</code>) while escalating UAS flight status to <strong>Not Recommended</strong> or <strong>Caution</strong> across the sidebar checklist, topbar pill, popovers, map station pins, and Preflight Auto-Checks.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.270.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>AI 3D Mesh Overhaul (Closes #341):</strong> Automatically meshes from the dense 250k-point <strong>Rough 3D Preview</strong> (<code>preview.ply</code>) using a vectorized NumPy + OpenCV edge-preserving DSM mesher (70th-percentile height binning, connected-component island pruning, pinhole filling, masked bilateral smoothing, smooth vertex normals, and indexed <code>.glb</code> with <code>COLOR_0</code>), switches Three.js rendering to indexed matte PBR with <strong>Photo RGB</strong> / <strong>Clay</strong> / <strong>Elevation</strong> / <strong>Wireframe</strong> shading modes, adds Detail/Smoothing/Export controls to <strong>AI 3D Mesh Tools</strong>, and streams live progress over SSE (<code>ai3d-progress</code>).</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.269.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Legacy Splat Cloud UI Retired (Closes #340):</strong> Removed the redundant OpenCV <strong>Splat Cloud</strong> pill (<code>#diag-btn-toggle-splats</code>) and legacy splat controls card (<code>#diag-splat-controls-card</code>) in favor of the dense <strong>Rough 3D Preview</strong> map, simplifying the floating panel to <strong>AI 3D Mesh Tools</strong> while preserving Gaussian splat sprite rendering for Rough 3D Preview.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.268.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Diagnostics 3D Controls Overhaul &amp; Path Toggles (Closes #339):</strong> Added <strong>Flight Plan</strong> and <strong>Flight Log Path</strong> 3D visibility toggles, decoupled <strong>Camera Cones</strong> from <strong>Footprints</strong> so cones remain visible when ground footprints are off, unified all toggle pill highlights and green/red status indicators via CSS + <code>setDiagToggleState()</code>, and removed the unused status dot from the one-shot <strong>Reset</strong> button.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.267.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Splat Cloud Extraction Bypassed by Rough 3D Preview Fix (Closes #338):</strong> Added a dedicated <code>splatOnly</code> OpenCV MVS path in Companion Bridge &amp; <code>wireframe_extractor.py</code> so clicking <strong>Splat Cloud</strong> bypasses the retired <code>rough_3d_ply</code> wireframe shortcut, shows live button progress, opens the <strong>AI Mesh &amp; Splat Tools</strong> panel on completion, and triggers immediate Eco GPU repaints.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.267.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Rough 3D Point Size Distance Wipe &amp; Low-Opacity Fix (Closes #337):</strong> Disabled mipmapping on the Gaussian splat sprite texture (<code>getGaussianSplatTexture()</code>) so distant points shrink smoothly instead of being discarded past a point-size cutoff plane, and scaled <code>alphaTest</code> with <code>opacity</code> so low opacity fades smoothly instead of hiding the entire cloud below 22%.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.267.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D Wireframe Retired &amp; Standalone AI Mesh / Splat Panel (Closes #336):</strong> Removed 3D Wireframe UI controls, floating Wireframe Toolkit, Flight Statistics wireframe readiness warnings, and automatic ingest wireframe extraction in favor of the Rough 3D Preview Map; moved AI 3D Mesh and Splat Cloud controls into a compact standalone panel (<code>#diag-mesh-splat-panel</code>) while keeping Photo Inspector's <strong>Detect House Lines</strong>.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.266.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>90° Orthogonal Wireframe Regularization, Planar Tree Rejection &amp; Focal Isolation (Closes #335):</strong> Added 90° orthogonal footprint regularization (<code>_regularize_building_polygon()</code>), raised minimum structure area to <code>25 m²</code>, added RANSAC roof-planarity rejection for non-green autumn/winter trees, and added a default-ON <strong>Focal Only</strong> toggle (<code>#diag-wf-focal-only</code>) to isolate the target building cleanly.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.266.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D-Map-Anchored Architectural Wireframe &amp; MVS Ghost-Line Fix (Closes #334):</strong> Added direct Rough 3D Map (<code>.ply</code>) building footprint, eave, corner column, and clipped RANSAC roof-ridge extraction in <code>wireframe_extractor.py</code> with automatic Companion Bridge PLY handoff, one-click <strong>Extract Wireframe from 3D Map</strong> button in Flight Diagnostics, removed the unconstrained viewing-plane intersection tautology in the MVS fallback, and defaulted the Wireframe toggle to OFF on initial load.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.265.5):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Per-Flight Stitched Preview Isolation (Closes #333):</strong> Cleared stale <code>stitchedResults</code> and <code>activeInspectionManifest</code> when switching flights in Flight Diagnostics, hydrated per-flight saved stitched results from each flight's manifest, and guarded <code>renderStitchedResultsBar()</code> / <code>onStitchComplete()</code> against cross-flight bleed.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.265.4):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>2-Band Tight-Voronoi / Laplacian Pyramid 360° Sphere Blending (Closes #332):</strong> Eliminated residual seam ghosting on roofs and fences via 2-band Laplacian pyramid blending (ultra-tight Voronoi high-frequency detail + 360°-wrapped Gaussian low-frequency exposure continuity), calibrated DJI 4:3 HFOV to <code>69.7°</code>, and added adaptive upper-horizon zenith sky color matching.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.265.3):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>360° Photo Sphere Seam Alignment &amp; Ghosting Fix (Closes #331):</strong> Read exact optical <code>GimbalYawDegree</code>, <code>GimbalPitchDegree</code>, and <code>GimbalRollDegree</code> from embedded DJI XMP headers instead of airframe <code>FlightYawDegree</code>, and upgraded spherical blending to sharp Voronoi center-preference weighting to eliminate overlapping double-exposure artifacts.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.265.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Fast Multi-Ring 360° Photo Sphere Spherical Projection Stitcher (Closes #330):</strong> Fixed 37-photo 360° Photo Sphere stitching timing out in <code>cv2.Stitcher_PANORAMA</code> and falling back to a synthetic gradient. Multi-ring telemetry-tagged photo spheres now project all real drone imagery onto a 2048×1024 equirectangular sphere via vectorized gnomonic <code>cv2.remap</code> with smooth border-feathering blending, and preview stitching prefers <code>photos/previews/</code> for rapid decoding.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.265.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Stitched 360° Photo Sphere Viewer &amp; Preview Fix (Closes #329):</strong> Fixed an uncaught <code>TypeError</code> in <code>PhotoInspector.updateHeaderUI()</code> when opening stitched 360° Photo Spheres or 2D Orthomosaics without per-photo GPS coordinates, synchronized WebGL 360° sphere texture loading, replaced the corrupt JS fallback JPEG with a valid 2:1 equirectangular image, and vectorized the Python panorama composite fallback.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.265.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Near-Real-Time Rough 3D Preview Engine (Closes #328):</strong> Added local Python depth-estimation worker (<code>tools/depth-preview/generate_preview.py</code> using Depth-Anything-V2-Small Apache-2.0 ONNX + pure-NumPy pinhole unprojection &amp; voxel downsampling), Companion Bridge <code>/api/3d-preview/*</code> endpoints with confirmed first-use model download and SSE progress streaming, and a progressive-disclosure <strong>⚡ Rough 3D Preview</strong> card + inline binary <code>.ply</code> Three.js point cloud viewer in Flight Diagnostics.</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.264.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Distributed Bridge Client Connection Pooling &amp; Failover (Closes #93):</strong> Added persistent Keep-Alive upstream socket pooling (<code>tools/companion/connection_pool.js</code>), <code>GET/POST /api/bridge/pool</code> cluster scheduling API, client-side <code>BridgePoolManager.js</code> round-robin spatial proxy load distribution and state-serialized automatic failover, Android native Kotlin Keep-Alive HTTP &amp; ADS-B receiver pooling, and the interactive <strong>Bridge Pool Cluster Dashboard</strong> (<code>#bridge-pool-footer-bar</code> / <code>#bridge-pool-dashboard-panel</code>).</li>
+                </ul>
+              </li>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.263.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Dedicated Remote ID 3D Display Suite (Closes #327):</strong> Added independent <strong>🛸 Remote ID</strong> 3D HUD toggle, Ownship vs. 3rd-Party filter (<code>All RID</code> / <code>3rd-Party Only</code> / <code>Ownship Only</code>), directional 3D drone markers with floating 2-line telemetry billboards (UAS ID, Alt AGL, Speed, Heading), Operator/Pilot <code>🎮 GCS</code> ground beacon with dashed 3D tether line, and dashed 3D Remote ID breadcrumb trails.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.262.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Visual-Relative OpenCV Splat Yield &amp; Real RGB AI 3D Surface Meshing (Closes #326):</strong> Upgraded <code>wireframe_extractor.py</code> to triangulate in the visually-consistent <code>cv2.recoverPose</code> relative frame (eliminating GPS-jitter rejection), wired <code>startReconstructionJob()</code> in <code>ai_mesh_engine.js</code> to run real SOR + edge-pruned Delaunay meshing in <code>ai_mesh_worker.py</code>, and added per-vertex RGB OBJ rendering in <code>DigitalTwin.js</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.262.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Legacy 3D &amp; Stitcher Fallback Removal (Closes #325):</strong> Removed single-image monocular pancake fallback in <code>wireframe_extractor.py</code>, legacy <code>extractWireframeJsFallback()</code> in <code>wireframe_engine.js</code>, fake cartoon canvas <code>buildClientFallbackStitch()</code> in <code>DigitalTwin.js</code>, hardcoded <code>OpenCV 5</code> strings, and gitignored <code>node_identity.json</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.262.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OpenCV 3D RGB Gaussian Splat Preview &amp; Three.js Splat Renderer (Closes #324):</strong> Added multi-view <code>cv2.triangulatePoints</code> RGB keypoint triangulation with cheirality, parallax, and reprojection filtering in <code>wireframe_extractor.py</code>, interactive radial Gaussian Splat Cloud rendering with size/opacity sliders in <code>DigitalTwin.js</code>, and ASCII <code>.ply</code> export.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.261.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Companion Bridge Static Route Fix (Closes #323):</strong> Fixed HTTP 500 <code>{"error":"parsedUrl is not defined"}</code> when loading the Aalaapi Sky web app at <code>/</code> over HTTP (<code>8765</code>) or HTTPS (<code>8766</code>) by using <code>url.searchParams</code> in <code>tools/companion/server.js</code>.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.261.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Companion DB Portability, Size Telemetry, Hot Backup/Restore &amp; Local-First Sync (Closes #322):</strong> Added relocatable <code>--data-dir</code> / <code>AALAAPI_DATA_DIR</code> storage with OneDrive conflict detection &amp; merge, live SQLite size reporting in <code>/api/status</code>, CLI dashboard, and <code>#db-sync-modal</code>, atomic <code>VACUUM INTO</code> ZIP backup/restore with configurable scopes, mDNS Companion-to-Companion LAN delta sync, and Android/browser <code>OfflineDbStore</code> IndexedDB bidirectional sync.</li>
+                </ul>
+              </li>
+              <br>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.260.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Centralized MissionStore &amp; Native ESM Readiness (Closes #117):</strong> Encapsulated all 105 shared mission, layer, map, 3D scene, FPV, weather, airspace, and undo/redo state bindings into a reactive <code>MissionStore</code> singleton (<code>src/state/MissionStore.js</code>), enforced zero cross-module direct variable mutations in <code>tools/build/check_modules.js</code>, and added optional native <code>&lt;script type="module"&gt;</code> dev serving via Companion Bridge (<code>/dev</code>).</li>
+                </ul>
+              </li>
+              <br>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.259.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -13562,25 +13980,215 @@
             </div>
 
             <!-- Diagnostic HUD Controls -->
-            <div class="diag-hud-controls" id="diag-hud-controls" data-draggable-modal="true" style="pointer-events: auto;">
-              <div id="diag-hud-controls-header" class="modal-header" data-modal-drag-handle="true" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 0 0 4px 0; margin-bottom: 5px; cursor: grab; user-select: none;">
+            <div class="diag-hud-controls" id="diag-hud-controls" data-draggable-modal="true" style="pointer-events: auto; max-height: calc(100% - 24px); display: flex; flex-direction: column;">
+              <div id="diag-hud-controls-header" class="modal-header" data-modal-drag-handle="true" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 0 0 4px 0; margin-bottom: 5px; cursor: grab; user-select: none; flex-shrink: 0;">
                 <span style="display: flex; align-items: center; gap: 4px; font-weight: 700; color: #38bdf8; font-size: 0.75rem; white-space: nowrap; flex-shrink: 0;">
                   <span class="modal-drag-grip" title="Drag to reposition 3D controls">⋮⋮</span>
                   <span>🎥 Controls</span>
                 </span>
                 <button id="diag-hud-controls-toggle-btn" class="panel-collapse-btn" type="button" aria-label="Minimize 3D Controls" title="Minimize / Expand 3D Controls" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.75rem; padding: 0 4px; line-height: 1; margin-left: auto;">▼</button>
               </div>
-              <div id="diag-hud-controls-body" style="display: flex; flex-direction: column; gap: 5px;">
-                <button id="diag-btn-autorotate" class="btn-secondary"><span><span>↻</span> Auto‑Rotate</span><span id="diag-indicator-autorotate" class="diag-indicator"></span></button>
-                <button id="diag-btn-reset" class="btn-secondary" title="Reset camera view, rewind flight to start, and reset ground footprints"><span><span>⟲</span> Reset</span><span id="diag-indicator-reset" class="diag-indicator"></span></button>
-                <button id="diag-btn-toggle-cones" class="btn-secondary"><span><span>⦿</span> Camera Cones</span><span id="diag-indicator-cones" class="diag-indicator"></span></button>
-                <button id="diag-btn-toggle-footprints" class="btn-secondary"><span><span>⌘</span> Footprints</span><span id="diag-indicator-footprints" class="diag-indicator"></span></button>
+              <div id="diag-hud-controls-body" style="display: flex; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; padding-right: 2px; scrollbar-width: thin;">
+                <button id="diag-btn-autorotate" class="btn-secondary" aria-pressed="false"><span><span>↻</span> Auto‑Rotate</span><span id="diag-indicator-autorotate" class="diag-indicator"></span></button>
+                <button id="diag-btn-reset" class="btn-secondary" title="Reset camera view, rewind flight to start, and reset ground footprints"><span><span>⟲</span> Reset</span></button>
+                <button id="diag-btn-toggle-planned-path" class="btn-secondary active" aria-pressed="true" title="Toggle 3D Planned Flight Path (cyan route)"><span><span>🗺️</span> Flight Plan</span><span id="diag-indicator-planned-path" class="diag-indicator active"></span></button>
+                <button id="diag-btn-toggle-actual-path" class="btn-secondary active" aria-pressed="true" title="Toggle 3D Actual Flight Log Path (amber/red telemetry track)"><span><span>📈</span> Flight Log Path</span><span id="diag-indicator-actual-path" class="diag-indicator active"></span></button>
+                <button id="diag-btn-toggle-cones" class="btn-secondary active" aria-pressed="true" title="Toggle 3D Camera FOV Frustum Cones at photo waypoints and live drone"><span><span>⦿</span> Camera Cones</span><span id="diag-indicator-cones" class="diag-indicator active"></span></button>
+                <button id="diag-btn-toggle-footprints" class="btn-secondary active" aria-pressed="true" title="Toggle 2D Ground Coverage Footprints painted under photo waypoints"><span><span>⌘</span> Footprints</span><span id="diag-indicator-footprints" class="diag-indicator active"></span></button>
                 <button id="diag-btn-reset-footprints" class="btn-secondary" title="Clear and reset all painted ground coverage footprints"><span><span>🧹</span> Clear Footprints</span></button>
-                <button id="diag-btn-toggle-noise" class="btn-secondary active" title="Toggle 3D Ground Acoustic Footprints and Live Drone Noise Ripple"><span><span>🔊</span> Noise Footprints</span><span id="diag-indicator-noise" class="diag-indicator active"></span></button>
-                <button id="diag-btn-toggle-drones" class="btn-secondary"><span><span>✈</span> 3D Drones</span><span id="diag-indicator-drones" class="diag-indicator"></span></button>
-                <button id="diag-btn-toggle-mesh" class="btn-secondary active" title="Toggle AI 3D Reconstructed Solid Building Mesh"><span><span>🤖</span> AI Mesh</span><span id="diag-indicator-mesh" class="diag-indicator active"></span></button>
-                <button id="diag-btn-toggle-wireframe" class="btn-secondary active" title="Toggle 3D Architectural Wireframe Extrusion"><span><span>🏗️</span> Wireframe</span><span id="diag-indicator-wireframe" class="diag-indicator active"></span></button>
-                <button id="diag-btn-fpv" class="btn-secondary"><span><span>📡</span> FPV Mode</span><span id="diag-indicator-fpv" class="diag-indicator"></span></button>
+                <button id="diag-btn-toggle-noise" class="btn-secondary active" aria-pressed="true" title="Toggle 3D Ground Acoustic Footprints and Live Drone Noise Ripple"><span><span>🔊</span> Noise Footprints</span><span id="diag-indicator-noise" class="diag-indicator active"></span></button>
+                <button id="diag-btn-toggle-drones" class="btn-secondary active" aria-pressed="true" title="Toggle 3D Drone Mesh Avatar"><span><span>✈</span> 3D Drones</span><span id="diag-indicator-drones" class="diag-indicator active"></span></button>
+                <button id="diag-btn-toggle-remoteid" class="btn-secondary active" aria-pressed="true" title="Toggle 3D Remote ID Broadcast Markers, Labels, GCS Tether &amp; Breadcrumb Trail"><span><span>🛸</span> Remote ID</span><span id="diag-indicator-remoteid" class="diag-indicator active"></span></button>
+                <div id="diag-remoteid-options-row" style="display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; border-radius: 5px; background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.25); font-size: 0.68rem;">
+                  <select id="diag-remoteid-filter-select" aria-label="Remote ID Filter" title="Filter which Remote ID broadcasts to display in 3D" style="width: 100%; background: rgba(15, 23, 42, 0.9); color: #e2e8f0; border: 1px solid rgba(6, 182, 212, 0.4); border-radius: 4px; padding: 2px 4px; font-size: 0.68rem;">
+                    <option value="all">All RID</option>
+                    <option value="third_party">3rd-Party Only</option>
+                    <option value="ownship">Ownship Only</option>
+                  </select>
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--text-muted);">
+                    <label style="display: inline-flex; align-items: center; gap: 3px; cursor: pointer; margin: 0;" title="Show 3D Remote ID dashed breadcrumb trail">
+                      <input type="checkbox" id="diag-remoteid-show-trail" checked style="margin: 0; accent-color: #06b6d4;">
+                      <span>Trail</span>
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 3px; cursor: pointer; margin: 0;" title="Show Pilot/Operator GCS ground beacon and tether line">
+                      <input type="checkbox" id="diag-remoteid-show-gcs" checked style="margin: 0; accent-color: #06b6d4;">
+                      <span>GCS Tether</span>
+                    </label>
+                  </div>
+                </div>
+                <button id="diag-btn-toggle-mesh" class="btn-secondary" aria-pressed="false" title="Toggle AI 3D Reconstructed Solid Building Mesh"><span><span>🤖</span> AI Mesh</span><span id="diag-indicator-mesh" class="diag-indicator"></span></button>
+                <button id="diag-btn-fpv" class="btn-secondary" aria-pressed="false"><span><span>📡</span> FPV Mode</span><span id="diag-indicator-fpv" class="diag-indicator"></span></button>
+                <button id="diag-btn-eco-gpu" class="btn-secondary active" aria-pressed="true" title="On-Demand GPU Mode: pauses WebGL rendering when the 3D view is idle so your GPU stays cool and quiet"><span><span>🌿</span> Eco GPU</span><span id="diag-indicator-eco-gpu" class="diag-indicator active"></span></button>
+                <!-- Near-Real-Time Rough 3D Preview Card (Progressive Disclosure: Bridge + Python ONNX only, Issue #328) -->
+                <div id="diag-rough-3d-card" style="display: none; border-top: 1px solid rgba(255,255,255,0.10); margin-top: 6px; padding-top: 6px; flex-direction: column; gap: 5px; max-width: 185px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap;">
+                    <span style="font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 3px; font-size: 0.68rem;">
+                      <span>⚡ Rough 3D Preview</span>
+                    </span>
+                    <span id="diag-rough-3d-badge" class="badge" style="background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); font-size: 0.58rem; padding: 1px 5px;">Depth-Anything-V2</span>
+                  </div>
+                  <div style="font-size: 0.60rem; color: #fbbf24; line-height: 1.2; opacity: 0.9;">
+                    Rough preview, not for measurement
+                  </div>
+                  <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.62rem; color: var(--text-muted);">
+                    <span>Point Density:</span>
+                    <span id="diag-rough-3d-density-val" style="color: #38bdf8; font-family: monospace;">250k pts</span>
+                  </div>
+                  <input id="diag-rough-3d-density-slider" type="range" min="50000" max="500000" value="250000" step="50000" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" title="Target point density (50k–500k). Immediately adjusts live cloud draw count and sets resolution for the next generation." />
+                  <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.62rem; color: var(--text-muted);">
+                    <span>Image Quality:</span>
+                    <span id="diag-rough-3d-quality-val" style="color: #38bdf8; font-family: monospace;">Balanced (518px)</span>
+                  </div>
+                  <input id="diag-rough-3d-quality-slider" type="range" min="1" max="4" value="2" step="1" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" title="Depth model input resolution: 1=Fast (392px), 2=Balanced (518px), 3=High (770px), 4=Ultra (1036px)" />
+                  <label style="display: flex; align-items: center; gap: 5px; font-size: 0.61rem; color: var(--text-muted); cursor: pointer; margin: 1px 0;" title="Combine this flight's photos with the previously loaded flight into one shared-origin 3D map instead of replacing">
+                    <input id="diag-rough-3d-merge-toggle" type="checkbox" style="accent-color: #38bdf8; margin: 0;" />
+                    <span>➕ Merge with previous flight</span>
+                  </label>
+                  <button id="diag-btn-generate-rough-3d" type="button" class="btn-secondary" style="width: 100%; padding: 5px 6px; font-size: 0.68rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.12); justify-content: center;" title="Generate a near-real-time rough 3D point cloud preview from mission photos via Aalaapi Bridge">
+                    ⚡ Generate Rough 3D Map
+                  </button>
+                  <div id="diag-rough-3d-progress-card" style="display: none; flex-direction: column; gap: 3px; background: rgba(0,0,0,0.35); padding: 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.62rem;">
+                      <span id="diag-rough-3d-status-text" style="color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 135px;">Preparing...</span>
+                      <span id="diag-rough-3d-progress-pct" style="color: #38bdf8; font-weight: 700;">0%</span>
+                    </div>
+                    <div style="width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden;">
+                      <div id="diag-rough-3d-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #0ea5e9, #34d399); transition: width 0.25s ease;"></div>
+                    </div>
+                  </div>
+                  <div id="diag-rough-3d-controls-card" style="display: none; flex-direction: column; gap: 4px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.64rem;">
+                      <label style="display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-main);">
+                        <input id="diag-rough-3d-visible-toggle" type="checkbox" checked style="accent-color: #38bdf8; margin: 0;" />
+                        <span>Show Cloud</span>
+                      </label>
+                      <span id="diag-rough-3d-point-count" style="font-family: monospace; color: #34d399; font-size: 0.60rem;">0 pts</span>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.62rem; color: var(--text-muted);">
+                      <span>Point Size:</span>
+                      <span id="diag-rough-3d-size-val" style="color: #38bdf8; font-family: monospace;">0.55m</span>
+                    </div>
+                    <input id="diag-rough-3d-size-slider" type="range" min="0.05" max="2.0" value="0.55" step="0.05" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" />
+                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.62rem; color: var(--text-muted);">
+                      <span>Height Scale:</span>
+                      <span id="diag-rough-3d-height-scale-val" style="color: #38bdf8; font-family: monospace;">1.0x</span>
+                    </div>
+                    <input id="diag-rough-3d-height-scale-slider" type="range" min="0.5" max="3.0" value="1.0" step="0.1" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" title="Live vertical exaggeration (Y-axis scale) anchored at Y=0 ground plane to compensate monocular depth compression on trees and structures." />
+                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.62rem; color: var(--text-muted);">
+                      <span>Opacity:</span>
+                      <span id="diag-rough-3d-opacity-val" style="color: #38bdf8; font-family: monospace;">100%</span>
+                    </div>
+                    <input id="diag-rough-3d-opacity-slider" type="range" min="10" max="100" value="100" step="2" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" />
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.62rem; color: var(--text-muted); margin-top: 2px;">
+                      <span>Shading:</span>
+                      <select id="diag-rough-3d-color-mode" aria-label="Rough 3D Color Mode" style="background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.35); border-radius: 4px; color: #38bdf8; font-size: 0.62rem; padding: 1px 4px;">
+                        <option value="rgb">📸 Photo RGB</option>
+                        <option value="elevation">🌈 Height Heatmap</option>
+                      </select>
+                    </div>
+                    <button id="diag-rough-3d-export-ply-btn" type="button" class="btn-secondary" style="width: 100%; padding: 4px 6px; font-size: 0.64rem; color: #34d399; border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); justify-content: center; margin-top: 2px;" title="Download the generated binary .ply point cloud for CloudCompare, MeshLab, or Blender">
+                      💾 Export Rough 3D (.ply)
+                    </button>
+                    <button id="diag-rough-3d-advise-btn" type="button" class="btn-secondary" style="width: 100%; padding: 4px 6px; font-size: 0.64rem; color: #c084fc; border-color: rgba(192, 132, 252, 0.45); background: rgba(192, 132, 252, 0.10); justify-content: center; margin-top: 2px;" title="Analyze 3D structure height, footprint, and facade blind spots to suggest an optimized flight plan">
+                      🧠 Suggest Better Flight Plan
+                    </button>
+                    <div id="diag-rough-3d-advisor-card" style="display: none; flex-direction: column; gap: 5px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(192, 132, 252, 0.35); border-radius: 5px; padding: 6px; font-size: 0.61rem; line-height: 1.35; color: #e2e8f0;">
+                      <div id="diag-rough-3d-advisor-summary"></div>
+                      <label id="diag-rough-3d-holes-row" style="display: none; align-items: center; gap: 5px; font-size: 0.60rem; color: #fca5a5; cursor: pointer; margin: 1px 0;" title="Toggle translucent red 3D markers over detected wall/roof coverage holes">
+                        <input id="diag-rough-3d-holes-toggle" type="checkbox" checked style="accent-color: #ef4444; margin: 0;" />
+                        <span id="diag-rough-3d-holes-label">🕳️ Highlight 3D Holes</span>
+                      </label>
+                      <div style="display: flex; gap: 4px; margin-top: 2px; flex-wrap: wrap;">
+                        <button id="diag-rough-3d-apply-plan-btn" type="button" class="btn-secondary" style="flex: 1.2; padding: 4px 4px; font-size: 0.61rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); justify-content: center;" title="Apply recommended pattern, altitude, pitch, and overlaps (Undo-safe)">
+                          🎯 Apply Plan
+                        </button>
+                        <button id="diag-rough-3d-fit-boundary-btn" type="button" class="btn-secondary" style="flex: 1; padding: 4px 4px; font-size: 0.61rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.10); justify-content: center;" title="Fit active layer boundary polygon to the isolated focal structure hull">
+                          🗺️ Boundary
+                        </button>
+                        <button id="diag-rough-3d-pick-focal-btn" type="button" class="btn-secondary" style="width: 100%; padding: 3px 4px; font-size: 0.60rem; color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.08); justify-content: center;" title="Click any building in the 3D scene to retarget the focal structure">
+                          📍 Pick Focal Target in 3D
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- OpenDroneMap 3D Mesh (.GLB) Controls (v1.276.1, Issue #359) -->
+                <div id="diag-odm-glb-controls" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(244, 114, 182, 0.28); display: flex; flex-direction: column; gap: 4px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                    <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.63rem; font-weight: 600; color: #f472b6; cursor: pointer;">
+                      <input id="diag-odm-glb-visible" type="checkbox" checked style="accent-color: #ec4899; margin: 0;" />
+                      <span>🧊 ODM 3D Mesh (.GLB)</span>
+                    </label>
+                  </div>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Ground Offset</span>
+                    <input id="diag-odm-glb-y-offset" type="range" min="-10.0" max="10.0" step="0.25" value="0.00" style="width: 90px; accent-color: #ec4899;" />
+                    <span id="diag-odm-glb-y-offset-val" style="width: 38px; text-align: right; font-family: monospace;">0.00m</span>
+                  </label>
+                </div>
+                <!-- OpenDroneMap Classified Point Cloud Controls (v1.276.0, Issue #358) -->
+                <div id="diag-odm-pc-controls" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(56, 189, 248, 0.25); display: flex; flex-direction: column; gap: 4px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                    <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.63rem; font-weight: 600; color: #38bdf8; cursor: pointer;">
+                      <input id="diag-odm-pc-visible" type="checkbox" checked style="accent-color: #06b6d4; margin: 0;" />
+                      <span>☁️ ODM Point Cloud</span>
+                    </label>
+                    <span id="diag-odm-pc-count" style="font-size: 0.59rem; color: #94a3b8; font-family: monospace;">0 pts</span>
+                  </div>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Point Size</span>
+                    <input id="diag-odm-pc-size" type="range" min="0.08" max="0.80" step="0.02" value="0.25" style="width: 90px; accent-color: #06b6d4;" />
+                    <span id="diag-odm-pc-size-val" style="width: 32px; text-align: right; font-family: monospace;">0.25m</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Opacity</span>
+                    <input id="diag-odm-pc-opacity" type="range" min="0.20" max="1.00" step="0.05" value="1.00" style="width: 90px; accent-color: #06b6d4;" />
+                    <span id="diag-odm-pc-opacity-val" style="width: 32px; text-align: right; font-family: monospace;">100%</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Shading</span>
+                    <select id="diag-odm-pc-color-mode" class="form-select" style="width: 122px; font-size: 0.60rem; padding: 2px 4px;">
+                      <option value="rgb" selected>Photo RGB</option>
+                      <option value="classification">ASPRS Classification</option>
+                      <option value="elevation">Elevation Heatmap</option>
+                    </select>
+                  </label>
+                </div>
+                <!-- Native 3DGS Splat Overlay Controls (v1.277.0, Issue #361 Phase 2) -->
+                <div id="diag-splat-3d-controls" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(168, 85, 247, 0.3); display: flex; flex-direction: column; gap: 4px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                    <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.63rem; font-weight: 600; color: #c084fc; cursor: pointer;">
+                      <input id="diag-splat-3d-visible" type="checkbox" checked style="accent-color: #a855f7; margin: 0;" />
+                      <span>✨ 3DGS Splat Overlay</span>
+                    </label>
+                    <span id="diag-splat-3d-count" style="font-size: 0.59rem; color: #94a3b8; font-family: monospace;">0 splats</span>
+                  </div>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Splat Size</span>
+                    <input id="diag-splat-3d-size" type="range" min="0.25" max="3.00" step="0.05" value="1.00" style="width: 90px; accent-color: #a855f7;" />
+                    <span id="diag-splat-3d-size-val" style="width: 34px; text-align: right; font-family: monospace;">1.00x</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Opacity</span>
+                    <input id="diag-splat-3d-opacity" type="range" min="0.15" max="1.00" step="0.05" value="0.92" style="width: 90px; accent-color: #a855f7;" />
+                    <span id="diag-splat-3d-opacity-val" style="width: 34px; text-align: right; font-family: monospace;">92%</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Ground Offset</span>
+                    <input id="diag-splat-3d-y-offset" type="range" min="-25.0" max="25.0" step="0.25" value="0.00" style="width: 90px; accent-color: #a855f7;" />
+                    <span id="diag-splat-3d-y-offset-val" style="width: 38px; text-align: right; font-family: monospace;">0.00m</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Scale</span>
+                    <input id="diag-splat-3d-scale" type="range" min="0.10" max="5.00" step="0.05" value="1.00" style="width: 90px; accent-color: #a855f7;" />
+                    <span id="diag-splat-3d-scale-val" style="width: 34px; text-align: right; font-family: monospace;">1.00x</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Yaw Align</span>
+                    <input id="diag-splat-3d-yaw" type="range" min="-180" max="180" step="1" value="0" style="width: 90px; accent-color: #a855f7;" />
+                    <span id="diag-splat-3d-yaw-val" style="width: 34px; text-align: right; font-family: monospace;">0&deg;</span>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -13590,85 +14198,18 @@
               <button id="diag-view-top-btn" type="button" class="btn-secondary">Top Down</button>
             </div>
 
-            <!-- Interactive 3D Wireframe Toolkit & Inspector Card -->
-            <div id="diag-wireframe-panel" class="diag-wireframe-panel" data-draggable-modal="true" style="display: none; position: absolute; top: 16px; left: 16px; z-index: 25; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,0.5); width: 280px; font-size: 0.75rem; color: var(--text-main);">
+            <!-- Standalone AI 3D Mesh Tools Panel (Issues #336, #340, #341) -->
+            <div id="diag-mesh-splat-panel" class="diag-wireframe-panel" data-draggable-modal="true" style="display: none; position: absolute; top: 16px; left: 16px; z-index: 25; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(192, 132, 252, 0.35); border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,0.5); width: 268px; font-size: 0.75rem; color: var(--text-main);">
               <div class="diag-wireframe-header modal-header" data-modal-drag-handle="true" tabindex="0" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; cursor: grab; user-select: none;">
-                <span style="font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 6px;">
-                  <span class="modal-drag-grip" title="Drag to reposition wireframe toolkit" aria-hidden="true">&#x22EE;&#x22EE;</span>
-                  <span>🏗️ 3D Wireframe Toolkit</span>
+                <span style="font-weight: 700; color: #c084fc; display: flex; align-items: center; gap: 6px;">
+                  <span class="modal-drag-grip" title="Drag to reposition panel" aria-hidden="true">&#x22EE;&#x22EE;</span>
+                  <span>🤖 AI 3D Mesh Tools</span>
                 </span>
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <span id="diag-wireframe-count-badge" class="badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); font-size: 0.65rem; padding: 1px 6px;">0 lines</span>
-                  <button id="diag-wireframe-toggle-btn" class="panel-collapse-btn" type="button" aria-label="Minimize Wireframe Toolkit" title="Minimize / Expand Wireframe Toolkit" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.75rem; padding: 0 4px; line-height: 1;">▼</button>
-                </div>
+                <button id="diag-mesh-splat-toggle-btn" class="panel-collapse-btn" type="button" aria-label="Minimize AI 3D Mesh Tools" title="Minimize / Expand AI 3D Mesh Tools" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.75rem; padding: 0 4px; line-height: 1;">▼</button>
               </div>
-              <div id="diag-wireframe-body">
-              <div id="diag-wireframe-selected-info" style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 8px; padding: 4px 6px; background: rgba(0,0,0,0.25); border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);">
-                Click line to select &amp; inspect
-              </div>
-              <!-- 3D Wireframe Pipeline Diagnostics & Telemetry (v1.251.4, Issue #318) -->
-              <div id="diag-wireframe-diagnostics-box" style="display: none; font-size: 0.68rem; margin-bottom: 8px; padding: 6px 8px; background: rgba(0,0,0,0.35); border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.25);">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-                  <span style="font-weight: 700; color: #38bdf8;">📊 Pipeline Diagnostics</span>
-                  <span id="diag-wf-diag-engine-badge" style="color: #a78bfa; font-family: monospace; font-size: 0.62rem;">OpenCV 5</span>
-                </div>
-                <div id="diag-wf-diag-content" style="color: var(--text-muted); line-height: 1.45;"></div>
-              </div>
-              <!-- Controls row -->
-              <div style="display: flex; flex-direction: column; gap: 6px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                  <span style="font-size: 0.68rem; color: var(--text-muted);">↕️ Elevation Offset:</span>
-                  <span id="diag-wireframe-elev-val" style="font-size: 0.68rem; font-family: monospace; color: #38bdf8;">0.0m</span>
-                </div>
-                <input id="diag-wireframe-elevation-slider" type="range" min="-20" max="40" value="0" step="0.5" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" />
-
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                  <span style="font-size: 0.68rem; color: var(--text-muted);">📐 Prune Short Lines:</span>
-                  <span id="diag-wireframe-filter-val" style="font-size: 0.68rem; font-family: monospace; color: #fbbf24;">&lt; 0.5m</span>
-                </div>
-                <input id="diag-wireframe-filter-slider" type="range" min="0" max="15" value="0.5" step="0.5" style="width: 100%; accent-color: #fbbf24; cursor: pointer;" />
-
-                <div style="display: flex; gap: 6px; margin-top: 4px;">
-                  <button id="diag-wireframe-add-line-btn" class="btn-secondary" style="flex: 1.2; padding: 4px 6px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.3);" title="Bridge missing 3D edge by clicking two vertices in viewport">✏️ Bridge Edge</button>
-                  <button id="diag-wireframe-del-btn" class="btn-secondary" style="flex: 0.9; padding: 4px 6px; font-size: 0.68rem; color: #f87171; border-color: rgba(239, 68, 68, 0.3);" title="Delete selected line segment">🗑️ Delete</button>
-                  <button id="diag-wireframe-convert-btn" class="btn-secondary" style="flex: 1.3; padding: 4px 6px; font-size: 0.68rem; color: #34d399; border-color: rgba(16, 185, 129, 0.3);" title="Convert wireframe footprint into Flight Layer Boundary">🗺️ To Boundary</button>
-                  <button id="diag-wireframe-export-btn" class="btn-secondary" style="flex: 0.9; padding: 4px 6px; font-size: 0.68rem;" title="Export Wireframe OBJ, Three.js JSON, or JSON">💾 Export</button>
-                </div>
-                <div style="display: flex; gap: 6px; margin-top: 2px;">
-                  <button id="diag-btn-toggle-planes" class="btn-secondary" style="flex: 1.1; padding: 4px 6px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Toggle visualization of fitted 3D plane facets">📐 Planes</button>
-                  <button id="diag-wireframe-save-btn" class="btn-secondary" style="flex: 1.3; padding: 4px 6px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.08);" title="Make wireframe part of the inspection deliverable package">📦 Save to Package</button>
-                  <button id="diag-wireframe-threejs-btn" class="btn-secondary" style="flex: 1.1; padding: 4px 6px; font-size: 0.68rem; color: #a78bfa; border-color: rgba(167, 139, 250, 0.4); background: rgba(167, 139, 250, 0.08);" title="Export for Three.js Editor (threejs.org/editor)">🎨 Three.js</button>
-                </div>
-                <!-- Assisted 3D Priors & Boundary Settings -->
-                <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 6px; padding-top: 6px; display: flex; flex-direction: column; gap: 5px;">
-                  <span style="font-weight: 700; color: #38bdf8; font-size: 0.68rem;">🎯 Assisted 3D Priors</span>
-                  <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <label style="display: flex; align-items: center; gap: 5px; font-size: 0.66rem; cursor: pointer; color: var(--text-main);">
-                      <input type="checkbox" id="diag-wf-use-boundary" checked style="accent-color: #38bdf8;" /> Boundary Hull
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 5px; font-size: 0.66rem; cursor: pointer; color: var(--text-main);">
-                      <input type="checkbox" id="diag-wf-suppress-veg" checked style="accent-color: #38bdf8;" /> Suppress Veg
-                    </label>
-                  </div>
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                    <div>
-                      <label for="diag-wf-eave-height" style="font-size: 0.64rem; color: var(--text-muted); display: block;">Eave H (m)</label>
-                      <input type="number" id="diag-wf-eave-height" min="1" max="50" step="0.5" placeholder="Auto" style="width: 100%; font-size: 0.68rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 4px; padding: 2px 4px;" />
-                    </div>
-                    <div>
-                      <label for="diag-wf-roof-height" style="font-size: 0.64rem; color: var(--text-muted); display: block;">Roof H (m)</label>
-                      <input type="number" id="diag-wf-roof-height" min="0.5" max="30" step="0.5" placeholder="Auto" style="width: 100%; font-size: 0.68rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 4px; padding: 2px 4px;" />
-                    </div>
-                  </div>
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-                    <span style="font-size: 0.65rem; color: var(--text-muted);">Stereo Parallax Tol:</span>
-                    <span id="diag-wf-sensitivity-val" style="font-size: 0.65rem; font-family: monospace; color: #38bdf8;">1.0m</span>
-                  </div>
-                  <input id="diag-wf-sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="1.0" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" />
-                  <button id="diag-wf-rerun-btn" type="button" class="btn-secondary" style="width: 100%; padding: 4px 6px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.08);" title="Re-triangulate multi-view stereo wireframe with adjusted priors">🔄 Re-triangulate MVS</button>
-                </div>
+              <div id="diag-mesh-splat-body" style="display: flex; flex-direction: column; gap: 6px;">
                 <!-- AI 3D Reconstruction Toolkit Card -->
-                <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+                <div style="display: flex; flex-direction: column; gap: 6px;">
                   <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="font-weight: 700; color: #c084fc; display: flex; align-items: center; gap: 4px; font-size: 0.7rem;">
                       <span>🤖 AI 3D Mesh Reconstruction</span>
@@ -13679,27 +14220,61 @@
                       <option value="cloud">Cloud API</option>
                     </select>
                   </div>
-                  <button id="diag-btn-generate-ai-mesh" class="btn-secondary" style="width: 100%; padding: 5px 8px; font-size: 0.72rem; font-weight: 600; color: #c084fc; border-color: rgba(192, 132, 252, 0.4); background: rgba(192, 132, 252, 0.1);" title="Trigger Bridge-Hosted AI 3D Reconstruction from multi-view drone photos">
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                    <label style="display: flex; flex-direction: column; gap: 2px; font-size: 0.64rem; color: var(--text-muted);">
+                      <span>Detail</span>
+                      <select id="diag-ai-mesh-detail-select" style="background: rgba(0,0,0,0.4); border: 1px solid rgba(192,132,252,0.28); border-radius: 4px; color: var(--text-main); font-size: 0.66rem; padding: 2px 4px;">
+                        <option value="fast">Fast (0.5m)</option>
+                        <option value="balanced" selected>Balanced (0.28m)</option>
+                        <option value="high">High (0.16m)</option>
+                      </select>
+                    </label>
+                    <label style="display: flex; flex-direction: column; gap: 2px; font-size: 0.64rem; color: var(--text-muted);">
+                      <span>Smoothing</span>
+                      <select id="diag-ai-mesh-smoothing-select" style="background: rgba(0,0,0,0.4); border: 1px solid rgba(192,132,252,0.28); border-radius: 4px; color: var(--text-main); font-size: 0.66rem; padding: 2px 4px;">
+                        <option value="none">Off</option>
+                        <option value="light">Light</option>
+                        <option value="medium" selected>Medium (Edge-Safe)</option>
+                        <option value="strong">Strong</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button id="diag-btn-generate-ai-mesh" class="btn-secondary" style="width: 100%; padding: 5px 8px; font-size: 0.72rem; font-weight: 600; color: #c084fc; border-color: rgba(192, 132, 252, 0.4); background: rgba(192, 132, 252, 0.1);" title="Reconstruct smooth edge-preserving 3D surface mesh from Rough 3D Preview cloud or multi-view drone photos">
                     ⚡ Reconstruct AI 3D Mesh
                   </button>
                   <div id="diag-ai-mesh-progress-card" style="display: none; flex-direction: column; gap: 4px; background: rgba(0,0,0,0.3); padding: 6px; border-radius: 4px; border: 1px solid rgba(192, 132, 252, 0.2);">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.65rem;">
-                      <span id="diag-ai-mesh-status-text" style="color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px;">Reconstructing...</span>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.65rem; gap: 6px;">
+                      <span id="diag-ai-mesh-status-text" style="color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 195px;">Reconstructing...</span>
                       <span id="diag-ai-mesh-progress-pct" style="color: #c084fc; font-weight: 700;">0%</span>
                     </div>
                     <div style="width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden;">
                       <div id="diag-ai-mesh-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #9333ea, #38bdf8); transition: width 0.3s ease;"></div>
                     </div>
+                    <div id="diag-ai-mesh-summary-meta" style="display: none; font-size: 0.62rem; color: #38bdf8; font-family: monospace;"></div>
                   </div>
-                  <div id="diag-ai-mesh-controls-card" style="display: none; flex-direction: column; gap: 4px;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted);">
-                      <span>Mesh Opacity:</span>
-                      <span id="diag-ai-mesh-opacity-val" style="color: #38bdf8; font-family: monospace;">90%</span>
+                  <div id="diag-ai-mesh-controls-card" style="display: none; flex-direction: column; gap: 6px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.66rem; color: var(--text-muted);">
+                      <span>Shading:</span>
+                      <select id="diag-ai-mesh-shading-select" style="background: rgba(0,0,0,0.4); border: 1px solid rgba(56,189,248,0.3); border-radius: 4px; color: #38bdf8; font-size: 0.66rem; padding: 2px 5px;">
+                        <option value="rgb" selected>Photo RGB</option>
+                        <option value="clay">Clay (Geometry)</option>
+                        <option value="elevation">Elevation Heatmap</option>
+                        <option value="wireframe">Wireframe</option>
+                      </select>
                     </div>
-                    <input id="diag-ai-mesh-opacity-slider" type="range" min="10" max="100" value="90" step="5" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" />
+                    <div style="display: flex; flex-direction: column; gap: 2px;">
+                      <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.66rem; color: var(--text-muted);">
+                        <span>Mesh Opacity:</span>
+                        <span id="diag-ai-mesh-opacity-val" style="color: #38bdf8; font-family: monospace;">92%</span>
+                      </div>
+                      <input id="diag-ai-mesh-opacity-slider" type="range" min="10" max="100" value="92" step="4" style="width: 100%; accent-color: #38bdf8; cursor: pointer;" />
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                      <button id="diag-btn-export-ai-mesh-glb" type="button" class="btn-secondary" style="padding: 3px 6px; font-size: 0.65rem; color: #38bdf8; border-color: rgba(56,189,248,0.35);" title="Download indexed Binary glTF 2.0 (.glb) with smooth normals and RGB vertex colors">⬇ .GLB</button>
+                      <button id="diag-btn-export-ai-mesh-obj" type="button" class="btn-secondary" style="padding: 3px 6px; font-size: 0.65rem; color: #c084fc; border-color: rgba(192,132,252,0.35);" title="Download Wavefront OBJ (.obj) with smooth normals and RGB vertex colors">⬇ .OBJ</button>
+                    </div>
                   </div>
                 </div>
-              </div>
               </div>
             </div>
 
@@ -13733,9 +14308,9 @@
                   <span style="width: 10px; height: 3px; border-top: 2px dashed #06b6d4; display: inline-block;"></span>
                   <span id="diag-legend-boundary-text" style="color: var(--text-muted);">Flight Boundary</span>
                 </div>
-                <div id="diag-legend-wireframe" style="display: none; align-items: center; gap: 5px;">
-                  <span style="width: 10px; height: 3px; background: #38bdf8; display: inline-block; border-radius: 2px; box-shadow: 0 0 6px rgba(56, 189, 248, 0.6);"></span>
-                  <span id="diag-legend-wireframe-text" style="color: #38bdf8; font-weight: 600;">3D Wireframe</span>
+                <div id="diag-legend-remoteid" style="display: none; align-items: center; gap: 5px;">
+                  <span style="width: 10px; height: 3px; border-top: 2px dashed #06b6d4; display: inline-block;"></span>
+                  <span id="diag-legend-remoteid-text" style="color: #22d3ee; font-weight: 600;">🛸 Remote ID</span>
                 </div>
               </div>
             </div>
@@ -14034,14 +14609,14 @@
             <button id="diag-btn-nodeodm-panel" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(6, 182, 212, 0.48); color: #22d3ee; background: rgba(6, 182, 212, 0.14);" title="Direct NodeODM / WebODM REST Client — Submit photos + gcp_list.txt via /task/new, stream SSE progress, and auto-import GeoTIFF Orthomosaic &amp; DSM/DTM">
               <span>🛰️</span> NodeODM
             </button>
+            <button id="diag-btn-splat-panel" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(168, 85, 247, 0.52); color: #c084fc; background: rgba(168, 85, 247, 0.14);" title="Local 3D Gaussian Splatting (3DGS) Service — Train splats via CUDA gsplat worker, stream live SSE progress, embed viewer, and overlay in 3D Digital Twin">
+              <span>✨</span> 3DGS Splat
+            </button>
             <button id="diag-btn-triage-photos" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(251, 146, 60, 0.45); color: #fb923c; background: rgba(251, 146, 60, 0.12);" title="Run OpenCV Image Quality, Motion Blur (Laplacian), Exposure Histogram &amp; ORB Feature Density Triage Gate">
               <span>🔍</span> Quality Triage
             </button>
             <button id="diag-btn-ai-mesh-gallery" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(192, 132, 252, 0.4); color: #c084fc; background: rgba(192, 132, 252, 0.1);" title="Run AI 3D Reconstruction from orthogonal photos">
               <span>🤖</span> AI 3D Assist
-            </button>
-            <button id="diag-btn-extract-wireframe" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(56, 189, 248, 0.4); color: #38bdf8; background: rgba(56, 189, 248, 0.1);" title="Run OpenCV edge extraction and project 3D wireframe">
-              <span>🏗️</span> Project 3D Wireframe
             </button>
             <button id="diag-btn-stitch-ortho" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(16, 185, 129, 0.4); color: #34d399; background: rgba(16, 185, 129, 0.1);" title="Stitch 2D Field Orthomosaic (cv2.Stitcher_SCANS)">
               <span>🗺️</span> 2D Orthomosaic
@@ -14141,7 +14716,9 @@
               <span id="diag-nodeodm-status-badge" class="badge" style="font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);">⚪ Not Probed</span>
               <span id="diag-nodeodm-token-badge" class="badge" style="display: none; font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 Token Saved (Host Only)</span>
             </div>
-            <div style="display: flex; align-items: center; gap: 6px;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-webodm-toggle" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #a78bfa; border-color: rgba(167, 139, 250, 0.4);" title="Configure WebODM (:8000) dashboard project import">🌐 WebODM :8000</button>
+              <button id="diag-btn-nodeodm-console" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #94a3b8; border-color: rgba(148, 163, 184, 0.35);" title="View live OpenDroneMap console output from NodeODM">🖥️ Live Log</button>
               <button id="diag-btn-nodeodm-help" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Show Docker launch commands, token security info, and NodeODM setup guide">? Setup &amp; Docker Guide</button>
               <button id="diag-nodeodm-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide NodeODM panel">&times;</button>
             </div>
@@ -14184,9 +14761,11 @@
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <select id="diag-nodeodm-preset-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;">
-                <option value="survey-dsm-dtm" selected>Survey Ortho + DSM + DTM (2cm)</option>
-                <option value="fast-ortho">Fast Orthomosaic + DSM (3cm)</option>
-                <option value="full-3d-survey">Full 3D Mesh + High-Res Ortho/DEM (1.5cm)</option>
+                <option value="survey-dsm-dtm" selected>Survey Ortho + DSM + DTM (2cm COG)</option>
+                <option value="fast-ortho">Fast Orthomosaic + DSM (3cm COG)</option>
+                <option value="full-3d-survey">Full 3D Mesh + High-Res Ortho/DEM (1.5cm GLB)</option>
+                <option value="ultra-1cm-ortho">Ultra-Res 1cm Ortho + 3D GLB + DEM (1.0cm)</option>
+                <option value="native-05cm-survey">Native Sub-cm Survey + 3D GLB (0.5cm)</option>
               </select>
               <select id="diag-nodeodm-dem-type" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="Select which DEM raster to auto-import into the Terrain Following Engine">
                 <option value="dtm" selected>Auto-DEM: DTM (Bare Earth)</option>
@@ -14210,8 +14789,21 @@
                 <input id="diag-nodeodm-auto-dem" type="checkbox" checked />
                 <span>Auto-Import DEM to Terrain Engine</span>
               </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically remove task from NodeODM after Aalaapi Sky saves all.zip and GeoTIFFs locally">
+                <input id="diag-nodeodm-auto-clean" type="checkbox" />
+                <span>Auto-Clean NodeODM after download</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Enable OpenDroneMap rolling-shutter compensation (recommended for DJI Mini/Air/Mavic electronic shutters; uncheck for mechanical-shutter drones)">
+                <input id="diag-nodeodm-rolling-shutter" type="checkbox" checked />
+                <span>Rolling Shutter Fix</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Disable automatic resize-to downscaling on low-RAM Docker containers to preserve full native photo sharpness (requires sufficient Docker RAM)">
+                <input id="diag-nodeodm-no-resize" type="checkbox" />
+                <span>Keep Full Photo Res</span>
+              </label>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-nodeodm-restart" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #fbbf24; border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.14);" title="Reprocess already-uploaded photos on NodeODM with the newly selected preset (no re-upload)">🔄 Reprocess (No Re-Upload)</button>
               <button id="diag-btn-nodeodm-submit" type="button" class="btn-secondary" style="width: auto; padding: 4px 12px; font-size: 0.72rem; font-weight: 700; color: #22d3ee; border-color: rgba(6, 182, 212, 0.55); background: rgba(6, 182, 212, 0.18);">🚀 Submit Job (/task/new)</button>
               <button id="diag-btn-nodeodm-cancel" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #f87171; border-color: rgba(239, 68, 68, 0.45);">✕ Cancel</button>
             </div>
@@ -14228,13 +14820,217 @@
             </div>
           </div>
 
-          <!-- Finished GeoTIFF Deliverables Row -->
-          <div id="diag-nodeodm-outputs-row" class="hidden" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid rgba(56, 189, 248, 0.2);">
-            <span id="diag-nodeodm-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ GeoTIFF Deliverables Ready</span>
+          <!-- Collapsible WebODM (:8000) Dashboard Sync Drawer (Issue #350) -->
+          <div id="diag-webodm-sync-row" class="hidden" style="padding: 8px 10px; border-radius: 6px; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(167, 139, 250, 0.35); font-size: 0.70rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <strong style="color: #c4b5fd;">🌐 WebODM (:8000) Dashboard Sync</strong>
+                <span id="diag-webodm-status-badge" class="badge" style="font-size: 0.64rem; padding: 2px 6px; border-radius: 999px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);">⚪ Not Connected</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: #cbd5e1;">
+                  <input id="diag-webodm-auto-import" type="checkbox" />
+                  <span>Auto-Import to WebODM (:8000) on completion</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: #cbd5e1;" title="Delete local scratch all.zip after confirmed WebODM import (extracted GeoTIFFs, PDF report, and .glb remain intact)">
+                  <input id="diag-webodm-prune-zip" type="checkbox" />
+                  <span>Prune local <code>all.zip</code> after import</span>
+                </label>
+              </div>
+            </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <button id="diag-btn-nodeodm-import-ortho" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45);">🗺️ Project Orthomosaic on 2D Map</button>
-              <button id="diag-btn-nodeodm-import-dtm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45);">🌍 Load DTM to Terrain Engine</button>
-              <button id="diag-btn-nodeodm-import-dsm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #fbbf24; border-color: rgba(245, 158, 11, 0.45);">⛰️ Load DSM to Terrain Engine</button>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>WebODM:</span>
+                <input id="diag-webodm-url-input" type="text" value="http://127.0.0.1:8000" placeholder="http://127.0.0.1:8000" style="width: 155px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>User:</span>
+                <input id="diag-webodm-user-input" type="text" autocomplete="username" placeholder="admin" style="width: 90px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Pass:</span>
+                <input id="diag-webodm-pass-input" type="password" autocomplete="current-password" placeholder="••••••" style="width: 90px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-webodm-auth" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45);">🔌 Connect</button>
+              <select id="diag-webodm-project-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="Target WebODM (:8000) project for imported tasks">
+                <option value="__auto_flight__" selected>Auto: Match Flight / Mission Name</option>
+                <option value="__auto_shared__">Auto: Aalaapi Sky Missions (Shared)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Collapsible Live NodeODM Console Drawer (Issue #350) -->
+          <div id="diag-nodeodm-console-drawer" class="hidden" style="padding: 8px 10px; border-radius: 6px; background: rgba(2, 6, 23, 0.92); border: 1px solid rgba(148, 163, 184, 0.25); display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <strong style="font-size: 0.68rem; color: #94a3b8;">🖥️ NodeODM Live Console Output (last 50 lines)</strong>
+              <button id="diag-btn-nodeodm-console-refresh" type="button" class="btn-secondary" style="width: auto; padding: 2px 7px; font-size: 0.66rem;">🔄 Refresh</button>
+            </div>
+            <pre id="diag-nodeodm-console-pre" style="margin: 0; max-height: 150px; overflow: auto; font-size: 0.65rem; line-height: 1.35; color: #a5f3fc; font-family: monospace; white-space: pre-wrap;">No active NodeODM task output yet.</pre>
+          </div>
+
+          <!-- Finished GeoTIFF Deliverables Row -->
+          <div id="diag-nodeodm-outputs-row" class="hidden" style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(56, 189, 248, 0.2);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <span id="diag-nodeodm-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ GeoTIFF Deliverables Ready</span>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <button id="diag-btn-nodeodm-import-ortho" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45);">🗺️ Project Orthomosaic on 2D Map</button>
+                <button id="diag-btn-nodeodm-import-dtm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45);">🌍 Load DTM to Terrain Engine</button>
+                <button id="diag-btn-nodeodm-import-dsm" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #fbbf24; border-color: rgba(245, 158, 11, 0.45);">⛰️ Load DSM to Terrain Engine</button>
+                <button id="diag-btn-nodeodm-view-glb" type="button" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #f472b6; border-color: rgba(244, 114, 182, 0.45); background: rgba(244, 114, 182, 0.12);" title="Render OpenDroneMap textured .glb 3D mesh directly inside the Three.js Digital Twin viewport">🧊 View 3D Mesh (.GLB)</button>
+                <a id="diag-link-nodeodm-glb" href="#" download="textured_model.glb" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #f9a8d4; border-color: rgba(244, 114, 182, 0.35); text-decoration: none;" title="Download textured glTF 2.0 (.glb) 3D model">⬇ .GLB</a>
+                <button id="diag-btn-nodeodm-view-pc" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12);" title="Load OpenDroneMap classified RGB point cloud (500k WebGL preview) into the Three.js Digital Twin viewport">☁️ View Point Cloud</button>
+                <a id="diag-link-nodeodm-pc" href="#" download="pointcloud.laz" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); text-decoration: none;" title="Download full georeferenced OpenDroneMap LAZ point cloud">⬇ .LAZ</a>
+                <a id="diag-link-nodeodm-report" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #93c5fd; border-color: rgba(147, 197, 253, 0.45); text-decoration: none;" title="Open OpenDroneMap PDF Photogrammetry Quality Report">📄 QA Report</a>
+                <button id="diag-btn-nodeodm-download-zip" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.4);" title="Download complete NodeODM all.zip bundle (ortho, DSM/DTM, mesh, point cloud)">📦 all.zip</button>
+                <button id="diag-btn-webodm-import" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.5); background: rgba(167, 139, 250, 0.14);" title="Import finished all.zip into your WebODM (:8000) dashboard project">🌐 Send to WebODM (:8000)</button>
+                <a id="diag-link-webodm-task" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.5); text-decoration: none;">↗ Open in WebODM</a>
+                <button id="diag-btn-nodeodm-remove" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #f87171; border-color: rgba(239, 68, 68, 0.4);" title="Delete this task from NodeODM (:3000) to free container disk space (local Aalaapi Sky files remain intact)">🗑️ Free NodeODM Space</button>
+              </div>
+            </div>
+            <!-- Photogrammetry QA Scorecard Strip (v1.275.0, Issue #355) -->
+            <div id="diag-nodeodm-qa-strip" class="hidden" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.65rem; padding: 5px 8px; border-radius: 5px; background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(56, 189, 248, 0.22);"></div>
+          </div>
+        </div>
+
+        <!-- Local 3D Gaussian Splatting (3DGS) Splat Service Panel (v1.277.0, Issue #361) -->
+        <div id="diag-splat-panel" class="diag-splat-panel hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(168, 85, 247, 0.12), rgba(15, 23, 42, 0.96)); border-bottom: 1px solid rgba(168, 85, 247, 0.42); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #c084fc;">✨ Local 3DGS Splat Service (gsplat CUDA Pipeline)</strong>
+              <span id="diag-splat-status-badge" class="badge" style="font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);">⚪ Not Probed</span>
+              <span id="diag-splat-key-badge" class="badge" style="display: none; font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 API Key Saved (Host Only)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-splat-log" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #94a3b8; border-color: rgba(148, 163, 184, 0.35);" title="Toggle live 3DGS worker SSE log output">🖥️ Live Log</button>
+              <button id="diag-btn-splat-help" type="button" class="btn-secondary" style="width: auto; padding: 2px 8px; font-size: 0.68rem; color: #c084fc; border-color: rgba(168, 85, 247, 0.4);" title="Show Docker launch command and local Splat Service setup guide">? Setup Guide</button>
+              <button id="diag-splat-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide 3DGS Splat panel">&times;</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Quick-Start Docker Helper Drawer -->
+          <div id="diag-splat-helper-drawer" class="hidden" style="padding: 8px 10px; border-radius: 6px; background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(168, 85, 247, 0.32); font-size: 0.70rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+              <strong style="color: #c084fc;">🐳 Quick-Start Local Aalaapi-Sky Splat Service (gsplat — Apache-2.0)</strong>
+              <span style="color: #34d399; font-size: 0.66rem;">🔒 API keys are stored exclusively on the Companion Host (gitignored) — never in browser localStorage.</span>
+            </div>
+            <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 4px; padding: 6px 8px;">
+              <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">One-Command Launcher (auto-clones <code>bpawletz/aalaapi-processing</code> if missing; API :8100, Viewer :3100):</div>
+              <code style="color: #e9d5ff; font-size: 0.66rem; word-break: break-all;">.\start-splat.ps1 &nbsp;|&nbsp; .\start-splat.ps1 -WithWebOdm &nbsp;(git clone https://github.com/bpawletz/aalaapi-processing.git ../aalaapi-processing)</code>
+            </div>
+            <div style="font-size: 0.66rem; color: #94a3b8;">
+              💡 Tip: Run <strong>Quality Triage</strong> first to quarantine blurry or clipped frames — quarantined photos are automatically excluded from 3DGS training. You can also set <code>SPLAT_API_URL</code>, <code>SPLAT_VIEWER_URL</code>, and <code>SPLAT_API_KEY</code> on the Companion Host. See <code>docs/SPLAT_3DGS_INTEGRATION_GUIDE.md</code>.
+            </div>
+          </div>
+
+          <!-- Connection & Training Profile Row -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>API:</span>
+                <input id="diag-splat-api-url-input" type="text" value="http://127.0.0.1:8100" placeholder="http://127.0.0.1:8100" style="width: 155px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Viewer:</span>
+                <input id="diag-splat-viewer-url-input" type="text" value="http://127.0.0.1:3100" placeholder="http://127.0.0.1:3100" style="width: 155px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>API Key:</span>
+                <input id="diag-splat-apikey-input" type="password" autocomplete="off" placeholder="(host default)" style="width: 110px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-splat-probe" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c084fc; border-color: rgba(168, 85, 247, 0.45);">🔌 Probe</button>
+              <button id="diag-btn-splat-save-cfg" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem;">💾 Save</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <select id="diag-splat-preset-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="3DGS training iteration preset">
+                <option value="fast">Fast Preview (7k iters)</option>
+                <option value="balanced" selected>Balanced Drone Mission (15k iters)</option>
+                <option value="high">High Detail (30k iters)</option>
+              </select>
+              <select id="diag-splat-vram-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="GPU VRAM memory profile">
+                <option value="low_4gb">4 GB VRAM (1024px, 300k)</option>
+                <option value="low_6gb">6 GB VRAM (1280px, 500k)</option>
+                <option value="standard_8gb" selected>8 GB VRAM (1600px, 1.0M)</option>
+                <option value="high_16gb">16 GB VRAM (2400px, 2.5M)</option>
+                <option value="ultra_24gb">24 GB+ VRAM (3840px, 5.0M)</option>
+              </select>
+              <select id="diag-splat-trainer-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="3DGS trainer backend">
+                <option value="gsplat" selected>gsplat (Apache-2.0)</option>
+                <option value="opensplat">OpenSplat</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Options & Submit Row -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically skip blurry/clipped frames quarantined by the OpenCV Quality Triage Gate">
+                <input id="diag-splat-exclude-quarantined" type="checkbox" checked />
+                <span>Exclude Quarantined Photos</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically cache .spz, .splat, cameras.json, and thumbnail.jpg into local mission archive">
+                <input id="diag-splat-auto-download" type="checkbox" checked />
+                <span>Auto-Cache Assets Locally</span>
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-splat-submit" type="button" class="btn-secondary" style="width: auto; padding: 4px 12px; font-size: 0.72rem; font-weight: 700; color: #e9d5ff; border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.22);">🚀 Train 3DGS Splat</button>
+              <button id="diag-btn-splat-cancel" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #f87171; border-color: rgba(239, 68, 68, 0.45);">✕ Cancel</button>
+            </div>
+          </div>
+
+          <!-- Live SSE Progress Bar -->
+          <div id="diag-splat-progress-wrap" class="hidden" style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.69rem;">
+              <span id="diag-splat-stage-text" style="color: #d8b4fe; font-weight: 600;">Queued...</span>
+              <span id="diag-splat-progress-text" style="font-family: monospace; color: #c084fc; font-weight: 700;">0%</span>
+            </div>
+            <div style="width: 100%; height: 6px; background: rgba(15, 23, 42, 0.9); border-radius: 999px; overflow: hidden; border: 1px solid rgba(168, 85, 247, 0.3);">
+              <div id="diag-splat-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #9333ea, #ec4899); transition: width 0.25s ease;"></div>
+            </div>
+          </div>
+
+          <!-- Collapsible Live Worker SSE Log Drawer -->
+          <div id="diag-splat-log-drawer" class="hidden" style="padding: 8px 10px; border-radius: 6px; background: rgba(2, 6, 23, 0.92); border: 1px solid rgba(168, 85, 247, 0.25); display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <strong style="font-size: 0.68rem; color: #c084fc;">🖥️ 3DGS Splat Worker Live SSE Log</strong>
+              <button id="diag-btn-splat-log-clear" type="button" class="btn-secondary" style="width: auto; padding: 2px 7px; font-size: 0.66rem;">Clear</button>
+            </div>
+            <pre id="diag-splat-log-pre" style="margin: 0; max-height: 150px; overflow: auto; font-size: 0.65rem; line-height: 1.35; color: #e9d5ff; font-family: monospace; white-space: pre-wrap;">No active 3DGS worker log output yet.</pre>
+          </div>
+
+          <!-- Completed 3DGS Deliverables Row -->
+          <div id="diag-splat-outputs-row" class="hidden" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid rgba(168, 85, 247, 0.25);">
+            <span id="diag-splat-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ 3D Gaussian Splat Ready</span>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-splat-open-viewer" type="button" class="btn-secondary" style="width: auto; padding: 3px 10px; font-size: 0.70rem; font-weight: 600; color: #e9d5ff; border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.2);" title="Open interactive @sparkjsdev/spark 3D Gaussian Splat viewer modal">✨ Open 3DGS Viewer</button>
+              <button id="diag-btn-splat-load-3d" type="button" class="btn-secondary" style="width: auto; padding: 3px 10px; font-size: 0.70rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.14);" title="Overlay native .splat 3DGS reconstruction directly inside the Three.js 3D Digital Twin flight-path viewport">🧊 Overlay in 3D Digital Twin</button>
+              <a id="diag-link-splat-viewer" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45); text-decoration: none;">↗ New Tab</a>
+              <a id="diag-link-splat-spz" href="#" download="scene.spz" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); text-decoration: none;">⬇ .SPZ</a>
+              <a id="diag-link-splat-splat" href="#" download="scene.splat" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); text-decoration: none;">⬇ .SPLAT</a>
+              <a id="diag-link-splat-ply" href="#" download="point_cloud.ply" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #93c5fd; border-color: rgba(147, 197, 253, 0.35); text-decoration: none;">⬇ .PLY</a>
+              <a id="diag-link-splat-cameras" href="#" download="cameras.json" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); text-decoration: none;">⬇ cameras.json</a>
+              <a id="diag-link-splat-zip" href="#" download="training.zip" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); text-decoration: none;">📦 training.zip</a>
+              <button id="diag-btn-splat-delete" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #f87171; border-color: rgba(239, 68, 68, 0.4);" title="Delete remote task from Splat Service to free MinIO disk space (local cached files remain intact)">🗑️ Free Splat Space</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Embedded 3DGS Splat Viewer Modal (v1.277.0, Issue #361 Phase 1) -->
+        <div id="splat-viewer-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="splat-viewer-modal-title" style="z-index: 12000; display: none; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.88); backdrop-filter: blur(6px);">
+          <div class="modal-content" data-draggable-modal="true" style="width: min(94vw, 1380px); height: min(88vh, 860px); max-width: 94vw; padding: 0; background: #0a0d12; border: 1px solid rgba(168, 85, 247, 0.45); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);">
+            <div class="modal-header" data-modal-drag-handle="true" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid rgba(168, 85, 247, 0.3); cursor: grab;">
+              <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                <strong id="splat-viewer-modal-title" style="font-size: 0.88rem; color: #e9d5ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">✨ 3D Gaussian Splat Viewer</strong>
+                <span id="splat-viewer-modal-meta" class="badge" style="font-size: 0.68rem; padding: 2px 8px; border-radius: 999px; background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35);">Loading...</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                <button id="splat-viewer-btn-reset" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #c084fc; border-color: rgba(168, 85, 247, 0.45);">↺ Reset View</button>
+                <a id="splat-viewer-btn-popout" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); text-decoration: none;">↗ Pop Out</a>
+                <button id="splat-viewer-btn-close" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #f87171; border-color: rgba(239, 68, 68, 0.45);">✕ Close</button>
+              </div>
+            </div>
+            <div style="position: relative; flex: 1; background: #0a0d12;">
+              <iframe id="splat-viewer-iframe" title="Aalaapi-Sky 3D Gaussian Splat Viewer" allow="fullscreen" style="width: 100%; height: 100%; border: none; display: block;"></iframe>
             </div>
           </div>
         </div>
@@ -14245,6 +15041,13 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Persistent Floating NodeODM Background Job Pill (Issue #350) -->
+  <div id="global-nodeodm-pill" class="hidden" style="position: fixed; bottom: 16px; right: 16px; z-index: 9998; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(6, 182, 212, 0.55); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); color: #22d3ee; font-size: 0.74rem; font-weight: 600; cursor: pointer;" title="Click to open Flight Diagnostics NodeODM progress">
+    <span>🛰️</span>
+    <span id="global-nodeodm-pill-text">NodeODM 0%</span>
+    <button id="global-nodeodm-pill-dismiss" type="button" class="panel-collapse-btn" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 0.85rem; line-height: 1; padding: 0 2px;" title="Hide progress pill">&times;</button>
   </div>
 
   <!-- IRL Flight Verification Scorecard Modal (v1.210.0, Issue #203) -->
@@ -15685,6 +16488,82 @@
           <span>💡 Click &amp; drag canvas to pan • Scroll wheel to zoom</span>
         </div>
       </footer>
+    </div>
+  </div>
+
+  <!-- Companion Database Storage, Backup, Restore & Multi-Device Sync Modal (Issue #322) -->
+  <div id="db-sync-modal" class="modal-overlay hidden" data-draggable-modal="true" style="z-index: 10060;">
+    <div class="modal-content" style="width: 660px; max-width: calc(100vw - 24px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden;">
+      <div class="modal-header" data-modal-drag-handle="true" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border-color);">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="modal-drag-grip" aria-hidden="true">&#x22EE;&#x22EE;</span>
+          <h3 style="margin: 0; font-size: 1rem;">🗄️ Companion DB Storage, Backup &amp; Multi-Device Sync</h3>
+        </div>
+        <button id="close-db-sync-modal-btn" type="button" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;">
+        <div id="db-sync-feedback-banner" class="hidden" style="padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(56,189,248,0.4); background: rgba(15,23,42,0.85); font-size: 0.76rem;"></div>
+
+        <!-- 1. Storage Health & Size Telemetry -->
+        <section style="background: rgba(15,23,42,0.55); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <strong style="font-size: 0.82rem;">📊 Companion Database Size &amp; Health</strong>
+            <div style="display: flex; align-items: center; gap: 6px; font-size: 0.72rem;">
+              <label for="db-sync-scope-select" style="color: var(--text-muted);">Scope:</label>
+              <select id="db-sync-scope-select" style="padding: 3px 6px; font-size: 0.72rem; background: rgba(0,0,0,0.35); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">
+                <option value="metadata">Metadata &amp; Plans Only</option>
+                <option value="thumbnails">+ Thumbnails &amp; Previews</option>
+                <option value="full">Full Media &amp; Flight Logs</option>
+              </select>
+            </div>
+          </div>
+          <div id="db-storage-health-summary" style="font-size: 0.76rem; color: var(--text-muted);">Loading Companion DB metrics…</div>
+          <div id="db-onedrive-warning-box" class="hidden" style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(250,204,21,0.45); background: rgba(250,204,21,0.1); font-size: 0.72rem; color: #fde68a;"></div>
+        </section>
+
+        <!-- 2. Hot Atomic Backup & Portable Restore -->
+        <section style="background: rgba(15,23,42,0.55); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+          <strong style="display: block; font-size: 0.82rem; margin-bottom: 8px;">📦 Hot Atomic Backup &amp; Portable Restore</strong>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px;">
+            <button id="db-btn-create-backup" type="button" class="btn-primary" style="padding: 6px 12px; font-size: 0.75rem;">💾 Create Atomic Backup (.zip)</button>
+            <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--text-muted);">
+              <input id="db-backup-include-passkeys" type="checkbox" /> Include Passkeys (same-host recovery)
+            </label>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);">
+            <select id="db-restore-mode-select" style="padding: 5px 8px; font-size: 0.74rem; background: rgba(0,0,0,0.35); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">
+              <option value="merge">Merge (Safe LWW — Keeps Newer Records)</option>
+              <option value="replace">Replace (Creates Pre-Restore Safety Backup)</option>
+            </select>
+            <button id="db-btn-restore-file" type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 0.75rem;">📂 Restore .zip or Merge .db File…</button>
+            <input id="db-restore-file-input" type="file" accept=".zip,.db" class="hidden" />
+          </div>
+          <div id="db-backups-list"></div>
+        </section>
+
+        <!-- 3. Companion-to-Companion LAN Delta Sync -->
+        <section style="background: rgba(15,23,42,0.55); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <strong style="font-size: 0.82rem;">📡 Companion-to-Companion LAN Sync</strong>
+            <button id="db-btn-scan-peers" type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 0.72rem;">🔍 Scan LAN (mDNS)</button>
+          </div>
+          <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+            <input id="db-peer-url-input" type="text" placeholder="http://192.168.1.50:8765" style="flex: 1; padding: 6px 8px; font-size: 0.74rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main);" />
+            <button id="db-btn-add-peer" type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 0.74rem;">➕ Add Peer</button>
+          </div>
+          <div id="db-lan-peers-list"></div>
+        </section>
+
+        <!-- 4. Android / Browser Offline DB & Optional Cloud Hub -->
+        <section style="background: rgba(15,23,42,0.55); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+          <strong style="display: block; font-size: 0.82rem; margin-bottom: 6px;">📱 Android / Browser Offline DB &amp; Cloud Hub</strong>
+          <div id="db-offline-cache-stats" style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 8px;">Checking local IndexedDB cache…</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button id="db-btn-sync-client" type="button" class="btn-primary" style="padding: 6px 12px; font-size: 0.74rem;">🔄 Sync Offline DB with Companion</button>
+            <button id="db-btn-cloud-sync-now" type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 0.74rem;">☁️ Sync Metadata with Cloud Hub (Firestore)</button>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 

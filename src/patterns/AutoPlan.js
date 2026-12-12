@@ -81,18 +81,18 @@ function enterAutoPlanMode() {
   if (autoPlanBtn) autoPlanBtn.classList.add('active');
 
   // Clear any existing mission so the user starts fresh
-  if (centerMarker) { map.removeLayer(centerMarker); centerMarker = null; }
+  if (centerMarker) { map.removeLayer(centerMarker); MissionStore.state.centerMarker = null; }
   clearAllPois();
-  importedWaypoints = null;
-  importedPhotos = null;
-  importedFileName = null;
-  generatedWaypoints = null;
-  generatedPhotos = null;
-  roadWaypoints = [];
-  activeSplitStartIndices = new Set();
+  MissionStore.state.importedWaypoints = null;
+  MissionStore.state.importedPhotos = null;
+  MissionStore.state.importedFileName = null;
+  MissionStore.state.generatedWaypoints = null;
+  MissionStore.state.generatedPhotos = null;
+  MissionStore.state.roadWaypoints = [];
+  MissionStore.state.activeSplitStartIndices = new Set();
   if (flightPathPolyline) flightPathPolyline.clearLayers();
   if (roadPathGroup) roadPathGroup.clearLayers();
-  if (gridBoundsPolygon) { map.removeLayer(gridBoundsPolygon); gridBoundsPolygon = null; }
+  if (gridBoundsPolygon) { map.removeLayer(gridBoundsPolygon); MissionStore.state.gridBoundsPolygon = null; }
   if (waypointMarkersGroup) waypointMarkersGroup.clearLayers();
   if (pitchLabelsGroup) pitchLabelsGroup.clearLayers();
   if (photoMarkersGroup) photoMarkersGroup.clearLayers();
@@ -274,7 +274,7 @@ function showAutoPlanModal() {
   if (!modal) return;
 
   // Record original settings in case of cancel
-  originalMissionSettings = {
+  MissionStore.state.originalMissionSettings = {
     gridType: document.getElementById('grid-type').value,
     altitude: document.getElementById('altitude').value,
     width: document.getElementById('grid-width').value,
@@ -352,7 +352,7 @@ function hideAutoPlanModal(isCancelled = false) {
   if (isCancelled) {
     restoreOriginalSettings();
   } else {
-    originalMissionSettings = null;
+    MissionStore.state.originalMissionSettings = null;
   }
   exitAutoPlanMode();
 }
@@ -417,7 +417,7 @@ function restoreOriginalSettings() {
   togglePatternParameters();
   updateGrid();
 
-  originalMissionSettings = null;
+  MissionStore.state.originalMissionSettings = null;
 }
 
 function applyAutoPlanLive(plan) {
@@ -664,6 +664,197 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
+const METAR_WX_DESCRIPTORS = {
+  MI: 'Shallow',
+  PR: 'Partial',
+  BC: 'Patchy',
+  DR: 'Low Drifting',
+  BL: 'Blowing',
+  SH: 'Showers',
+  TS: 'Thunderstorm',
+  FZ: 'Freezing'
+};
+
+const METAR_WX_PHENOMENA = {
+  // Precipitation
+  DZ: { name: 'Drizzle', icon: '🌦️', isPrecip: true },
+  RA: { name: 'Rain', icon: '🌧️', isPrecip: true },
+  SN: { name: 'Snow', icon: '❄️', isPrecip: true },
+  SG: { name: 'Snow Grains', icon: '🌨️', isPrecip: true },
+  IC: { name: 'Ice Crystals', icon: '🧊', isPrecip: true },
+  PL: { name: 'Ice Pellets', icon: '🧊', isPrecip: true },
+  GR: { name: 'Hail', icon: '🧊', isPrecip: true, isSevere: true },
+  GS: { name: 'Small Hail', icon: '🧊', isPrecip: true, isSevere: true },
+  UP: { name: 'Unknown Precip', icon: '🌧️', isPrecip: true },
+  // Obscuration
+  BR: { name: 'Mist', icon: '🌫️', isObscuration: true },
+  FG: { name: 'Fog', icon: '🌫️', isObscuration: true, isCaution: true },
+  FU: { name: 'Smoke', icon: '🌫️', isObscuration: true, isCaution: true },
+  VA: { name: 'Volcanic Ash', icon: '🌋', isObscuration: true, isSevere: true },
+  DU: { name: 'Dust', icon: '💨', isObscuration: true, isCaution: true },
+  SA: { name: 'Sand', icon: '💨', isObscuration: true, isCaution: true },
+  HZ: { name: 'Haze', icon: '🌫️', isObscuration: true },
+  PY: { name: 'Spray', icon: '💧', isObscuration: true, isCaution: true },
+  // Other / Severe
+  PO: { name: 'Dust Whirls', icon: '🌪️', isCaution: true },
+  SQ: { name: 'Squalls', icon: '💨', isSevere: true },
+  FC: { name: 'Funnel Cloud', icon: '🌪️', isSevere: true },
+  SS: { name: 'Sandstorm', icon: '🌪️', isSevere: true },
+  DS: { name: 'Duststorm', icon: '🌪️', isSevere: true }
+};
+
+function parseMetarWeatherToken(token) {
+  if (!token || typeof token !== 'string') return null;
+
+  // Standalone Thunderstorm (TS, +TS, -TS, VCTS) or Vicinity Showers (VCSH)
+  const standaloneTs = token.match(/^(\+|-|VC)?TS$/);
+  if (standaloneTs) {
+    const prefix = standaloneTs[1] || '';
+    const isVicinity = prefix === 'VC';
+    const intensityLabel = prefix === '+' ? 'Heavy ' : (prefix === '-' ? 'Light ' : '');
+    const label = isVicinity ? 'Thunderstorm in Vicinity' : `${intensityLabel}Thunderstorm`;
+    return {
+      code: token,
+      icon: '⛈️',
+      label,
+      isPrecip: false,
+      isSevere: true,
+      isVicinity,
+      severity: 'nogo'
+    };
+  }
+  if (token === 'VCSH') {
+    return {
+      code: token,
+      icon: '🌦️',
+      label: 'Showers in Vicinity',
+      isPrecip: false,
+      isSevere: false,
+      isVicinity: true,
+      severity: 'caution'
+    };
+  }
+
+  // Standard FMH-1/WMO present weather token: [intensity/VC][descriptor][phenomena+]
+  const wxMatch = token.match(/^(\+|-|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)+)$/);
+  if (!wxMatch) return null;
+
+  const prefix = wxMatch[1] || '';
+  const desc = wxMatch[2] || '';
+  const phenStr = wxMatch[3] || '';
+  const phenCodes = phenStr.match(/.{2}/g) || [];
+  if (phenCodes.length === 0) return null;
+
+  const isVicinity = prefix === 'VC';
+  let isPrecip = false;
+  let isSevere = desc === 'TS';
+  let isCaution = false;
+  const phenNames = [];
+
+  for (const code of phenCodes) {
+    const info = METAR_WX_PHENOMENA[code];
+    if (!info) return null;
+    if (info.isPrecip) isPrecip = true;
+    if (info.isSevere) isSevere = true;
+    if (info.isCaution) isCaution = true;
+    phenNames.push(code === 'FC' && prefix === '+' ? 'Tornado / Waterspout' : info.name);
+  }
+
+  if (desc === 'FZ' && (phenCodes.includes('FG') || isPrecip)) {
+    isSevere = true;
+  }
+
+  // Pick representative icon by priority
+  let icon = METAR_WX_PHENOMENA[phenCodes[0]].icon;
+  if (phenCodes.includes('FC') || phenCodes.includes('SS') || phenCodes.includes('DS') || phenCodes.includes('PO')) {
+    icon = '🌪️';
+  } else if (desc === 'TS') {
+    icon = '⛈️';
+  } else if (phenCodes.includes('VA')) {
+    icon = '🌋';
+  } else if (phenCodes.includes('SQ')) {
+    icon = '💨';
+  } else if ((desc === 'FZ' && isPrecip) || phenCodes.some(c => c === 'GR' || c === 'GS' || c === 'PL' || c === 'IC')) {
+    icon = '🧊';
+  } else if (phenCodes.includes('SN') || phenCodes.includes('SG')) {
+    icon = (desc === 'SH' || desc === 'BL') ? '🌨️' : '❄️';
+  } else if (desc === 'SH' && phenCodes.includes('RA')) {
+    icon = (prefix === '-' || isVicinity) ? '🌦️' : '🌧️';
+  } else if (phenCodes.includes('RA')) {
+    icon = '🌧️';
+  } else if (phenCodes.includes('DZ')) {
+    icon = '🌦️';
+  }
+
+  // Build readable label
+  const intensityText = prefix === '-' ? 'Light' : (prefix === '+' ? 'Heavy' : '');
+  const joinedPhen = phenNames.length > 1
+    ? `${phenNames.slice(0, -1).join(', ')} & ${phenNames[phenNames.length - 1]}`
+    : phenNames[0];
+
+  let coreLabel = joinedPhen;
+  if (desc === 'SH') {
+    coreLabel = `${joinedPhen} Showers`;
+  } else if (desc === 'TS') {
+    coreLabel = `Thunderstorm & ${joinedPhen}`;
+  } else if (desc && METAR_WX_DESCRIPTORS[desc]) {
+    coreLabel = `${METAR_WX_DESCRIPTORS[desc]} ${joinedPhen}`;
+  }
+
+  let label = intensityText ? `${intensityText} ${coreLabel}` : coreLabel;
+  if (isVicinity) {
+    label = `${label} in Vicinity`;
+  }
+
+  // Determine UAS hazard severity
+  let severity = 'info';
+  if (isSevere || (isPrecip && !isVicinity)) {
+    severity = 'nogo';
+  } else if (isCaution || (isVicinity && (isPrecip || desc === 'SH')) || desc === 'BL') {
+    severity = 'caution';
+  }
+
+  return {
+    code: token,
+    icon,
+    label,
+    isPrecip: isPrecip && !isVicinity,
+    isSevere,
+    isVicinity,
+    severity
+  };
+}
+
+function summarizeWeatherPhenomena(phenomena) {
+  const list = Array.isArray(phenomena) ? phenomena : [];
+  const severityRank = { none: 0, info: 1, caution: 2, nogo: 3 };
+  let wxSeverity = 'none';
+  let hasPrecipitation = false;
+  let primary = null;
+
+  for (const p of list) {
+    if (!p) continue;
+    if (p.isPrecip) hasPrecipitation = true;
+    const rank = severityRank[p.severity] || 0;
+    const curRank = severityRank[wxSeverity] || 0;
+    if (rank > curRank) {
+      wxSeverity = p.severity;
+      primary = p;
+    } else if (!primary) {
+      primary = p;
+    }
+  }
+
+  return {
+    weatherPhenomena: list,
+    hasPrecipitation,
+    wxSeverity,
+    wxIcon: primary ? primary.icon : '',
+    wxShortTag: primary ? primary.label : '',
+    wxSummary: list.map(p => p.label).join(', ')
+  };
+}
+
 function parseMetar(raw) {
   if (!raw || typeof raw !== 'string') return null;
   const cleaned = raw.trim();
@@ -677,6 +868,7 @@ function parseMetar(raw) {
   let ceilingFt = null;
   let fltCat = null;
   let skyCover = null;
+  const weatherPhenomena = [];
   const skyCoverRank = { 'CLR': 0, 'SKC': 0, 'NCD': 0, 'NSC': 0, 'FEW': 1, 'SCT': 2, 'BKN': 3, 'OVC': 4, 'VV': 5 };
 
   let idx = 0;
@@ -773,10 +965,17 @@ function parseMetar(raw) {
       if (newRank > curRank) {
         skyCover = (layerType === 'VV') ? 'OVC' : layerType;
       }
+      continue;
+    }
+
+    // Present Weather phenomena: e.g. -RA, +TSRA, BR, FG, VCSH, FZRA, -SN
+    const parsedWx = parseMetarWeatherToken(t);
+    if (parsedWx) {
+      weatherPhenomena.push(parsedWx);
     }
   }
 
-  // Calculate flight category
+  // Calculate official FAA flight category (strictly visibility & ceiling)
   const v = visSM !== null ? visSM : 99;
   const c = ceilingFt !== null ? ceilingFt : 99999;
   if (v < 1 || c < 500) {
@@ -789,6 +988,8 @@ function parseMetar(raw) {
     fltCat = 'VFR';
   }
 
+  const wxMeta = summarizeWeatherPhenomena(weatherPhenomena);
+
   return {
     icao,
     timestamp,
@@ -797,7 +998,144 @@ function parseMetar(raw) {
     ceilingFt: (ceilingFt === 99999) ? null : ceilingFt,
     fltCat,
     skyCover: skyCover || 'CLR',
+    weatherPhenomena: wxMeta.weatherPhenomena,
+    hasPrecipitation: wxMeta.hasPrecipitation,
+    wxSeverity: wxMeta.wxSeverity,
+    wxIcon: wxMeta.wxIcon,
+    wxShortTag: wxMeta.wxShortTag,
+    wxSummary: wxMeta.wxSummary,
     raw: cleaned
+  };
+}
+
+function evaluateWeatherFlightStatus(station) {
+  const fltCat = (station && station.fltCat) ? station.fltCat : 'Unknown';
+  let weatherPhenomena = (station && Array.isArray(station.weatherPhenomena)) ? station.weatherPhenomena : [];
+  let hasPrecipitation = Boolean(station && station.hasPrecipitation);
+  let wxSeverity = (station && station.wxSeverity) ? station.wxSeverity : 'none';
+  let wxIcon = (station && station.wxIcon) ? station.wxIcon : '';
+  let wxShortTag = (station && station.wxShortTag) ? station.wxShortTag : '';
+  let wxSummary = (station && station.wxSummary) ? station.wxSummary : '';
+
+  // Lazy-parse station.raw if structured phenomena weren't pre-populated
+  if (weatherPhenomena.length === 0 && station && typeof station.raw === 'string' && station.raw.trim()) {
+    const parsed = parseMetar(station.raw);
+    if (parsed && Array.isArray(parsed.weatherPhenomena) && parsed.weatherPhenomena.length > 0) {
+      weatherPhenomena = parsed.weatherPhenomena;
+      hasPrecipitation = parsed.hasPrecipitation;
+      wxSeverity = parsed.wxSeverity;
+      wxIcon = parsed.wxIcon;
+      wxShortTag = parsed.wxShortTag;
+      wxSummary = parsed.wxSummary;
+    }
+  } else if (weatherPhenomena.length > 0 && (!wxSeverity || wxSeverity === 'none' || !wxShortTag)) {
+    const meta = summarizeWeatherPhenomena(weatherPhenomena);
+    hasPrecipitation = meta.hasPrecipitation;
+    wxSeverity = meta.wxSeverity;
+    wxIcon = meta.wxIcon;
+    wxShortTag = meta.wxShortTag;
+    wxSummary = meta.wxSummary;
+  }
+
+  const wxBadge = wxShortTag ? `${wxIcon ? wxIcon + ' ' : ''}${wxShortTag}` : '';
+
+  if (fltCat === 'IFR' || fltCat === 'LIFR') {
+    const detail = wxBadge ? `${fltCat} • ${wxBadge}` : fltCat;
+    return {
+      isAllowed: false,
+      level: 'nogo',
+      dot: '🔴',
+      color: 'var(--error-color)',
+      hexColor: '#ef4444',
+      statusText: `🔴 Not Allowed (${detail})`,
+      pillLabel: wxIcon ? `${fltCat} ${wxIcon}` : fltCat,
+      fltCat,
+      hasPrecipitation,
+      wxSeverity,
+      wxIcon,
+      wxShortTag,
+      wxSummary,
+      weatherPhenomena
+    };
+  }
+
+  if (wxSeverity === 'nogo') {
+    const detail = `${fltCat} • ${wxBadge || '🌧️ Precip'}`;
+    return {
+      isAllowed: false,
+      level: 'nogo',
+      dot: '🔴',
+      color: 'var(--error-color)',
+      hexColor: '#ef4444',
+      statusText: `🔴 Not Recommended (${detail})`,
+      pillLabel: `${fltCat} • ${wxBadge || '🌧️ Precip'}`,
+      fltCat,
+      hasPrecipitation,
+      wxSeverity,
+      wxIcon: wxIcon || '🌧️',
+      wxShortTag: wxShortTag || 'Precip',
+      wxSummary,
+      weatherPhenomena
+    };
+  }
+
+  if (fltCat === 'MVFR' || wxSeverity === 'caution') {
+    const showWx = wxBadge && (wxSeverity === 'caution' || wxSeverity === 'nogo');
+    const detail = (fltCat === 'MVFR' && showWx)
+      ? `MVFR • ${wxBadge}`
+      : (fltCat === 'MVFR' ? 'MVFR' : `${fltCat} • ${wxBadge}`);
+    return {
+      isAllowed: true,
+      level: 'caution',
+      dot: '🟡',
+      color: 'var(--warning-color)',
+      hexColor: '#f59e0b',
+      statusText: `🟡 Caution (${detail})`,
+      pillLabel: showWx ? `${fltCat} • ${wxBadge}` : fltCat,
+      fltCat,
+      hasPrecipitation,
+      wxSeverity,
+      wxIcon,
+      wxShortTag,
+      wxSummary,
+      weatherPhenomena
+    };
+  }
+
+  if (fltCat === 'VFR') {
+    return {
+      isAllowed: true,
+      level: 'go',
+      dot: '🟢',
+      color: 'var(--success-color)',
+      hexColor: '#10b981',
+      statusText: '🟢 Allowed (VFR)',
+      pillLabel: 'VFR',
+      fltCat,
+      hasPrecipitation,
+      wxSeverity,
+      wxIcon,
+      wxShortTag,
+      wxSummary,
+      weatherPhenomena
+    };
+  }
+
+  return {
+    isAllowed: false,
+    level: 'nogo',
+    dot: '🔴',
+    color: 'var(--error-color)',
+    hexColor: '#ef4444',
+    statusText: `🔴 Not Allowed (${fltCat})`,
+    pillLabel: fltCat,
+    fltCat,
+    hasPrecipitation,
+    wxSeverity,
+    wxIcon,
+    wxShortTag,
+    wxSummary,
+    weatherPhenomena
   };
 }
 
@@ -1503,7 +1841,7 @@ if (typeof window !== 'undefined') {
 }
 
 let currentSolarEphemeris = null;
-let solarEphemerisTickerInterval = null;
+// solarEphemerisTickerInterval is encapsulated in MissionStore.state
 
 function renderSolarCardUI(ephemeris) {
   if (!ephemeris || typeof document === 'undefined' || !document || !document.getElementById) return;
@@ -1715,7 +2053,7 @@ function updateSolarEphemeris(centerLat, centerLon, forceTime = null) {
   return ephemeris;
 }
 
-let lastWeatherFetchCenter = null;
+// lastWeatherFetchCenter is encapsulated in MissionStore.state
 
 async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
   try {
@@ -1728,7 +2066,7 @@ async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
       if (dist < 5) return;
     }
 
-    lastWeatherFetchCenter = { lat: centerLat, lon: centerLon };
+    MissionStore.state.lastWeatherFetchCenter = { lat: centerLat, lon: centerLon };
     updateWeatherPanelUI(null, "Loading...", true);
 
     const headers = { 'User-Agent': 'AalaapiSkyMissionPlanner/1.0' };
@@ -1821,6 +2159,12 @@ async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
       let timestamp = null;
       let raw = null;
       let skyCover = 'CLR';
+      let weatherPhenomena = [];
+      let hasPrecipitation = false;
+      let wxSeverity = 'none';
+      let wxIcon = '';
+      let wxShortTag = '';
+      let wxSummary = '';
 
       // Extract NWS data if available
       let nwsTimestamp = null;
@@ -1884,6 +2228,26 @@ async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
 
         timestamp = nwsTimestamp;
         raw = obsData.properties.rawMessage || obsData.properties.textDescription || "No raw METAR";
+
+        // Extract presentWeather from NWS structured array if present
+        if (Array.isArray(obsData.properties.presentWeather) && obsData.properties.presentWeather.length > 0) {
+          const nwsWx = [];
+          for (const pw of obsData.properties.presentWeather) {
+            if (pw && typeof pw.rawString === 'string' && pw.rawString.trim()) {
+              const parsedToken = parseMetarWeatherToken(pw.rawString.trim());
+              if (parsedToken) nwsWx.push(parsedToken);
+            }
+          }
+          if (nwsWx.length > 0) {
+            const meta = summarizeWeatherPhenomena(nwsWx);
+            weatherPhenomena = meta.weatherPhenomena;
+            hasPrecipitation = meta.hasPrecipitation;
+            wxSeverity = meta.wxSeverity;
+            wxIcon = meta.wxIcon;
+            wxShortTag = meta.wxShortTag;
+            wxSummary = meta.wxSummary;
+          }
+        }
       }
 
       // Check if real-time live METAR is available and fresher than NWS
@@ -1911,17 +2275,31 @@ async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
           if (liveMetar.timestamp) timestamp = liveMetar.timestamp;
           if (liveMetar.skyCover) skyCover = liveMetar.skyCover;
           if (liveMetar.raw) raw = liveMetar.raw;
+          weatherPhenomena = Array.isArray(liveMetar.weatherPhenomena) ? liveMetar.weatherPhenomena : [];
+          hasPrecipitation = Boolean(liveMetar.hasPrecipitation);
+          wxSeverity = liveMetar.wxSeverity || 'none';
+          wxIcon = liveMetar.wxIcon || '';
+          wxShortTag = liveMetar.wxShortTag || '';
+          wxSummary = liveMetar.wxSummary || '';
         }
       }
 
-      // Fallback: If flight category is still missing and raw message exists, parse raw METAR
-      if (!fltCat && raw && typeof raw === 'string') {
+      // Fallback: Parse raw METAR if flight category or present weather is still missing
+      if ((!fltCat || weatherPhenomena.length === 0) && raw && typeof raw === 'string') {
         const parsedNwsRaw = parseMetar(raw);
         if (parsedNwsRaw) {
-          fltCat = parsedNwsRaw.fltCat;
+          if (!fltCat) fltCat = parsedNwsRaw.fltCat;
           if (visSM === null && parsedNwsRaw.visSM !== null) visSM = parsedNwsRaw.visSM;
           if (ceilingFt === null && parsedNwsRaw.ceilingFt !== null) ceilingFt = parsedNwsRaw.ceilingFt;
           if (skyCover === 'CLR' && parsedNwsRaw.skyCover) skyCover = parsedNwsRaw.skyCover;
+          if (weatherPhenomena.length === 0 && Array.isArray(parsedNwsRaw.weatherPhenomena) && parsedNwsRaw.weatherPhenomena.length > 0) {
+            weatherPhenomena = parsedNwsRaw.weatherPhenomena;
+            hasPrecipitation = parsedNwsRaw.hasPrecipitation;
+            wxSeverity = parsedNwsRaw.wxSeverity;
+            wxIcon = parsedNwsRaw.wxIcon;
+            wxShortTag = parsedNwsRaw.wxShortTag;
+            wxSummary = parsedNwsRaw.wxSummary;
+          }
         }
       }
 
@@ -1942,6 +2320,12 @@ async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
         windSpeedKmH: windSpeedKmH,
         timestamp: timestamp,
         skyCover: skyCover || 'CLR',
+        weatherPhenomena: weatherPhenomena,
+        hasPrecipitation: hasPrecipitation,
+        wxSeverity: wxSeverity,
+        wxIcon: wxIcon,
+        wxShortTag: wxShortTag,
+        wxSummary: wxSummary,
         raw: raw || "No raw METAR"
       });
     });
@@ -1953,8 +2337,8 @@ async function fetchAndProcessWeather(centerLat, centerLon, force = false) {
         stations: stationDataList,
         activeIndex: 0
       };
-      currentWeatherDirections = directions;
-      activeWeatherStationIndex = 0;
+      MissionStore.state.currentWeatherDirections = directions;
+      MissionStore.state.activeWeatherStationIndex = 0;
     }
 
     updateWeatherPanelUI(directions, null, false);
@@ -1994,7 +2378,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
       } else if (map && typeof map.removeLayer === 'function') {
         try { map.removeLayer(weatherStationMarker); } catch (e) {}
       }
-      weatherStationMarker = null;
+      MissionStore.state.weatherStationMarker = null;
     }
     if (Array.isArray(weatherStationMarkers)) {
       weatherStationMarkers.forEach(m => {
@@ -2004,7 +2388,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
           try { map.removeLayer(m); } catch (e) {}
         }
       });
-      weatherStationMarkers = [];
+      MissionStore.state.weatherStationMarkers = [];
     }
     if (weatherStationLine) {
       if (weatherStationLayer && typeof weatherStationLayer.removeLayer === 'function') {
@@ -2012,7 +2396,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
       } else if (map && typeof map.removeLayer === 'function') {
         try { map.removeLayer(weatherStationLine); } catch (e) {}
       }
-      weatherStationLine = null;
+      MissionStore.state.weatherStationLine = null;
     }
     return;
   }
@@ -2028,7 +2412,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
         }
       }
     });
-    weatherStationMarkers = [];
+    MissionStore.state.weatherStationMarkers = [];
   }
 
   const icao = activeStation.icaoId || 'NWS';
@@ -2038,17 +2422,23 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
   const distMi = (activeStation.distance != null) ? (Number(activeStation.distance) * 0.621371).toFixed(1) : '-';
   const formattedDist = (typeof formatWeatherDistance === 'function') ? formatWeatherDistance(activeStation.distance, cDir) : `${distKm} km${cDir ? ' ' + cDir : ''}`;
   const fltCat = activeStation.fltCat || 'VFR';
-
-  let badgeColor = '#10b981'; // VFR
-  if (fltCat === 'MVFR') badgeColor = '#f59e0b';
-  else if (fltCat === 'IFR' || fltCat === 'LIFR') badgeColor = '#ef4444';
+  const evalStatus = evaluateWeatherFlightStatus(activeStation);
+  const badgeColor = evalStatus.hexColor;
+  const activeWxLine = evalStatus.weatherPhenomena.length > 0
+    ? evalStatus.weatherPhenomena.map(p => `${p.icon} ${p.label} (${p.code})`).join(', ')
+    : '';
+  const activeBadgeText = evalStatus.wxIcon && (evalStatus.wxSeverity === 'nogo' || evalStatus.wxSeverity === 'caution')
+    ? `${fltCat} • ${evalStatus.wxIcon}`
+    : fltCat;
 
   const iconHtml = `
     <div class="weather-station-pin active-station" style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; user-select: none;">
       <div style="background: rgba(15, 23, 42, 0.92); border: 2px solid ${badgeColor}; box-shadow: 0 0 12px ${badgeColor}; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="${badgeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        ${evalStatus.wxIcon && (evalStatus.wxSeverity === 'nogo' || evalStatus.wxSeverity === 'caution')
+          ? `<span style="font-size: 0.95rem; line-height: 1;">${evalStatus.wxIcon}</span>`
+          : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="${badgeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
-        </svg>
+        </svg>`}
       </div>
       <span style="background: rgba(15, 23, 42, 0.9); color: #f8fafc; border: 1px solid ${badgeColor}80; font-size: 0.62rem; font-weight: 700; padding: 1px 4px; border-radius: 3px; margin-top: 2px; white-space: nowrap; box-shadow: 0 2px 5px rgba(0,0,0,0.6);">
         ${icao}${cDir ? ` (${cDir})` : ''}
@@ -2070,8 +2460,8 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
   const popupHtml = `
     <div style="min-width: 220px; font-family: inherit; font-size: 0.8rem; color: #f8fafc; line-height: 1.4;">
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 5px; margin-bottom: 6px;">
-        <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;">🌤️ ${icao}</strong>
-        <span style="background: ${badgeColor}25; color: ${badgeColor}; border: 1px solid ${badgeColor}60; font-size: 0.65rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">${fltCat}</span>
+        <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 4px;">${evalStatus.wxIcon || '🌤️'} ${icao}</strong>
+        <span style="background: ${badgeColor}25; color: ${badgeColor}; border: 1px solid ${badgeColor}60; font-size: 0.65rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">${activeBadgeText}</span>
       </div>
       <div style="font-weight: 600; color: #f1f5f9; margin-bottom: 4px;">${name}</div>
       <div style="color: #94a3b8; font-size: 0.75rem; margin-bottom: 6px;">
@@ -2081,6 +2471,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
         <div>Visibility: <b>${activeStation.visibilitySM != null ? Number(activeStation.visibilitySM).toFixed(1) + ' SM' : 'Unknown'}</b></div>
         <div>Ceiling: <b>${activeStation.ceilingFt != null ? (activeStation.ceilingFt >= 99999 ? 'Clear' : Number(activeStation.ceilingFt).toFixed(0) + ' ft') : 'Clear / Unknown'}</b></div>
         <div>Wind Speed: <b>${WIND_SPEED_SVG_ICON} ${formatWindSpeed(activeStation.windSpeedKmH)}</b></div>
+        ${activeWxLine ? `<div style="color: ${evalStatus.wxSeverity === 'nogo' ? '#fca5a5' : (evalStatus.wxSeverity === 'caution' ? '#fcd34d' : '#cbd5e1')}; margin-top: 2px;">Weather: <b>${escapeHtml(activeWxLine)}</b></div>` : ''}
       </div>
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
         <div style="display: flex; align-items: center; gap: 6px;">
@@ -2096,7 +2487,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
 
   if (!weatherStationMarker) {
     if (typeof L.marker !== 'function') return;
-    weatherStationMarker = L.marker([activeStation.lat, activeStation.lon], { icon: weatherIcon, zIndexOffset: 850 });
+    MissionStore.state.weatherStationMarker = L.marker([activeStation.lat, activeStation.lon], { icon: weatherIcon, zIndexOffset: 850 });
     if (typeof weatherStationMarker.bindPopup === 'function') weatherStationMarker.bindPopup(popupHtml, { className: 'weather-station-popup' });
     if (typeof weatherStationMarker.bindTooltip === 'function') weatherStationMarker.bindTooltip(`🌤️ Weather Station: ${icao} (${name}) • ${formattedDist}`, { direction: 'top', offset: [0, -18] });
     if (weatherStationLayer && typeof weatherStationLayer.addLayer === 'function') {
@@ -2125,16 +2516,20 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
       const sDistFormatted = (typeof formatWeatherDistance === 'function') ? formatWeatherDistance(st.distance, sCDir) : `${st.distance != null ? Number(st.distance).toFixed(1) + ' km' : ''}`;
       const sDistKm = (st.distance != null) ? Number(st.distance).toFixed(1) : '-';
       const sCat = st.fltCat || 'VFR';
-      let sColor = '#10b981';
-      if (sCat === 'MVFR') sColor = '#f59e0b';
-      else if (sCat === 'IFR' || sCat === 'LIFR') sColor = '#ef4444';
+      const sEval = evaluateWeatherFlightStatus(st);
+      const sColor = sEval.hexColor;
+      const sBadgeText = sEval.wxIcon && (sEval.wxSeverity === 'nogo' || sEval.wxSeverity === 'caution')
+        ? `${sCat} • ${sEval.wxIcon}`
+        : sCat;
 
       const secIconHtml = `
         <div class="weather-station-pin secondary-station" style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; user-select: none; opacity: 0.85;">
           <div style="background: rgba(15, 23, 42, 0.9); border: 1.5px solid ${sColor}; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="${sColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            ${sEval.wxIcon && (sEval.wxSeverity === 'nogo' || sEval.wxSeverity === 'caution')
+              ? `<span style="font-size: 0.78rem; line-height: 1;">${sEval.wxIcon}</span>`
+              : `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="${sColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
-            </svg>
+            </svg>`}
           </div>
           <span style="background: rgba(15, 23, 42, 0.85); color: #cbd5e1; border: 1px solid ${sColor}60; font-size: 0.58rem; font-weight: 600; padding: 1px 3px; border-radius: 3px; margin-top: 1px; white-space: nowrap;">
             ${sIcao}${sCDir ? ` (${sCDir})` : ''}
@@ -2153,8 +2548,8 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
       const secPopupHtml = `
         <div style="min-width: 200px; font-family: inherit; font-size: 0.78rem; color: #f8fafc; line-height: 1.4;">
           <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 4px; margin-bottom: 5px;">
-            <strong style="color: #38bdf8;">🌤️ ${sIcao}</strong>
-            <span style="background: ${sColor}25; color: ${sColor}; border: 1px solid ${sColor}60; font-size: 0.62rem; font-weight: 700; padding: 1px 5px; border-radius: 999px;">${sCat}</span>
+            <strong style="color: #38bdf8;">${sEval.wxIcon || '🌤️'} ${sIcao}</strong>
+            <span style="background: ${sColor}25; color: ${sColor}; border: 1px solid ${sColor}60; font-size: 0.62rem; font-weight: 700; padding: 1px 5px; border-radius: 999px;">${sBadgeText}</span>
           </div>
           <div style="font-weight: 600; margin-bottom: 2px;">${sName}</div>
           <div style="color: #94a3b8; font-size: 0.72rem; margin-bottom: 6px;">Distance: <b>${sDistFormatted}</b> (${sDistKm} km) from center</div>
@@ -2186,7 +2581,7 @@ function updateWeatherStationMarker(closest, allStations, activeIdx) {
     const centerLatLng = centerMarker.getLatLng();
     const stationLatLng = [activeStation.lat, activeStation.lon];
     if (!weatherStationLine) {
-      weatherStationLine = L.polyline([centerLatLng, stationLatLng], {
+      MissionStore.state.weatherStationLine = L.polyline([centerLatLng, stationLatLng], {
         color: badgeColor,
         weight: 2,
         dashArray: '6, 8',
@@ -2218,7 +2613,7 @@ function selectActiveWeatherStation(idx) {
   if (!currentWeatherDirections || !Array.isArray(currentWeatherDirections.stations)) return;
   if (idx < 0 || idx >= currentWeatherDirections.stations.length) return;
 
-  activeWeatherStationIndex = idx;
+  MissionStore.state.activeWeatherStationIndex = idx;
   currentWeatherDirections.activeIndex = idx;
   currentWeatherDirections.closest = currentWeatherDirections.stations[idx];
 
@@ -2308,27 +2703,14 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
   }
 
   // Store active directions
-  currentWeatherDirections = directions;
+  MissionStore.state.currentWeatherDirections = directions;
 
-  // Evaluate flight condition based on closest / active station
+  // Evaluate flight condition based on closest / active station (official FAA fltCat + UAS weather hazards)
   const closest = directions.closest;
-  let isAllowed = false;
-  let statusText = "";
-  let color = "";
-
-  if (closest.fltCat === "VFR") {
-    isAllowed = true;
-    statusText = "🟢 Allowed (VFR)";
-    color = "var(--success-color)";
-  } else if (closest.fltCat === "MVFR") {
-    isAllowed = true;
-    statusText = "🟡 Caution (MVFR)";
-    color = "var(--warning-color)";
-  } else {
-    isAllowed = false;
-    statusText = `🔴 Not Allowed (${closest.fltCat || 'Unknown'})`;
-    color = "var(--error-color)";
-  }
+  const evalStatus = evaluateWeatherFlightStatus(closest);
+  let isAllowed = evalStatus.isAllowed;
+  let statusText = evalStatus.statusText;
+  let color = evalStatus.color;
 
   let timeString = "Unknown";
   if (closest.timestamp) {
@@ -2410,6 +2792,25 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
   }
   container.appendChild(windDiv);
 
+  const wxDiv = document.createElement("div");
+  if (evalStatus.weatherPhenomena && evalStatus.weatherPhenomena.length > 0) {
+    const wxFormatted = evalStatus.weatherPhenomena.map(p => `${p.icon} ${p.label} (${p.code})`).join(', ');
+    if (evalStatus.wxSeverity === 'nogo') {
+      wxDiv.style.color = "var(--error-color)";
+      wxDiv.textContent = `❌ Weather: ${wxFormatted} — Precipitation / Hazard`;
+    } else if (evalStatus.wxSeverity === 'caution') {
+      wxDiv.style.color = "var(--warning-color)";
+      wxDiv.textContent = `⚠️ Weather: ${wxFormatted} — Caution`;
+    } else {
+      wxDiv.style.color = "var(--text-secondary)";
+      wxDiv.textContent = `ℹ️ Weather: ${wxFormatted}`;
+    }
+  } else {
+    wxDiv.style.color = "var(--success-color)";
+    wxDiv.textContent = "✅ Weather: No Precipitation Reported";
+  }
+  container.appendChild(wxDiv);
+
   const categoryDefinitions = {
     "VFR": { name: "VFR", color: "var(--success-color)", desc: "Vis >5mi, Ceil >3000ft" },
     "MVFR": { name: "MVFR", color: "var(--warning-color)", desc: "Vis 3-5mi, Ceil 1k-3k ft" },
@@ -2435,6 +2836,14 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
     catContent.appendChild(document.createTextNode(` ${catDef.desc}`));
 
     catSection.appendChild(catContent);
+
+    if (closest.fltCat === 'VFR' && (evalStatus.wxSeverity === 'nogo' || evalStatus.wxSeverity === 'caution')) {
+      const wxNote = document.createElement("div");
+      wxNote.style.cssText = `margin-top: 3px; font-size: 0.7rem; color: ${evalStatus.wxSeverity === 'nogo' ? 'var(--error-color)' : 'var(--warning-color)'};`;
+      wxNote.textContent = "Note: FAA VFR reflects visibility & ceiling only; active weather phenomena override UAS readiness.";
+      catSection.appendChild(wxNote);
+    }
+
     container.appendChild(catSection);
   }
 
@@ -2547,7 +2956,7 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
   const popWeatherSummary = document.getElementById('pop-weather-summary');
   const popWeatherDetails = document.getElementById('pop-weather-details');
 
-  const weatherPillText = `${statusText.split(' ')[0]} ${closest.fltCat || 'VFR'} (${closest.icaoId || 'Station'})`;
+  const weatherPillText = `${evalStatus.dot} ${evalStatus.pillLabel || closest.fltCat || 'VFR'} (${closest.icaoId || 'Station'})`;
   if (headerWeatherSummary) {
     headerWeatherSummary.textContent = weatherPillText;
     headerWeatherSummary.style.color = color;
@@ -2569,10 +2978,9 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
             const isActive = sIdx === (directions.activeIndex || 0);
             const sCDir = st.compassDir || (typeof centerMarker !== 'undefined' && centerMarker && typeof getCompassBearing === 'function' ? bearingToCompassDirection(getCompassBearing(centerMarker.getLatLng().lat, centerMarker.getLatLng().lng, st.lat, st.lon)) : '');
             const sDist = (typeof formatWeatherDistance === 'function') ? formatWeatherDistance(st.distance, sCDir) : `${st.distance != null ? Number(st.distance).toFixed(1) + ' km' : ''}`;
-            const sCat = st.fltCat || 'VFR';
-            let catDot = '🟢';
-            if (sCat === 'MVFR') catDot = '🟡';
-            else if (sCat === 'IFR' || sCat === 'LIFR') catDot = '🔴';
+            const sEval = evaluateWeatherFlightStatus(st);
+            const catDot = sEval.dot;
+            const wxEmoji = (sEval.wxIcon && (sEval.wxSeverity === 'nogo' || sEval.wxSeverity === 'caution')) ? ` ${sEval.wxIcon}` : '';
             return `
               <button type="button" class="btn-sm pop-station-tab-btn ${isActive ? 'active' : ''}" 
                 style="padding: 3px 8px; font-size: 0.68rem; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; ${
@@ -2580,7 +2988,7 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
                     ? 'background: rgba(56, 189, 248, 0.25); color: #38bdf8; border: 1px solid #38bdf8; font-weight: 700;'
                     : 'background: rgba(255, 255, 255, 0.05); color: var(--text-muted); border: 1px solid rgba(255,255,255,0.15);'
                 }" onclick="if (typeof event !== 'undefined' && event && typeof event.stopPropagation === 'function') { event.stopPropagation(); } if (typeof selectActiveWeatherStation === 'function') { selectActiveWeatherStation(${sIdx}); }" title="Switch active station to ${escapeHtml(st.icaoId)}">
-                <span>${catDot}</span>
+                <span>${catDot}${wxEmoji}</span>
                 <span>${escapeHtml(st.icaoId)}</span>
                 <span style="opacity: 0.75; font-size: 0.62rem;">(${sDist})</span>
               </button>
@@ -2590,11 +2998,16 @@ function updateWeatherPanelUI(directions, statusMsg, isLoading) {
       `;
     }
 
+    const popWxLine = (evalStatus.weatherPhenomena && evalStatus.weatherPhenomena.length > 0)
+      ? `<div style="margin-top: 2px; color: ${evalStatus.wxSeverity === 'nogo' ? '#fca5a5' : (evalStatus.wxSeverity === 'caution' ? '#fcd34d' : 'var(--text-secondary)')};">Weather: <b>${escapeHtml(evalStatus.weatherPhenomena.map(p => `${p.icon} ${p.label} (${p.code})`).join(', '))}</b></div>`
+      : '';
+
     popWeatherDetails.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;">
         <div>
           <div>Visibility: <b>${closest.visibilitySM != null ? Number(closest.visibilitySM).toFixed(1) + ' SM' : 'Unknown'}</b> • Ceiling: <b>${closest.ceilingFt != null ? (closest.ceilingFt >= 99999 ? 'Clear' : Number(closest.ceilingFt).toFixed(0) + ' ft') : 'Clear'}</b></div>
           <div style="margin-top: 2px;">Wind: <b>${WIND_SPEED_SVG_ICON} ${formatWindSpeed(closest.windSpeedKmH)}</b></div>
+          ${popWxLine}
           <div style="color: var(--text-muted); font-size: 0.68rem; margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <span>Station: ${escapeHtml(closest.name || closest.icaoId || 'NWS')}${cDir ? ` (${cDir})` : ''} • Last polled: ${timeString}</span>
             ${closest.icaoId ? `<a href="https://aviationweather.gov/data/metar/?id=${encodeURIComponent(closest.icaoId)}" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: underline;" title="${escapeHtml(closest.raw ? 'RAW METAR: ' + closest.raw : 'Full METAR Report')}">📄 METAR Report</a>` : ''}
@@ -2654,6 +3067,8 @@ if (typeof window !== 'undefined') {
   window.formatWindSpeed = formatWindSpeed;
   window.WIND_SPEED_SVG_ICON = WIND_SPEED_SVG_ICON;
   window.parseMetar = parseMetar;
+  window.parseMetarWeatherToken = parseMetarWeatherToken;
+  window.evaluateWeatherFlightStatus = evaluateWeatherFlightStatus;
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -2662,7 +3077,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (centerMarker) {
-        lastWeatherFetchCenter = null;
+        MissionStore.state.lastWeatherFetchCenter = null;
         fetchAndProcessWeather(centerMarker.getLatLng().lat, centerMarker.getLatLng().lng, true);
       }
     });

@@ -398,6 +398,9 @@ const PhotoInspector = {
             this.activePhoto.isPanorama = true;
             this.updateHeaderUI();
           }
+          if (this.is360Mode && this.three360Mesh && this.three360Mesh.material) {
+            this.update360Texture(imgEl);
+          }
         }
 
         // If coordinates are 0, dynamically fetch JPEG header to extract embedded DJI XMP metadata
@@ -552,17 +555,23 @@ const PhotoInspector = {
       };
     }
     
-    const altVal = this.unit === 'imperial' ? Math.round((p.actual.altAgl || 30) * 3.28084) + ' ft' : (p.actual.altAgl || 30) + 'm';
+    const actual = p.actual || {};
+    const hasLatLon = Number.isFinite(Number(actual.lat)) && Number.isFinite(Number(actual.lon));
+    const latNum = hasLatLon ? Number(actual.lat) : null;
+    const lonNum = hasLatLon ? Number(actual.lon) : null;
+    const altVal = this.unit === 'imperial' ? Math.round((actual.altAgl || 30) * 3.28084) + ' ft' : (actual.altAgl || 30) + 'm';
     const gsdVal = this.unit === 'imperial' ? ((p.gsd ? p.gsd.gsdCm : 0.9) / 2.54).toFixed(2) + ' in/px' : (p.gsd ? p.gsd.gsdCm : 0.9) + ' cm/px';
-    const pitch = (p.actual && p.actual.gimbalPitch !== undefined) ? p.actual.gimbalPitch : -90;
+    const pitch = (actual.gimbalPitch !== undefined) ? actual.gimbalPitch : -90;
     const isOblique = Math.abs(pitch + 90) > 2;
     const modeTag = isOblique ? (this.calibrationMode === 'slant' ? ' • Slant Calibrated' : ' • Ground Corrected') : '';
     // Compute Celestial Ephemeris for Photo Exposure (v1.157.0, v1.161.0 - Issue #143)
     let solarText = '';
-    if (typeof SolarEphemeris !== 'undefined' && typeof SolarEphemeris.getCelestialSummary === 'function' && p.actual && typeof p.actual.lat === 'number' && typeof p.actual.lon === 'number') {
+    let photoSunPos = null;
+    if (typeof SolarEphemeris !== 'undefined' && typeof SolarEphemeris.getCelestialSummary === 'function' && hasLatLon) {
       const photoDate = p.date || (p.timestamp ? new Date(p.timestamp) : new Date());
-      const cel = SolarEphemeris.getCelestialSummary(photoDate, p.actual.lat, p.actual.lon);
+      const cel = SolarEphemeris.getCelestialSummary(photoDate, latNum, lonNum);
       if (cel) {
+        photoSunPos = cel.sun || null;
         if (cel.isNight) {
           const altSign = cel.moon.altitudeDeg >= 0 ? '+' : '';
           solarText = ` • ${cel.moonIllum.icon} Moon Az: ${cel.moon.azimuthDeg.toFixed(0)}° (${cel.moon.compassDirection}) • Elev: ${altSign}${cel.moon.altitudeDeg.toFixed(0)}° (${cel.moonIllum.phaseName} ${(cel.moonIllum.fraction * 100).toFixed(0)}%)`;
@@ -573,9 +582,9 @@ const PhotoInspector = {
           solarText = ` • ☀️ Sun Az: ${cel.sun.azimuthDeg.toFixed(0)}° (${cel.sun.compassDirection}) • Elev: ${altSign}${cel.sun.altitudeDeg.toFixed(0)}°`;
         }
       }
-    } else if (typeof SolarEphemeris !== 'undefined' && typeof SolarEphemeris.getSunPosition === 'function' && p.actual && typeof p.actual.lat === 'number' && typeof p.actual.lon === 'number') {
+    } else if (typeof SolarEphemeris !== 'undefined' && typeof SolarEphemeris.getSunPosition === 'function' && hasLatLon) {
       const photoDate = p.date || (p.timestamp ? new Date(p.timestamp) : new Date());
-      const photoSunPos = SolarEphemeris.getSunPosition(photoDate, p.actual.lat, p.actual.lon);
+      photoSunPos = SolarEphemeris.getSunPosition(photoDate, latNum, lonNum);
       if (photoSunPos) {
         const altSign = photoSunPos.altitudeDeg >= 0 ? '+' : '';
         solarText = ` • ☀️ Sun Az: ${photoSunPos.azimuthDeg.toFixed(0)}° (${photoSunPos.compassDirection}) • Elev: ${altSign}${photoSunPos.altitudeDeg.toFixed(0)}°`;
@@ -603,7 +612,18 @@ const PhotoInspector = {
     const dewarpText = (calIntr && typeof calIntr.fx === 'number') ? ` • 🎯 Dewarp f=${calIntr.fx.toFixed(0)}px` : '';
 
     if (subEl) {
-      subEl.textContent = `Lat: ${p.actual.lat.toFixed(5)}° • Lon: ${p.actual.lon.toFixed(5)}° • Alt: ${altVal} AGL • Pitch: ${p.actual.gimbalPitch}° • GSD: ${gsdVal}${modeTag}${rtkText}${dewarpText}${solarText}`;
+      if (!hasLatLon && (p.isPanorama || p.mode === 'panorama')) {
+        const dimsStr = Array.isArray(p.dimensions) ? `${p.dimensions[0]}×${p.dimensions[1]}` : '2:1 Equirectangular';
+        subEl.textContent = `🌐 360° Photo Sphere • ${dimsStr} • Interactive Spherical Projection`;
+      } else if (!hasLatLon && (p.isOrthomosaic || p.mode === 'scans')) {
+        const dimsStr = Array.isArray(p.dimensions) ? `${p.dimensions[0]}×${p.dimensions[1]}` : '2D Composite';
+        subEl.textContent = `🗺️ 2D Field Orthomosaic • ${dimsStr} • Georeferenced Preview`;
+      } else {
+        const latStr = hasLatLon ? `${latNum.toFixed(5)}°` : '—';
+        const lonStr = hasLatLon ? `${lonNum.toFixed(5)}°` : '—';
+        const pitchStr = actual.gimbalPitch !== undefined ? `${actual.gimbalPitch}°` : '—';
+        subEl.textContent = `Lat: ${latStr} • Lon: ${lonStr} • Alt: ${altVal} AGL • Pitch: ${pitchStr} • GSD: ${gsdVal}${modeTag}${rtkText}${dewarpText}${solarText}`;
+      }
     }
 
     const hudSolar = document.getElementById('hud-solar-angles');
@@ -697,10 +717,10 @@ const PhotoInspector = {
     const hudGsd = document.getElementById('hud-gsd');
     const hudTs = document.getElementById('hud-timestamp');
 
-    if (hudWp) hudWp.textContent = `WP: #${p.waypointIndex}`;
-    if (hudCoord) hudCoord.textContent = `Lat: ${p.actual.lat.toFixed(6)}° Lon: ${p.actual.lon.toFixed(6)}°`;
+    if (hudWp) hudWp.textContent = (p.isPanorama || p.mode === 'panorama') ? '360° Sphere' : ((p.isOrthomosaic || p.mode === 'scans') ? '2D Orthomosaic' : `WP: #${p.waypointIndex !== undefined ? p.waypointIndex : '—'}`);
+    if (hudCoord) hudCoord.textContent = hasLatLon ? `Lat: ${latNum.toFixed(6)}° Lon: ${lonNum.toFixed(6)}°` : 'Lat: — Lon: —';
     if (hudAlt) hudAlt.textContent = `Alt: ${altVal} AGL`;
-    if (hudOpt) hudOpt.textContent = `Gimbal: ${p.actual.gimbalPitch}° Yaw: ${p.actual.heading}°`;
+    if (hudOpt) hudOpt.textContent = `Gimbal: ${actual.gimbalPitch !== undefined ? actual.gimbalPitch + '°' : '—'} Yaw: ${actual.heading !== undefined ? actual.heading + '°' : '—'}`;
     if (hudGsd) hudGsd.textContent = isOblique ? (this.calibrationMode === 'slant' ? `GSD: ${gsdVal} (Slant Calibrated)` : `GSD: ${gsdVal} (3D Tilt Corrected)`) : `GSD: ${gsdVal}`;
     if (hudTs) hudTs.textContent = p.timestamp ? p.timestamp.replace('T', ' ').slice(0, 19) + ' UTC' : '2026-09-12 14:02:30 UTC';
   },
@@ -2937,11 +2957,13 @@ const PhotoInspector = {
 
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '16px monospace';
-      const altStr = `${p.actual.altAgl}m AGL`;
+      const altStr = `${p.actual && p.actual.altAgl !== undefined ? p.actual.altAgl : '—'}m AGL`;
       const pitch = (p.actual && p.actual.gimbalPitch !== undefined) ? p.actual.gimbalPitch : -90;
       const isOblique = Math.abs(pitch + 90) > 2;
       const gsdStr = `${p.gsd ? p.gsd.gsdCm : 0.9} cm/px${isOblique ? ' (3D Tilt Corrected)' : ''}`;
-      ctx.fillText(`WP #${p.waypointIndex} | Lat: ${p.actual.lat.toFixed(6)}° Lon: ${p.actual.lon.toFixed(6)}° | Alt: ${altStr} | Pitch: ${pitch}° | GSD: ${gsdStr}`, 24, h + 58);
+      const latFmt = (p.actual && Number.isFinite(Number(p.actual.lat))) ? `${Number(p.actual.lat).toFixed(6)}°` : '—';
+      const lonFmt = (p.actual && Number.isFinite(Number(p.actual.lon))) ? `${Number(p.actual.lon).toFixed(6)}°` : '—';
+      ctx.fillText(`WP #${p.waypointIndex !== undefined ? p.waypointIndex : '—'} | Lat: ${latFmt} Lon: ${lonFmt} | Alt: ${altStr} | Pitch: ${pitch}° | GSD: ${gsdStr}`, 24, h + 58);
     }
 
     const link = document.createElement('a');
@@ -2981,6 +3003,32 @@ const PhotoInspector = {
     }
   },
 
+  update360Texture(imgEl) {
+    if (!imgEl || !this.three360Mesh || !this.three360Mesh.material || typeof THREE === 'undefined') return;
+    const oldMap = this.three360Mesh.material.map;
+    const texture = new THREE.Texture(imgEl);
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    if (imgEl.complete && imgEl.naturalWidth > 0) {
+      texture.needsUpdate = true;
+    } else {
+      imgEl.addEventListener('load', () => {
+        if (imgEl.naturalWidth > 0) {
+          texture.needsUpdate = true;
+          if (this.three360Mesh && this.three360Mesh.material) {
+            this.three360Mesh.material.needsUpdate = true;
+          }
+        }
+      }, { once: true });
+    }
+    this.three360Mesh.material.map = texture;
+    this.three360Mesh.material.needsUpdate = true;
+    if (oldMap && oldMap !== texture && typeof oldMap.dispose === 'function') {
+      try { oldMap.dispose(); } catch (_) {}
+    }
+  },
+
   init360Viewer() {
     const container = document.getElementById('photo-360-container');
     const canvas = document.getElementById('photo-360-canvas');
@@ -2988,20 +3036,16 @@ const PhotoInspector = {
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
+    const imgEl = document.getElementById('photo-inspector-img');
 
     if (this.three360Mesh && this.three360Mesh.material) {
-      const imgEl = document.getElementById('photo-inspector-img');
-      if (imgEl) {
-        const texture = new THREE.Texture(imgEl);
-        texture.needsUpdate = true;
-        if (!imgEl.complete) {
-          imgEl.addEventListener('load', () => {
-            texture.needsUpdate = true;
-          }, { once: true });
-        }
-        this.three360Mesh.material.map = texture;
-        this.three360Mesh.material.needsUpdate = true;
+      if (imgEl) this.update360Texture(imgEl);
+      if (this.three360Renderer && this.three360Camera) {
+        this.three360Camera.aspect = width / height;
+        this.three360Camera.updateProjectionMatrix();
+        this.three360Renderer.setSize(width, height);
       }
+      return;
     }
 
     if (!this.three360Scene) {
@@ -3016,12 +3060,20 @@ const PhotoInspector = {
       const geometry = new THREE.SphereGeometry(500, 60, 40);
       geometry.scale(-1, 1, 1);
 
-      const imgEl = document.getElementById('photo-inspector-img');
-      const texture = new THREE.Texture(imgEl);
-      texture.needsUpdate = true;
-      if (imgEl && !imgEl.complete) {
+      const texture = new THREE.Texture(imgEl || undefined);
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+      if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+        texture.needsUpdate = true;
+      } else if (imgEl) {
         imgEl.addEventListener('load', () => {
-          texture.needsUpdate = true;
+          if (imgEl.naturalWidth > 0) {
+            texture.needsUpdate = true;
+            if (this.three360Mesh && this.three360Mesh.material) {
+              this.three360Mesh.material.needsUpdate = true;
+            }
+          }
         }, { once: true });
       }
 
@@ -3055,18 +3107,32 @@ const PhotoInspector = {
 
       const onPointerUp = () => { isUserInteracting = false; };
       const onWheel = (e) => {
+        if (!this.three360Camera) return;
         const fov = this.three360Camera.fov + e.deltaY * 0.05;
         this.three360Camera.fov = Math.max(20, Math.min(100, fov));
         this.three360Camera.updateProjectionMatrix();
       };
+      const onResize = () => {
+        if (!this.three360Renderer || !this.three360Camera || !container) return;
+        const w = container.clientWidth || 800;
+        const h = container.clientHeight || 600;
+        this.three360Camera.aspect = w / h;
+        this.three360Camera.updateProjectionMatrix();
+        this.three360Renderer.setSize(w, h);
+      };
+
+      this._360PointerMove = onPointerMove;
+      this._360PointerUp = onPointerUp;
+      this._360Resize = onResize;
 
       container.onpointerdown = onPointerDown;
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('resize', onResize);
       container.onwheel = onWheel;
 
       const animate = () => {
-        if (!this.is360Mode) return;
+        if (!this.is360Mode || !this.three360Renderer || !this.three360Scene || !this.three360Camera) return;
         this.three360AnimId = requestAnimationFrame(animate);
         lat = Math.max(-85, Math.min(85, lat));
         phi = THREE.MathUtils ? THREE.MathUtils.degToRad(90 - lat) : (90 - lat) * (Math.PI / 180);
@@ -3088,13 +3154,34 @@ const PhotoInspector = {
       cancelAnimationFrame(this.three360AnimId);
       this.three360AnimId = null;
     }
+    if (this._360PointerMove) {
+      window.removeEventListener('pointermove', this._360PointerMove);
+      this._360PointerMove = null;
+    }
+    if (this._360PointerUp) {
+      window.removeEventListener('pointerup', this._360PointerUp);
+      this._360PointerUp = null;
+    }
+    if (this._360Resize) {
+      window.removeEventListener('resize', this._360Resize);
+      this._360Resize = null;
+    }
+    if (this.three360Mesh) {
+      try {
+        if (this.three360Mesh.material && this.three360Mesh.material.map) {
+          this.three360Mesh.material.map.dispose();
+        }
+        if (this.three360Mesh.material) this.three360Mesh.material.dispose();
+        if (this.three360Mesh.geometry) this.three360Mesh.geometry.dispose();
+      } catch (_) {}
+      this.three360Mesh = null;
+    }
     if (this.three360Renderer) {
       try { this.three360Renderer.dispose(); } catch (_) {}
       this.three360Renderer = null;
     }
     this.three360Scene = null;
     this.three360Camera = null;
-    this.three360Mesh = null;
   }
 };
 
@@ -3104,7 +3191,7 @@ function showSinglePhotoFootprint(photo) {
     return; // Bulk footprints are already visible on map
   }
   if (!singlePhotoFootprintGroup) {
-    singlePhotoFootprintGroup = L.layerGroup().addTo(map);
+    MissionStore.state.singlePhotoFootprintGroup = L.layerGroup().addTo(map);
   }
   singlePhotoFootprintGroup.clearLayers();
   const sev = photo.severity || 'clean';
@@ -3132,7 +3219,7 @@ function renderPhotoInspectionMapLayer(manifest) {
   clearSinglePhotoFootprint();
   if (!manifest || !Array.isArray(manifest.photos)) return;
 
-  activeInspectionManifest = manifest;
+  MissionStore.state.activeInspectionManifest = manifest;
 
   manifest.photos.forEach(photo => {
     if (!photo.actual || photo.actual.lat === undefined) return;
@@ -3204,7 +3291,7 @@ function clearPhotoInspectionMapLayer() {
     photoFootprintsGroup.clearLayers();
   }
   clearSinglePhotoFootprint();
-  activeInspectionManifest = null;
+  MissionStore.state.activeInspectionManifest = null;
 }
 
 function setPhotoFootprints2dVisible(visible) {

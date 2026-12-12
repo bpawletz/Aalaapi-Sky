@@ -183,20 +183,19 @@ function runJsFallbackStitch(payload, targetPath, mode) {
   const bounds = computeOrthomosaicGeoBounds(photos);
 
   if (mode === 'panorama') {
-    // Generate minimal valid 2:1 JPEG buffer with equirectangular GPano XMP
-    // Simple 64x32 procedural JPEG header
+    // Valid 256x128 2:1 equirectangular sky-to-ground gradient JPEG with GPano XMP
     const dummyJpeg = Buffer.from(
-      '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAAgAEABAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+      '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',
       'base64'
     );
-    const withXmp = injectGpanoXmpMetadata(dummyJpeg, { width: 2048, height: 1024, heading: 0.0 });
+    const withXmp = injectGpanoXmpMetadata(dummyJpeg, { width: 256, height: 128, heading: 0.0 });
     fs.writeFileSync(targetPath, withXmp);
     return {
       success: true,
       mode: 'panorama',
       method: 'javascript_fallback_pano',
       photoCount: photos.length,
-      dimensions: [2048, 1024],
+      dimensions: [256, 128],
       aspectRatio: 2.0,
       projection: 'equirectangular',
       hasGpanoXmp: true,
@@ -287,7 +286,7 @@ async function runStitchJob(payload = {}, onProgress = null) {
     for (const bin of pythonBins) {
       try {
         proc = spawnSync(bin, [SCRIPT_PATH, '--input-json', tmpJsonPath, '--output-img', outputImgPath, '--output-meta', outputMetaPath], {
-          timeout: 45000,
+          timeout: 90000,
           encoding: 'utf8',
           windowsHide: true
         });
@@ -349,7 +348,10 @@ async function runStitchJob(payload = {}, onProgress = null) {
     if (fs.existsSync(mainManifestPath)) {
       try {
         const mObj = JSON.parse(fs.readFileSync(mainManifestPath, 'utf8'));
-        mObj.stitched = stitchResult;
+        if (!mObj.stitched || typeof mObj.stitched !== 'object' || mObj.stitched.success !== undefined) {
+          mObj.stitched = {};
+        }
+        mObj.stitched[mode] = stitchResult;
         fs.writeFileSync(mainManifestPath, JSON.stringify(mObj, null, 2), 'utf8');
       } catch (_) {}
     }

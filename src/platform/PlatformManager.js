@@ -278,6 +278,27 @@ const Platform = {
   },
   cancelNodeOdmTask(payload, apiBase) {
     return PlatformManager.getAdapter().cancelNodeOdmTask(payload, apiBase);
+  },
+  getNodeOdmTaskOutput(options, apiBase) {
+    return PlatformManager.getAdapter().getNodeOdmTaskOutput(options, apiBase);
+  },
+  authenticateWebOdm(payload, apiBase) {
+    return PlatformManager.getAdapter().authenticateWebOdm(payload, apiBase);
+  },
+  listWebOdmProjects(options, apiBase) {
+    return PlatformManager.getAdapter().listWebOdmProjects(options, apiBase);
+  },
+  importNodeOdmToWebOdm(payload, apiBase) {
+    return PlatformManager.getAdapter().importNodeOdmToWebOdm(payload, apiBase);
+  },
+  restartNodeOdmTask(payload, apiBase) {
+    return PlatformManager.getAdapter().restartNodeOdmTask(payload, apiBase);
+  },
+  removeNodeOdmTask(payload, apiBase) {
+    return PlatformManager.getAdapter().removeNodeOdmTask(payload, apiBase);
+  },
+  listNodeOdmTasks(options, apiBase) {
+    return PlatformManager.getAdapter().listNodeOdmTasks(options, apiBase);
   }
 };
 

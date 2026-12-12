@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "lastUpdated": "2026-11-22T12:55:13.100Z",
-  "currentAppVersion": "1.255.0",
+  "lastUpdated": "2026-12-12T11:48:01.921Z",
+  "currentAppVersion": "1.277.2",
   "masterIssueUrl": "https://github.com/bpawletz/Aalaapi-Sky/issues/202",
   "legalDisclaimer": "LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER (\"THE LEGALIZE\"): An \"IRL Verified\" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.",
-  "wpmlCompilerHash": "eb2417f42275",
+  "wpmlCompilerHash": "cb1f30428843",
   "patterns": {
     "single": {
       "id": "single",
@@ -1564,6 +1564,102 @@
     }
   },
   "releasePlans": [
+    {
+      "id": "rel-1.277.2-364",
+      "version": "1.277.2",
+      "issueNumber": 364,
+      "title": "Universal Pre-Capture Gimbal Setup Waypoint for Mid-Slew First-Shot Fix",
+      "date": "2026-12-10",
+      "affectedPatterns": [
+        "vertical-facade",
+        "multi-orbit",
+        "target-splat",
+        "tower",
+        "dome-shell",
+        "star-pass",
+        "orbit"
+      ],
+      "status": "PENDING_IRL_TEST",
+      "steps": [
+        {
+          "label": "Plan a vertical-facade mission at -25 deg gimbal pitch and confirm WP 0 appears 1.5m back from the facade as Setup: Gimbal Pre-Position (No Photo)",
+          "checked": false
+        },
+        {
+          "label": "Export KMZ to DJI RC 2 and verify WP 0 has gimbalRotate(-25) + hover(2s) with no takePhoto",
+          "checked": false
+        },
+        {
+          "label": "Fly mission in open rural airspace and verify Photo 0 (WP 1) captures at -25.0 deg +/- 1.0 deg with zero mid-slew blur",
+          "checked": false
+        },
+        {
+          "label": "Run npm run irl:analyze to confirm 6/6 phases pass with zero first-shot gimbal variance",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "id": "rel-1.264.0-93",
+      "version": "1.264.0",
+      "issueNumber": 93,
+      "title": "Distributed Bridge Client Connection Pooling & Android Failover",
+      "date": "2026-11-23",
+      "affectedPatterns": [
+        "double"
+      ],
+      "status": "PENDING_IRL_TEST",
+      "steps": [
+        {
+          "label": "Launch primary and secondary Companion Bridges and verify Bridge Pool shows 2 Active Nodes",
+          "checked": false
+        },
+        {
+          "label": "Verify map tile proxy round-robin distribution and Keep-Alive socket reuse metrics",
+          "checked": false
+        },
+        {
+          "label": "Stop primary bridge and confirm seamless failover without UI reload",
+          "checked": false
+        },
+        {
+          "label": "Verify Android Native mDNS cluster scan and local Field Link fallback",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "id": "rel-1.260.0-117",
+      "version": "1.260.0",
+      "issueNumber": 117,
+      "title": "Encapsulate Shared State into MissionStore Object for Native ESM Readiness",
+      "date": "2026-11-22",
+      "affectedPatterns": [
+        "double",
+        "orbit",
+        "road-following",
+        "corridor"
+      ],
+      "status": "PENDING_IRL_TEST",
+      "steps": [
+        {
+          "label": "Generate a multi-layer Double Grid + Orbit mission at [41.3215, -88.9950] and verify MissionStore.state reflects flightLayers, activeLayerId, and generatedWaypoints",
+          "checked": false
+        },
+        {
+          "label": "Edit waypoint overrides, switch layers, and verify Undo (Ctrl+Z) / Redo (Ctrl+Y) cleanly restore MissionStore state and map geometry",
+          "checked": false
+        },
+        {
+          "label": "Export WPML KMZ, import onto DJI RC 2, and confirm generated waylines match pre-refactor mission geometry",
+          "checked": false
+        },
+        {
+          "label": "Open Companion Bridge /dev (?esm=1) in a desktop browser and confirm native ES modules load and render the map without console errors",
+          "checked": false
+        }
+      ]
+    },
     {
       "id": "rel-1.255.0-308",
       "version": "1.255.0",

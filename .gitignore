@@ -50,6 +50,8 @@ __pycache__/
 companion_config.json
 **/companion_config.json
 **/nodeodm_config.json
+node_identity.json
+**/node_identity.json
 .env
 .env.*
 *.jks
