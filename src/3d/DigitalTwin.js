@@ -10831,6 +10831,9 @@ const FlightDiagnostics = {
       this._nodeOdmProbedOnce = true;
       this.probeNodeOdmServer({ silent: true }).catch(() => {});
     }
+    if (shouldShow) {
+      this.refreshGpuQueue().catch(() => {});
+    }
     return shouldShow;
   },
 
@@ -12457,6 +12460,190 @@ const FlightDiagnostics = {
     if (shouldShow) {
       this.probeSplatServer({ silent: true }).catch(() => {});
       this.restoreSplatMissionState().catch(() => {});
+      this.refreshGpuQueue().catch(() => {});
+    }
+  },
+
+  // ─── Unified Sequential GPU Processing Queue UI (Issue #362) ─────────────────────────────
+  _escapeQueueHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  async refreshGpuQueue() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      let data = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.getGpuQueue === 'function') {
+        data = await Platform.getGpuQueue(apiBase);
+      } else {
+        const res = await fetch(`${apiBase}/api/process/queue`, { method: 'GET' });
+        if (res.ok) data = await res.json();
+      }
+      if (data && data.queue) {
+        this.renderGpuQueueBar(data.queue);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  onGpuQueueUpdate(payload) {
+    const snapshot = payload && payload.queue ? payload.queue : payload;
+    if (!snapshot || typeof snapshot !== 'object') return;
+    this.lastGpuQueueSnapshot = snapshot;
+    this.renderGpuQueueBar(snapshot);
+  },
+
+  renderGpuQueueBar(snapshot) {
+    const bar = document.getElementById('diag-gpu-queue-bar');
+    const listEl = document.getElementById('diag-gpu-queue-list');
+    const countEl = document.getElementById('diag-gpu-queue-count');
+    const clearBtn = document.getElementById('diag-btn-gpu-queue-clear');
+    if (!bar || !listEl) return;
+
+    const running = Array.isArray(snapshot?.running) ? snapshot.running : [];
+    const queued = Array.isArray(snapshot?.queued) ? snapshot.queued : [];
+    const totalActive = running.length;
+    const totalQueued = queued.length;
+
+    if (totalActive === 0 && totalQueued === 0) {
+      bar.classList.add('hidden');
+      listEl.innerHTML = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    if (countEl) {
+      countEl.textContent = `${totalActive} active · ${totalQueued} queued`;
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', totalQueued === 0);
+    }
+
+    const esc = (s) => this._escapeQueueHtml(s);
+    const rows = [];
+
+    for (const item of running) {
+      const laneTag = item.lane === 'local' ? 'Local GPU' : item.lane;
+      const pct = Number.isFinite(item.progress) ? `${Math.round(item.progress)}%` : '0%';
+      const icon = item.type === 'splat' ? '✨' : '🛰️';
+      const safeId = esc(item.queueId);
+      rows.push(
+        `<div data-queue-id="${safeId}" data-queue-status="running" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">` +
+          `<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">` +
+            `<span style="font-size:0.64rem;padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.22);color:#6ee7b7;font-weight:700;">RUNNING</span>` +
+            `<span style="font-size:0.62rem;padding:1px 5px;border-radius:4px;background:rgba(148,163,184,0.18);color:#cbd5e1;">${esc(laneTag)}</span>` +
+            `<span style="color:#f8fafc;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${icon} ${esc(item.label)}</span>` +
+            `<span style="color:#94a3b8;font-size:0.68rem;white-space:nowrap;">${pct}</span>` +
+          `</div>` +
+          `<button type="button" class="btn-secondary" onclick="FlightDiagnostics.cancelGpuQueueItem('${safeId}')" style="width:auto;padding:2px 7px;font-size:0.66rem;color:#fca5a5;border-color:rgba(248,113,113,0.4);" title="Cancel running job and advance queue">✕ Cancel</button>` +
+        `</div>`
+      );
+    }
+
+    queued.forEach((item, idx) => {
+      const laneTag = item.lane === 'local' ? 'Local GPU' : item.lane;
+      const icon = item.type === 'splat' ? '✨' : '🛰️';
+      const safeId = esc(item.queueId);
+      const pos = item.position || (idx + 1);
+      const moveUpBtn = idx > 0
+        ? `<button type="button" class="btn-secondary" onclick="FlightDiagnostics.moveGpuQueueItemUp('${safeId}')" style="width:auto;padding:2px 6px;font-size:0.66rem;color:#fde68a;border-color:rgba(245,158,11,0.4);" title="Move higher in queue">↑</button>`
+        : '';
+      rows.push(
+        `<div data-queue-id="${safeId}" data-queue-status="queued" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);">` +
+          `<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">` +
+            `<span style="font-size:0.64rem;padding:1px 6px;border-radius:4px;background:rgba(245,158,11,0.22);color:#fde68a;font-weight:700;">#${pos} QUEUED</span>` +
+            `<span style="font-size:0.62rem;padding:1px 5px;border-radius:4px;background:rgba(148,163,184,0.18);color:#cbd5e1;">${esc(laneTag)}</span>` +
+            `<span style="color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${icon} ${esc(item.label)}</span>` +
+          `</div>` +
+          `<div style="display:flex;align-items:center;gap:4px;">` +
+            moveUpBtn +
+            `<button type="button" class="btn-secondary" onclick="FlightDiagnostics.cancelGpuQueueItem('${safeId}')" style="width:auto;padding:2px 7px;font-size:0.66rem;color:#fca5a5;border-color:rgba(248,113,113,0.4);" title="Delete from queue">✕ Remove</button>` +
+          `</div>` +
+        `</div>`
+      );
+    });
+
+    listEl.innerHTML = rows.join('');
+  },
+
+  async cancelGpuQueueItem(queueId) {
+    if (!queueId) return null;
+    try {
+      const apiBase = this._getSplatApiBase();
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.cancelGpuQueueItem === 'function') {
+        res = await Platform.cancelGpuQueueItem(queueId, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/queue/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ queueId })
+        });
+        if (r.ok) res = await r.json();
+      }
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      if (typeof showToast === 'function') {
+        showToast(res?.wasRunning ? 'Canceling active GPU job...' : 'Removed job from GPU queue.', 'info');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Queue remove failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async moveGpuQueueItemUp(queueId) {
+    if (!queueId) return null;
+    try {
+      const apiBase = this._getSplatApiBase();
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.moveGpuQueueItemUp === 'function') {
+        res = await Platform.moveGpuQueueItemUp(queueId, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/queue/move-up`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ queueId })
+        });
+        if (r.ok) res = await r.json();
+      }
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      return res;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async clearGpuQueue() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.clearGpuQueue === 'function') {
+        res = await Platform.clearGpuQueue(null, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/queue/clear`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        if (r.ok) res = await r.json();
+      }
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      if (typeof showToast === 'function') {
+        showToast(`Cleared ${res?.clearedCount || 0} pending job(s) from GPU queue.`, 'info');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Clear queue failed: ${err.message}`, 'error');
+      return null;
     }
   },
 
@@ -12665,6 +12852,7 @@ const FlightDiagnostics = {
     const submitBtn = document.getElementById('diag-btn-splat-submit');
     if (submitBtn) submitBtn.disabled = true;
     this._splatLogLines = [];
+    this._lastSplatProgressPct = 0;
 
     this.onSplatProgress({
       status: 'starting',
@@ -12709,8 +12897,12 @@ const FlightDiagnostics = {
     const submitBtn = document.getElementById('diag-btn-splat-submit');
     const cancelBtn = document.getElementById('diag-btn-splat-cancel');
 
-    const pct = Math.max(0, Math.min(100, Number(data.progress) || 0));
     const isTerminal = data.status === 'completed' || data.status === 'failed' || data.status === 'canceled';
+    const hasExplicitProgress = data.progress !== undefined && data.progress !== null && Number.isFinite(Number(data.progress));
+    const pct = hasExplicitProgress
+      ? Math.max(0, Math.min(100, Number(data.progress)))
+      : (isTerminal ? (this._lastSplatProgressPct || 0) : 0);
+    this._lastSplatProgressPct = pct;
 
     if (wrap) wrap.classList.remove('hidden');
     if (stageEl) stageEl.textContent = data.stage || data.stage_message || `Status: ${data.status || 'running'}`;
@@ -12718,6 +12910,10 @@ const FlightDiagnostics = {
     if (barEl) barEl.style.width = `${pct}%`;
     if (submitBtn) submitBtn.disabled = !isTerminal;
     if (cancelBtn) cancelBtn.classList.toggle('hidden', isTerminal);
+    if (data.status === 'failed' && (!Array.isArray(this._splatLogLines) || this._splatLogLines.length === 0)) {
+      const fallbackMsg = data.stage || (data.error ? `❌ ${data.error}` : '');
+      if (fallbackMsg) this.onSplatLog({ message: fallbackMsg });
+    }
   },
 
   onSplatLog(data) {

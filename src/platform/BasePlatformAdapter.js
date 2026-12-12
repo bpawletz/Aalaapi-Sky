@@ -517,6 +517,42 @@ class BasePlatformAdapter {
     return await res.json();
   }
 
+  async getGpuQueue(apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue`, { method: 'GET' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelGpuQueueItem(queueId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queueId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async moveGpuQueueItemUp(queueId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue/move-up`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queueId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async clearGpuQueue(lane = null, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue/clear`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(lane ? { lane } : {})
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
   async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
     const res = await fetch(`${apiBase}/api/process/nodeodm/config`, {
       method: 'POST',

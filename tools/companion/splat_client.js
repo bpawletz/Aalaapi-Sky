@@ -195,8 +195,141 @@ function getClientSafeSplatConfig(options = {}) {
   };
 }
 
+const DEFAULT_UPLOAD_BATCH_FILES = 4;
+const DEFAULT_UPLOAD_BATCH_BYTES = 16 * 1024 * 1024; // 16 MB per multipart batch
+const DEFAULT_HTTP_RETRY_ATTEMPTS = 3;
+const DEFAULT_HTTP_RETRY_DELAY_MS = 600;
+const DEFAULT_SSE_MAX_RECONNECTS = 12;
+const DEFAULT_SSE_RECONNECT_DELAY_MS = 1000;
+
+function isTransientSocketError(err) {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNABORTED', 'ECONNREFUSED', 'ERR_STREAM_PREMATURE_CLOSE'].includes(code) ||
+    /socket hang up|timed out|ECONNRESET|ETIMEDOUT|EPIPE|ECONNABORTED|Socket closed|premature close/i.test(msg);
+}
+
+function formatStageSocketError(err, stageLabel, targetUrl) {
+  const rawMsg = err?.message || err?.code || 'Connection error';
+  if (!stageLabel) return err instanceof Error ? err : new Error(rawMsg);
+  let originHint = '';
+  try {
+    if (targetUrl) {
+      const u = new URL(targetUrl);
+      originHint = ` — verify the aalaapi-processing service is running and healthy at ${u.origin}`;
+    }
+  } catch (_) {}
+  const wrapped = new Error(
+    isTransientSocketError(err)
+      ? `Splat API connection reset during ${stageLabel} (${rawMsg})${originHint}`
+      : `Splat API error during ${stageLabel}: ${rawMsg}`
+  );
+  if (err?.code) wrapped.code = err.code;
+  wrapped.cause = err;
+  return wrapped;
+}
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+}
+
+function writeBufferChunked(req, data, chunkSize = 64 * 1024) {
+  const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data || ''), 'utf8');
+  return new Promise((resolve, reject) => {
+    let offset = 0;
+    let done = false;
+
+    const cleanup = () => {
+      req.removeListener('drain', writeNext);
+      req.removeListener('error', onErr);
+      req.removeListener('close', onClose);
+    };
+    const finish = (err) => {
+      if (done) return;
+      done = true;
+      cleanup();
+      if (err) reject(err);
+      else resolve();
+    };
+    const onErr = (err) => finish(err);
+    const onClose = () => {
+      if (offset < buf.length) {
+        const e = new Error('Socket closed during request write');
+        e.code = 'ECONNRESET';
+        finish(e);
+      } else {
+        finish();
+      }
+    };
+    const writeNext = () => {
+      if (done) return;
+      while (offset < buf.length) {
+        const end = Math.min(offset + chunkSize, buf.length);
+        const ok = req.write(buf.subarray(offset, end));
+        offset = end;
+        if (!ok) {
+          req.once('drain', writeNext);
+          return;
+        }
+      }
+      finish();
+    };
+
+    req.on('error', onErr);
+    req.on('close', onClose);
+    writeNext();
+  });
+}
+
+function pipeFileToRequest(req, filePath, chunkSize = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const rs = fs.createReadStream(filePath, { highWaterMark: chunkSize });
+    let done = false;
+
+    const cleanup = () => {
+      req.removeListener('drain', onDrain);
+      req.removeListener('error', onReqErr);
+      req.removeListener('close', onReqClose);
+    };
+    const finish = (err) => {
+      if (done) return;
+      done = true;
+      cleanup();
+      if (err) {
+        try { rs.destroy(); } catch (_) {}
+        reject(err);
+      } else {
+        resolve();
+      }
+    };
+    const onDrain = () => { if (!done) rs.resume(); };
+    const onReqErr = (err) => finish(err);
+    const onReqClose = () => {
+      if (!rs.readableEnded) {
+        const e = new Error('Socket closed during file upload');
+        e.code = 'ECONNRESET';
+        finish(e);
+      }
+    };
+
+    req.on('drain', onDrain);
+    req.on('error', onReqErr);
+    req.on('close', onReqClose);
+
+    rs.on('error', finish);
+    rs.on('data', (chunk) => {
+      if (done) return;
+      if (!req.write(chunk)) rs.pause();
+    });
+    rs.on('end', () => finish());
+  });
+}
+
 /**
- * Low-level HTTP/HTTPS request helper returning { statusCode, headers, body (Buffer), json }.
+ * Low-level HTTP/HTTPS request helper returning { statusCode, headers, body (Buffer), text, json }.
+ * Uses agent: false + Connection: close by default to avoid stale keep-alive ECONNRESET
+ * collisions against Uvicorn (5s keep-alive timeout) and Windows Docker/WSL2 port forwarding.
  */
 function httpRequest(targetUrl, options = {}) {
   return new Promise((resolve, reject) => {
@@ -209,15 +342,29 @@ function httpRequest(targetUrl, options = {}) {
 
     const isHttps = parsed.protocol === 'https:';
     const transport = isHttps ? https : http;
+    const timeoutMs = Number(options.timeoutMs) || 15000;
+    const headers = Object.assign({ Connection: 'close' }, options.headers || {});
+    if (options.body !== undefined && options.body !== null && !headers['Content-Length'] && !headers['content-length']) {
+      const len = Buffer.isBuffer(options.body)
+        ? options.body.length
+        : Buffer.byteLength(String(options.body), 'utf8');
+      headers['Content-Length'] = String(len);
+    }
+
     const reqOpts = {
       protocol: parsed.protocol,
       hostname: parsed.hostname,
       port: parsed.port || (isHttps ? 443 : 80),
       path: `${parsed.pathname}${parsed.search}`,
       method: options.method || 'GET',
-      headers: Object.assign({}, options.headers || {}),
-      timeout: options.timeoutMs || 15000
+      headers,
+      agent: options.agent !== undefined ? options.agent : false,
+      timeout: timeoutMs
     };
+
+    let settled = false;
+    const doneResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const doneReject = (err) => { if (!settled) { settled = true; reject(err); } };
 
     const req = transport.request(reqOpts, (res) => {
       const chunks = [];
@@ -231,7 +378,7 @@ function httpRequest(targetUrl, options = {}) {
             json = JSON.parse(buf.toString('utf8'));
           } catch (_) {}
         }
-        resolve({
+        doneResolve({
           statusCode: res.statusCode || 0,
           headers: res.headers,
           body: buf,
@@ -239,18 +386,83 @@ function httpRequest(targetUrl, options = {}) {
           json
         });
       });
+      res.on('error', doneReject);
     });
 
     req.on('timeout', () => {
-      req.destroy(new Error(`Request timed out after ${reqOpts.timeout}ms`));
+      req.destroy(new Error(`Request timed out after ${timeoutMs}ms`));
     });
-    req.on('error', reject);
+    req.on('error', doneReject);
 
-    if (options.body) {
-      req.write(options.body);
+    if (options.body !== undefined && options.body !== null) {
+      writeBufferChunked(req, options.body)
+        .then(() => { if (!settled) req.end(); })
+        .catch((err) => {
+          try { req.destroy(err); } catch (_) {}
+          doneReject(err);
+        });
+    } else {
+      req.end();
     }
-    req.end();
   });
+}
+
+/**
+ * Execute httpRequest with exponential-backoff retries on transient socket errors (ECONNRESET, etc.).
+ */
+async function httpRequestWithRetry(targetUrl, options = {}, retryOptions = {}) {
+  const maxAttempts = Math.max(1, Number(retryOptions.maxAttempts) || DEFAULT_HTTP_RETRY_ATTEMPTS);
+  const baseDelayMs = Math.max(0, Number(retryOptions.baseDelayMs ?? DEFAULT_HTTP_RETRY_DELAY_MS));
+  const stageLabel = retryOptions.stageLabel || '';
+
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await httpRequest(targetUrl, options);
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientSocketError(err) || attempt >= maxAttempts) {
+        throw formatStageSocketError(err, stageLabel, targetUrl);
+      }
+      if (typeof retryOptions.onRetry === 'function') {
+        try { retryOptions.onRetry(err, attempt, maxAttempts); } catch (_) {}
+      }
+      await sleepMs(baseDelayMs * attempt);
+    }
+  }
+  throw formatStageSocketError(lastErr, stageLabel, targetUrl);
+}
+
+/**
+ * Partition files into upload batches bounded by BOTH file count and total byte size.
+ */
+function partitionUploadBatches(
+  files = [],
+  maxBatchFiles = DEFAULT_UPLOAD_BATCH_FILES,
+  maxBatchBytes = DEFAULT_UPLOAD_BATCH_BYTES
+) {
+  const fileLimit = Math.max(1, Number(maxBatchFiles) || DEFAULT_UPLOAD_BATCH_FILES);
+  const byteLimit = Math.max(256 * 1024, Number(maxBatchBytes) || DEFAULT_UPLOAD_BATCH_BYTES);
+  const batches = [];
+  let current = [];
+  let currentBytes = 0;
+
+  for (const file of (Array.isArray(files) ? files : [])) {
+    if (!file) continue;
+    let size = Number(file.size) || 0;
+    if (!size && file.filePath) {
+      try { size = fs.statSync(file.filePath).size; } catch (_) {}
+    }
+    if (current.length > 0 && (current.length >= fileLimit || (currentBytes + size) > byteLimit)) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(file);
+    currentBytes += size;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
 }
 
 /**
@@ -426,68 +638,164 @@ function resolveMissionSplatInputs(payload = {}) {
 }
 
 /**
- * Upload a batch of photos via RFC 7578 multipart/form-data to POST /api/v1/tasks/:id/upload.
+ * Stream a single RFC 7578 multipart/form-data batch directly from disk to
+ * POST /api/v1/tasks/:id/upload with backpressure, agent: false, and Connection: close.
  */
-async function uploadPhotoBatch(apiUrl, apiKey, taskId, batchFiles) {
-  const boundary = `----AalaapiSplatBoundary${crypto.randomBytes(12).toString('hex')}`;
-  const parts = [];
+function streamUploadPhotoBatchOnce(apiUrl, apiKey, taskId, batchFiles, timeoutMs = 300000) {
+  return new Promise((resolve, reject) => {
+    const targetUrl = `${apiUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/upload`;
+    let parsed;
+    try {
+      parsed = new URL(targetUrl);
+    } catch (err) {
+      return reject(new Error(`Invalid URL: ${targetUrl}`));
+    }
 
-  for (const file of batchFiles) {
-    const safeName = file.filename.replace(/["\r\n]/g, '_');
-    const header = Buffer.from(
-      `--${boundary}\r\n` +
-      `Content-Disposition: form-data; name="files"; filename="${safeName}"\r\n` +
-      `Content-Type: ${file.contentType}\r\n\r\n`,
-      'utf8'
-    );
-    const data = fs.readFileSync(file.filePath);
-    const footer = Buffer.from('\r\n', 'utf8');
-    parts.push(header, data, footer);
-  }
-  parts.push(Buffer.from(`--${boundary}--\r\n`, 'utf8'));
+    const boundary = `----AalaapiSplatBoundary${crypto.randomBytes(12).toString('hex')}`;
+    const segments = [];
+    let totalLength = 0;
 
-  const body = Buffer.concat(parts);
-  const res = await httpRequest(`${apiUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/upload`, {
-    method: 'POST',
-    headers: {
-      'X-API-Key': apiKey,
-      'Content-Type': `multipart/form-data; boundary=${boundary}`,
-      'Content-Length': String(body.length)
-    },
-    body,
-    timeoutMs: 300000
+    for (const file of batchFiles) {
+      const safeName = String(file.filename || 'photo.jpg').replace(/["\r\n]/g, '_');
+      const headerBuf = Buffer.from(
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="files"; filename="${safeName}"\r\n` +
+        `Content-Type: ${file.contentType || 'application/octet-stream'}\r\n\r\n`,
+        'utf8'
+      );
+      const trailerBuf = Buffer.from('\r\n', 'utf8');
+      const fileSize = fs.statSync(file.filePath).size;
+
+      segments.push({ type: 'buffer', buffer: headerBuf });
+      segments.push({ type: 'file', filePath: file.filePath });
+      segments.push({ type: 'buffer', buffer: trailerBuf });
+      totalLength += headerBuf.length + fileSize + trailerBuf.length;
+    }
+
+    const closingBuf = Buffer.from(`--${boundary}--\r\n`, 'utf8');
+    segments.push({ type: 'buffer', buffer: closingBuf });
+    totalLength += closingBuf.length;
+
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    let settled = false;
+    const doneResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const doneReject = (err) => { if (!settled) { settled = true; reject(err); } };
+
+    const req = transport.request({
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'POST',
+      headers: {
+        'X-API-Key': apiKey,
+        Connection: 'close',
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': String(totalLength)
+      },
+      agent: false,
+      timeout: timeoutMs
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        let json = null;
+        const ct = String(res.headers['content-type'] || '');
+        if (ct.includes('application/json') || (buf.length > 0 && (buf[0] === 0x7b || buf[0] === 0x5b))) {
+          try { json = JSON.parse(buf.toString('utf8')); } catch (_) {}
+        }
+        doneResolve({
+          statusCode: res.statusCode || 0,
+          headers: res.headers,
+          body: buf,
+          text: buf.toString('utf8'),
+          json
+        });
+      });
+      res.on('error', doneReject);
+    });
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Upload timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', doneReject);
+
+    (async () => {
+      try {
+        for (const seg of segments) {
+          if (settled) return;
+          if (seg.type === 'file') {
+            await pipeFileToRequest(req, seg.filePath);
+          } else {
+            await writeBufferChunked(req, seg.buffer);
+          }
+        }
+        if (!settled) req.end();
+      } catch (err) {
+        try { req.destroy(err); } catch (_) {}
+        doneReject(err);
+      }
+    })();
   });
+}
+
+/**
+ * Upload a batch of photos via streamed RFC 7578 multipart/form-data to POST /api/v1/tasks/:id/upload
+ * with automatic transient socket retry (ECONNRESET / ETIMEDOUT / EPIPE).
+ */
+async function uploadPhotoBatch(apiUrl, apiKey, taskId, batchFiles, options = {}) {
+  const maxAttempts = Math.max(1, Number(options.maxAttempts) || DEFAULT_HTTP_RETRY_ATTEMPTS);
+  const baseDelayMs = Math.max(0, Number(options.baseDelayMs ?? DEFAULT_HTTP_RETRY_DELAY_MS));
+  const timeoutMs = Number(options.timeoutMs) || 300000;
+  const stageLabel = options.stageLabel || 'photo batch upload';
+  const targetUrl = `${apiUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/upload`;
+
+  let res = null;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      res = await streamUploadPhotoBatchOnce(apiUrl, apiKey, taskId, batchFiles, timeoutMs);
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientSocketError(err) || attempt >= maxAttempts) {
+        throw formatStageSocketError(err, stageLabel, targetUrl);
+      }
+      if (typeof options.onRetry === 'function') {
+        try { options.onRetry(err, attempt, maxAttempts); } catch (_) {}
+      }
+      await sleepMs(baseDelayMs * attempt);
+    }
+  }
+  if (lastErr) throw formatStageSocketError(lastErr, stageLabel, targetUrl);
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error(`Splat photo upload failed (HTTP ${res.statusCode}): ${res.text.slice(0, 300)}`);
+    throw new Error(`Splat photo upload failed during ${stageLabel} (HTTP ${res.statusCode}): ${res.text.slice(0, 300)}`);
   }
   return res.json;
 }
 
 /**
- * Subscribe to GET /api/v1/tasks/:id/events (SSE-First, zero polling) until terminal status.
+ * Open a single SSE connection attempt to GET /api/v1/tasks/:id/events.
+ * Returns { terminal, aborted, event, error }.
  */
-function subscribeSplatTaskEvents(apiUrl, apiKey, taskId, handlers = {}) {
-  return new Promise((resolve, reject) => {
-    let parsed;
-    try {
-      parsed = new URL(`${apiUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/events`);
-    } catch (err) {
-      return reject(err);
-    }
-
+function openSplatEventStreamOnce(parsed, apiKey, handlers, abortState) {
+  return new Promise((resolve) => {
     const isHttps = parsed.protocol === 'https:';
     const transport = isHttps ? https : http;
     let settled = false;
     let buffer = '';
     let lastEvent = null;
+    let receivedFrame = false;
 
-    const finish = (err, result) => {
+    const finish = (outcome) => {
       if (settled) return;
       settled = true;
-      activeSseAbort = null;
-      if (err) reject(err);
-      else resolve(result);
+      abortState.currentReq = null;
+      resolve(outcome);
     };
 
     const req = transport.request({
@@ -500,12 +808,17 @@ function subscribeSplatTaskEvents(apiUrl, apiKey, taskId, handlers = {}) {
         'X-API-Key': apiKey,
         Accept: 'text/event-stream',
         'Cache-Control': 'no-cache'
-      }
+      },
+      agent: false
     }, (res) => {
       if (res.statusCode && res.statusCode >= 400) {
         let errBody = '';
         res.on('data', (c) => { errBody += c.toString('utf8'); });
-        res.on('end', () => finish(new Error(`Splat SSE stream error (HTTP ${res.statusCode}): ${errBody.slice(0, 200)}`)));
+        res.on('end', () => finish({
+          terminal: false,
+          fatalHttp: true,
+          error: new Error(`Splat SSE stream error (HTTP ${res.statusCode}): ${errBody.slice(0, 200)}`)
+        }));
         return;
       }
 
@@ -526,14 +839,15 @@ function subscribeSplatTaskEvents(apiUrl, apiKey, taskId, handlers = {}) {
           const payloadStr = dataLines.join('\n');
           try {
             const evt = JSON.parse(payloadStr);
+            receivedFrame = true;
             lastEvent = evt;
             if (evt.type === 'log') {
               if (typeof handlers.onLog === 'function') handlers.onLog(evt);
             } else {
               if (typeof handlers.onProgress === 'function') handlers.onProgress(evt);
               if (evt.status === 'completed' || evt.status === 'failed' || evt.status === 'canceled') {
-                req.destroy();
-                finish(null, evt);
+                try { req.destroy(); } catch (_) {}
+                finish({ terminal: true, receivedFrame, event: evt });
                 return;
               }
             }
@@ -541,17 +855,40 @@ function subscribeSplatTaskEvents(apiUrl, apiKey, taskId, handlers = {}) {
         }
       });
 
-      res.on('end', () => finish(null, lastEvent || { status: 'completed' }));
-      res.on('error', (err) => finish(err));
+      res.on('end', () => {
+        if (abortState.aborted) {
+          finish({ aborted: true, event: { status: 'canceled', stage_message: 'Stream closed' } });
+        } else {
+          finish({ terminal: false, prematureEnd: true, receivedFrame, event: lastEvent });
+        }
+      });
+      res.on('error', (err) => {
+        if (abortState.aborted) {
+          finish({ aborted: true, event: { status: 'canceled', stage_message: 'Stream closed' } });
+        } else {
+          finish({ terminal: false, receivedFrame, error: err, event: lastEvent });
+        }
+      });
     });
 
+    if (typeof req.setTimeout === 'function') req.setTimeout(0);
+    req.on('socket', (socket) => {
+      if (socket && typeof socket.setKeepAlive === 'function') {
+        socket.setKeepAlive(true, 15000);
+      }
+    });
     req.on('error', (err) => {
-      if (!settled) finish(err);
+      if (abortState.aborted) {
+        finish({ aborted: true, event: { status: 'canceled', stage_message: 'Stream closed' } });
+      } else {
+        finish({ terminal: false, receivedFrame, error: err, event: lastEvent });
+      }
     });
 
-    activeSseAbort = () => {
+    abortState.currentReq = req;
+    abortState.abortNow = () => {
       try { req.destroy(); } catch (_) {}
-      finish(null, { status: 'canceled', stage_message: 'Stream closed' });
+      finish({ aborted: true, event: { status: 'canceled', stage_message: 'Stream closed' } });
     };
 
     req.end();
@@ -559,37 +896,237 @@ function subscribeSplatTaskEvents(apiUrl, apiKey, taskId, handlers = {}) {
 }
 
 /**
- * Download key 3DGS deliverables locally into scratch/mission_archives/<uuid>/splat/<taskId>/.
+ * Subscribe to GET /api/v1/tasks/:id/events (SSE-First, zero polling) until terminal status.
+ * Automatically reconciles task status and reconnects on transient ECONNRESET / premature stream close.
  */
-async function downloadSplatDeliverables(apiUrl, apiKey, task, outDir) {
+async function subscribeSplatTaskEvents(apiUrl, apiKey, taskId, handlers = {}) {
+  const eventsUrl = `${apiUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/events`;
+  const parsed = new URL(eventsUrl);
+  const maxReconnects = Math.max(0, Number(handlers.maxReconnects ?? DEFAULT_SSE_MAX_RECONNECTS));
+  const reconnectBaseDelayMs = Math.max(0, Number(handlers.reconnectBaseDelayMs ?? DEFAULT_SSE_RECONNECT_DELAY_MS));
+
+  const abortState = {
+    aborted: false,
+    currentReq: null,
+    abortNow: null,
+    timer: null,
+    timerResolve: null
+  };
+
+  activeSseAbort = () => {
+    abortState.aborted = true;
+    if (abortState.timer) {
+      clearTimeout(abortState.timer);
+      abortState.timer = null;
+      if (typeof abortState.timerResolve === 'function') {
+        const r = abortState.timerResolve;
+        abortState.timerResolve = null;
+        r();
+      }
+    }
+    if (typeof abortState.abortNow === 'function') {
+      abortState.abortNow();
+    } else if (abortState.currentReq) {
+      try { abortState.currentReq.destroy(); } catch (_) {}
+    }
+  };
+
+  const emitClientLog = (message) => {
+    if (typeof handlers.onLog === 'function') {
+      try { handlers.onLog({ type: 'log', taskId, message }); } catch (_) {}
+    }
+  };
+
+  let consecutiveErrors = 0;
+  let lastEvent = null;
+
+  try {
+    while (!abortState.aborted) {
+      const outcome = await openSplatEventStreamOnce(parsed, apiKey, handlers, abortState);
+      if (outcome.event) lastEvent = outcome.event;
+
+      if (outcome.aborted || abortState.aborted) {
+        return { status: 'canceled', stage_message: 'Stream closed' };
+      }
+      if (outcome.terminal) {
+        return outcome.event;
+      }
+      if (outcome.fatalHttp) {
+        throw outcome.error;
+      }
+      if (outcome.receivedFrame) {
+        consecutiveErrors = 0;
+      }
+
+      // Stream ended prematurely or errored — check authoritative task state first
+      let snapshotTask = null;
+      try {
+        const snapRes = await httpRequestWithRetry(
+          `${apiUrl}/api/v1/tasks/${encodeURIComponent(taskId)}`,
+          { method: 'GET', headers: { 'X-API-Key': apiKey }, timeoutMs: 10000 },
+          { maxAttempts: 2, baseDelayMs: 300 }
+        );
+        if (snapRes.statusCode === 200 && snapRes.json) {
+          snapshotTask = snapRes.json;
+        }
+      } catch (_) {}
+
+      if (snapshotTask && (snapshotTask.status === 'completed' || snapshotTask.status === 'failed' || snapshotTask.status === 'canceled')) {
+        return {
+          status: snapshotTask.status,
+          progress: snapshotTask.progress,
+          stage_message: snapshotTask.error_message || snapshotTask.stage_message || `Task ${snapshotTask.status}`
+        };
+      }
+
+      // If it was a non-transient error (not socket reset / premature end), fail immediately
+      if (outcome.error && !isTransientSocketError(outcome.error)) {
+        throw formatStageSocketError(outcome.error, 'SSE event stream', eventsUrl);
+      }
+
+      consecutiveErrors += 1;
+      if (consecutiveErrors > maxReconnects) {
+        const causeErr = outcome.error || new Error('SSE stream closed prematurely before task completion');
+        throw formatStageSocketError(causeErr, 'SSE event stream', eventsUrl);
+      }
+
+      const reason = outcome.error?.message || 'stream closed prematurely';
+      const delayMs = Math.min(10000, reconnectBaseDelayMs * consecutiveErrors);
+      emitClientLog(
+        `[Companion] SSE stream interrupted (${reason}) — reconnecting (${consecutiveErrors}/${maxReconnects}) in ${Math.round(delayMs / 100) / 10}s...`
+      );
+
+      await new Promise((resolve) => {
+        abortState.timerResolve = resolve;
+        abortState.timer = setTimeout(() => {
+          abortState.timer = null;
+          abortState.timerResolve = null;
+          resolve();
+        }, delayMs);
+      });
+    }
+
+    return lastEvent || { status: 'canceled', stage_message: 'Stream closed' };
+  } finally {
+    activeSseAbort = null;
+  }
+}
+
+/**
+ * Stream a binary asset directly to disk via atomic .tmp rename.
+ */
+function httpDownloadToFileOnce(targetUrl, destPath, options = {}) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(targetUrl);
+    } catch (err) {
+      return reject(new Error(`Invalid URL: ${targetUrl}`));
+    }
+
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const timeoutMs = Number(options.timeoutMs) || 180000;
+    const tmpPath = `${destPath}.tmp.${process.pid}.${Date.now()}`;
+    let settled = false;
+    const doneResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const doneReject = (err) => {
+      if (!settled) {
+        settled = true;
+        try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (_) {}
+        reject(err);
+      }
+    };
+
+    const req = transport.request({
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'GET',
+      headers: Object.assign({ Connection: 'close' }, options.headers || {}),
+      agent: false,
+      timeout: timeoutMs
+    }, (res) => {
+      const statusCode = res.statusCode || 0;
+      if (statusCode !== 200) {
+        res.resume();
+        doneResolve({ statusCode, bytesWritten: 0 });
+        return;
+      }
+
+      const ws = fs.createWriteStream(tmpPath);
+      let bytesWritten = 0;
+      res.on('data', (chunk) => { bytesWritten += chunk.length; });
+      res.on('error', (err) => {
+        try { ws.destroy(); } catch (_) {}
+        doneReject(err);
+      });
+      ws.on('error', doneReject);
+      ws.on('finish', () => {
+        if (bytesWritten <= 0) {
+          try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (_) {}
+          doneResolve({ statusCode, bytesWritten: 0 });
+          return;
+        }
+        try {
+          fs.renameSync(tmpPath, destPath);
+          doneResolve({ statusCode, bytesWritten });
+        } catch (err) {
+          doneReject(err);
+        }
+      });
+      res.pipe(ws);
+    });
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Download timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', doneReject);
+    req.end();
+  });
+}
+
+/**
+ * Download key 3DGS deliverables locally into scratch/mission_archives/<uuid>/splat/<taskId>/.
+ * Streams directly to disk with transient socket retry to avoid RAM spikes on large .splat/.spz files.
+ */
+async function downloadSplatDeliverables(apiUrl, apiKey, task, outDir, options = {}) {
   const downloaded = {};
   if (!task || !Array.isArray(task.assets)) return downloaded;
 
   fs.mkdirSync(outDir, { recursive: true });
   const preferredKinds = new Set(['spz', 'splat', 'cameras', 'thumbnail']);
+  const maxAttempts = Math.max(1, Number(options.maxAttempts) || DEFAULT_HTTP_RETRY_ATTEMPTS);
+  const baseDelayMs = Math.max(0, Number(options.baseDelayMs ?? DEFAULT_HTTP_RETRY_DELAY_MS));
 
   for (const asset of task.assets) {
     if (!asset || !preferredKinds.has(asset.kind) || !asset.filename) continue;
     const safeFile = path.basename(asset.filename);
     const destPath = path.join(outDir, safeFile);
-    try {
-      const res = await httpRequest(
-        `${apiUrl}/api/v1/tasks/${encodeURIComponent(task.id)}/assets/${encodeURIComponent(safeFile)}`,
-        {
-          method: 'GET',
+    const assetUrl = `${apiUrl}/api/v1/tasks/${encodeURIComponent(task.id)}/assets/${encodeURIComponent(safeFile)}`;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await httpDownloadToFileOnce(assetUrl, destPath, {
           headers: { 'X-API-Key': apiKey },
           timeoutMs: 180000
+        });
+        if (res.statusCode === 200 && res.bytesWritten > 0) {
+          downloaded[asset.kind] = {
+            filename: safeFile,
+            localPath: destPath,
+            sizeBytes: res.bytesWritten
+          };
         }
-      );
-      if (res.statusCode === 200 && res.body && res.body.length > 0) {
-        fs.writeFileSync(destPath, res.body);
-        downloaded[asset.kind] = {
-          filename: safeFile,
-          localPath: destPath,
-          sizeBytes: res.body.length
-        };
+        break;
+      } catch (err) {
+        if (!isTransientSocketError(err) || attempt >= maxAttempts) {
+          break;
+        }
+        await sleepMs(baseDelayMs * attempt);
       }
-    } catch (_) {}
+    }
   }
   return downloaded;
 }
@@ -669,6 +1206,14 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
   const missionName = String(payload.missionName || inputs.missionUuid).slice(0, 120);
   const taskName = String(payload.taskName || `${missionName} (${preset})`).slice(0, 120);
 
+  const retryBaseDelayMs = payload.retryBaseDelayMs !== undefined ? Number(payload.retryBaseDelayMs) : DEFAULT_HTTP_RETRY_DELAY_MS;
+  const retryMaxAttempts = payload.retryMaxAttempts !== undefined ? Number(payload.retryMaxAttempts) : DEFAULT_HTTP_RETRY_ATTEMPTS;
+  const sseReconnectBaseDelayMs = payload.sseReconnectBaseDelayMs !== undefined ? Number(payload.sseReconnectBaseDelayMs) : DEFAULT_SSE_RECONNECT_DELAY_MS;
+  const sseMaxReconnects = payload.sseMaxReconnects !== undefined ? Number(payload.sseMaxReconnects) : DEFAULT_SSE_MAX_RECONNECTS;
+
+  const totalUploadBytes = inputs.uploadFiles.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+  const totalUploadMb = (totalUploadBytes / (1024 * 1024)).toFixed(1);
+
   activeSplatJob = {
     missionUuid: inputs.missionUuid,
     taskId: null,
@@ -683,156 +1228,249 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
     startedAt: new Date().toISOString()
   };
   emitProgress(activeSplatJob);
+  emitLog(
+    `[Companion] Starting 3DGS Splat job: ${inputs.uploadFiles.length} clean photo(s) (${totalUploadMb} MB, ${inputs.quarantinedCount} quarantined excluded) → ${apiUrl} [${preset} / ${vramProfile} / ${trainerBackend}]`,
+    null
+  );
 
-  // 1. Ensure idempotent project mapped to missionUuid
-  const projRes = await httpRequest(`${apiUrl}/api/v1/projects`, {
-    method: 'POST',
-    headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: missionName, external_id: inputs.missionUuid })
-  });
-  if (projRes.statusCode < 200 || projRes.statusCode >= 300 || !projRes.json?.id) {
-    throw new Error(`Failed to create/resolve Splat project (HTTP ${projRes.statusCode}): ${projRes.text.slice(0, 200)}`);
-  }
-  const project = projRes.json;
-
-  // 2. Create task
-  const taskRes = await httpRequest(`${apiUrl}/api/v1/tasks`, {
-    method: 'POST',
-    headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      project_id: project.id,
-      name: taskName,
-      preset,
-      vram_profile: vramProfile,
-      trainer_backend: trainerBackend,
-      options: payload.options || {}
-    })
-  });
-  if (taskRes.statusCode < 200 || taskRes.statusCode >= 300 || !taskRes.json?.id) {
-    throw new Error(`Failed to create Splat task (HTTP ${taskRes.statusCode}): ${taskRes.text.slice(0, 200)}`);
-  }
-  let task = taskRes.json;
-  emitProgress({ taskId: task.id, projectId: project.id, status: 'uploading', progress: 3, stage: 'Uploading clean mission photos...' });
-
-  // 3. Chunked multipart upload (12 images per batch)
-  const batchSize = Number(payload.uploadBatchSize) > 0 ? Number(payload.uploadBatchSize) : 12;
-  let uploadedCount = 0;
-  for (let i = 0; i < inputs.uploadFiles.length; i += batchSize) {
-    const batch = inputs.uploadFiles.slice(i, i + batchSize);
-    await uploadPhotoBatch(apiUrl, apiKey, task.id, batch);
-    uploadedCount += batch.length;
-    const uploadPct = Math.round(3 + (uploadedCount / inputs.uploadFiles.length) * 12);
-    emitProgress({
-      status: 'uploading',
-      progress: uploadPct,
-      stage: `Uploaded ${uploadedCount}/${inputs.uploadFiles.length} photos...`
-    });
-  }
-
-  // 4. Commit task to Celery GPU queue
-  const commitRes = await httpRequest(`${apiUrl}/api/v1/tasks/${encodeURIComponent(task.id)}/commit`, {
-    method: 'POST',
-    headers: { 'X-API-Key': apiKey }
-  });
-  if (commitRes.statusCode < 200 || commitRes.statusCode >= 300) {
-    throw new Error(`Failed to commit Splat task (HTTP ${commitRes.statusCode}): ${commitRes.text.slice(0, 200)}`);
-  }
-  task = commitRes.json || task;
-  emitProgress({ status: 'queued', progress: 15, stage: task.stage_message || 'Queued for GPU 3DGS training...' });
-
-  // 5. Stream live SSE progress & worker logs until terminal state
-  const finalEvent = await subscribeSplatTaskEvents(apiUrl, apiKey, task.id, {
-    onProgress: (evt) => {
-      const serverPct = Number.isFinite(Number(evt.progress)) ? Number(evt.progress) : 0;
-      const mappedPct = evt.status === 'completed'
-        ? 100
-        : Math.min(99, Math.max(15, Math.round(15 + serverPct * 0.84)));
-      emitProgress({
-        status: evt.status || 'training',
-        progress: mappedPct,
-        stage: evt.stage_message || `Stage: ${evt.status || 'processing'}`
-      });
-    },
-    onLog: (evt) => {
-      emitLog(evt.message, task.id);
-    }
-  });
-
-  // 6. Fetch final authoritative task snapshot
-  const finalRes = await httpRequest(`${apiUrl}/api/v1/tasks/${encodeURIComponent(task.id)}`, {
-    method: 'GET',
-    headers: { 'X-API-Key': apiKey }
-  });
-  if (finalRes.statusCode === 200 && finalRes.json) {
-    task = finalRes.json;
-  }
-
-  if (task.status === 'failed' || finalEvent?.status === 'failed') {
-    const errMsg = task.error_message || finalEvent?.stage_message || 'Splat task failed on GPU worker';
-    emitProgress({ status: 'failed', error: errMsg, stage: `❌ ${errMsg}` });
-    activeSplatJob = null;
-    throw new Error(errMsg);
-  }
-
-  if (task.status === 'canceled' || finalEvent?.status === 'canceled') {
-    emitProgress({ status: 'canceled', stage: 'Splat task canceled' });
-    activeSplatJob = null;
-    return { success: false, canceled: true, task };
-  }
-
-  // 7. Auto-download .spz / .splat / cameras.json / thumbnail.jpg locally
-  const localOutDir = path.join(inputs.missionDir, 'splat', sanitizeSegment(task.id));
-  let downloaded = {};
-  if (autoDownload) {
-    emitProgress({ status: 'downloading', progress: 98, stage: 'Caching 3DGS deliverables locally...' });
-    downloaded = await downloadSplatDeliverables(apiUrl, apiKey, task, localOutDir);
-  }
-
-  const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
-  const assetLinks = {};
-  for (const asset of (task.assets || [])) {
-    assetLinks[asset.kind] = {
-      filename: asset.filename,
-      sizeBytes: asset.size_bytes,
-      proxyUrl: `${hostBase}/api/process/splat/asset/${encodeURIComponent(task.id)}/${encodeURIComponent(asset.filename)}`,
-      localPath: downloaded[asset.kind]?.localPath || null
-    };
-  }
-
-  const manifest = {
-    missionUuid: inputs.missionUuid,
-    taskId: task.id,
-    projectId: task.project_id,
-    name: task.name,
-    status: task.status,
-    preset: task.preset,
-    vramProfile: task.vram_profile,
-    trainerBackend: task.trainer_backend,
-    imageCount: task.image_count,
-    quarantinedExcluded: inputs.quarantinedCount,
-    registeredImages: task.registered_images,
-    splatCount: task.splat_count,
-    viewerUrl: `${viewerUrl}/viewer/${encodeURIComponent(task.id)}`,
-    assets: assetLinks,
-    completedAt: task.completed_at || new Date().toISOString()
-  };
-
+  let task = null;
   try {
-    fs.mkdirSync(inputs.missionDir, { recursive: true });
-    fs.writeFileSync(path.join(inputs.missionDir, 'splat_manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
-  } catch (_) {}
+    // 1. Ensure idempotent project mapped to missionUuid
+    emitLog(`[Companion] Creating/resolving Splat project for "${missionName}"...`, null);
+    const projRes = await httpRequestWithRetry(
+      `${apiUrl}/api/v1/projects`,
+      {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: missionName, external_id: inputs.missionUuid })
+      },
+      {
+        maxAttempts: retryMaxAttempts,
+        baseDelayMs: retryBaseDelayMs,
+        stageLabel: 'project creation',
+        onRetry: (err, attempt, max) => emitLog(
+          `[Companion] Project creation socket error (${err.message || err.code}) — retrying (${attempt}/${max - 1})...`,
+          null
+        )
+      }
+    );
+    if (projRes.statusCode < 200 || projRes.statusCode >= 300 || !projRes.json?.id) {
+      throw new Error(`Failed to create/resolve Splat project (HTTP ${projRes.statusCode}): ${projRes.text.slice(0, 200)}`);
+    }
+    const project = projRes.json;
 
-  const result = {
-    success: true,
-    missionUuid: inputs.missionUuid,
-    task,
-    manifest,
-    viewerEmbedUrl: buildViewerEmbedUrl(task, { splatApiUrl: apiUrl, splatViewerUrl: viewerUrl, apiKey })
-  };
+    // 2. Create task
+    emitLog(`[Companion] Creating Splat task in project ${project.id}...`, null);
+    const taskRes = await httpRequestWithRetry(
+      `${apiUrl}/api/v1/tasks`,
+      {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: project.id,
+          name: taskName,
+          preset,
+          vram_profile: vramProfile,
+          trainer_backend: trainerBackend,
+          options: payload.options || {}
+        })
+      },
+      {
+        maxAttempts: retryMaxAttempts,
+        baseDelayMs: retryBaseDelayMs,
+        stageLabel: 'task creation',
+        onRetry: (err, attempt, max) => emitLog(
+          `[Companion] Task creation socket error (${err.message || err.code}) — retrying (${attempt}/${max - 1})...`,
+          null
+        )
+      }
+    );
+    if (taskRes.statusCode < 200 || taskRes.statusCode >= 300 || !taskRes.json?.id) {
+      throw new Error(`Failed to create Splat task (HTTP ${taskRes.statusCode}): ${taskRes.text.slice(0, 200)}`);
+    }
+    task = taskRes.json;
+    emitProgress({ taskId: task.id, projectId: project.id, status: 'uploading', progress: 3, stage: 'Uploading clean mission photos...' });
 
-  emitProgress({ status: 'completed', progress: 100, stage: '✅ 3D Gaussian Splat Ready' });
-  activeSplatJob = null;
-  return result;
+    // 3. Byte-capped, disk-streamed multipart upload batches with transient socket retry
+    const maxBatchFiles = Number(payload.uploadBatchSize) > 0 ? Number(payload.uploadBatchSize) : DEFAULT_UPLOAD_BATCH_FILES;
+    const maxBatchBytes = Number(payload.uploadBatchBytes) > 0 ? Number(payload.uploadBatchBytes) : DEFAULT_UPLOAD_BATCH_BYTES;
+    const batches = partitionUploadBatches(inputs.uploadFiles, maxBatchFiles, maxBatchBytes);
+    emitLog(
+      `[Companion] Uploading ${inputs.uploadFiles.length} photo(s) in ${batches.length} streamed batch(es) (max ${maxBatchFiles} files / ${(maxBatchBytes / (1024 * 1024)).toFixed(0)} MB per batch)...`,
+      task.id
+    );
+
+    let uploadedCount = 0;
+    for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+      const batch = batches[bIdx];
+      const batchBytes = batch.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+      const batchMb = (batchBytes / (1024 * 1024)).toFixed(1);
+      const stageLabel = `photo upload batch ${bIdx + 1}/${batches.length}`;
+
+      emitLog(
+        `[Companion] Uploading batch ${bIdx + 1}/${batches.length} (${batch.length} file(s), ${batchMb} MB)...`,
+        task.id
+      );
+
+      await uploadPhotoBatch(apiUrl, apiKey, task.id, batch, {
+        maxAttempts: retryMaxAttempts,
+        baseDelayMs: retryBaseDelayMs,
+        stageLabel,
+        onRetry: (err, attempt, max) => emitLog(
+          `[Companion] Upload batch ${bIdx + 1}/${batches.length} interrupted (${err.message || err.code}) — retrying (${attempt}/${max - 1})...`,
+          task.id
+        )
+      });
+
+      uploadedCount += batch.length;
+      const uploadPct = Math.round(3 + (uploadedCount / inputs.uploadFiles.length) * 12);
+      emitProgress({
+        status: 'uploading',
+        progress: uploadPct,
+        stage: `Uploaded ${uploadedCount}/${inputs.uploadFiles.length} photos...`
+      });
+    }
+
+    // 4. Commit task to Celery GPU queue
+    emitLog(`[Companion] All ${uploadedCount} photo(s) uploaded. Committing task ${task.id} to GPU queue...`, task.id);
+    const commitRes = await httpRequestWithRetry(
+      `${apiUrl}/api/v1/tasks/${encodeURIComponent(task.id)}/commit`,
+      {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey }
+      },
+      {
+        maxAttempts: retryMaxAttempts,
+        baseDelayMs: retryBaseDelayMs,
+        stageLabel: 'task commit',
+        onRetry: (err, attempt, max) => emitLog(
+          `[Companion] Task commit socket error (${err.message || err.code}) — retrying (${attempt}/${max - 1})...`,
+          task.id
+        )
+      }
+    );
+    if (commitRes.statusCode < 200 || commitRes.statusCode >= 300) {
+      throw new Error(`Failed to commit Splat task (HTTP ${commitRes.statusCode}): ${commitRes.text.slice(0, 200)}`);
+    }
+    task = commitRes.json || task;
+    emitProgress({ status: 'queued', progress: 15, stage: task.stage_message || 'Queued for GPU 3DGS training...' });
+
+    // 5. Stream live SSE progress & worker logs until terminal state (with auto-reconnect)
+    emitLog(`[Companion] Subscribing to live 3DGS worker SSE stream (/api/v1/tasks/${task.id}/events)...`, task.id);
+    const finalEvent = await subscribeSplatTaskEvents(apiUrl, apiKey, task.id, {
+      maxReconnects: sseMaxReconnects,
+      reconnectBaseDelayMs: sseReconnectBaseDelayMs,
+      onProgress: (evt) => {
+        const serverPct = Number.isFinite(Number(evt.progress)) ? Number(evt.progress) : 0;
+        const mappedPct = evt.status === 'completed'
+          ? 100
+          : Math.min(99, Math.max(15, Math.round(15 + serverPct * 0.84)));
+        emitProgress({
+          status: evt.status || 'training',
+          progress: mappedPct,
+          stage: evt.stage_message || `Stage: ${evt.status || 'processing'}`
+        });
+      },
+      onLog: (evt) => {
+        emitLog(evt.message, task.id);
+      }
+    });
+
+    // 6. Fetch final authoritative task snapshot
+    const finalRes = await httpRequestWithRetry(
+      `${apiUrl}/api/v1/tasks/${encodeURIComponent(task.id)}`,
+      {
+        method: 'GET',
+        headers: { 'X-API-Key': apiKey }
+      },
+      {
+        maxAttempts: retryMaxAttempts,
+        baseDelayMs: retryBaseDelayMs,
+        stageLabel: 'final task status fetch'
+      }
+    );
+    if (finalRes.statusCode === 200 && finalRes.json) {
+      task = finalRes.json;
+    }
+
+    if (task.status === 'failed' || finalEvent?.status === 'failed') {
+      const errMsg = task.error_message || finalEvent?.stage_message || 'Splat task failed on GPU worker';
+      emitLog(`[Companion] ❌ ${errMsg}`, task.id);
+      emitProgress({ status: 'failed', error: errMsg, stage: `❌ ${errMsg}` });
+      activeSplatJob = null;
+      throw new Error(errMsg);
+    }
+
+    if (task.status === 'canceled' || finalEvent?.status === 'canceled') {
+      emitLog('[Companion] Splat task canceled.', task.id);
+      emitProgress({ status: 'canceled', stage: 'Splat task canceled' });
+      activeSplatJob = null;
+      return { success: false, canceled: true, task };
+    }
+
+    // 7. Auto-download .spz / .splat / cameras.json / thumbnail.jpg locally
+    const localOutDir = path.join(inputs.missionDir, 'splat', sanitizeSegment(task.id));
+    let downloaded = {};
+    if (autoDownload) {
+      emitLog('[Companion] Caching 3DGS deliverables locally...', task.id);
+      emitProgress({ status: 'downloading', progress: 98, stage: 'Caching 3DGS deliverables locally...' });
+      downloaded = await downloadSplatDeliverables(apiUrl, apiKey, task, localOutDir, {
+        maxAttempts: retryMaxAttempts,
+        baseDelayMs: retryBaseDelayMs
+      });
+    }
+
+    const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
+    const assetLinks = {};
+    for (const asset of (task.assets || [])) {
+      assetLinks[asset.kind] = {
+        filename: asset.filename,
+        sizeBytes: asset.size_bytes,
+        proxyUrl: `${hostBase}/api/process/splat/asset/${encodeURIComponent(task.id)}/${encodeURIComponent(asset.filename)}`,
+        localPath: downloaded[asset.kind]?.localPath || null
+      };
+    }
+
+    const manifest = {
+      missionUuid: inputs.missionUuid,
+      taskId: task.id,
+      projectId: task.project_id,
+      name: task.name,
+      status: task.status,
+      preset: task.preset,
+      vramProfile: task.vram_profile,
+      trainerBackend: task.trainer_backend,
+      imageCount: task.image_count,
+      quarantinedExcluded: inputs.quarantinedCount,
+      registeredImages: task.registered_images,
+      splatCount: task.splat_count,
+      viewerUrl: `${viewerUrl}/viewer/${encodeURIComponent(task.id)}`,
+      assets: assetLinks,
+      completedAt: task.completed_at || new Date().toISOString()
+    };
+
+    try {
+      fs.mkdirSync(inputs.missionDir, { recursive: true });
+      fs.writeFileSync(path.join(inputs.missionDir, 'splat_manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+    } catch (_) {}
+
+    const result = {
+      success: true,
+      missionUuid: inputs.missionUuid,
+      task,
+      manifest,
+      viewerEmbedUrl: buildViewerEmbedUrl(task, { splatApiUrl: apiUrl, splatViewerUrl: viewerUrl, apiKey })
+    };
+
+    emitLog('[Companion] ✅ 3D Gaussian Splat ready.', task.id);
+    emitProgress({ status: 'completed', progress: 100, stage: '✅ 3D Gaussian Splat Ready' });
+    activeSplatJob = null;
+    return result;
+  } catch (err) {
+    emitLog(`[Companion] ❌ ${err?.message || err}`, task?.id || null);
+    activeSplatJob = null;
+    throw err;
+  }
 }
 
 function startSplatTaskBackground(payload = {}, onProgress = null, onLog = null, onComplete = null, onError = null) {
@@ -955,7 +1593,8 @@ function proxySplatAsset(taskId, filename, res, options = {}) {
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
     path: `${target.pathname}${target.search}`,
     method: 'GET',
-    headers: { 'X-API-Key': apiKey }
+    headers: { 'X-API-Key': apiKey, Connection: 'close' },
+    agent: false
   }, (proxyRes) => {
     const headers = {
       'Content-Type': proxyRes.headers['content-type'] || 'application/octet-stream',
@@ -994,6 +1633,9 @@ module.exports = {
   getClientSafeSplatConfig,
   probeSplatServer,
   resolveMissionSplatInputs,
+  isTransientSocketError,
+  partitionUploadBatches,
+  httpRequestWithRetry,
   uploadPhotoBatch,
   subscribeSplatTaskEvents,
   downloadSplatDeliverables,

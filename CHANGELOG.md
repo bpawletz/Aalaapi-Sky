@@ -1,3 +1,23 @@
+## [1.277.4] - 2026-12-12
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3DGS Splat `ECONNRESET` Resilience & Live SSE Log Diagnostics (Closes #366)**:
+  - Fixed `read ECONNRESET` failures during 3DGS Splat job submission, large raw photo uploads, and long-running GPU training streams against local Docker/WSL2 `aalaapi-processing` services.
+  - Added automatic transient socket retries, byte-capped disk-streamed multipart uploads, and automatic SSE stream reconnection with authoritative task-state reconciliation.
+  - Populated the **3DGS Splat Worker Live SSE Log** with real-time `[Companion]` lifecycle entries (project creation, batch upload progress, retry/reconnect notices, and phase-tagged error hints) and preserved the last known progress percentage instead of resetting to `0%` on failure.
+
+#### Under the Hood & Technical Details
+- **Companion Splat Client (`tools/companion/splat_client.js`)**:
+  - Hardened `httpRequest()` with `agent: false`, `Connection: 'close'`, `res.on('error')`, chunked writes (`writeBufferChunked`), and `httpRequestWithRetry()` for transient socket errors (`ECONNRESET`, `ETIMEDOUT`, `EPIPE`, `ECONNABORTED`).
+  - Added `partitionUploadBatches()` (default max 4 files / 16 MB per batch) and refactored `uploadPhotoBatch()` to stream multipart payloads directly from disk via `pipeFileToRequest()` with per-batch retries.
+  - Added SSE auto-reconnection loop in `subscribeSplatTaskEvents()` (`req.setTimeout(0)`, `socket.setKeepAlive(true, 15000)`, authoritative `GET /api/v1/tasks/:id` check on premature close/reset) and atomic streaming downloads in `downloadSplatDeliverables()`.
+- **Bridge Server & Diagnostics UI (`tools/companion/server.js`, `src/3d/DigitalTwin.js`, `tools/companion/splat_client.test.js`)**:
+  - Updated `/api/process/splat/task` background failure handler to preserve last known progress and emit a fallback `splat-log` error entry.
+  - Updated `FlightDiagnostics.onSplatProgress()` to preserve last known progress when terminal failure events omit `progress` and mirror the error into the Live SSE Log if empty.
+  - Added unit regression tests in `tools/companion/splat_client.test.js` covering byte-capped batching, transient `ECONNRESET` upload/SSE recovery, and persistent failure diagnostics.
+
 ## [1.277.3] - 2026-12-12
 
 ### 🧹 Removed

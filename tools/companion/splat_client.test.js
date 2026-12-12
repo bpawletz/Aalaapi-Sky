@@ -314,3 +314,219 @@ test('end-to-end probe, submit, SSE stream, deliverable caching, cancel & delete
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('partitionUploadBatches caps batches by both file count and total byte size (Issue #366)', () => {
+  const files = [
+    { filename: 'a.jpg', size: 6 * 1024 * 1024 },
+    { filename: 'b.jpg', size: 6 * 1024 * 1024 },
+    { filename: 'c.jpg', size: 6 * 1024 * 1024 },
+    { filename: 'd.jpg', size: 1 * 1024 * 1024 },
+    { filename: 'e.jpg', size: 1 * 1024 * 1024 },
+    { filename: 'f.jpg', size: 20 * 1024 * 1024 } // Single oversized file still gets its own batch
+  ];
+
+  // Max 4 files, 12 MB per batch -> [a,b] (12MB), [c,d,e] (8MB), [f] (20MB)
+  const batches = splatClient.partitionUploadBatches(files, 4, 12 * 1024 * 1024);
+  assert.equal(batches.length, 3);
+  assert.deepEqual(batches[0].map((f) => f.filename), ['a.jpg', 'b.jpg']);
+  assert.deepEqual(batches[1].map((f) => f.filename), ['c.jpg', 'd.jpg', 'e.jpg']);
+  assert.deepEqual(batches[2].map((f) => f.filename), ['f.jpg']);
+
+  // Max 2 files, 100 MB per batch -> splits by file count
+  const byCount = splatClient.partitionUploadBatches(files.slice(0, 5), 2, 100 * 1024 * 1024);
+  assert.equal(byCount.length, 3);
+  assert.equal(byCount[0].length, 2);
+  assert.equal(byCount[1].length, 2);
+  assert.equal(byCount[2].length, 1);
+});
+
+test('submitSplatTask automatically recovers from transient ECONNRESET during upload and SSE stream (Issue #366)', async () => {
+  const tmp = createTempDir('aalaapi-splat-econnreset-');
+  const missionUuid = 'mission_econnreset_recovery';
+  const rawDir = path.join(tmp, missionUuid, 'photos', 'raw');
+  fs.mkdirSync(rawDir, { recursive: true });
+
+  ['DJI_0001.JPG', 'DJI_0002.JPG', 'DJI_0003.JPG'].forEach((name) => {
+    fs.writeFileSync(path.join(rawDir, name), Buffer.from('jpeg-data-' + name));
+  });
+
+  const expectedKey = 'retry-test-key';
+  let projectAttempts = 0;
+  let uploadAttempts = 0;
+  let sseAttempts = 0;
+  let taskStatus = 'queued';
+
+  const taskObj = {
+    id: 'task-366',
+    project_id: 'proj-366',
+    name: 'Recovery Test',
+    preset: 'fast',
+    vram_profile: 'standard_8gb',
+    trainer_backend: 'gsplat',
+    status: 'created',
+    progress: 0,
+    image_count: 3,
+    registered_images: 3,
+    splat_count: 50000,
+    assets: []
+  };
+
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+
+    if (u.pathname === '/api/v1/projects' && req.method === 'POST') {
+      projectAttempts += 1;
+      if (projectAttempts === 1) {
+        req.socket.destroy(); // Simulate abrupt ECONNRESET on first attempt
+        return;
+      }
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'proj-366', name: 'Recovery Test' }));
+      return;
+    }
+
+    if (u.pathname === '/api/v1/tasks' && req.method === 'POST') {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(taskObj));
+      return;
+    }
+
+    if (u.pathname === '/api/v1/tasks/task-366/upload' && req.method === 'POST') {
+      uploadAttempts += 1;
+      if (uploadAttempts === 1) {
+        req.socket.destroy(); // Simulate ECONNRESET mid-upload
+        return;
+      }
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(Object.assign({}, taskObj, { status: 'uploading' })));
+      });
+      return;
+    }
+
+    if (u.pathname === '/api/v1/tasks/task-366/commit' && req.method === 'POST') {
+      taskStatus = 'training';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(Object.assign({}, taskObj, { status: 'queued' })));
+      return;
+    }
+
+    if (u.pathname === '/api/v1/tasks/task-366/events' && req.method === 'GET') {
+      sseAttempts += 1;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (sseAttempts === 1) {
+        // Send one training frame then abruptly drop TCP socket (ECONNRESET)
+        res.write(`data: ${JSON.stringify({ type: 'progress', status: 'training', progress: 30, stage_message: 'Training step 2000' })}\n\n`);
+        setTimeout(() => req.socket.destroy(), 20);
+        return;
+      }
+      taskStatus = 'completed';
+      res.write(`data: ${JSON.stringify({ type: 'log', message: '[gsplat] step 7000/7000 done' })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'progress', status: 'completed', progress: 100, stage_message: 'Completed' })}\n\n`);
+      res.end();
+      return;
+    }
+
+    if (u.pathname === '/api/v1/tasks/task-366' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(Object.assign({}, taskObj, { status: taskStatus, progress: taskStatus === 'completed' ? 100 : 30 })));
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const logs = [];
+    const result = await splatClient.submitSplatTask(
+      {
+        archivesRootDir: tmp,
+        missionUuid,
+        missionName: 'Recovery Test',
+        splatApiUrl: apiUrl,
+        apiKey: expectedKey,
+        preset: 'fast',
+        autoDownloadAssets: false,
+        retryBaseDelayMs: 20,
+        sseReconnectBaseDelayMs: 20,
+        photos: [
+          { filename: 'DJI_0001.JPG' },
+          { filename: 'DJI_0002.JPG' },
+          { filename: 'DJI_0003.JPG' }
+        ]
+      },
+      null,
+      (l) => logs.push(l.message)
+    );
+
+    assert.equal(result.success, true);
+    assert.equal(projectAttempts, 2, 'Project creation should retry once after ECONNRESET');
+    assert.equal(uploadAttempts, 2, 'Photo batch upload should retry once after ECONNRESET');
+    assert.equal(sseAttempts, 2, 'SSE stream should reconnect once after mid-training socket drop');
+    assert.ok(logs.some((m) => m.includes('Project creation socket error')), 'Should emit Companion retry log for project creation');
+    assert.ok(logs.some((m) => m.includes('Upload batch 1/1 interrupted')), 'Should emit Companion retry log for upload batch');
+    assert.ok(logs.some((m) => m.includes('SSE stream interrupted')), 'Should emit Companion reconnect log for SSE drop');
+    assert.ok(logs.some((m) => m.includes('[gsplat] step 7000/7000 done')), 'Should receive worker logs after SSE reconnect');
+  } finally {
+    server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('submitSplatTask reports phase-tagged error and Companion log when ECONNRESET persists (Issue #366)', async () => {
+  const tmp = createTempDir('aalaapi-splat-econnreset-fail-');
+  const missionUuid = 'mission_econnreset_fail';
+  const rawDir = path.join(tmp, missionUuid, 'photos', 'raw');
+  fs.mkdirSync(rawDir, { recursive: true });
+
+  ['DJI_0001.JPG', 'DJI_0002.JPG', 'DJI_0003.JPG'].forEach((name) => {
+    fs.writeFileSync(path.join(rawDir, name), Buffer.from('jpeg-data-' + name));
+  });
+
+  // Server that always resets TCP connections on /api/v1/projects
+  const server = http.createServer((req) => {
+    req.socket.destroy();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const logs = [];
+    await assert.rejects(
+      () => splatClient.submitSplatTask(
+        {
+          archivesRootDir: tmp,
+          missionUuid,
+          splatApiUrl: apiUrl,
+          apiKey: 'test-key',
+          retryMaxAttempts: 2,
+          retryBaseDelayMs: 10,
+          photos: [
+            { filename: 'DJI_0001.JPG' },
+            { filename: 'DJI_0002.JPG' },
+            { filename: 'DJI_0003.JPG' }
+          ]
+        },
+        null,
+        (l) => logs.push(l.message)
+      ),
+      (err) => {
+        assert.match(err.message, /project creation/i);
+        assert.match(err.message, /verify the aalaapi-processing service/i);
+        return true;
+      }
+    );
+
+    assert.ok(logs.some((m) => m.includes('[Companion] Starting 3DGS Splat job')), 'Should emit lifecycle start log');
+    assert.ok(logs.some((m) => m.includes('[Companion] ❌') && m.includes('project creation')), 'Should emit failure log to Live SSE Log');
+  } finally {
+    server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

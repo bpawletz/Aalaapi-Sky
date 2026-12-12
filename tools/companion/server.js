@@ -94,6 +94,7 @@ const triageEngine = require('./triage_engine.js');
 const fiducialEngine = require('./fiducial_engine.js');
 const nodeodmClient = require('./nodeodm_client.js');
 const splatClient = require('./splat_client.js');
+const { createGpuQueue } = require('./gpu_queue.js');
 const SolarEphemeris = require('./solar_ephemeris.js');
 const { TileCacheManager } = require('./tile_cache.js');
 const tileCache = new TileCacheManager();
@@ -222,7 +223,7 @@ function isPublicAuthEndpoint(pathname, method) {
   if (pathname.startsWith('/api/tools/')) return true;
   if (pathname.startsWith('/api/ai3d/')) return true;
   if (pathname.startsWith('/api/3d-preview/')) return true;
-  if (pathname.startsWith('/api/stitch/') || pathname.startsWith('/api/process/stitch') || pathname.startsWith('/api/process/wireframe') || pathname.startsWith('/api/process/triage') || pathname.startsWith('/api/triage/') || pathname.startsWith('/api/process/fiducials') || pathname.startsWith('/api/process/nodeodm') || pathname.startsWith('/api/process/splat')) return true;
+  if (pathname.startsWith('/api/stitch/') || pathname.startsWith('/api/process/stitch') || pathname.startsWith('/api/process/wireframe') || pathname.startsWith('/api/process/triage') || pathname.startsWith('/api/triage/') || pathname.startsWith('/api/process/fiducials') || pathname.startsWith('/api/process/nodeodm') || pathname.startsWith('/api/process/splat') || pathname.startsWith('/api/process/queue')) return true;
   if (pathname === '/health' || pathname === '/favicon.ico') return true;
   if (pathname === '/api/discovery' || pathname === '/api/airspace/discover' || pathname === '/api/adsb/discover' || pathname === '/api/bridge/discover') return true;
   if (pathname === '/api/bridge/pool' && (method === 'GET' || method === 'POST')) return true;
@@ -969,6 +970,32 @@ function broadcastSplatComplete(splatResult) {
     }
   }
 }
+
+function broadcastGpuQueueUpdate(snapshot) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'gpu-queue-update',
+    timestamp: new Date().toISOString(),
+    queue: snapshot
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: gpu-queue-update\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+const gpuQueue = createGpuQueue({
+  onUpdate: (snapshot) => broadcastGpuQueueUpdate(snapshot)
+});
 
 function broadcastIngestComplete(ingestData) {
   if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0) return;
@@ -7196,26 +7223,94 @@ const handleHttpRequest = async (req, res) => {
           };
 
           if (payload.async === true) {
-            const job = splatClient.startSplatTaskBackground(
-              taskPayload,
-              (prog) => broadcastSplatProgress(prog),
-              (logEntry) => broadcastSplatLog(logEntry),
-              (result) => broadcastSplatComplete(result),
-              (err) => {
-                logError('[SPLAT BACKGROUND TASK ERROR]', err?.message || err);
-                broadcastSplatProgress({
-                  status: 'failed',
-                  error: err?.message || 'Splat task failed',
-                  stage: `❌ ${err?.message || 'Splat task failed'}`
+            const splatCfg = splatClient.getSplatConfig();
+            const targetUrl = payload.splatApiUrl || splatCfg.splatApiUrl;
+            const label = String(payload.name || payload.flightName || payload.missionUuid || '3DGS Splat').trim();
+            const enq = gpuQueue.enqueue(
+              {
+                type: 'splat',
+                targetUrl,
+                missionUuid: payload.missionUuid || '',
+                label: `3DGS Splat — ${label}`,
+                preset: payload.preset || splatCfg.preset || 'balanced'
+              },
+              async (entry) => {
+                let lastProgress = 0;
+                let lastTaskId = null;
+                let sawErrorLog = false;
+                try {
+                  const result = await splatClient.submitSplatTask(
+                    taskPayload,
+                    (prog) => {
+                      if (Number.isFinite(Number(prog?.progress))) lastProgress = Number(prog.progress);
+                      if (prog?.taskId) lastTaskId = prog.taskId;
+                      gpuQueue.updateProgress(entry.queueId, {
+                        progress: prog?.progress,
+                        stage: prog?.stage,
+                        taskId: prog?.taskId
+                      });
+                      broadcastSplatProgress({ ...prog, queueId: entry.queueId });
+                    },
+                    (logEntry) => {
+                      if (logEntry && typeof logEntry.message === 'string' && logEntry.message.includes('❌')) {
+                        sawErrorLog = true;
+                      }
+                      broadcastSplatLog(logEntry);
+                    }
+                  );
+                  if (result && result.success) {
+                    broadcastSplatComplete(result);
+                  }
+                  return result;
+                } catch (err) {
+                  const errMsg = err?.message || 'Splat task failed';
+                  logError('[SPLAT BACKGROUND TASK ERROR]', errMsg);
+                  if (!sawErrorLog) {
+                    broadcastSplatLog({
+                      taskId: lastTaskId || entry.taskId || null,
+                      message: `[Companion] ❌ ${errMsg}`
+                    });
+                  }
+                  broadcastSplatProgress({
+                    status: 'failed',
+                    taskId: lastTaskId || entry.taskId || null,
+                    progress: lastProgress,
+                    queueId: entry.queueId,
+                    error: errMsg,
+                    stage: `❌ ${errMsg}`
+                  });
+                  throw err;
+                }
+              },
+              async (entry) => {
+                await splatClient.cancelSplatTask(entry.taskId || undefined, {
+                  splatApiUrl: targetUrl
                 });
               }
             );
+            if (enq.queued) {
+              broadcastSplatProgress({
+                status: 'queued',
+                progress: 0,
+                queueId: enq.item.queueId,
+                queuePosition: enq.queuePosition,
+                stage: enq.item.stage
+              });
+            }
             res.writeHead(202, {
               'Content-Type': 'application/json',
               'Access-Control-Allow-Origin': '*',
               'Access-Control-Allow-Private-Network': 'true'
             });
-            res.end(JSON.stringify({ success: true, accepted: true, job }));
+            res.end(JSON.stringify({
+              success: true,
+              accepted: true,
+              queued: enq.queued,
+              queuePosition: enq.queuePosition,
+              queueId: enq.item.queueId,
+              job: enq.item,
+              queue: gpuQueue.getSnapshot()
+            }));
             return;
           }
 
@@ -7328,6 +7423,80 @@ const handleHttpRequest = async (req, res) => {
     }
 
     // Direct NodeODM / WebODM REST Client with SSE Progress & Auto GeoTIFF Import (Issue #308)
+    // Unified Sequential GPU Processing Queue API (Issue #362)
+    if (pathname === '/api/process/queue' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({ success: true, queue: gpuQueue.getSnapshot() }));
+      return;
+    }
+
+    if (pathname === '/api/process/queue/cancel' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = await gpuQueue.cancel(payload.queueId || payload.id);
+          res.writeHead(result.success ? 200 : 404, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ ...result, queue: gpuQueue.getSnapshot() }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/queue/move-up' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = gpuQueue.moveUp(payload.queueId || payload.id);
+          res.writeHead(result.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ ...result, queue: gpuQueue.getSnapshot() }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/queue/clear' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = gpuQueue.clearPending(payload.lane || null);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ ...result, queue: gpuQueue.getSnapshot() }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
     if (pathname === '/api/process/nodeodm/info' && req.method === 'GET') {
       (async () => {
         try {
@@ -7391,26 +7560,76 @@ const handleHttpRequest = async (req, res) => {
           };
 
           if (payload.async === true) {
-            const job = nodeodmClient.startNodeOdmTaskBackground(
-              taskPayload,
-              (prog) => broadcastNodeOdmProgress(prog),
-              (result) => broadcastNodeOdmComplete(result),
-              (err) => {
-                logError('[NODEODM BACKGROUND TASK ERROR]', err?.message || err);
-                broadcastNodeOdmProgress({
-                  status: 'failed',
-                  statusCode: nodeodmClient.NODEODM_STATUS.FAILED,
-                  error: err?.message || 'NodeODM task failed',
-                  stage: `❌ ${err?.message || 'NodeODM task failed'}`
+            const odmCfg = nodeodmClient.getNodeOdmConfig();
+            const targetUrl = payload.nodeOdmUrl || odmCfg.nodeOdmUrl;
+            const label = String(payload.name || payload.flightName || payload.missionUuid || 'NodeODM').trim();
+            const enq = gpuQueue.enqueue(
+              {
+                type: 'nodeodm',
+                targetUrl,
+                missionUuid: payload.missionUuid || '',
+                label: `NodeODM — ${label}`,
+                preset: payload.preset || 'fast-ortho'
+              },
+              async (entry) => {
+                try {
+                  const result = await nodeodmClient.submitNodeOdmTask(
+                    taskPayload,
+                    (prog) => {
+                      gpuQueue.updateProgress(entry.queueId, {
+                        progress: prog?.progress,
+                        stage: prog?.stage,
+                        taskId: prog?.taskUuid || prog?.id
+                      });
+                      broadcastNodeOdmProgress({ ...prog, queueId: entry.queueId });
+                    }
+                  );
+                  if (result && result.success) {
+                    broadcastNodeOdmComplete(result);
+                  }
+                  return result;
+                } catch (err) {
+                  logError('[NODEODM BACKGROUND TASK ERROR]', err?.message || err);
+                  broadcastNodeOdmProgress({
+                    status: 'failed',
+                    statusCode: nodeodmClient.NODEODM_STATUS.FAILED,
+                    queueId: entry.queueId,
+                    error: err?.message || 'NodeODM task failed',
+                    stage: `❌ ${err?.message || 'NodeODM task failed'}`
+                  });
+                  throw err;
+                }
+              },
+              async (entry) => {
+                await nodeodmClient.cancelNodeOdmTask(entry.taskId || undefined, {
+                  nodeOdmUrl: targetUrl
                 });
               }
             );
+            if (enq.queued) {
+              broadcastNodeOdmProgress({
+                status: 'queued',
+                statusCode: nodeodmClient.NODEODM_STATUS.QUEUED,
+                progress: 0,
+                queueId: enq.item.queueId,
+                queuePosition: enq.queuePosition,
+                stage: enq.item.stage
+              });
+            }
             res.writeHead(202, {
               'Content-Type': 'application/json',
               'Access-Control-Allow-Origin': '*',
               'Access-Control-Allow-Private-Network': 'true'
             });
-            res.end(JSON.stringify({ success: true, accepted: true, job }));
+            res.end(JSON.stringify({
+              success: true,
+              accepted: true,
+              queued: enq.queued,
+              queuePosition: enq.queuePosition,
+              queueId: enq.item.queueId,
+              job: enq.item,
+              queue: gpuQueue.getSnapshot()
+            }));
             return;
           }
 

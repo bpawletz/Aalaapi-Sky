@@ -9545,7 +9545,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.3</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.4</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -17764,7 +17764,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.3</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.4</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17971,6 +17971,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.4):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3DGS Splat <code>ECONNRESET</code> Resilience &amp; Live SSE Log Diagnostics (Closes #366):</strong> Hardened the 3DGS Splat Companion client with <code>agent: false</code> / <code>Connection: close</code>, transient socket retries, byte-capped disk-streamed multipart photo uploads, automatic SSE reconnection, streaming deliverable downloads, and real-time <code>[Companion]</code> lifecycle logging so failures always show the exact failing phase instead of bare <code>read ECONNRESET</code> with an empty log.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.277.3):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -110490,6 +110496,7 @@ const FlightDiagnostics = {
     const submitBtn = document.getElementById('diag-btn-splat-submit');
     if (submitBtn) submitBtn.disabled = true;
     this._splatLogLines = [];
+    this._lastSplatProgressPct = 0;
 
     this.onSplatProgress({
       status: 'starting',
@@ -110534,8 +110541,12 @@ const FlightDiagnostics = {
     const submitBtn = document.getElementById('diag-btn-splat-submit');
     const cancelBtn = document.getElementById('diag-btn-splat-cancel');
 
-    const pct = Math.max(0, Math.min(100, Number(data.progress) || 0));
     const isTerminal = data.status === 'completed' || data.status === 'failed' || data.status === 'canceled';
+    const hasExplicitProgress = data.progress !== undefined && data.progress !== null && Number.isFinite(Number(data.progress));
+    const pct = hasExplicitProgress
+      ? Math.max(0, Math.min(100, Number(data.progress)))
+      : (isTerminal ? (this._lastSplatProgressPct || 0) : 0);
+    this._lastSplatProgressPct = pct;
 
     if (wrap) wrap.classList.remove('hidden');
     if (stageEl) stageEl.textContent = data.stage || data.stage_message || `Status: ${data.status || 'running'}`;
@@ -110543,6 +110554,10 @@ const FlightDiagnostics = {
     if (barEl) barEl.style.width = `${pct}%`;
     if (submitBtn) submitBtn.disabled = !isTerminal;
     if (cancelBtn) cancelBtn.classList.toggle('hidden', isTerminal);
+    if (data.status === 'failed' && (!Array.isArray(this._splatLogLines) || this._splatLogLines.length === 0)) {
+      const fallbackMsg = data.stage || (data.error ? `❌ ${data.error}` : '');
+      if (fallbackMsg) this.onSplatLog({ message: fallbackMsg });
+    }
   },
 
   onSplatLog(data) {
