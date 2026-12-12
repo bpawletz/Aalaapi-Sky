@@ -48161,6 +48161,40 @@ describe('Universal Pre-Capture Gimbal Setup Waypoint (v1.277.2, Issue #364)', (
     assert.strictEqual(result[0].alt, 21.5, 'Vertical fallback must be +1.5m above WP 0');
   });
 });
+
+describe('Cross-Repo & Legacy Launcher Script Cleanup (v1.277.3, Issue #365)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.277.3', () => {
+    assertVersionConsistency('1.277.3');
+  });
+
+  test('Removed cross-repo and legacy launcher scripts do not exist and templates contain no stale references', () => {
+    const removedScripts = [
+      'start-splat.sh',
+      'start-splat.ps1',
+      'start-splat.bat',
+      'start-webodm.sh',
+      'start-webodm.ps1',
+      'start-webodm.bat',
+      'start-companion.bat',
+      path.join('tools', 'companion', 'start.bat')
+    ];
+    for (const relPath of removedScripts) {
+      assert.strictEqual(
+        fs.existsSync(path.join(__dirname, relPath)),
+        false,
+        `Removed launcher script must not exist: ${relPath}`
+      );
+    }
+
+    for (const htmlFile of ['index_template.html', 'index.html']) {
+      const content = fs.readFileSync(path.join(__dirname, htmlFile), 'utf8');
+      assert.strictEqual(content.includes('start-splat.ps1'), false, `${htmlFile} must not reference removed start-splat.ps1`);
+      assert.strictEqual(content.includes('start-webodm.ps1'), false, `${htmlFile} must not reference removed start-webodm.ps1`);
+      assert.ok(content.includes('bpawletz/aalaapi-processing'), `${htmlFile} should still reference standalone bpawletz/aalaapi-processing repo`);
+      assert.ok(content.includes('start-bridge.bat'), `${htmlFile} must still reference start-bridge.bat`);
+    }
+  });
+});
 });
 
 

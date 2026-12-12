@@ -1,3 +1,18 @@
+## [1.277.3] - 2026-12-12
+
+### 🧹 Removed
+
+#### Pilot & Operational Features
+- **Cross-Repo & Legacy Launcher Script Cleanup (Closes #365)**:
+  - Removed root-level `start-splat.{sh,ps1,bat}` and `start-webodm.{sh,ps1,bat}` wrapper scripts that pointed to the external sibling repository `bpawletz/aalaapi-processing`.
+  - Removed legacy one-shot companion wrappers (`start-companion.bat`, `tools/companion/start.bat`) in favor of `start-bridge.bat` / `start-bridge.ps1` (`npm run bridge`) with auto-restart loop support.
+  - Updated the Flight Diagnostics **3DGS Splat → `? Setup Guide`** drawer (`#diag-splat-helper-drawer`), `docs/SPLAT_3DGS_INTEGRATION_GUIDE.md`, `docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md`, and `tools/README.md` to launch `bpawletz/aalaapi-processing` directly from its own directory alongside `start-bridge.bat` / `npm run bridge`.
+
+#### Under the Hood & Technical Details
+- **Repository Hygiene & Regression Tests (`index_template.html`, `index.test.js`)**:
+  - Updated `#diag-splat-helper-drawer` in `index_template.html` and recompiled `index.html` and Android web assets via `python scratch/build.py`.
+  - Added regression assertions in `index.test.js` verifying that the removed cross-repo and legacy launcher scripts do not exist and that neither `index_template.html` nor `index.html` references removed `start-splat.*` / `start-webodm.*` commands.
+
 ## [1.277.2] - 2026-12-10
 
 ### 🐛 Fixed

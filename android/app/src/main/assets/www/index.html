@@ -9545,7 +9545,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.2</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.3</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -17764,7 +17764,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.2</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.3</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17971,6 +17971,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.3):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Cross-Repo &amp; Legacy Launcher Script Cleanup (Closes #365):</strong> Removed cross-repo launcher wrappers (<code>start-splat.*</code>, <code>start-webodm.*</code>) that delegated to <code>bpawletz/aalaapi-processing</code> and legacy one-shot companion wrappers (<code>start-companion.bat</code>, <code>tools/companion/start.bat</code>). Updated the 3DGS Splat setup guide drawer and integration docs to launch processing stacks directly from <code>bpawletz/aalaapi-processing</code> alongside <code>start-bridge.bat</code> / <code>npm run bridge</code>.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.277.2):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -24163,6 +24169,18 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           </div>
         </div>
 
+        <!-- Unified Sequential GPU Processing Queue Bar (Issue #362) -->
+        <div id="diag-gpu-queue-bar" class="diag-gpu-queue-bar hidden" style="padding: 8px 16px; background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.96)); border-bottom: 1px solid rgba(245, 158, 11, 0.4); display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <strong style="font-size: 0.76rem; color: #fbbf24;">⚡ GPU Processing Queue</strong>
+              <span id="diag-gpu-queue-count" class="badge" style="font-size: 0.65rem; padding: 2px 7px; border-radius: 999px; background: rgba(245, 158, 11, 0.18); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4);">0 active · 0 queued</span>
+            </div>
+            <button id="diag-btn-gpu-queue-clear" type="button" class="btn-secondary hidden" onclick="FlightDiagnostics.clearGpuQueue()" style="width: auto; padding: 2px 8px; font-size: 0.66rem; color: #fca5a5; border-color: rgba(248, 113, 113, 0.4);" title="Remove all pending queued jobs without interrupting the currently running job">🧹 Clear Pending</button>
+          </div>
+          <div id="diag-gpu-queue-list" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem;"></div>
+        </div>
+
         <!-- Direct NodeODM / WebODM REST Client & Auto GeoTIFF Import Banner (v1.255.0, Issue #308) -->
         <div id="diag-nodeodm-panel" class="diag-nodeodm-panel hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(6, 182, 212, 0.11), rgba(15, 23, 42, 0.96)); border-bottom: 1px solid rgba(6, 182, 212, 0.4); display: flex; flex-direction: column; gap: 8px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
@@ -24369,8 +24387,8 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
               <span style="color: #34d399; font-size: 0.66rem;">🔒 API keys are stored exclusively on the Companion Host (gitignored) — never in browser localStorage.</span>
             </div>
             <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 4px; padding: 6px 8px;">
-              <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">One-Command Launcher (auto-clones <code>bpawletz/aalaapi-processing</code> if missing; API :8100, Viewer :3100):</div>
-              <code style="color: #e9d5ff; font-size: 0.66rem; word-break: break-all;">.\start-splat.ps1 &nbsp;|&nbsp; .\start-splat.ps1 -WithWebOdm &nbsp;(git clone https://github.com/bpawletz/aalaapi-processing.git ../aalaapi-processing)</code>
+              <div style="color: #94a3b8; font-size: 0.65rem; margin-bottom: 3px;">Launch from <code>bpawletz/aalaapi-processing</code> (API :8100, Viewer :3100), then start Aalaapi Bridge (<code>start-bridge.bat</code>):</div>
+              <code style="color: #e9d5ff; font-size: 0.66rem; word-break: break-all;">git clone https://github.com/bpawletz/aalaapi-processing.git &amp;&amp; cd aalaapi-processing &amp;&amp; .\start.ps1 -Profile splat</code>
             </div>
             <div style="font-size: 0.66rem; color: #94a3b8;">
               💡 Tip: Run <strong>Quality Triage</strong> first to quarantine blurry or clipped frames — quarantined photos are automatically excluded from 3DGS training. You can also set <code>SPLAT_API_URL</code>, <code>SPLAT_VIEWER_URL</code>, and <code>SPLAT_API_KEY</code> on the Companion Host. See <code>docs/SPLAT_3DGS_INTEGRATION_GUIDE.md</code>.
@@ -30348,6 +30366,42 @@ class BasePlatformAdapter {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async getGpuQueue(apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue`, { method: 'GET' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelGpuQueueItem(queueId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queueId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async moveGpuQueueItemUp(queueId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue/move-up`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queueId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async clearGpuQueue(lane = null, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/queue/clear`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(lane ? { lane } : {})
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
@@ -69600,6 +69654,15 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('gpu-queue-update', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onGpuQueueUpdate === 'function') {
+          FlightDiagnostics.onGpuQueueUpdate(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {
@@ -108406,6 +108469,9 @@ const FlightDiagnostics = {
       this._nodeOdmProbedOnce = true;
       this.probeNodeOdmServer({ silent: true }).catch(() => {});
     }
+    if (shouldShow) {
+      this.refreshGpuQueue().catch(() => {});
+    }
     return shouldShow;
   },
 
@@ -110032,6 +110098,190 @@ const FlightDiagnostics = {
     if (shouldShow) {
       this.probeSplatServer({ silent: true }).catch(() => {});
       this.restoreSplatMissionState().catch(() => {});
+      this.refreshGpuQueue().catch(() => {});
+    }
+  },
+
+  // ─── Unified Sequential GPU Processing Queue UI (Issue #362) ─────────────────────────────
+  _escapeQueueHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  async refreshGpuQueue() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      let data = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.getGpuQueue === 'function') {
+        data = await Platform.getGpuQueue(apiBase);
+      } else {
+        const res = await fetch(`${apiBase}/api/process/queue`, { method: 'GET' });
+        if (res.ok) data = await res.json();
+      }
+      if (data && data.queue) {
+        this.renderGpuQueueBar(data.queue);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  onGpuQueueUpdate(payload) {
+    const snapshot = payload && payload.queue ? payload.queue : payload;
+    if (!snapshot || typeof snapshot !== 'object') return;
+    this.lastGpuQueueSnapshot = snapshot;
+    this.renderGpuQueueBar(snapshot);
+  },
+
+  renderGpuQueueBar(snapshot) {
+    const bar = document.getElementById('diag-gpu-queue-bar');
+    const listEl = document.getElementById('diag-gpu-queue-list');
+    const countEl = document.getElementById('diag-gpu-queue-count');
+    const clearBtn = document.getElementById('diag-btn-gpu-queue-clear');
+    if (!bar || !listEl) return;
+
+    const running = Array.isArray(snapshot?.running) ? snapshot.running : [];
+    const queued = Array.isArray(snapshot?.queued) ? snapshot.queued : [];
+    const totalActive = running.length;
+    const totalQueued = queued.length;
+
+    if (totalActive === 0 && totalQueued === 0) {
+      bar.classList.add('hidden');
+      listEl.innerHTML = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    if (countEl) {
+      countEl.textContent = `${totalActive} active · ${totalQueued} queued`;
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', totalQueued === 0);
+    }
+
+    const esc = (s) => this._escapeQueueHtml(s);
+    const rows = [];
+
+    for (const item of running) {
+      const laneTag = item.lane === 'local' ? 'Local GPU' : item.lane;
+      const pct = Number.isFinite(item.progress) ? `${Math.round(item.progress)}%` : '0%';
+      const icon = item.type === 'splat' ? '✨' : '🛰️';
+      const safeId = esc(item.queueId);
+      rows.push(
+        `<div data-queue-id="${safeId}" data-queue-status="running" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">` +
+          `<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">` +
+            `<span style="font-size:0.64rem;padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.22);color:#6ee7b7;font-weight:700;">RUNNING</span>` +
+            `<span style="font-size:0.62rem;padding:1px 5px;border-radius:4px;background:rgba(148,163,184,0.18);color:#cbd5e1;">${esc(laneTag)}</span>` +
+            `<span style="color:#f8fafc;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${icon} ${esc(item.label)}</span>` +
+            `<span style="color:#94a3b8;font-size:0.68rem;white-space:nowrap;">${pct}</span>` +
+          `</div>` +
+          `<button type="button" class="btn-secondary" onclick="FlightDiagnostics.cancelGpuQueueItem('${safeId}')" style="width:auto;padding:2px 7px;font-size:0.66rem;color:#fca5a5;border-color:rgba(248,113,113,0.4);" title="Cancel running job and advance queue">✕ Cancel</button>` +
+        `</div>`
+      );
+    }
+
+    queued.forEach((item, idx) => {
+      const laneTag = item.lane === 'local' ? 'Local GPU' : item.lane;
+      const icon = item.type === 'splat' ? '✨' : '🛰️';
+      const safeId = esc(item.queueId);
+      const pos = item.position || (idx + 1);
+      const moveUpBtn = idx > 0
+        ? `<button type="button" class="btn-secondary" onclick="FlightDiagnostics.moveGpuQueueItemUp('${safeId}')" style="width:auto;padding:2px 6px;font-size:0.66rem;color:#fde68a;border-color:rgba(245,158,11,0.4);" title="Move higher in queue">↑</button>`
+        : '';
+      rows.push(
+        `<div data-queue-id="${safeId}" data-queue-status="queued" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);">` +
+          `<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">` +
+            `<span style="font-size:0.64rem;padding:1px 6px;border-radius:4px;background:rgba(245,158,11,0.22);color:#fde68a;font-weight:700;">#${pos} QUEUED</span>` +
+            `<span style="font-size:0.62rem;padding:1px 5px;border-radius:4px;background:rgba(148,163,184,0.18);color:#cbd5e1;">${esc(laneTag)}</span>` +
+            `<span style="color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${icon} ${esc(item.label)}</span>` +
+          `</div>` +
+          `<div style="display:flex;align-items:center;gap:4px;">` +
+            moveUpBtn +
+            `<button type="button" class="btn-secondary" onclick="FlightDiagnostics.cancelGpuQueueItem('${safeId}')" style="width:auto;padding:2px 7px;font-size:0.66rem;color:#fca5a5;border-color:rgba(248,113,113,0.4);" title="Delete from queue">✕ Remove</button>` +
+          `</div>` +
+        `</div>`
+      );
+    });
+
+    listEl.innerHTML = rows.join('');
+  },
+
+  async cancelGpuQueueItem(queueId) {
+    if (!queueId) return null;
+    try {
+      const apiBase = this._getSplatApiBase();
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.cancelGpuQueueItem === 'function') {
+        res = await Platform.cancelGpuQueueItem(queueId, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/queue/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ queueId })
+        });
+        if (r.ok) res = await r.json();
+      }
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      if (typeof showToast === 'function') {
+        showToast(res?.wasRunning ? 'Canceling active GPU job...' : 'Removed job from GPU queue.', 'info');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Queue remove failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async moveGpuQueueItemUp(queueId) {
+    if (!queueId) return null;
+    try {
+      const apiBase = this._getSplatApiBase();
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.moveGpuQueueItemUp === 'function') {
+        res = await Platform.moveGpuQueueItemUp(queueId, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/queue/move-up`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ queueId })
+        });
+        if (r.ok) res = await r.json();
+      }
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      return res;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async clearGpuQueue() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      let res = null;
+      if (typeof Platform !== 'undefined' && typeof Platform.clearGpuQueue === 'function') {
+        res = await Platform.clearGpuQueue(null, apiBase);
+      } else {
+        const r = await fetch(`${apiBase}/api/process/queue/clear`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        if (r.ok) res = await r.json();
+      }
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      if (typeof showToast === 'function') {
+        showToast(`Cleared ${res?.clearedCount || 0} pending job(s) from GPU queue.`, 'info');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Clear queue failed: ${err.message}`, 'error');
+      return null;
     }
   },
 

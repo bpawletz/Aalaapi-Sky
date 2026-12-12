@@ -11,30 +11,24 @@ Aalaapi Sky integrates directly with the **Aalaapi Processing** stack (`https://
 
 ---
 
-## 2. Quick Start (One-Command Launcher)
+## 2. Quick Start
 
-From the `Aalaapi-Sky` root directory:
+Start the 3DGS Splat processing stack from the standalone [`bpawletz/aalaapi-processing`](https://github.com/bpawletz/aalaapi-processing) repository, then start the Aalaapi Sky Companion Bridge from `Aalaapi-Sky`:
 
+### Step 1 — Launch 3DGS Splat Service (`aalaapi-processing`)
 ```powershell
-# PowerShell (Windows):
-.\start-splat.ps1             # Splat (:8100/:3100) + shared Valkey + Companion Bridge (:8765)
-.\start-splat.ps1 -WithWebOdm # BOTH WebODM/NodeODM + 3DGS Splat + Companion Bridge
-
-# Git Bash / Linux / macOS:
-./start-splat.sh
-./start-splat.sh --with-webodm
-```
-
-- **First-time setup on a fresh PC:** If `../aalaapi-processing` is not found locally, the launcher prints the manual clone command and offers an interactive `Clone https://github.com/bpawletz/aalaapi-processing.git now? [Y/n]` prompt (or pass `-AutoClone` / `--clone`).
-- **Custom location:** Set `PROCESSING_DIR=/path/to/aalaapi-processing` to point to a custom directory.
-- **Zero-Risk Consolidations:** Reuses WebODM's `valkey` broker (DB `/1`, no duplicate Redis) and `STORAGE_BACKEND=local` on a shared Docker volume (no MinIO), while keeping `splat-worker` on its own independent CUDA image.
-- **Stop containers:** Run `.\start-splat.ps1 -Down` or `./start-splat.sh --down`.
-
-### Manual Clone & Launch
-```bash
 git clone https://github.com/bpawletz/aalaapi-processing.git ../aalaapi-processing
 cd ../aalaapi-processing
-.\start.ps1 -Profile splat   # or -Profile all
+.\start.ps1 -Profile splat    # Splat (:8100/:3100) + shared Valkey
+.\start.ps1 -Profile all      # BOTH WebODM/NodeODM + 3DGS Splat
+.\stop.ps1                    # Stop containers cleanly
+```
+
+- **Zero-Risk Consolidations:** Reuses WebODM's `valkey` broker (DB `/1`, no duplicate Redis) and `STORAGE_BACKEND=local` on a shared Docker volume (no MinIO), while keeping `splat-worker` on its own independent CUDA image.
+
+### Step 2 — Launch Aalaapi Sky Companion Bridge (`Aalaapi-Sky`)
+```powershell
+.\start-bridge.ps1            # Or double-click start-bridge.bat / run: npm run bridge
 ```
 
 ---

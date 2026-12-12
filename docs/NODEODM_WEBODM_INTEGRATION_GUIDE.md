@@ -23,15 +23,17 @@ docker run -ti -p 3000:3000 --gpus all opendronemap/nodeodm:gpu
 docker run -ti -p 3000:3000 opendronemap/nodeodm --token YOUR_STRONG_SECRET
 ```
 
-### Option D: One-Command WSL2 WebODM + NodeODM (+ Optional 3DGS Splat) Launcher (`bpawletz/aalaapi-processing`)
+### Option D: Full WSL2 WebODM + NodeODM (+ Optional 3DGS Splat) via `bpawletz/aalaapi-processing`
+Clone and launch the standalone [`bpawletz/aalaapi-processing`](https://github.com/bpawletz/aalaapi-processing) stack from its own directory:
 ```powershell
-# PowerShell (auto-clones https://github.com/bpawletz/aalaapi-processing.git if missing):
-.\start-webodm.ps1            # Full WebODM (:8000) + GPU NodeODM (:3000) + Companion Bridge
-.\start-webodm.ps1 -WithSplat # Full WebODM + GPU NodeODM + 3DGS Splat (:8100/:3100) + Companion Bridge
-.\start-webodm.ps1 -NodeOnly  # GPU NodeODM (:3000) only + Companion Bridge
-.\start-webodm.ps1 -Down      # Stop containers
+git clone https://github.com/bpawletz/aalaapi-processing.git ../aalaapi-processing
+cd ../aalaapi-processing
+.\start.ps1 -Profile webodm   # Full WebODM (:8000) + GPU NodeODM (:3000)
+.\start.ps1 -Profile all      # Full WebODM + GPU NodeODM + 3DGS Splat (:8100/:3100)
+.\start.ps1 -Profile nodeonly # GPU NodeODM (:3000) only
+.\stop.ps1                    # Stop containers
 ```
-*(Or `./start-webodm.sh` in Git Bash / `start-webodm.bat` on Windows. Set `PROCESSING_DIR` to override the sibling `../aalaapi-processing` lookup.)*
+Then start the Aalaapi Sky Companion Bridge in `Aalaapi-Sky` via `.\start-bridge.ps1`, `start-bridge.bat`, or `npm run bridge`.
 
 > [!TIP]
 > If you already run **WebODM** or **ClusterODM**, you can point Aalaapi Sky directly at any underlying NodeODM worker node (default port `3000`) or ClusterODM endpoint.

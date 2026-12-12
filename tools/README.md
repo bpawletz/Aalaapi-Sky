@@ -7,8 +7,8 @@ A collection of lightweight automation tools for seamless DJI RC 2 synchronizati
 ## 🛠 Available Tools
 
 ### 1. `Node.js Companion Service` (Recommended) — Live Web Bridge & Direct Transfer
-**Files:** [`tools/companion/server.js`](tools/companion/server.js), [`start-companion.bat`](start-companion.bat)
-**Run via:** `npm run companion` or double-clicking `start-companion.bat`
+**Files:** [`tools/companion/server.js`](tools/companion/server.js), [`start-bridge.bat`](../start-bridge.bat), [`start-bridge.ps1`](../start-bridge.ps1)
+**Run via:** `npm run bridge`, `.\start-bridge.ps1`, or double-clicking `start-bridge.bat`
 
 - **Purpose:** Lightweight local REST daemon (port `8765`) that connects the Aalaapi Sky browser interface directly to your DJI RC 2 controller over USB MTP.
 - **Features:**
