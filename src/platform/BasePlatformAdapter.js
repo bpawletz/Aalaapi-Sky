@@ -497,6 +497,20 @@ class BasePlatformAdapter {
     return await res.json();
   }
 
+  async selectSplatRun(missionUuid, taskId, options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/splat/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        missionUuid,
+        taskId,
+        theme: options && options.theme
+      })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
   async cancelSplatTask(payload = {}, apiBase = 'http://127.0.0.1:8765') {
     const res = await fetch(`${apiBase}/api/process/splat/cancel`, {
       method: 'POST',

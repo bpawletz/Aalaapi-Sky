@@ -530,3 +530,225 @@ test('submitSplatTask reports phase-tagged error and Companion log when ECONNRES
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('assessSplatQuality flags COLMAP fx/fy collapse & low Gaussian density vs healthy run (Issue #367)', () => {
+  const healthyCams = Array.from({ length: 32 }, (_, i) => ({
+    id: i,
+    width: 999,
+    height: 750,
+    fx: 730.65,
+    fy: 729.49,
+    position: [i * 0.3, 0, 10]
+  }));
+  const healthyQa = splatClient.assessSplatQuality(
+    { splatCount: 307147, imageCount: 32, registeredImages: 32 },
+    healthyCams
+  );
+  assert.equal(healthyQa.grade, 'good');
+  assert.equal(healthyQa.issues.length, 0);
+  assert.equal(healthyQa.metrics.resolution, '999x750');
+
+  const degenerateCams = Array.from({ length: 32 }, (_, i) => ({
+    id: i,
+    width: 590,
+    height: 505,
+    fx: 467.47,
+    fy: 72.06,
+    position: i === 15 ? [14.85, 0, 10] : [i * 0.3, 0, 10]
+  }));
+  const degQa = splatClient.assessSplatQuality(
+    { splatCount: 13448, imageCount: 32, registeredImages: 32 },
+    degenerateCams
+  );
+  assert.equal(degQa.grade, 'degenerate');
+  assert.ok(degQa.metrics.fxFyRatio > 6.4);
+  assert.ok(degQa.issues.some((s) => /intrinsics collapsed/i.test(s)));
+  assert.ok(degQa.issues.some((s) => /Gaussian density/i.test(s)));
+});
+
+test('listMissionSplatRuns & selectMissionSplatRun discover cached runs and restore healthy run (Issue #367)', () => {
+  const tmp = createTempDir('aalaapi-splat-runs-');
+  const missionUuid = 'mission_multi_run';
+  const goodDir = path.join(tmp, missionUuid, 'splat', 'run-good-307k');
+  const badDir = path.join(tmp, missionUuid, 'splat', 'run-bad-13k');
+  fs.mkdirSync(goodDir, { recursive: true });
+  fs.mkdirSync(badDir, { recursive: true });
+
+  // 1000 Gaussians = 32000 bytes (healthy cameras), 200 Gaussians = 6400 bytes (collapsed cameras)
+  fs.writeFileSync(path.join(goodDir, 'scene.splat'), Buffer.alloc(32 * 100000));
+  fs.writeFileSync(
+    path.join(goodDir, 'cameras.json'),
+    JSON.stringify([{ id: 0, width: 999, height: 750, fx: 730, fy: 730, position: [0, 0, 0] }])
+  );
+
+  fs.writeFileSync(path.join(badDir, 'scene.splat'), Buffer.alloc(32 * 500));
+  fs.writeFileSync(
+    path.join(badDir, 'cameras.json'),
+    JSON.stringify([{ id: 0, width: 590, height: 505, fx: 467, fy: 72, position: [0, 0, 0] }])
+  );
+
+  // Initially point manifest to the bad run
+  fs.writeFileSync(
+    path.join(tmp, missionUuid, 'splat_manifest.json'),
+    JSON.stringify({ missionUuid, taskId: 'run-bad-13k', splatCount: 500, imageCount: 32 })
+  );
+
+  const runs = splatClient.listMissionSplatRuns(missionUuid, tmp, { hostBase: 'http://127.0.0.1:8765' });
+  assert.equal(runs.length, 2);
+  assert.equal(runs[0].taskId, 'run-good-307k', 'Healthy run should be sorted first');
+  assert.equal(runs[0].quality.grade, 'good');
+  assert.equal(runs[1].taskId, 'run-bad-13k');
+  assert.equal(runs[1].quality.grade, 'degenerate');
+
+  // Switch active manifest to the healthy run
+  const sel = splatClient.selectMissionSplatRun(missionUuid, 'run-good-307k', {
+    archivesRootDir: tmp,
+    hostBase: 'http://127.0.0.1:8765'
+  });
+  assert.equal(sel.success, true);
+  assert.equal(sel.manifest.taskId, 'run-good-307k');
+  assert.equal(sel.manifest.splatCount, 100000);
+  assert.equal(sel.manifest.quality.grade, 'good');
+
+  const reloaded = splatClient.getMissionSplatManifest(missionUuid, tmp);
+  assert.equal(reloaded.taskId, 'run-good-307k');
+  assert.equal(reloaded.status, 'completed');
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('submitSplatTask sends SIMPLE_RADIAL defaults and protects existing healthy run from degenerate overwrite (Issue #367)', async () => {
+  const tmp = createTempDir('aalaapi-splat-protect-');
+  const missionUuid = 'mission_protect_good';
+  const rawDir = path.join(tmp, missionUuid, 'photos', 'raw');
+  const prevGoodDir = path.join(tmp, missionUuid, 'splat', 'prev-healthy-task');
+  fs.mkdirSync(rawDir, { recursive: true });
+  fs.mkdirSync(prevGoodDir, { recursive: true });
+
+  ['DJI_0001.JPG', 'DJI_0002.JPG', 'DJI_0003.JPG'].forEach((name) => {
+    fs.writeFileSync(path.join(rawDir, name), Buffer.from('jpeg-data-' + name));
+  });
+
+  // Seed an existing healthy run
+  fs.writeFileSync(path.join(prevGoodDir, 'scene.splat'), Buffer.alloc(32 * 100000));
+  fs.writeFileSync(
+    path.join(prevGoodDir, 'cameras.json'),
+    JSON.stringify([{ id: 0, width: 999, height: 750, fx: 730, fy: 730, position: [0, 0, 0] }])
+  );
+  fs.writeFileSync(
+    path.join(tmp, missionUuid, 'splat_manifest.json'),
+    JSON.stringify({
+      missionUuid,
+      taskId: 'prev-healthy-task',
+      status: 'completed',
+      splatCount: 100000,
+      imageCount: 32,
+      registeredImages: 32,
+      quality: { grade: 'good', summary: 'Healthy 3DGS reconstruction', issues: [] }
+    })
+  );
+
+  let capturedTaskBody = null;
+  const degenerateCams = [{ id: 0, width: 590, height: 505, fx: 467.47, fy: 72.06, position: [0, 0, 0] }];
+  const taskObj = {
+    id: 'new-degenerate-task',
+    project_id: 'proj-367',
+    name: 'Protect Test',
+    preset: 'fast',
+    vram_profile: 'low_4gb',
+    trainer_backend: 'gsplat',
+    status: 'exporting', // Intentionally test exporting -> completed normalization
+    progress: 100,
+    image_count: 32,
+    registered_images: 32,
+    splat_count: 13448,
+    assets: [
+      { id: 'a1', kind: 'splat', filename: 'scene.splat', size_bytes: 32 },
+      { id: 'a2', kind: 'cameras', filename: 'cameras.json', size_bytes: 100 }
+    ]
+  };
+
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/api/v1/projects' && req.method === 'POST') {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'proj-367' }));
+      return;
+    }
+    if (u.pathname === '/api/v1/tasks' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        capturedTaskBody = JSON.parse(body);
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(Object.assign({}, taskObj, { status: 'created' })));
+      });
+      return;
+    }
+    if (u.pathname === '/api/v1/tasks/new-degenerate-task/upload' && req.method === 'POST') {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(taskObj));
+      });
+      return;
+    }
+    if (u.pathname === '/api/v1/tasks/new-degenerate-task/commit' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(Object.assign({}, taskObj, { status: 'queued' })));
+      return;
+    }
+    if (u.pathname === '/api/v1/tasks/new-degenerate-task/events' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ type: 'progress', status: 'completed', progress: 100, stage_message: 'Done' })}\n\n`);
+      res.end();
+      return;
+    }
+    if (u.pathname === '/api/v1/tasks/new-degenerate-task' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(taskObj));
+      return;
+    }
+    if (u.pathname.endsWith('/cameras.json')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(degenerateCams));
+      return;
+    }
+    if (u.pathname.endsWith('/scene.splat')) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      res.end(Buffer.alloc(32));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const result = await splatClient.submitSplatTask({
+      archivesRootDir: tmp,
+      missionUuid,
+      splatApiUrl: apiUrl,
+      apiKey: 'test-key',
+      preset: 'fast',
+      photos: [
+        { filename: 'DJI_0001.JPG' },
+        { filename: 'DJI_0002.JPG' },
+        { filename: 'DJI_0003.JPG' }
+      ]
+    });
+
+    assert.equal(capturedTaskBody.options.camera_model, 'SIMPLE_RADIAL');
+    assert.equal(capturedTaskBody.options.single_camera, true);
+    assert.equal(result.protectedPreviousRun, true, 'Must protect existing healthy run from degenerate overwrite');
+    assert.equal(result.manifest.taskId, 'prev-healthy-task', 'Active manifest must remain the previous healthy run');
+    assert.equal(result.degenerateRun.status, 'completed', 'Status must normalize exporting -> completed');
+    assert.equal(result.degenerateRun.quality.grade, 'degenerate');
+    assert.ok(Array.isArray(result.runs) && result.runs.length === 2);
+  } finally {
+    server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

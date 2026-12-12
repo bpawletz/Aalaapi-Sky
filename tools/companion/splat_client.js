@@ -1151,13 +1151,320 @@ function buildViewerEmbedUrl(task, options = {}) {
   return u.toString();
 }
 
+/**
+ * Automatic Post-Training 3DGS Splat Quality Gate (Issue #367).
+ * Detects COLMAP intrinsics degeneracy (fx/fy vertical focal collapse on planar sweeps),
+ * extreme FOV distortion, Gaussian collapse, low registration rates, and pose jump outliers.
+ */
+function assessSplatQuality(taskOrMeta = {}, cameras = []) {
+  const splatCount = Number(taskOrMeta?.splatCount ?? taskOrMeta?.splat_count ?? 0) || 0;
+  const imageCount = Number(taskOrMeta?.imageCount ?? taskOrMeta?.image_count ?? 0) || 0;
+  const camList = Array.isArray(cameras) ? cameras : [];
+  const registeredImages = Number(taskOrMeta?.registeredImages ?? taskOrMeta?.registered_images ?? camList.length) || 0;
+
+  let maxFxFyRatio = 1.0;
+  let minFovDeg = null;
+  let maxFovDeg = null;
+  let resolution = null;
+  let maxPoseJumpRatio = 1.0;
+
+  if (camList.length > 0) {
+    const first = camList[0];
+    if (first && Number(first.width) > 0 && Number(first.height) > 0) {
+      resolution = `${Math.round(Number(first.width))}x${Math.round(Number(first.height))}`;
+    }
+
+    const steps = [];
+    for (let i = 0; i < camList.length; i++) {
+      const c = camList[i];
+      if (!c) continue;
+      const fx = Number(c.fx);
+      const fy = Number(c.fy);
+      const w = Number(c.width);
+      const h = Number(c.height);
+      if (fx > 0 && fy > 0) {
+        const ratio = Math.max(fx / fy, fy / fx);
+        if (ratio > maxFxFyRatio) maxFxFyRatio = ratio;
+      }
+      if (w > 0 && fx > 0) {
+        const fovX = (2 * Math.atan(w / (2 * fx)) * 180) / Math.PI;
+        minFovDeg = minFovDeg === null ? fovX : Math.min(minFovDeg, fovX);
+        maxFovDeg = maxFovDeg === null ? fovX : Math.max(maxFovDeg, fovX);
+      }
+      if (h > 0 && fy > 0) {
+        const fovY = (2 * Math.atan(h / (2 * fy)) * 180) / Math.PI;
+        minFovDeg = minFovDeg === null ? fovY : Math.min(minFovDeg, fovY);
+        maxFovDeg = maxFovDeg === null ? fovY : Math.max(maxFovDeg, fovY);
+      }
+      if (i > 0 && Array.isArray(c.position) && Array.isArray(camList[i - 1]?.position)) {
+        const a = camList[i - 1].position;
+        const b = c.position;
+        const d = Math.hypot((b[0] || 0) - (a[0] || 0), (b[1] || 0) - (a[1] || 0), (b[2] || 0) - (a[2] || 0));
+        if (Number.isFinite(d) && d > 0) steps.push(d);
+      }
+    }
+
+    if (steps.length >= 5) {
+      const sorted = steps.slice().sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)] || 0;
+      const maxStep = sorted[sorted.length - 1] || 0;
+      if (median > 1e-6) {
+        maxPoseJumpRatio = maxStep / median;
+      }
+    }
+  }
+
+  const registrationRate = imageCount > 0 ? Math.min(1, registeredImages / imageCount) : (camList.length > 0 ? 1 : 0);
+  const issues = [];
+  let grade = 'good';
+
+  const setGrade = (next) => {
+    const rank = { good: 0, warn: 1, degenerate: 2 };
+    if (rank[next] > rank[grade]) grade = next;
+  };
+
+  if (maxFxFyRatio > 1.15) {
+    setGrade('degenerate');
+    issues.push(
+      `COLMAP intrinsics collapsed (fx/fy = ${maxFxFyRatio.toFixed(2)}x; drone cameras should be ~1.00x)`
+    );
+  } else if (maxFxFyRatio > 1.06) {
+    setGrade('warn');
+    issues.push(`Slight focal-length aspect drift (fx/fy = ${maxFxFyRatio.toFixed(2)}x)`);
+  }
+
+  if (maxFovDeg !== null && (maxFovDeg > 125 || minFovDeg < 15)) {
+    setGrade('degenerate');
+    issues.push(`Extreme camera FOV distortion (${Math.round(minFovDeg)}°–${Math.round(maxFovDeg)}°)`);
+  }
+
+  if (imageCount >= 10 && splatCount > 0 && splatCount < 30000) {
+    setGrade('degenerate');
+    issues.push(`Very low Gaussian density (${splatCount.toLocaleString()} Gaussians for ${imageCount} photos)`);
+  } else if (imageCount >= 10 && splatCount >= 30000 && splatCount < 75000) {
+    setGrade('warn');
+    issues.push(`Low Gaussian density (${splatCount.toLocaleString()} Gaussians)`);
+  }
+
+  if (imageCount >= 4 && registeredImages > 0 && registrationRate < 0.5) {
+    setGrade('degenerate');
+    issues.push(`Only ${registeredImages}/${imageCount} photos registered (${Math.round(registrationRate * 100)}%)`);
+  } else if (imageCount >= 4 && registeredImages > 0 && registrationRate < 0.8) {
+    setGrade('warn');
+    issues.push(`Partial photo registration (${registeredImages}/${imageCount})`);
+  }
+
+  if (maxPoseJumpRatio > 12) {
+    setGrade('warn');
+    issues.push(`Camera pose jump outlier (${maxPoseJumpRatio.toFixed(1)}x median step)`);
+  }
+
+  const summary = issues.length > 0
+    ? issues.join(' · ')
+    : 'Healthy 3DGS reconstruction';
+
+  return {
+    grade,
+    summary,
+    issues,
+    metrics: {
+      fxFyRatio: Number(maxFxFyRatio.toFixed(3)),
+      minFovDeg: minFovDeg !== null ? Number(minFovDeg.toFixed(1)) : null,
+      maxFovDeg: maxFovDeg !== null ? Number(maxFovDeg.toFixed(1)) : null,
+      maxPoseJumpRatio: Number(maxPoseJumpRatio.toFixed(2)),
+      registrationRate: Number(registrationRate.toFixed(3)),
+      splatCount,
+      resolution,
+      cameraCount: camList.length
+    }
+  };
+}
+
+function readCamerasJsonSafe(camerasPath) {
+  if (!camerasPath || !fs.existsSync(camerasPath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(camerasPath, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+/**
+ * Scan cached 3DGS Splat runs in scratch/mission_archives/<uuid>/splat/<taskId>/,
+ * compute Gaussian counts & QA grades, and return sorted run summaries (healthy first).
+ */
+function listMissionSplatRuns(missionUuid, archivesRootDir = DEFAULT_ARCHIVES_DIR, options = {}) {
+  if (!missionUuid) return [];
+  const safeUuid = sanitizeSegment(missionUuid);
+  const splatRoot = path.join(archivesRootDir, safeUuid, 'splat');
+  if (!fs.existsSync(splatRoot)) return [];
+
+  const hostBase = options.hostBase || 'http://127.0.0.1:8765';
+  const activeManifest = getMissionSplatManifest(missionUuid, archivesRootDir);
+  const activeTaskId = activeManifest?.taskId || null;
+
+  let entries = [];
+  try {
+    entries = fs.readdirSync(splatRoot, { withFileTypes: true }).filter((d) => d.isDirectory());
+  } catch (_) {
+    return [];
+  }
+
+  const runs = [];
+  for (const dirent of entries) {
+    const taskId = dirent.name;
+    const taskDir = path.join(splatRoot, taskId);
+    const splatPath = path.join(taskDir, 'scene.splat');
+    const spzPath = path.join(taskDir, 'scene.spz');
+    const camsPath = path.join(taskDir, 'cameras.json');
+    const thumbPath = path.join(taskDir, 'thumbnail.jpg');
+    const plyPath = path.join(taskDir, 'point_cloud.ply');
+    const zipPath = path.join(taskDir, 'training.zip');
+
+    const hasSplat = fs.existsSync(splatPath);
+    const hasSpz = fs.existsSync(spzPath);
+    if (!hasSplat && !hasSpz) continue;
+
+    let splatBytes = 0;
+    let updatedAt = null;
+    try {
+      const st = fs.statSync(hasSplat ? splatPath : spzPath);
+      splatBytes = hasSplat ? st.size : 0;
+      updatedAt = st.mtime ? st.mtime.toISOString() : null;
+    } catch (_) {}
+
+    const cameras = readCamerasJsonSafe(camsPath);
+    const derivedSplatCount = splatBytes > 0 ? Math.floor(splatBytes / 32) : 0;
+    const isActive = taskId === activeTaskId;
+    const splatCount = derivedSplatCount || (isActive ? (Number(activeManifest?.splatCount) || 0) : 0);
+    const imageCount = (isActive && Number(activeManifest?.imageCount)) || cameras.length;
+    const quality = assessSplatQuality(
+      { splatCount, imageCount, registeredImages: cameras.length || imageCount },
+      cameras
+    );
+
+    const assets = {};
+    const addLocalAsset = (kind, filename, fullPath) => {
+      if (!fs.existsSync(fullPath)) return;
+      let sizeBytes = 0;
+      try { sizeBytes = fs.statSync(fullPath).size; } catch (_) {}
+      assets[kind] = {
+        filename,
+        sizeBytes,
+        proxyUrl: `${hostBase}/api/process/splat/asset/${encodeURIComponent(taskId)}/${encodeURIComponent(filename)}`,
+        localPath: fullPath
+      };
+    };
+    addLocalAsset('spz', 'scene.spz', spzPath);
+    addLocalAsset('splat', 'scene.splat', splatPath);
+    addLocalAsset('cameras', 'cameras.json', camsPath);
+    addLocalAsset('thumbnail', 'thumbnail.jpg', thumbPath);
+    addLocalAsset('ply', 'point_cloud.ply', plyPath);
+    addLocalAsset('training_zip', 'training.zip', zipPath);
+
+    runs.push({
+      taskId,
+      active: isActive,
+      splatCount,
+      cameraCount: cameras.length,
+      resolution: quality.metrics.resolution,
+      quality,
+      assets,
+      updatedAt
+    });
+  }
+
+  const gradeRank = { good: 0, warn: 1, degenerate: 2 };
+  runs.sort((a, b) => {
+    const gr = (gradeRank[a.quality?.grade] ?? 1) - (gradeRank[b.quality?.grade] ?? 1);
+    if (gr !== 0) return gr;
+    if ((b.splatCount || 0) !== (a.splatCount || 0)) return (b.splatCount || 0) - (a.splatCount || 0);
+    return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+  });
+
+  return runs;
+}
+
+/**
+ * Switch a mission's active splat_manifest.json to a chosen cached run in splat/<taskId>/.
+ */
+function selectMissionSplatRun(missionUuid, taskId, options = {}) {
+  if (!missionUuid || !taskId) {
+    return { success: false, error: 'missionUuid and taskId are required' };
+  }
+  const archivesRootDir = options.archivesRootDir || DEFAULT_ARCHIVES_DIR;
+  const hostBase = options.hostBase || 'http://127.0.0.1:8765';
+  const safeUuid = sanitizeSegment(missionUuid);
+  const safeTask = sanitizeSegment(taskId);
+  const runs = listMissionSplatRuns(safeUuid, archivesRootDir, { hostBase });
+  const chosen = runs.find((r) => r.taskId === safeTask);
+  if (!chosen) {
+    return { success: false, error: `Cached Splat run ${safeTask} not found for mission ${safeUuid}` };
+  }
+
+  const existing = getMissionSplatManifest(safeUuid, archivesRootDir) || {};
+  const cfg = getSplatConfig(options);
+  const apiUrl = normalizeServiceUrl(options.splatApiUrl || cfg.splatApiUrl, DEFAULT_SPLAT_API_URL);
+  const viewerUrl = normalizeServiceUrl(options.splatViewerUrl || cfg.splatViewerUrl, DEFAULT_SPLAT_VIEWER_URL);
+  const apiKey = options.apiKey !== undefined ? String(options.apiKey).trim() : cfg.apiKey;
+
+  const manifest = {
+    missionUuid: safeUuid,
+    taskId: chosen.taskId,
+    projectId: existing.projectId || null,
+    name: existing.name || safeUuid,
+    status: 'completed',
+    preset: existing.preset || cfg.preset || 'balanced',
+    vramProfile: existing.vramProfile || cfg.vramProfile || 'standard_8gb',
+    trainerBackend: existing.trainerBackend || cfg.trainerBackend || 'gsplat',
+    imageCount: existing.imageCount || chosen.cameraCount,
+    quarantinedExcluded: existing.quarantinedExcluded || 0,
+    registeredImages: chosen.cameraCount || existing.registeredImages || 0,
+    splatCount: chosen.splatCount,
+    quality: chosen.quality,
+    viewerUrl: `${viewerUrl}/viewer/${encodeURIComponent(chosen.taskId)}`,
+    assets: chosen.assets,
+    completedAt: chosen.updatedAt || new Date().toISOString()
+  };
+
+  const missionDir = path.join(archivesRootDir, safeUuid);
+  try {
+    fs.mkdirSync(missionDir, { recursive: true });
+    fs.writeFileSync(path.join(missionDir, 'splat_manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+  } catch (err) {
+    return { success: false, error: `Failed to save splat_manifest.json: ${err.message}` };
+  }
+
+  const refreshedRuns = listMissionSplatRuns(safeUuid, archivesRootDir, { hostBase });
+  return {
+    success: true,
+    missionUuid: safeUuid,
+    manifest,
+    runs: refreshedRuns,
+    viewerEmbedUrl: buildViewerEmbedUrl(chosen.taskId, {
+      splatApiUrl: apiUrl,
+      splatViewerUrl: viewerUrl,
+      apiKey,
+      theme: options.theme
+    })
+  };
+}
+
 function getMissionSplatManifest(missionUuid, archivesRootDir = DEFAULT_ARCHIVES_DIR) {
   if (!missionUuid) return null;
   const safeUuid = sanitizeSegment(missionUuid);
   const manifestPath = path.join(archivesRootDir, safeUuid, 'splat_manifest.json');
   if (!fs.existsSync(manifestPath)) return null;
   try {
-    return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (manifest && !manifest.quality) {
+      const camPath = manifest.assets?.cameras?.localPath
+        || (manifest.taskId ? path.join(archivesRootDir, safeUuid, 'splat', sanitizeSegment(manifest.taskId), 'cameras.json') : null);
+      const cameras = readCamerasJsonSafe(camPath);
+      manifest.quality = assessSplatQuality(manifest, cameras);
+    }
+    return manifest;
   } catch (_) {
     return null;
   }
@@ -1272,7 +1579,10 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
           preset,
           vram_profile: vramProfile,
           trainer_backend: trainerBackend,
-          options: payload.options || {}
+          options: Object.assign(
+            { camera_model: 'SIMPLE_RADIAL', single_camera: true },
+            payload.options || {}
+          )
         })
       },
       {
@@ -1431,39 +1741,95 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
       };
     }
 
+    const localCamerasPath = downloaded.cameras?.localPath || path.join(localOutDir, 'cameras.json');
+    const localCameras = readCamerasJsonSafe(localCamerasPath);
+    const normalizedStatus = (finalEvent?.status === 'completed' || task.status === 'completed')
+      ? 'completed'
+      : (task.status || 'completed');
+    const derivedSplatCount = Number(task.splat_count) || (downloaded.splat?.sizeBytes ? Math.floor(downloaded.splat.sizeBytes / 32) : 0);
+    const quality = assessSplatQuality(
+      {
+        splatCount: derivedSplatCount,
+        imageCount: task.image_count || inputs.uploadFiles.length,
+        registeredImages: task.registered_images || localCameras.length
+      },
+      localCameras
+    );
+
     const manifest = {
       missionUuid: inputs.missionUuid,
       taskId: task.id,
       projectId: task.project_id,
       name: task.name,
-      status: task.status,
+      status: normalizedStatus,
       preset: task.preset,
       vramProfile: task.vram_profile,
       trainerBackend: task.trainer_backend,
       imageCount: task.image_count,
       quarantinedExcluded: inputs.quarantinedCount,
       registeredImages: task.registered_images,
-      splatCount: task.splat_count,
+      splatCount: derivedSplatCount,
+      quality,
       viewerUrl: `${viewerUrl}/viewer/${encodeURIComponent(task.id)}`,
       assets: assetLinks,
       completedAt: task.completed_at || new Date().toISOString()
     };
 
+    // Automatic Good-Run Protection (Issue #367):
+    // Never silently overwrite an existing healthy cached run with a degenerate COLMAP collapse.
+    const archivesRootDir = payload.archivesRootDir || DEFAULT_ARCHIVES_DIR;
+    const previousManifest = getMissionSplatManifest(inputs.missionUuid, archivesRootDir);
+    let activeManifest = manifest;
+    let protectedPreviousRun = false;
+
+    if (
+      quality.grade === 'degenerate' &&
+      previousManifest &&
+      previousManifest.taskId &&
+      previousManifest.taskId !== task.id &&
+      previousManifest.quality?.grade === 'good'
+    ) {
+      protectedPreviousRun = true;
+      activeManifest = Object.assign({}, previousManifest, {
+        lastDegenerateAttempt: {
+          taskId: task.id,
+          splatCount: derivedSplatCount,
+          quality,
+          attemptedAt: new Date().toISOString()
+        }
+      });
+      emitLog(
+        `[Companion] ⚠️ New run (${String(task.id).slice(0, 8)}) collapsed: ${quality.summary}. Automatically keeping previous healthy run (${String(previousManifest.taskId).slice(0, 8)}, ${Number(previousManifest.splatCount || 0).toLocaleString()} Gaussians) active.`,
+        task.id
+      );
+    } else if (quality.grade !== 'good') {
+      emitLog(`[Companion] ⚠️ Splat QA warning (${quality.grade}): ${quality.summary}`, task.id);
+    }
+
     try {
       fs.mkdirSync(inputs.missionDir, { recursive: true });
-      fs.writeFileSync(path.join(inputs.missionDir, 'splat_manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+      fs.writeFileSync(path.join(inputs.missionDir, 'splat_manifest.json'), JSON.stringify(activeManifest, null, 2), 'utf8');
     } catch (_) {}
 
+    const runs = listMissionSplatRuns(inputs.missionUuid, archivesRootDir, { hostBase });
     const result = {
       success: true,
       missionUuid: inputs.missionUuid,
       task,
-      manifest,
-      viewerEmbedUrl: buildViewerEmbedUrl(task, { splatApiUrl: apiUrl, splatViewerUrl: viewerUrl, apiKey })
+      manifest: activeManifest,
+      runs,
+      protectedPreviousRun,
+      degenerateRun: protectedPreviousRun ? manifest : null,
+      viewerEmbedUrl: buildViewerEmbedUrl(activeManifest.taskId, { splatApiUrl: apiUrl, splatViewerUrl: viewerUrl, apiKey })
     };
 
-    emitLog('[Companion] ✅ 3D Gaussian Splat ready.', task.id);
-    emitProgress({ status: 'completed', progress: 100, stage: '✅ 3D Gaussian Splat Ready' });
+    const completionStage = protectedPreviousRun
+      ? `⚠️ New run collapsed (${derivedSplatCount.toLocaleString()} Gaussians) — kept healthy run (${Number(activeManifest.splatCount || 0).toLocaleString()} Gaussians)`
+      : (quality.grade === 'degenerate'
+        ? `⚠️ 3DGS Completed with QA Warning (${derivedSplatCount.toLocaleString()} Gaussians)`
+        : '✅ 3D Gaussian Splat Ready');
+    emitLog(`[Companion] ${completionStage}`, task.id);
+    emitProgress({ status: 'completed', progress: 100, stage: completionStage });
     activeSplatJob = null;
     return result;
   } catch (err) {
@@ -1640,6 +2006,9 @@ module.exports = {
   subscribeSplatTaskEvents,
   downloadSplatDeliverables,
   buildViewerEmbedUrl,
+  assessSplatQuality,
+  listMissionSplatRuns,
+  selectMissionSplatRun,
   getMissionSplatManifest,
   getActiveSplatJob,
   submitSplatTask,

@@ -9545,7 +9545,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.4</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.5</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -17764,7 +17764,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.4</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.5</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17971,6 +17971,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.5):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Automatic 3DGS Splat Quality Gate &amp; Cached Run Switcher (Closes #367):</strong> Automatically locks single-camera drone defaults (<code>SIMPLE_RADIAL</code> / <code>single_camera: true</code>), grades completed splats for COLMAP <code>fx/fy</code> intrinsics collapse and low Gaussian density, protects healthy cached runs from being overwritten by collapsed re-runs, and provides a one-click cached run switcher when multiple runs exist for a flight.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.277.4):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -24478,18 +24484,24 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           </div>
 
           <!-- Completed 3DGS Deliverables Row -->
-          <div id="diag-splat-outputs-row" class="hidden" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid rgba(168, 85, 247, 0.25);">
-            <span id="diag-splat-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ 3D Gaussian Splat Ready</span>
-            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <button id="diag-btn-splat-open-viewer" type="button" class="btn-secondary" style="width: auto; padding: 3px 10px; font-size: 0.70rem; font-weight: 600; color: #e9d5ff; border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.2);" title="Open interactive @sparkjsdev/spark 3D Gaussian Splat viewer modal">✨ Open 3DGS Viewer</button>
-              <button id="diag-btn-splat-load-3d" type="button" class="btn-secondary" style="width: auto; padding: 3px 10px; font-size: 0.70rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.14);" title="Overlay native .splat 3DGS reconstruction directly inside the Three.js 3D Digital Twin flight-path viewport">🧊 Overlay in 3D Digital Twin</button>
-              <a id="diag-link-splat-viewer" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45); text-decoration: none;">↗ New Tab</a>
-              <a id="diag-link-splat-spz" href="#" download="scene.spz" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); text-decoration: none;">⬇ .SPZ</a>
-              <a id="diag-link-splat-splat" href="#" download="scene.splat" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); text-decoration: none;">⬇ .SPLAT</a>
-              <a id="diag-link-splat-ply" href="#" download="point_cloud.ply" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #93c5fd; border-color: rgba(147, 197, 253, 0.35); text-decoration: none;">⬇ .PLY</a>
-              <a id="diag-link-splat-cameras" href="#" download="cameras.json" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); text-decoration: none;">⬇ cameras.json</a>
-              <a id="diag-link-splat-zip" href="#" download="training.zip" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); text-decoration: none;">📦 training.zip</a>
-              <button id="diag-btn-splat-delete" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #f87171; border-color: rgba(239, 68, 68, 0.4);" title="Delete remote task from Splat Service to free MinIO disk space (local cached files remain intact)">🗑️ Free Splat Space</button>
+          <div id="diag-splat-outputs-row" class="hidden" style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(168, 85, 247, 0.25);">
+            <div id="diag-splat-qa-banner" class="hidden" style="padding: 6px 9px; border-radius: 6px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; font-size: 0.69rem; line-height: 1.35;"></div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span id="diag-splat-outputs-summary" style="font-size: 0.69rem; color: #34d399; font-weight: 600;">✅ 3D Gaussian Splat Ready</span>
+                <select id="diag-splat-run-select" class="form-select hidden" style="width: auto; font-size: 0.68rem; padding: 2px 6px;" title="Switch between cached 3DGS Splat runs for this flight"></select>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <button id="diag-btn-splat-open-viewer" type="button" class="btn-secondary" style="width: auto; padding: 3px 10px; font-size: 0.70rem; font-weight: 600; color: #e9d5ff; border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.2);" title="Open interactive @sparkjsdev/spark 3D Gaussian Splat viewer modal">✨ Open 3DGS Viewer</button>
+                <button id="diag-btn-splat-load-3d" type="button" class="btn-secondary" style="width: auto; padding: 3px 10px; font-size: 0.70rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.14);" title="Overlay native .splat 3DGS reconstruction directly inside the Three.js 3D Digital Twin flight-path viewport">🧊 Overlay in 3D Digital Twin</button>
+                <a id="diag-link-splat-viewer" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #34d399; border-color: rgba(16, 185, 129, 0.45); text-decoration: none;">↗ New Tab</a>
+                <a id="diag-link-splat-spz" href="#" download="scene.spz" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); text-decoration: none;">⬇ .SPZ</a>
+                <a id="diag-link-splat-splat" href="#" download="scene.splat" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); text-decoration: none;">⬇ .SPLAT</a>
+                <a id="diag-link-splat-ply" href="#" download="point_cloud.ply" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #93c5fd; border-color: rgba(147, 197, 253, 0.35); text-decoration: none;">⬇ .PLY</a>
+                <a id="diag-link-splat-cameras" href="#" download="cameras.json" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); text-decoration: none;">⬇ cameras.json</a>
+                <a id="diag-link-splat-zip" href="#" download="training.zip" class="btn-secondary hidden" style="width: auto; padding: 3px 8px; font-size: 0.70rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); text-decoration: none;">📦 training.zip</a>
+                <button id="diag-btn-splat-delete" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #f87171; border-color: rgba(239, 68, 68, 0.4);" title="Delete remote task from Splat Service to free MinIO disk space (local cached files remain intact)">🗑️ Free Splat Space</button>
+              </div>
             </div>
           </div>
         </div>
@@ -30353,6 +30365,20 @@ class BasePlatformAdapter {
     if (options && options.theme) params.set('theme', options.theme);
     const q = params.toString() ? `?${params.toString()}` : '';
     const res = await fetch(`${apiBase}/api/process/splat/task${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async selectSplatRun(missionUuid, taskId, options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/splat/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        missionUuid,
+        taskId,
+        theme: options && options.theme
+      })
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
   }
@@ -99702,6 +99728,12 @@ const FlightDiagnostics = {
     if (diagSplatLoad3dBtn && typeof diagSplatLoad3dBtn.addEventListener === 'function') {
       diagSplatLoad3dBtn.addEventListener('click', () => this.toggleSplatOverlayIn3dViewer());
     }
+    const diagSplatRunSelect = document.getElementById('diag-splat-run-select');
+    if (diagSplatRunSelect && typeof diagSplatRunSelect.addEventListener === 'function') {
+      diagSplatRunSelect.addEventListener('change', (e) => {
+        if (e.target && e.target.value) this.selectSplatRun(e.target.value);
+      });
+    }
     const splatViewerCloseBtn = document.getElementById('splat-viewer-btn-close');
     if (splatViewerCloseBtn && typeof splatViewerCloseBtn.addEventListener === 'function') {
       splatViewerCloseBtn.addEventListener('click', () => this.closeSplatViewerModal());
@@ -110442,6 +110474,7 @@ const FlightDiagnostics = {
           success: true,
           missionUuid,
           manifest: data.manifest,
+          runs: Array.isArray(data.runs) ? data.runs : [],
           viewerEmbedUrl: data.viewerEmbedUrl
         });
       }
@@ -110588,10 +110621,53 @@ const FlightDiagnostics = {
     if (outRow) outRow.classList.remove('hidden');
 
     const m = data.manifest;
+    const qa = m.quality || null;
+    const qaGrade = qa?.grade || 'good';
     const countLabel = m.splatCount ? `${Number(m.splatCount).toLocaleString()} Gaussians` : '3DGS Ready';
     const exqLabel = m.quarantinedExcluded > 0 ? ` · ${m.quarantinedExcluded} quarantined skipped` : '';
     if (summaryEl) {
-      summaryEl.textContent = `✅ ${countLabel} (${m.preset || 'balanced'} · ${m.vramProfile || 'standard_8gb'}${exqLabel})`;
+      const icon = qaGrade === 'degenerate' ? '⚠️' : (qaGrade === 'warn' ? '⚠️' : '✅');
+      summaryEl.style.color = qaGrade === 'degenerate' ? '#fca5a5' : (qaGrade === 'warn' ? '#fde68a' : '#34d399');
+      summaryEl.textContent = `${icon} ${countLabel} (${m.preset || 'balanced'} · ${m.vramProfile || 'standard_8gb'}${exqLabel})`;
+    }
+
+    const qaBanner = document.getElementById('diag-splat-qa-banner');
+    if (qaBanner) {
+      const runsList = Array.isArray(data.runs) ? data.runs : [];
+      const healthierAlt = runsList.find((r) => r.taskId !== m.taskId && r.quality?.grade === 'good');
+      if (data.protectedPreviousRun && data.degenerateRun) {
+        qaBanner.textContent = `🛡️ Protected healthy run (${countLabel}): the latest re-run collapsed (${data.degenerateRun.quality?.summary || 'degenerate solve'}) and was NOT made active.`;
+        qaBanner.classList.remove('hidden');
+      } else if (qa && qaGrade !== 'good') {
+        const hint = healthierAlt
+          ? ` — switch to your healthy cached run (${Number(healthierAlt.splatCount || 0).toLocaleString()} Gaussians) using the dropdown below.`
+          : ' — try re-running with Balanced (15k iters) or higher VRAM profile.';
+        qaBanner.textContent = `⚠️ Splat Quality Check (${qaGrade.toUpperCase()}): ${qa.summary}${hint}`;
+        qaBanner.classList.remove('hidden');
+      } else {
+        qaBanner.textContent = '';
+        qaBanner.classList.add('hidden');
+      }
+    }
+
+    const runSelect = document.getElementById('diag-splat-run-select');
+    if (runSelect) {
+      const runsList = Array.isArray(data.runs) ? data.runs : [];
+      if (runsList.length > 1) {
+        runSelect.innerHTML = '';
+        for (const r of runsList) {
+          const opt = document.createElement('option');
+          opt.value = r.taskId;
+          const badge = r.quality?.grade === 'degenerate' ? '⚠️ Collapsed' : (r.quality?.grade === 'warn' ? '⚠️ Warn' : '✅ Healthy');
+          const resTag = r.resolution ? ` · ${r.resolution}` : '';
+          opt.textContent = `${badge} — ${Number(r.splatCount || 0).toLocaleString()} Gaussians${resTag} (${String(r.taskId).slice(0, 8)})`;
+          if (r.taskId === m.taskId) opt.selected = true;
+          runSelect.appendChild(opt);
+        }
+        runSelect.classList.remove('hidden');
+      } else {
+        runSelect.classList.add('hidden');
+      }
     }
 
     const viewerLink = document.getElementById('diag-link-splat-viewer');
@@ -110620,6 +110696,46 @@ const FlightDiagnostics = {
     bindAssetLink('diag-link-splat-ply', 'ply');
     bindAssetLink('diag-link-splat-cameras', 'cameras');
     bindAssetLink('diag-link-splat-zip', 'training_zip');
+  },
+
+  async selectSplatRun(taskId) {
+    if (!taskId) return null;
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.lastSplatResult?.missionUuid
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || this.activeMissionUuid
+      || this.currentMissionUuid;
+    if (!missionUuid) return null;
+    const apiBase = this._getSplatApiBase();
+    const theme = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light') ? 'light' : 'dark';
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.selectSplatRun === 'function')
+        ? await Platform.selectSplatRun(missionUuid, taskId, { theme }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/select`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ missionUuid, taskId, theme })
+          })).json();
+      if (!res || !res.success || !res.manifest) {
+        throw new Error(res?.error || 'Failed to switch cached Splat run');
+      }
+      this.onSplatComplete({
+        success: true,
+        missionUuid,
+        manifest: res.manifest,
+        runs: Array.isArray(res.runs) ? res.runs : [],
+        viewerEmbedUrl: res.viewerEmbedUrl
+      });
+      if (typeof showToast === 'function') {
+        const cnt = Number(res.manifest.splatCount || 0).toLocaleString();
+        showToast(`Switched active 3DGS Splat to ${cnt} Gaussians (${String(taskId).slice(0, 8)}).`, 'success');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Switch Splat run failed: ${err.message}`, 'error');
+      return null;
+    }
   },
 
   async cancelActiveSplatJob() {

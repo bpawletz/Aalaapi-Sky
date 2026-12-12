@@ -7343,7 +7343,9 @@ const handleHttpRequest = async (req, res) => {
     if (pathname === '/api/process/splat/task' && req.method === 'GET') {
       const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
       const theme = url.searchParams.get('theme') || undefined;
+      const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
       const manifest = missionUuid ? splatClient.getMissionSplatManifest(missionUuid, ARCHIVE_DIR) : null;
+      const runs = missionUuid ? splatClient.listMissionSplatRuns(missionUuid, ARCHIVE_DIR, { hostBase }) : [];
       const viewerEmbedUrl = (manifest && manifest.taskId)
         ? splatClient.buildViewerEmbedUrl(manifest.taskId, { theme })
         : '';
@@ -7356,9 +7358,41 @@ const handleHttpRequest = async (req, res) => {
         success: true,
         found: Boolean(manifest),
         manifest,
+        runs,
         viewerEmbedUrl,
         activeJob: splatClient.getActiveSplatJob()
       }));
+      return;
+    }
+
+    if (pathname === '/api/process/splat/select' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const selRes = splatClient.selectMissionSplatRun(
+            payload.missionUuid || payload.uuid,
+            payload.taskId || payload.id,
+            {
+              archivesRootDir: ARCHIVE_DIR,
+              hostBase,
+              theme: payload.theme
+            }
+          );
+          const status = selRes.success ? 200 : 404;
+          res.writeHead(status, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(selRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
       return;
     }
 

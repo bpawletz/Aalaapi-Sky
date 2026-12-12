@@ -1,3 +1,19 @@
+## [1.277.5] - 2026-12-12
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Automatic 3DGS Splat Quality Gate, COLMAP Degeneracy Protection & Cached Run Switcher (Closes #367)**:
+  - Automatically passes drone-safe single-camera defaults (`camera_model: 'SIMPLE_RADIAL'`, `single_camera: true`) on 3DGS submissions to prevent COLMAP `fx/fy` vertical focal collapse on planar/facade sweeps with zero extra settings clutter.
+  - Automatically grades every completed 3DGS run (`good` / `warn` / `degenerate`) by inspecting `cameras.json` (`fx/fy` aspect ratio, FOV distortion, pose jump outliers), Gaussian density, and registration rate, surfacing a plain-English QA warning banner (`#diag-splat-qa-banner`) whenever a solve collapses.
+  - **Automatic Good-Run Protection**: Never silently overwrites an existing healthy cached run with a degenerate re-run; preserves the healthy run as active and shows a conditional **Cached Run Switcher** dropdown (`#diag-splat-run-select`) whenever a flight has multiple cached runs so pilots can switch or restore a healthy run in one click.
+
+#### Under the Hood & Technical Details
+- **Splat Client & Bridge API (`tools/companion/splat_client.js`, `tools/companion/server.js`, `src/platform/BasePlatformAdapter.js`, `src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Added `assessSplatQuality()`, `listMissionSplatRuns()`, and `selectMissionSplatRun()` in `splat_client.js`, plus normalized `manifest.status` to `completed` when SSE completes before the remote snapshot flips from `exporting`.
+  - Added `POST /api/process/splat/select` and included `runs` in `GET /api/process/splat/task`.
+  - Added `Platform.selectSplatRun()`, `FlightDiagnostics.selectSplatRun()`, QA warning banner rendering, and 3 unit regression tests in `tools/companion/splat_client.test.js`.
+
 ## [1.277.4] - 2026-12-12
 
 ### 🐛 Fixed

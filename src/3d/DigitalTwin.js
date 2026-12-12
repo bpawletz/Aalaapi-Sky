@@ -2058,6 +2058,12 @@ const FlightDiagnostics = {
     if (diagSplatLoad3dBtn && typeof diagSplatLoad3dBtn.addEventListener === 'function') {
       diagSplatLoad3dBtn.addEventListener('click', () => this.toggleSplatOverlayIn3dViewer());
     }
+    const diagSplatRunSelect = document.getElementById('diag-splat-run-select');
+    if (diagSplatRunSelect && typeof diagSplatRunSelect.addEventListener === 'function') {
+      diagSplatRunSelect.addEventListener('change', (e) => {
+        if (e.target && e.target.value) this.selectSplatRun(e.target.value);
+      });
+    }
     const splatViewerCloseBtn = document.getElementById('splat-viewer-btn-close');
     if (splatViewerCloseBtn && typeof splatViewerCloseBtn.addEventListener === 'function') {
       splatViewerCloseBtn.addEventListener('click', () => this.closeSplatViewerModal());
@@ -12798,6 +12804,7 @@ const FlightDiagnostics = {
           success: true,
           missionUuid,
           manifest: data.manifest,
+          runs: Array.isArray(data.runs) ? data.runs : [],
           viewerEmbedUrl: data.viewerEmbedUrl
         });
       }
@@ -12944,10 +12951,53 @@ const FlightDiagnostics = {
     if (outRow) outRow.classList.remove('hidden');
 
     const m = data.manifest;
+    const qa = m.quality || null;
+    const qaGrade = qa?.grade || 'good';
     const countLabel = m.splatCount ? `${Number(m.splatCount).toLocaleString()} Gaussians` : '3DGS Ready';
     const exqLabel = m.quarantinedExcluded > 0 ? ` · ${m.quarantinedExcluded} quarantined skipped` : '';
     if (summaryEl) {
-      summaryEl.textContent = `✅ ${countLabel} (${m.preset || 'balanced'} · ${m.vramProfile || 'standard_8gb'}${exqLabel})`;
+      const icon = qaGrade === 'degenerate' ? '⚠️' : (qaGrade === 'warn' ? '⚠️' : '✅');
+      summaryEl.style.color = qaGrade === 'degenerate' ? '#fca5a5' : (qaGrade === 'warn' ? '#fde68a' : '#34d399');
+      summaryEl.textContent = `${icon} ${countLabel} (${m.preset || 'balanced'} · ${m.vramProfile || 'standard_8gb'}${exqLabel})`;
+    }
+
+    const qaBanner = document.getElementById('diag-splat-qa-banner');
+    if (qaBanner) {
+      const runsList = Array.isArray(data.runs) ? data.runs : [];
+      const healthierAlt = runsList.find((r) => r.taskId !== m.taskId && r.quality?.grade === 'good');
+      if (data.protectedPreviousRun && data.degenerateRun) {
+        qaBanner.textContent = `🛡️ Protected healthy run (${countLabel}): the latest re-run collapsed (${data.degenerateRun.quality?.summary || 'degenerate solve'}) and was NOT made active.`;
+        qaBanner.classList.remove('hidden');
+      } else if (qa && qaGrade !== 'good') {
+        const hint = healthierAlt
+          ? ` — switch to your healthy cached run (${Number(healthierAlt.splatCount || 0).toLocaleString()} Gaussians) using the dropdown below.`
+          : ' — try re-running with Balanced (15k iters) or higher VRAM profile.';
+        qaBanner.textContent = `⚠️ Splat Quality Check (${qaGrade.toUpperCase()}): ${qa.summary}${hint}`;
+        qaBanner.classList.remove('hidden');
+      } else {
+        qaBanner.textContent = '';
+        qaBanner.classList.add('hidden');
+      }
+    }
+
+    const runSelect = document.getElementById('diag-splat-run-select');
+    if (runSelect) {
+      const runsList = Array.isArray(data.runs) ? data.runs : [];
+      if (runsList.length > 1) {
+        runSelect.innerHTML = '';
+        for (const r of runsList) {
+          const opt = document.createElement('option');
+          opt.value = r.taskId;
+          const badge = r.quality?.grade === 'degenerate' ? '⚠️ Collapsed' : (r.quality?.grade === 'warn' ? '⚠️ Warn' : '✅ Healthy');
+          const resTag = r.resolution ? ` · ${r.resolution}` : '';
+          opt.textContent = `${badge} — ${Number(r.splatCount || 0).toLocaleString()} Gaussians${resTag} (${String(r.taskId).slice(0, 8)})`;
+          if (r.taskId === m.taskId) opt.selected = true;
+          runSelect.appendChild(opt);
+        }
+        runSelect.classList.remove('hidden');
+      } else {
+        runSelect.classList.add('hidden');
+      }
     }
 
     const viewerLink = document.getElementById('diag-link-splat-viewer');
@@ -12976,6 +13026,46 @@ const FlightDiagnostics = {
     bindAssetLink('diag-link-splat-ply', 'ply');
     bindAssetLink('diag-link-splat-cameras', 'cameras');
     bindAssetLink('diag-link-splat-zip', 'training_zip');
+  },
+
+  async selectSplatRun(taskId) {
+    if (!taskId) return null;
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.lastSplatResult?.missionUuid
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || this.activeMissionUuid
+      || this.currentMissionUuid;
+    if (!missionUuid) return null;
+    const apiBase = this._getSplatApiBase();
+    const theme = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light') ? 'light' : 'dark';
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.selectSplatRun === 'function')
+        ? await Platform.selectSplatRun(missionUuid, taskId, { theme }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/splat/select`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ missionUuid, taskId, theme })
+          })).json();
+      if (!res || !res.success || !res.manifest) {
+        throw new Error(res?.error || 'Failed to switch cached Splat run');
+      }
+      this.onSplatComplete({
+        success: true,
+        missionUuid,
+        manifest: res.manifest,
+        runs: Array.isArray(res.runs) ? res.runs : [],
+        viewerEmbedUrl: res.viewerEmbedUrl
+      });
+      if (typeof showToast === 'function') {
+        const cnt = Number(res.manifest.splatCount || 0).toLocaleString();
+        showToast(`Switched active 3DGS Splat to ${cnt} Gaussians (${String(taskId).slice(0, 8)}).`, 'success');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Switch Splat run failed: ${err.message}`, 'error');
+      return null;
+    }
   },
 
   async cancelActiveSplatJob() {
