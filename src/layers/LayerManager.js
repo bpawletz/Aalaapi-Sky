@@ -322,7 +322,7 @@ function getEffectiveLayerHeadingMode(layer) {
 }
 
 function getEffectiveLayerCustomHeading(layer) {
-  if (layer && layer.customHeading !== undefined && layer.customHeading !== null && layer.customHeading !== 'inherit') {
+  if (layer && layer.headingMode !== 'inherit' && layer.customHeading !== undefined && layer.customHeading !== null && layer.customHeading !== 'inherit') {
     return parseInt(layer.customHeading, 10) || 0;
   }
   const globalEl = typeof document !== 'undefined' ? document.getElementById('global-custom-heading') : null;
@@ -547,7 +547,7 @@ function getEffectiveWaypointHeading(wp, idx, waypoints, rotationDeg = 0, tempHe
   }
   
   if (effectiveMode === 'custom') {
-    if (wp && wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
+    if (wp && wp.headingMode === 'custom' && wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
       return wp.heading;
     }
     const resolvedLayer = layer || (wp && wp.layerId && typeof flightLayers !== 'undefined' ? flightLayers.find(l => l.id === wp.layerId) : null) || ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);
@@ -1278,10 +1278,7 @@ function syncUiWithActiveLayer() {
 
   const layerCustomHeadingContainer = document.getElementById('layer-custom-heading-container');
   if (layerCustomHeadingContainer) {
-    const effHeadingMode = (layer.headingMode === 'inherit')
-      ? (document.getElementById('heading-mode')?.value || 'followWayline')
-      : (layer.headingMode || 'inherit');
-    if (effHeadingMode === 'custom') {
+    if (layer.headingMode === 'custom') {
       layerCustomHeadingContainer.classList.remove('hidden');
     } else {
       layerCustomHeadingContainer.classList.add('hidden');

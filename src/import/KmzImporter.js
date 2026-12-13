@@ -1453,7 +1453,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
               ${headingBadgeHTML}
             </span>
             <div style="display: inline-flex; align-items: center; gap: 4px;">
-              <span id="edit-wp-heading-val" style="color: #06b6d4; font-weight: 600;">Auto</span>
+              <span id="edit-wp-heading-val" style="color: #06b6d4; font-weight: 600;">${curMode === 'custom' && headingVal !== '' ? `${headingVal}°` : 'Auto'}</span>
               <button id="edit-wp-heading-help-btn" type="button" class="wp-editor-help-btn" title="Heading Mode Help">?</button>
             </div>
           </div>
@@ -1822,7 +1822,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
 
           roadWaypoints[idx].lat += dLat;
           roadWaypoints[idx].lon += dLon;
-          const rOffsets = geodeticToLocal(roadWaypoints[idx].lat, roadWaypoints[idx].lon, centerLatLng.lat, centerLatLng.lng);
+          const rOffsets = geodeticToLocal(roadWaypoints[idx].lat, roadWaypoints[idx].lon, centerLat, centerLon);
           roadWaypoints[idx].x = rOffsets.x;
           roadWaypoints[idx].y = rOffsets.y;
           roadWaypoints[idx].isModified = true;
@@ -1832,7 +1832,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
           }
         }
 
-        recalculateRoadOffsetPath(centerLatLng.lat, centerLatLng.lng);
+        recalculateRoadOffsetPath(centerLat, centerLon);
 
         // Update all drone markers positions and tooltips
         const defaultGimbalPitch = parseGimbalPitch(document.getElementById('gimbal-pitch')?.value, -60);
@@ -1860,7 +1860,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
       // Update path polyline in real-time
       const speed = parseFloat(document.getElementById('speed').value);
       const captureMode = document.getElementById('capture-mode').value;
-      updatePathLinesAndStats(getCurrentWaypoints(), getCurrentPhotos(), centerLatLng.lat, centerLatLng.lng, parseFloat(document.getElementById('grid-width').value), parseFloat(document.getElementById('grid-height').value), rotationDeg);
+      updatePathLinesAndStats(getCurrentWaypoints(), getCurrentPhotos(), centerLat, centerLon, parseFloat(document.getElementById('grid-width').value), parseFloat(document.getElementById('grid-height').value), rotationDeg);
     }
 
     const gridType = document.getElementById('grid-type')?.value;
@@ -2093,10 +2093,21 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
 
   headingModeSelect.addEventListener('change', () => {
     if (headingModeSelect.value === 'custom') {
+      if (wp.heading === null || wp.heading === undefined || isNaN(wp.heading)) {
+        const rotationDeg = parseFloat(document.getElementById('grid-rotation')?.value) || 0;
+        const wpLayer = (wp.layerId && typeof flightLayers !== 'undefined') ? flightLayers.find(l => l.id === wp.layerId) : ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);
+        const curEffective = (typeof getEffectiveWaypointHeading === 'function')
+          ? getEffectiveWaypointHeading(wp, idx, getCurrentWaypoints(), rotationDeg, null, wpLayer)
+          : getDefaultHeading(idx, getCurrentWaypoints(), rotationDeg);
+        if (!isNaN(curEffective)) {
+          headingSlider.value = Math.round(((curEffective % 360) + 360) % 360) % 360;
+        }
+      }
       headingSlider.style.display = 'block';
       headingValText.textContent = headingSlider.value + '°';
     } else {
       headingSlider.style.display = 'none';
+      headingValText.textContent = 'Auto';
     }
     if (poiSelect) {
       const mode = headingModeSelect.value;

@@ -9545,7 +9545,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.5</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.6</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -17764,7 +17764,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.5</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.6</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17971,6 +17971,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.277.6):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Custom Angle Heading Live Preview &amp; 3-Tier Cascade (Closes #368):</strong> Fixed an uncaught <code>centerLatLng</code> reference error in the 2D Waypoint Editor so selecting Custom Angle and adjusting the slider immediately rotates the waypoint arrow and camera cone on the map, fixed reopened Custom Angle label display, and ensured Global/Layer Custom Angles propagate cleanly across inherited waypoints and WPML exports.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.277.5):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -35397,7 +35403,7 @@ function getEffectiveLayerHeadingMode(layer) {
 }
 
 function getEffectiveLayerCustomHeading(layer) {
-  if (layer && layer.customHeading !== undefined && layer.customHeading !== null && layer.customHeading !== 'inherit') {
+  if (layer && layer.headingMode !== 'inherit' && layer.customHeading !== undefined && layer.customHeading !== null && layer.customHeading !== 'inherit') {
     return parseInt(layer.customHeading, 10) || 0;
   }
   const globalEl = typeof document !== 'undefined' ? document.getElementById('global-custom-heading') : null;
@@ -35622,7 +35628,7 @@ function getEffectiveWaypointHeading(wp, idx, waypoints, rotationDeg = 0, tempHe
   }
   
   if (effectiveMode === 'custom') {
-    if (wp && wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
+    if (wp && wp.headingMode === 'custom' && wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
       return wp.heading;
     }
     const resolvedLayer = layer || (wp && wp.layerId && typeof flightLayers !== 'undefined' ? flightLayers.find(l => l.id === wp.layerId) : null) || ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);
@@ -36353,10 +36359,7 @@ function syncUiWithActiveLayer() {
 
   const layerCustomHeadingContainer = document.getElementById('layer-custom-heading-container');
   if (layerCustomHeadingContainer) {
-    const effHeadingMode = (layer.headingMode === 'inherit')
-      ? (document.getElementById('heading-mode')?.value || 'followWayline')
-      : (layer.headingMode || 'inherit');
-    if (effHeadingMode === 'custom') {
+    if (layer.headingMode === 'custom') {
       layerCustomHeadingContainer.classList.remove('hidden');
     } else {
       layerCustomHeadingContainer.classList.add('hidden');
@@ -44473,7 +44476,7 @@ function initUIEventListeners() {
         }
         const layerCustomContainer = document.getElementById('layer-custom-heading-container');
         if (layerCustomContainer) {
-          if (effHeading === 'custom') {
+          if (activeLayer.headingMode === 'custom') {
             layerCustomContainer.classList.remove('hidden');
           } else {
             layerCustomContainer.classList.add('hidden');
@@ -44561,7 +44564,7 @@ function initUIEventListeners() {
         }
         const layerCustomHeadingContainer = document.getElementById('layer-custom-heading-container');
         if (layerCustomHeadingContainer) {
-          if (effHeading === 'custom') {
+          if (activeLayer.headingMode === 'custom') {
             layerCustomHeadingContainer.classList.remove('hidden');
           } else {
             layerCustomHeadingContainer.classList.add('hidden');
@@ -57400,9 +57403,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
       const markerIcon = getMarkerIcon(wp, idx, waypoints, rotationDeg);
 
       const wpLayer = (wp.layerId && typeof flightLayers !== 'undefined') ? flightLayers.find(l => l.id === wp.layerId) : activeLayer;
-      let heading = (wp.heading !== null && wp.heading !== undefined)
-        ? wp.heading
-        : getEffectiveWaypointHeading(wp, idx, waypoints, rotationDeg, null, wpLayer);
+      let heading = getEffectiveWaypointHeading(wp, idx, waypoints, rotationDeg, null, wpLayer);
 
       const pitch = wp.pitch !== undefined && wp.pitch !== null ? wp.pitch : gimbalPitch;
       const displayPitch = (typeof pitch === 'number' && !isNaN(pitch)) ? Math.round(pitch) : pitch;
@@ -63689,7 +63690,10 @@ ${waypointActions.join('\n')}
           const poiAlt = (targetPoi.alt !== undefined && !isNaN(targetPoi.alt)) ? Number(targetPoi.alt) : 0;
           poiPoint = `${targetPoi.lat.toFixed(6)},${targetPoi.lon.toFixed(6)},${poiAlt.toFixed(6)}`;
         }
-      } else if (effectiveHeadingMode === 'custom' || effectiveHeadingMode === 'smoothTransition') {
+      } else if (effectiveHeadingMode === 'custom') {
+        actualHeadingMode = 'smoothTransition';
+        actualHeadingAngle = (typeof getEffectiveLayerCustomHeading === 'function') ? getEffectiveLayerCustomHeading(wpLayer) : 0;
+      } else if (effectiveHeadingMode === 'smoothTransition') {
         actualHeadingMode = 'smoothTransition';
         actualHeadingAngle = (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading))
           ? wp.heading
@@ -63705,11 +63709,13 @@ ${waypointActions.join('\n')}
 
     if (actualHeadingMode === 'followWayline' || actualHeadingMode === 'towardPOI') {
       actualHeadingAngle = 0;
-    } else if (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
+    } else if (wpMode === 'custom' && wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
       actualHeadingAngle = wp.heading;
-    } else if (effectiveHeadingMode === 'custom') {
+    } else if (wpMode === 'inherit' && effectiveHeadingMode === 'custom') {
       actualHeadingAngle = (typeof getEffectiveLayerCustomHeading === 'function') ? getEffectiveLayerCustomHeading(wpLayer) : 0;
       if (actualHeadingAngle === 0) actualHeadingAngle = 0.1;
+    } else if (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
+      actualHeadingAngle = wp.heading;
     } else {
       // Compute bearing from lat/lon to avoid NaN when x/y offsets are not set
       let fromWp, toWp;
@@ -114398,7 +114404,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
               ${headingBadgeHTML}
             </span>
             <div style="display: inline-flex; align-items: center; gap: 4px;">
-              <span id="edit-wp-heading-val" style="color: #06b6d4; font-weight: 600;">Auto</span>
+              <span id="edit-wp-heading-val" style="color: #06b6d4; font-weight: 600;">${curMode === 'custom' && headingVal !== '' ? `${headingVal}°` : 'Auto'}</span>
               <button id="edit-wp-heading-help-btn" type="button" class="wp-editor-help-btn" title="Heading Mode Help">?</button>
             </div>
           </div>
@@ -114767,7 +114773,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
 
           roadWaypoints[idx].lat += dLat;
           roadWaypoints[idx].lon += dLon;
-          const rOffsets = geodeticToLocal(roadWaypoints[idx].lat, roadWaypoints[idx].lon, centerLatLng.lat, centerLatLng.lng);
+          const rOffsets = geodeticToLocal(roadWaypoints[idx].lat, roadWaypoints[idx].lon, centerLat, centerLon);
           roadWaypoints[idx].x = rOffsets.x;
           roadWaypoints[idx].y = rOffsets.y;
           roadWaypoints[idx].isModified = true;
@@ -114777,7 +114783,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
           }
         }
 
-        recalculateRoadOffsetPath(centerLatLng.lat, centerLatLng.lng);
+        recalculateRoadOffsetPath(centerLat, centerLon);
 
         // Update all drone markers positions and tooltips
         const defaultGimbalPitch = parseGimbalPitch(document.getElementById('gimbal-pitch')?.value, -60);
@@ -114805,7 +114811,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
       // Update path polyline in real-time
       const speed = parseFloat(document.getElementById('speed').value);
       const captureMode = document.getElementById('capture-mode').value;
-      updatePathLinesAndStats(getCurrentWaypoints(), getCurrentPhotos(), centerLatLng.lat, centerLatLng.lng, parseFloat(document.getElementById('grid-width').value), parseFloat(document.getElementById('grid-height').value), rotationDeg);
+      updatePathLinesAndStats(getCurrentWaypoints(), getCurrentPhotos(), centerLat, centerLon, parseFloat(document.getElementById('grid-width').value), parseFloat(document.getElementById('grid-height').value), rotationDeg);
     }
 
     const gridType = document.getElementById('grid-type')?.value;
@@ -115038,10 +115044,21 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
 
   headingModeSelect.addEventListener('change', () => {
     if (headingModeSelect.value === 'custom') {
+      if (wp.heading === null || wp.heading === undefined || isNaN(wp.heading)) {
+        const rotationDeg = parseFloat(document.getElementById('grid-rotation')?.value) || 0;
+        const wpLayer = (wp.layerId && typeof flightLayers !== 'undefined') ? flightLayers.find(l => l.id === wp.layerId) : ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);
+        const curEffective = (typeof getEffectiveWaypointHeading === 'function')
+          ? getEffectiveWaypointHeading(wp, idx, getCurrentWaypoints(), rotationDeg, null, wpLayer)
+          : getDefaultHeading(idx, getCurrentWaypoints(), rotationDeg);
+        if (!isNaN(curEffective)) {
+          headingSlider.value = Math.round(((curEffective % 360) + 360) % 360) % 360;
+        }
+      }
       headingSlider.style.display = 'block';
       headingValText.textContent = headingSlider.value + '°';
     } else {
       headingSlider.style.display = 'none';
+      headingValText.textContent = 'Auto';
     }
     if (poiSelect) {
       const mode = headingModeSelect.value;

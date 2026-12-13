@@ -2235,7 +2235,7 @@ function initUIEventListeners() {
         }
         const layerCustomContainer = document.getElementById('layer-custom-heading-container');
         if (layerCustomContainer) {
-          if (effHeading === 'custom') {
+          if (activeLayer.headingMode === 'custom') {
             layerCustomContainer.classList.remove('hidden');
           } else {
             layerCustomContainer.classList.add('hidden');
@@ -2323,7 +2323,7 @@ function initUIEventListeners() {
         }
         const layerCustomHeadingContainer = document.getElementById('layer-custom-heading-container');
         if (layerCustomHeadingContainer) {
-          if (effHeading === 'custom') {
+          if (activeLayer.headingMode === 'custom') {
             layerCustomHeadingContainer.classList.remove('hidden');
           } else {
             layerCustomHeadingContainer.classList.add('hidden');

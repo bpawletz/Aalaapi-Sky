@@ -48195,6 +48195,124 @@ describe('Cross-Repo & Legacy Launcher Script Cleanup (v1.277.3, Issue #365)', (
     }
   });
 });
+
+describe('Custom Angle Heading Live Preview & 3-Tier Cascade (v1.277.6, Issue #368)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.277.6', () => {
+    assertVersionConsistency('1.277.6');
+  });
+
+  test('KmzImporter.js updateRealtimeMarker does not reference undefined centerLatLng', () => {
+    const kmzSrc = fs.readFileSync(path.join(__dirname, 'src', 'import', 'KmzImporter.js'), 'utf8');
+    const rtStart = kmzSrc.indexOf('const updateRealtimeMarker = () => {');
+    const rtEnd = kmzSrc.indexOf('const throttledUpdateRealtimeMarker =', rtStart);
+    assert.ok(rtStart !== -1 && rtEnd > rtStart, 'updateRealtimeMarker block must exist');
+    const rtBody = kmzSrc.slice(rtStart, rtEnd);
+    assert.strictEqual(rtBody.includes('centerLatLng'), false, 'updateRealtimeMarker must use centerLat/centerLon instead of undefined centerLatLng');
+  });
+
+  test('popup HTML displays saved custom heading angle instead of Auto and resets on mode change', () => {
+    const origDoc = global.document;
+    const origWaypoints = global.generatedWaypoints;
+    try {
+      const wpSaved = { lat: 41.3215, lon: -88.9950, x: 0, y: 0, alt: 50, pitch: -60, heading: 199, headingMode: 'custom' };
+      global.generatedWaypoints = [wpSaved];
+      const fakeMarker = {
+        setLatLng() {},
+        setIcon() {},
+        getTooltip() { return null; },
+        getPopup() { return null; },
+        on() {},
+        off() {}
+      };
+      const popupDom = createWaypointEditorDOM(wpSaved, 0, fakeMarker);
+      assert.ok(popupDom.innerHTML.includes('id="edit-wp-heading-val"'), 'popup must include heading val span');
+      assert.ok(popupDom.innerHTML.includes('>199°</span>'), 'reopened custom angle waypoint must display 199° instead of Auto');
+    } finally {
+      global.document = origDoc;
+      global.generatedWaypoints = origWaypoints;
+    }
+  });
+
+  test('getEffectiveLayerCustomHeading inherits Global custom angle when layer.headingMode is inherit', () => {
+    const origGetElementById = global.document.getElementById;
+    global.document.getElementById = (id) => {
+      if (id === 'global-custom-heading') return { value: '199' };
+      return origGetElementById ? origGetElementById(id) : null;
+    };
+    try {
+      // Default layer created by createDefaultLayer() has headingMode: 'inherit', customHeading: 0
+      const inheritedLayer = { headingMode: 'inherit', customHeading: 0 };
+      assert.strictEqual(getEffectiveLayerCustomHeading(inheritedLayer), 199, 'Layer with headingMode=inherit must inherit Global custom angle (199°)');
+
+      const explicitLayer = { headingMode: 'custom', customHeading: 135 };
+      assert.strictEqual(getEffectiveLayerCustomHeading(explicitLayer), 135, 'Layer with headingMode=custom must use its own customHeading (135°)');
+    } finally {
+      global.document.getElementById = origGetElementById;
+    }
+  });
+
+  test('getEffectiveWaypointHeading and buildWaylinesWpml honor Layer/Global Custom Angle over pattern-generated wp.heading', () => {
+    const origLayers = typeof flightLayers !== 'undefined' ? flightLayers : [];
+    const origGetElementById = global.document.getElementById;
+    global.document.getElementById = (id) => {
+      if (id === 'global-custom-heading') return { value: '199' };
+      if (id === 'heading-mode') return { value: 'custom' };
+      return origGetElementById ? origGetElementById(id) : null;
+    };
+    try {
+      const layerCustom = { id: 'layer-custom-368', headingMode: 'custom', customHeading: 145, altitude: 50 };
+      flightLayers = [layerCustom];
+
+      // Pattern-generated waypoint has wp.heading = 270, but headingMode = 'inherit'
+      const wpInheritedWithPatternHeading = {
+        lat: 41.3215,
+        lon: -88.9950,
+        alt: 50,
+        heading: 270,
+        headingMode: 'inherit',
+        layerId: 'layer-custom-368'
+      };
+      assert.strictEqual(
+        getEffectiveWaypointHeading(wpInheritedWithPatternHeading, 0, [wpInheritedWithPatternHeading], 0, null, layerCustom),
+        145,
+        'Inherited waypoint must use Layer Custom Angle (145°) rather than pattern-generated wp.heading (270°)'
+      );
+
+      // Explicit Tier 3 custom override must still win
+      const wpExplicitCustom = {
+        lat: 41.3216,
+        lon: -88.9950,
+        alt: 50,
+        heading: 199,
+        headingMode: 'custom',
+        layerId: 'layer-custom-368'
+      };
+      assert.strictEqual(
+        getEffectiveWaypointHeading(wpExplicitCustom, 1, [wpInheritedWithPatternHeading, wpExplicitCustom], 0, null, layerCustom),
+        199,
+        'Explicit waypoint Custom Angle (199°) must take precedence over Layer Custom Angle'
+      );
+
+      const wpml = buildWaylinesWpml(
+        [wpInheritedWithPatternHeading, wpExplicitCustom],
+        10,
+        5.0,
+        'stopAndShoot',
+        'curved',
+        'custom',
+        50,
+        -60,
+        'Mini 4 Pro'
+      );
+      assert.ok(wpml.includes('<wpml:waypointHeadingAngle>145.0</wpml:waypointHeadingAngle>'), 'WPML must export Layer Custom Angle 145.0 for inherited waypoint');
+      // 199 deg normalized to [-180, 180] is -161.0
+      assert.ok(wpml.includes('<wpml:waypointHeadingAngle>-161.0</wpml:waypointHeadingAngle>'), 'WPML must export Waypoint Custom Angle -161.0 (199°) for explicit waypoint');
+    } finally {
+      flightLayers = origLayers;
+      global.document.getElementById = origGetElementById;
+    }
+  });
+});
 });
 
 

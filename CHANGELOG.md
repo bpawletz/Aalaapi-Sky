@@ -1,3 +1,22 @@
+## [1.277.6] - 2026-12-12
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Custom Angle Heading Live Preview & 3-Tier Cascade (Closes #368)**:
+  - Fixed a bug in the 2D Map Waypoint Editor where selecting **Heading Mode → Custom Angle** and dragging the angle slider updated the degree label without rotating the waypoint's heading arrow or camera cone on the map.
+  - Fixed the waypoint popup header readout so reopening a saved Custom Angle waypoint displays its saved angle (instead of `Auto`), switching back to another heading mode resets the label to `Auto`, and switching to Custom Angle initializes smoothly from the waypoint's current heading.
+  - Fixed Global and Layer **Custom Angle** inheritance so layers set to `Inherit Global` properly inherit the Global Custom Angle, and Layer/Global Custom Angles are no longer shadowed by pattern-generated path bearings on inherited waypoints in both map tooltips and WPML exports.
+
+#### Under the Hood & Technical Details
+- **Waypoint Editor (`src/import/KmzImporter.js`)**:
+  - Replaced undefined `centerLatLng.lat` / `centerLatLng.lng` references in `updateRealtimeMarker()` with the locally computed `centerLat` / `centerLon`, preventing an uncaught `ReferenceError` that aborted execution before `marker.setIcon(newIcon)`, tooltip refresh, solar glare checks, and 3D FPV sync.
+  - Updated `#edit-wp-heading-val` initialization and `headingModeSelect` change handler in `createWaypointEditorDOM()`.
+- **3-Tier Heading Resolution & Export (`src/layers/LayerManager.js`, `src/ui/EventBindings.js`, `src/geo/MathUtils.js`, `src/export/WpmlCompiler.js`)**:
+  - Updated `getEffectiveLayerCustomHeading()` to fall through to `#global-custom-heading` when `layer.headingMode === 'inherit'`, and updated `#layer-custom-heading-container` visibility to show only when `layer.headingMode === 'custom'`.
+  - Updated `getEffectiveWaypointHeading()` and `buildWaylinesWpml()` so `wp.heading` only overrides Layer/Global Custom Angle when `wp.headingMode === 'custom'`.
+  - Updated `drawFlightPath()` tooltip Yaw calculation in `MathUtils.js` to use `getEffectiveWaypointHeading()`.
+
 ## [1.277.5] - 2026-12-12
 
 ### ✨ Added

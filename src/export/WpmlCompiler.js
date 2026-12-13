@@ -926,7 +926,10 @@ ${waypointActions.join('\n')}
           const poiAlt = (targetPoi.alt !== undefined && !isNaN(targetPoi.alt)) ? Number(targetPoi.alt) : 0;
           poiPoint = `${targetPoi.lat.toFixed(6)},${targetPoi.lon.toFixed(6)},${poiAlt.toFixed(6)}`;
         }
-      } else if (effectiveHeadingMode === 'custom' || effectiveHeadingMode === 'smoothTransition') {
+      } else if (effectiveHeadingMode === 'custom') {
+        actualHeadingMode = 'smoothTransition';
+        actualHeadingAngle = (typeof getEffectiveLayerCustomHeading === 'function') ? getEffectiveLayerCustomHeading(wpLayer) : 0;
+      } else if (effectiveHeadingMode === 'smoothTransition') {
         actualHeadingMode = 'smoothTransition';
         actualHeadingAngle = (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading))
           ? wp.heading
@@ -942,11 +945,13 @@ ${waypointActions.join('\n')}
 
     if (actualHeadingMode === 'followWayline' || actualHeadingMode === 'towardPOI') {
       actualHeadingAngle = 0;
-    } else if (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
+    } else if (wpMode === 'custom' && wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
       actualHeadingAngle = wp.heading;
-    } else if (effectiveHeadingMode === 'custom') {
+    } else if (wpMode === 'inherit' && effectiveHeadingMode === 'custom') {
       actualHeadingAngle = (typeof getEffectiveLayerCustomHeading === 'function') ? getEffectiveLayerCustomHeading(wpLayer) : 0;
       if (actualHeadingAngle === 0) actualHeadingAngle = 0.1;
+    } else if (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) {
+      actualHeadingAngle = wp.heading;
     } else {
       // Compute bearing from lat/lon to avoid NaN when x/y offsets are not set
       let fromWp, toWp;

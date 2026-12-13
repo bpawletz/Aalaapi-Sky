@@ -1055,9 +1055,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
       const markerIcon = getMarkerIcon(wp, idx, waypoints, rotationDeg);
 
       const wpLayer = (wp.layerId && typeof flightLayers !== 'undefined') ? flightLayers.find(l => l.id === wp.layerId) : activeLayer;
-      let heading = (wp.heading !== null && wp.heading !== undefined)
-        ? wp.heading
-        : getEffectiveWaypointHeading(wp, idx, waypoints, rotationDeg, null, wpLayer);
+      let heading = getEffectiveWaypointHeading(wp, idx, waypoints, rotationDeg, null, wpLayer);
 
       const pitch = wp.pitch !== undefined && wp.pitch !== null ? wp.pitch : gimbalPitch;
       const displayPitch = (typeof pitch === 'number' && !isNaN(pitch)) ? Math.round(pitch) : pitch;

@@ -15662,5 +15662,91 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.ok(res.iframeSrc.includes('about:blank'), 'Iframe must load viewer URL');
       assert.strictEqual(res.modalClosed, true, 'Embedded viewer modal must close cleanly');
     });
+
+    test('Custom Angle heading mode rotates waypoint arrow live in 2D popup and persists after Save (Issue #368)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof getCurrentWaypoints === 'function', { timeout: 15000 });
+        const res = await page.evaluate(async () => {
+          let wps = getCurrentWaypoints();
+          if (!wps || wps.length === 0) {
+            if (typeof setGridCenter === 'function') {
+              setGridCenter(41.3215, -88.9950);
+              await new Promise(r => setTimeout(r, 150));
+            }
+            wps = getCurrentWaypoints();
+          }
+          if (!wps || wps.length === 0 || !wps[0].mapMarker) {
+            return { error: 'No waypoint markers generated on map' };
+          }
+
+          // Open Waypoint 0 editor popup
+          wps[0].mapMarker.openPopup();
+          await new Promise(r => setTimeout(r, 80));
+
+          const modeSelect = document.getElementById('edit-wp-heading-mode');
+          const headingSlider = document.getElementById('edit-wp-heading');
+          const headingVal = document.getElementById('edit-wp-heading-val');
+          const saveBtn = document.getElementById('save-wp-btn');
+          if (!modeSelect || !headingSlider || !headingVal || !saveBtn) {
+            return { error: 'Waypoint popup heading controls missing' };
+          }
+
+          // Switch to Custom Angle and set slider to 199 deg
+          modeSelect.value = 'custom';
+          modeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 60));
+
+          headingSlider.value = '199';
+          headingSlider.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 100));
+
+          const liveLabel = headingVal.textContent;
+          const liveMarkerEl = wps[0].mapMarker.getElement();
+          const liveWrapper = liveMarkerEl ? liveMarkerEl.querySelector('.wp-marker-wrapper') : null;
+          const liveTransform = liveWrapper ? liveWrapper.style.transform : '';
+
+          // Click Save and verify persistence
+          saveBtn.click();
+          await new Promise(r => setTimeout(r, 120));
+
+          const wpsAfter = getCurrentWaypoints();
+          const savedMode = wpsAfter[0].headingMode;
+          const savedHeading = wpsAfter[0].heading;
+          const savedMarkerEl = wpsAfter[0].mapMarker ? wpsAfter[0].mapMarker.getElement() : null;
+          const savedWrapper = savedMarkerEl ? savedMarkerEl.querySelector('.wp-marker-wrapper') : null;
+          const savedTransform = savedWrapper ? savedWrapper.style.transform : '';
+
+          // Reopen popup and verify heading readout displays 199° instead of Auto
+          wpsAfter[0].mapMarker.openPopup();
+          await new Promise(r => setTimeout(r, 80));
+          const reopenedLabel = document.getElementById('edit-wp-heading-val')?.textContent || '';
+          wpsAfter[0].mapMarker.closePopup();
+
+          return {
+            liveLabel,
+            liveTransform,
+            savedMode,
+            savedHeading,
+            savedTransform,
+            reopenedLabel
+          };
+        });
+
+        assert.strictEqual(res.error, undefined, res.error || 'E2E custom angle test failed');
+        assert.strictEqual(pageErrors.length, 0, `Expected zero uncaught page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.liveLabel, '199°', 'Live heading label should display 199°');
+        assert.ok(res.liveTransform.includes('rotate(199deg)'), `Live marker arrow must rotate to 199deg, got: "${res.liveTransform}"`);
+        assert.strictEqual(res.savedMode, 'custom', 'Saved headingMode must be custom');
+        assert.strictEqual(res.savedHeading, 199, 'Saved heading must be 199');
+        assert.ok(res.savedTransform.includes('rotate(199deg)'), `Saved marker arrow must remain at 199deg, got: "${res.savedTransform}"`);
+        assert.strictEqual(res.reopenedLabel, '199°', 'Reopened popup must display 199° instead of Auto');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });
