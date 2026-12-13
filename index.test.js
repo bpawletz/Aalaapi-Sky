@@ -48422,6 +48422,92 @@ describe('Waypoint Editor Click-to-Edit Inline Numeric Typing (v1.278.0, Issue #
     }
   });
 });
+
+describe('POI Popup Inline Rename & Delete Controls (v1.279.0, Issue #370)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.279.0', () => {
+    assertVersionConsistency('1.279.0');
+  });
+
+  test('updatePoiMarkerPopup renders rename for all POIs, delete only for idx > 0, and HTML-escapes POI names', () => {
+    let boundHtml0 = '';
+    let boundHtml1 = '';
+    const poi0 = {
+      id: 'poi-0',
+      name: 'Center <Main>',
+      lat: 41.3215,
+      lon: -88.9950,
+      alt: 0,
+      marker: {
+        bindPopup(html) { boundHtml0 = html; },
+        off() {},
+        on() {}
+      }
+    };
+    const poi1 = {
+      id: 'poi-1',
+      name: 'Water "Tower"',
+      lat: 41.3220,
+      lon: -88.9945,
+      alt: 10,
+      marker: {
+        bindPopup(html) { boundHtml1 = html; },
+        off() {},
+        on() {}
+      }
+    };
+
+    updatePoiMarkerPopup(poi0, 0);
+    updatePoiMarkerPopup(poi1, 1);
+
+    assert.ok(boundHtml0.includes('poi-popup-rename-btn'), 'POI 0 popup must include rename button');
+    assert.strictEqual(boundHtml0.includes('poi-popup-delete-btn'), false, 'POI 0 popup must NOT include delete button');
+    assert.ok(boundHtml0.includes('Center &lt;Main&gt;'), 'POI 0 name must be HTML-escaped');
+
+    assert.ok(boundHtml1.includes('poi-popup-rename-btn'), 'Secondary POI popup must include rename button');
+    assert.ok(boundHtml1.includes('poi-popup-delete-btn'), 'Secondary POI popup must include delete button');
+    assert.ok(boundHtml1.includes('Water &quot;Tower&quot;'), 'Secondary POI name must be HTML-escaped');
+  });
+
+  test('renamePoi updates name, rejects blank names, and deletePoi preserves custom POI names on re-index', () => {
+    const origPois = pois;
+    try {
+      let updatedHtml = '';
+      pois = [
+        { id: 'poi-0', name: 'POI 0 (Center)', lat: 41.3215, lon: -88.9950, alt: 0 },
+        { id: 'poi-1', name: 'POI 1', lat: 41.3218, lon: -88.9948, alt: 5 },
+        {
+          id: 'poi-2',
+          name: 'POI 2',
+          lat: 41.3222,
+          lon: -88.9942,
+          alt: 12,
+          marker: {
+            setIcon() {},
+            bindPopup(html) { updatedHtml = html; },
+            off() {},
+            on() {}
+          }
+        },
+        { id: 'poi-3', name: 'POI 3', lat: 41.3225, lon: -88.9938, alt: 15 }
+      ];
+
+      assert.strictEqual(renamePoi(2, '   '), false, 'Blank rename must be rejected');
+      assert.strictEqual(pois[2].name, 'POI 2');
+
+      assert.strictEqual(renamePoi(2, '  Water Tower  '), true, 'Valid rename must succeed');
+      assert.strictEqual(pois[2].name, 'Water Tower', 'Renamed POI must be trimmed');
+      assert.ok(updatedHtml.includes('Water Tower'), 'Popup HTML must update with new POI name');
+
+      // Delete POI 1: custom-named POI 2 ("Water Tower") must keep its name, while default "POI 3" shifts to "POI 2"
+      deletePoi(1);
+      assert.strictEqual(pois.length, 3);
+      assert.strictEqual(pois[1].name, 'Water Tower', 'Custom POI name must be preserved after deleting earlier POI');
+      assert.strictEqual(pois[2].name, 'POI 2', 'Default generic POI name must still renumber cleanly');
+    } finally {
+      pois = origPois;
+    }
+  });
+});
 });
 
 

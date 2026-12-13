@@ -356,15 +356,59 @@ function setGridCenter(lat, lng) {
   }
 }
 
+function escapePoiPopupHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renamePoi(idx, newName) {
+  if (!Array.isArray(pois) || idx < 0 || idx >= pois.length) return false;
+  const poi = pois[idx];
+  if (!poi) return false;
+  const trimmed = String(newName ?? '').trim();
+  if (!trimmed || trimmed === poi.name) return false;
+
+  if (typeof isRestoringUndoState !== 'undefined' && !isRestoringUndoState && typeof pushUndoSnapshot === 'function') {
+    pushUndoSnapshot('Rename POI');
+  }
+
+  poi.name = trimmed;
+  if (poi.marker) {
+    updatePoiMarkerPopup(poi, idx);
+  }
+  if (typeof updatePoiListUI === 'function') {
+    updatePoiListUI();
+  }
+  if (typeof updateFPVEditorUI === 'function') {
+    updateFPVEditorUI();
+  }
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.renamePoi = renamePoi;
+}
+
 function updatePoiMarkerPopup(poi, idx) {
   if (!poi || !poi.marker) return;
   const unit = (typeof getUnitSystem === 'function') ? getUnitSystem() : 'metric';
   const altUnitLabel = unit === 'imperial' ? 'ft' : 'm';
   const curAlt = (poi.alt !== undefined && !isNaN(poi.alt)) ? poi.alt : 0;
   const dispAlt = unit === 'imperial' ? Math.round(curAlt * M_TO_FT) : Math.round(curAlt);
+  const safeName = escapePoiPopupHtml(poi.name || (idx === 0 ? 'POI 0 (Center)' : `POI ${idx}`));
+  const deleteBtnHtml = idx > 0
+    ? `<button type="button" class="poi-popup-delete-btn" title="Delete this Point of Interest">🗑️ Delete POI</button>`
+    : '';
   const popupHtml = `
-    <div style="font-size: 0.8rem; min-width: 150px;">
-      <div style="font-weight: 700; color: ${idx === 0 ? '#06b6d4' : '#f43f5e'}; margin-bottom: 3px;">${poi.name}</div>
+    <div style="font-size: 0.8rem; min-width: 175px;">
+      <div class="poi-popup-header">
+        <span class="poi-popup-name-display wp-inline-editable" role="button" tabindex="0" title="Click to rename POI" aria-label="Rename POI" style="font-weight: 700; color: ${idx === 0 ? '#06b6d4' : '#f43f5e'};">${safeName}</span>
+        <button type="button" class="poi-popup-rename-btn" title="Rename POI" aria-label="Rename POI">✏️</button>
+      </div>
       <div style="color: #94a3b8; font-size: 0.7rem; margin-bottom: 6px;">Drag marker to reposition target.</div>
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(0,0,0,0.25); padding: 4px 6px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.08);">
         <label style="font-size: 0.72rem; font-weight: 600; color: #cbd5e1; margin: 0;">Target AGL:</label>
@@ -373,27 +417,132 @@ function updatePoiMarkerPopup(poi, idx) {
           <span style="font-size: 0.7rem; color: #94a3b8;">${altUnitLabel}</span>
         </div>
       </div>
+      ${deleteBtnHtml}
     </div>
   `;
-  if (typeof poi.marker.bindPopup === 'function') {
+  if (typeof poi.marker.getPopup === 'function' && poi.marker.getPopup() && typeof poi.marker.setPopupContent === 'function') {
+    poi.marker.setPopupContent(popupHtml);
+  } else if (typeof poi.marker.bindPopup === 'function') {
     poi.marker.bindPopup(popupHtml);
   }
+  const wirePoiPopupControls = () => {
+    const popupEl = (typeof poi.marker.getPopup === 'function') ? poi.marker.getPopup()?.getElement() : null;
+    if (!popupEl) return;
+
+    const altInput = popupEl.querySelector('.poi-popup-alt-input');
+    if (altInput && !altInput._poiWired) {
+      altInput._poiWired = true;
+      altInput.addEventListener('click', (ev) => ev.stopPropagation());
+      altInput.addEventListener('keydown', (ev) => ev.stopPropagation());
+      altInput.addEventListener('change', () => {
+        const val = parseFloat(altInput.value) || 0;
+        const curUnit = (typeof getUnitSystem === 'function') ? getUnitSystem() : 'metric';
+        poi.alt = curUnit === 'imperial' ? (val / M_TO_FT) : val;
+        updatePoiListUI();
+        updateGrid();
+      });
+    }
+
+    const nameDisplay = popupEl.querySelector('.poi-popup-name-display');
+    const renameBtn = popupEl.querySelector('.poi-popup-rename-btn');
+    if (nameDisplay && !nameDisplay._poiWired) {
+      nameDisplay._poiWired = true;
+      const openRenameInput = (ev) => {
+        if (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+        if (popupEl.querySelector('.poi-popup-name-input')) return;
+        const parent = nameDisplay.parentNode;
+        if (!parent) return;
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.className = 'poi-popup-name-input';
+        nameInput.maxLength = 60;
+        nameInput.value = poi.name || '';
+        nameInput.setAttribute('enterkeyhint', 'done');
+        nameInput.setAttribute('autocomplete', 'off');
+        nameInput.setAttribute('aria-label', 'POI Name');
+
+        nameDisplay.style.display = 'none';
+        if (renameBtn) renameBtn.style.display = 'none';
+        parent.insertBefore(nameInput, nameDisplay.nextSibling);
+
+        let closed = false;
+        const finishRename = (shouldCommit) => {
+          if (closed) return;
+          closed = true;
+          const typedVal = nameInput.value;
+          if (nameInput.parentNode) nameInput.parentNode.removeChild(nameInput);
+          nameDisplay.style.display = '';
+          if (renameBtn) renameBtn.style.display = '';
+
+          if (shouldCommit) {
+            const liveIdx = Array.isArray(pois) ? pois.indexOf(poi) : idx;
+            if (liveIdx >= 0) {
+              renamePoi(liveIdx, typedVal);
+            }
+          }
+        };
+
+        nameInput.addEventListener('click', (e) => e.stopPropagation());
+        nameInput.addEventListener('mousedown', (e) => e.stopPropagation());
+        nameInput.addEventListener('pointerdown', (e) => e.stopPropagation());
+        nameInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            if (e.isComposing) return;
+            e.preventDefault();
+            finishRename(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            finishRename(false);
+          }
+        });
+        nameInput.addEventListener('blur', () => finishRename(true));
+
+        nameInput.focus();
+        nameInput.select();
+      };
+
+      nameDisplay.addEventListener('click', openRenameInput);
+      nameDisplay.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          if (ev.isComposing) return;
+          openRenameInput(ev);
+        }
+      });
+      if (renameBtn) {
+        renameBtn.addEventListener('click', openRenameInput);
+      }
+    }
+
+    const deleteBtn = popupEl.querySelector('.poi-popup-delete-btn');
+    if (deleteBtn && !deleteBtn._poiWired) {
+      deleteBtn._poiWired = true;
+      deleteBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const liveIdx = Array.isArray(pois) ? pois.indexOf(poi) : idx;
+        if (liveIdx > 0) {
+          if (typeof poi.marker.closePopup === 'function') {
+            poi.marker.closePopup();
+          }
+          deletePoi(liveIdx);
+        }
+      });
+    }
+  };
+
   if (typeof poi.marker.off === 'function') {
     poi.marker.off('popupopen');
   }
   if (typeof poi.marker.on === 'function') {
-    poi.marker.on('popupopen', () => {
-      const popupEl = (typeof poi.marker.getPopup === 'function') ? poi.marker.getPopup()?.getElement() : null;
-      const input = popupEl?.querySelector('.poi-popup-alt-input');
-      if (input) {
-        input.addEventListener('change', () => {
-          const val = parseFloat(input.value) || 0;
-          poi.alt = unit === 'imperial' ? (val / M_TO_FT) : val;
-          updatePoiListUI();
-          updateGrid();
-        });
-      }
-    });
+    poi.marker.on('popupopen', wirePoiPopupControls);
+  }
+  if (typeof poi.marker.isPopupOpen === 'function' && poi.marker.isPopupOpen()) {
+    wirePoiPopupControls();
   }
 }
 
@@ -430,7 +579,6 @@ function addPoi(lat, lon, name = null, alt = 0) {
 
   if (marker) {
     updatePoiMarkerPopup(poiObj, idx);
-    marker.openPopup();
 
     marker.on('drag', () => {
       const latlng = marker.getLatLng();
@@ -447,6 +595,9 @@ function addPoi(lat, lon, name = null, alt = 0) {
   updatePoiListUI();
   updateLayerPoiSelectOptions();
   updateGrid();
+  if (marker && typeof marker.openPopup === 'function') {
+    marker.openPopup();
+  }
   return poiObj;
 }
 
@@ -463,9 +614,11 @@ function deletePoi(idx) {
     // Remove it from the list
     pois.splice(idx, 1);
     
-    // Re-index remaining POIs after index
+    // Re-index remaining POIs after index (preserving custom user-renamed POIs)
     for (let i = idx; i < pois.length; i++) {
-      pois[i].name = `POI ${i}`;
+      if (!pois[i].name || /^POI \d+$/.test(pois[i].name)) {
+        pois[i].name = `POI ${i}`;
+      }
       // Update marker text and class
       const newHtml = `<div style="background-color: #f43f5e; width: 16px; height: 16px; border-radius: 50%; border: 3px solid #f8fafc; box-shadow: 0 0 10px rgba(244,63,94,0.8); display: flex; align-items: center; justify-content: center; color: white; font-size: 8px; font-weight: bold;">${i}</div>`;
       if (pois[i].marker) {

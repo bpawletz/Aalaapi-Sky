@@ -1,3 +1,21 @@
+## [1.279.0] - 2026-12-12
+
+Pilots can now rename any Point of Interest (POI) inline and delete secondary POIs directly from the 2D map POI marker popup.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **POI Popup Rename & Delete Controls (Closes #370)**:
+  - Click the POI title or the pencil rename button (`✏️`) inside any 2D map POI popup to rename the POI inline (`Enter`/blur to save, `Escape` to cancel), automatically syncing the new name across the map popup, sidebar POI list, Layer/Waypoint POI selectors, 3D FPV HUD, and Undo/Redo history.
+  - Added a **Delete POI** button directly inside secondary POI popups (`idx > 0`) for one-click removal without leaving the map (POI 0 mission center remains protected from deletion).
+  - Preserved custom user-renamed POI titles when deleting earlier POIs instead of overwriting them with generic `POI N` labels.
+
+#### Under the Hood & Technical Details
+- **POI Management (`src/map/MapInteraction.js`, `index.css`)**:
+  - Added `renamePoi(idx, newName)` with Undo snapshot integration (`pushUndoSnapshot('Rename POI')`) and HTML-escaped popup rendering (`escapePoiPopupHtml()`).
+  - Updated `updatePoiMarkerPopup()` with `.poi-popup-header`, `.poi-popup-name-display`, `.poi-popup-rename-btn`, `.poi-popup-name-input`, and `.poi-popup-delete-btn`, resolving live POI indices via `pois.indexOf(poi)` and re-wiring controls cleanly when renaming an open popup.
+  - Updated `deletePoi()` re-indexing loop to only renumber default `/^POI \d+$/` names.
+
 ## [1.278.0] - 2026-12-12
 
 Pilots can now click directly on numeric readout values in both the 2D Map Waypoint Editor and the 3D FPV Waypoint Editor to type exact numbers instead of dragging sliders.

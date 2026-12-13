@@ -15844,5 +15844,83 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    test('POI popup supports inline Rename and one-click Delete for secondary POIs (Issue #370)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof addPoi === 'function', { timeout: 15000 });
+        const res = await page.evaluate(async () => {
+          if (typeof setGridCenter === 'function') {
+            setGridCenter(41.3215, -88.9950);
+            await new Promise(r => setTimeout(r, 120));
+          }
+
+          // Check POI 0 popup has Rename but no Delete
+          const poi0 = pois[0];
+          poi0.marker.openPopup();
+          await new Promise(r => setTimeout(r, 80));
+          const poi0PopupEl = poi0.marker.getPopup()?.getElement();
+          const poi0HasRename = Boolean(poi0PopupEl?.querySelector('.poi-popup-rename-btn'));
+          const poi0HasDelete = Boolean(poi0PopupEl?.querySelector('.poi-popup-delete-btn'));
+          poi0.marker.closePopup();
+
+          // Add a secondary POI
+          const initialCount = pois.length;
+          const newPoi = addPoi(41.3219, -88.9946, null, 15);
+          await new Promise(r => setTimeout(r, 100));
+          const countAfterAdd = pois.length;
+
+          // Popup opens automatically on addPoi; click rename button
+          const popupEl = newPoi.marker.getPopup()?.getElement();
+          const renameBtn = popupEl?.querySelector('.poi-popup-rename-btn');
+          if (!renameBtn) return { error: 'Missing .poi-popup-rename-btn in POI popup' };
+          renameBtn.click();
+          await new Promise(r => setTimeout(r, 30));
+
+          const nameInput = popupEl.querySelector('.poi-popup-name-input');
+          if (!nameInput) return { error: 'Missing .poi-popup-name-input after clicking rename' };
+          nameInput.value = 'Water Tower';
+          nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          await new Promise(r => setTimeout(r, 80));
+
+          const renamedPoiName = newPoi.name;
+          const updatedPopupTitle = newPoi.marker.getPopup()?.getElement()?.querySelector('.poi-popup-name-display')?.textContent || '';
+          const sidebarHasRenamed = (document.getElementById('poi-items-list')?.textContent || '').includes('Water Tower');
+
+          // Click Delete POI button inside popup
+          const deleteBtn = newPoi.marker.getPopup()?.getElement()?.querySelector('.poi-popup-delete-btn');
+          if (!deleteBtn) return { error: 'Missing .poi-popup-delete-btn in secondary POI popup' };
+          deleteBtn.click();
+          await new Promise(r => setTimeout(r, 100));
+
+          const countAfterDelete = pois.length;
+          return {
+            poi0HasRename,
+            poi0HasDelete,
+            initialCount,
+            countAfterAdd,
+            renamedPoiName,
+            updatedPopupTitle,
+            sidebarHasRenamed,
+            countAfterDelete
+          };
+        });
+
+        assert.strictEqual(res.error, undefined, res.error || 'E2E POI popup test failed');
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.poi0HasRename, true, 'POI 0 popup must have Rename button');
+        assert.strictEqual(res.poi0HasDelete, false, 'POI 0 popup must not have Delete button');
+        assert.strictEqual(res.countAfterAdd, res.initialCount + 1);
+        assert.strictEqual(res.renamedPoiName, 'Water Tower');
+        assert.strictEqual(res.updatedPopupTitle, 'Water Tower');
+        assert.strictEqual(res.sidebarHasRenamed, true, 'Sidebar POI list must reflect renamed POI');
+        assert.strictEqual(res.countAfterDelete, res.initialCount, 'Clicking Delete POI in popup must remove the POI');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });

@@ -9514,6 +9514,79 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
   outline-offset: 1px;
 }
 
+/* ─── POI Popup Rename & Delete Controls (Issue #370) ─── */
+.poi-popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-right: 16px;
+  margin-bottom: 3px;
+}
+
+.poi-popup-rename-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.poi-popup-rename-btn:hover {
+  background: rgba(6, 182, 212, 0.18);
+  border-color: rgba(6, 182, 212, 0.5);
+}
+
+.poi-popup-rename-btn:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 1px;
+}
+
+.poi-popup-name-input {
+  width: 100%;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid #06b6d4;
+  border-radius: 4px;
+  box-sizing: border-box;
+  outline: 2px solid rgba(6, 182, 212, 0.35);
+  outline-offset: 1px;
+}
+
+.poi-popup-delete-btn {
+  width: 100%;
+  margin-top: 7px;
+  padding: 4px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.poi-popup-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fecaca;
+}
+
+.poi-popup-delete-btn:focus-visible {
+  outline: 2px solid #ef4444;
+  outline-offset: 1px;
+}
+
 </style>
   
   <!-- App Icon & Favicon -->
@@ -9590,7 +9663,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.278.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.279.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14685,6 +14758,15 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #fda4af; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>📍</span>
+              POI Popup Inline Rename &amp; One-Click Delete (v1.279.0) (Closes #370)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Direct Map Management:</strong> Click a POI marker's title or pencil button to rename it inline (synced across the sidebar, layer selectors, and Undo/Redo), or click <strong>Delete POI</strong> on secondary POIs directly from the map popup while preserving custom names on remaining POIs.</li>
+            </ul>
+          </div>
           <div style="background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 8px; padding: 12px;">
             <strong style="color: #67e8f9; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>⌨️</span>
@@ -17818,7 +17900,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.278.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.279.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18025,6 +18107,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.279.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>POI Popup Inline Rename &amp; Delete (Closes #370):</strong> Added inline POI renaming (click title or <code>✏️</code> button with Undo/Redo and full UI sync) and a <strong>Delete POI</strong> button for secondary POIs directly inside the 2D map POI popup, while preserving custom POI names during re-indexing.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.278.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -51491,15 +51579,59 @@ function setGridCenter(lat, lng) {
   }
 }
 
+function escapePoiPopupHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renamePoi(idx, newName) {
+  if (!Array.isArray(pois) || idx < 0 || idx >= pois.length) return false;
+  const poi = pois[idx];
+  if (!poi) return false;
+  const trimmed = String(newName ?? '').trim();
+  if (!trimmed || trimmed === poi.name) return false;
+
+  if (typeof isRestoringUndoState !== 'undefined' && !isRestoringUndoState && typeof pushUndoSnapshot === 'function') {
+    pushUndoSnapshot('Rename POI');
+  }
+
+  poi.name = trimmed;
+  if (poi.marker) {
+    updatePoiMarkerPopup(poi, idx);
+  }
+  if (typeof updatePoiListUI === 'function') {
+    updatePoiListUI();
+  }
+  if (typeof updateFPVEditorUI === 'function') {
+    updateFPVEditorUI();
+  }
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.renamePoi = renamePoi;
+}
+
 function updatePoiMarkerPopup(poi, idx) {
   if (!poi || !poi.marker) return;
   const unit = (typeof getUnitSystem === 'function') ? getUnitSystem() : 'metric';
   const altUnitLabel = unit === 'imperial' ? 'ft' : 'm';
   const curAlt = (poi.alt !== undefined && !isNaN(poi.alt)) ? poi.alt : 0;
   const dispAlt = unit === 'imperial' ? Math.round(curAlt * M_TO_FT) : Math.round(curAlt);
+  const safeName = escapePoiPopupHtml(poi.name || (idx === 0 ? 'POI 0 (Center)' : `POI ${idx}`));
+  const deleteBtnHtml = idx > 0
+    ? `<button type="button" class="poi-popup-delete-btn" title="Delete this Point of Interest">🗑️ Delete POI</button>`
+    : '';
   const popupHtml = `
-    <div style="font-size: 0.8rem; min-width: 150px;">
-      <div style="font-weight: 700; color: ${idx === 0 ? '#06b6d4' : '#f43f5e'}; margin-bottom: 3px;">${poi.name}</div>
+    <div style="font-size: 0.8rem; min-width: 175px;">
+      <div class="poi-popup-header">
+        <span class="poi-popup-name-display wp-inline-editable" role="button" tabindex="0" title="Click to rename POI" aria-label="Rename POI" style="font-weight: 700; color: ${idx === 0 ? '#06b6d4' : '#f43f5e'};">${safeName}</span>
+        <button type="button" class="poi-popup-rename-btn" title="Rename POI" aria-label="Rename POI">✏️</button>
+      </div>
       <div style="color: #94a3b8; font-size: 0.7rem; margin-bottom: 6px;">Drag marker to reposition target.</div>
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(0,0,0,0.25); padding: 4px 6px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.08);">
         <label style="font-size: 0.72rem; font-weight: 600; color: #cbd5e1; margin: 0;">Target AGL:</label>
@@ -51508,27 +51640,132 @@ function updatePoiMarkerPopup(poi, idx) {
           <span style="font-size: 0.7rem; color: #94a3b8;">${altUnitLabel}</span>
         </div>
       </div>
+      ${deleteBtnHtml}
     </div>
   `;
-  if (typeof poi.marker.bindPopup === 'function') {
+  if (typeof poi.marker.getPopup === 'function' && poi.marker.getPopup() && typeof poi.marker.setPopupContent === 'function') {
+    poi.marker.setPopupContent(popupHtml);
+  } else if (typeof poi.marker.bindPopup === 'function') {
     poi.marker.bindPopup(popupHtml);
   }
+  const wirePoiPopupControls = () => {
+    const popupEl = (typeof poi.marker.getPopup === 'function') ? poi.marker.getPopup()?.getElement() : null;
+    if (!popupEl) return;
+
+    const altInput = popupEl.querySelector('.poi-popup-alt-input');
+    if (altInput && !altInput._poiWired) {
+      altInput._poiWired = true;
+      altInput.addEventListener('click', (ev) => ev.stopPropagation());
+      altInput.addEventListener('keydown', (ev) => ev.stopPropagation());
+      altInput.addEventListener('change', () => {
+        const val = parseFloat(altInput.value) || 0;
+        const curUnit = (typeof getUnitSystem === 'function') ? getUnitSystem() : 'metric';
+        poi.alt = curUnit === 'imperial' ? (val / M_TO_FT) : val;
+        updatePoiListUI();
+        updateGrid();
+      });
+    }
+
+    const nameDisplay = popupEl.querySelector('.poi-popup-name-display');
+    const renameBtn = popupEl.querySelector('.poi-popup-rename-btn');
+    if (nameDisplay && !nameDisplay._poiWired) {
+      nameDisplay._poiWired = true;
+      const openRenameInput = (ev) => {
+        if (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+        if (popupEl.querySelector('.poi-popup-name-input')) return;
+        const parent = nameDisplay.parentNode;
+        if (!parent) return;
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.className = 'poi-popup-name-input';
+        nameInput.maxLength = 60;
+        nameInput.value = poi.name || '';
+        nameInput.setAttribute('enterkeyhint', 'done');
+        nameInput.setAttribute('autocomplete', 'off');
+        nameInput.setAttribute('aria-label', 'POI Name');
+
+        nameDisplay.style.display = 'none';
+        if (renameBtn) renameBtn.style.display = 'none';
+        parent.insertBefore(nameInput, nameDisplay.nextSibling);
+
+        let closed = false;
+        const finishRename = (shouldCommit) => {
+          if (closed) return;
+          closed = true;
+          const typedVal = nameInput.value;
+          if (nameInput.parentNode) nameInput.parentNode.removeChild(nameInput);
+          nameDisplay.style.display = '';
+          if (renameBtn) renameBtn.style.display = '';
+
+          if (shouldCommit) {
+            const liveIdx = Array.isArray(pois) ? pois.indexOf(poi) : idx;
+            if (liveIdx >= 0) {
+              renamePoi(liveIdx, typedVal);
+            }
+          }
+        };
+
+        nameInput.addEventListener('click', (e) => e.stopPropagation());
+        nameInput.addEventListener('mousedown', (e) => e.stopPropagation());
+        nameInput.addEventListener('pointerdown', (e) => e.stopPropagation());
+        nameInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            if (e.isComposing) return;
+            e.preventDefault();
+            finishRename(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            finishRename(false);
+          }
+        });
+        nameInput.addEventListener('blur', () => finishRename(true));
+
+        nameInput.focus();
+        nameInput.select();
+      };
+
+      nameDisplay.addEventListener('click', openRenameInput);
+      nameDisplay.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          if (ev.isComposing) return;
+          openRenameInput(ev);
+        }
+      });
+      if (renameBtn) {
+        renameBtn.addEventListener('click', openRenameInput);
+      }
+    }
+
+    const deleteBtn = popupEl.querySelector('.poi-popup-delete-btn');
+    if (deleteBtn && !deleteBtn._poiWired) {
+      deleteBtn._poiWired = true;
+      deleteBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const liveIdx = Array.isArray(pois) ? pois.indexOf(poi) : idx;
+        if (liveIdx > 0) {
+          if (typeof poi.marker.closePopup === 'function') {
+            poi.marker.closePopup();
+          }
+          deletePoi(liveIdx);
+        }
+      });
+    }
+  };
+
   if (typeof poi.marker.off === 'function') {
     poi.marker.off('popupopen');
   }
   if (typeof poi.marker.on === 'function') {
-    poi.marker.on('popupopen', () => {
-      const popupEl = (typeof poi.marker.getPopup === 'function') ? poi.marker.getPopup()?.getElement() : null;
-      const input = popupEl?.querySelector('.poi-popup-alt-input');
-      if (input) {
-        input.addEventListener('change', () => {
-          const val = parseFloat(input.value) || 0;
-          poi.alt = unit === 'imperial' ? (val / M_TO_FT) : val;
-          updatePoiListUI();
-          updateGrid();
-        });
-      }
-    });
+    poi.marker.on('popupopen', wirePoiPopupControls);
+  }
+  if (typeof poi.marker.isPopupOpen === 'function' && poi.marker.isPopupOpen()) {
+    wirePoiPopupControls();
   }
 }
 
@@ -51565,7 +51802,6 @@ function addPoi(lat, lon, name = null, alt = 0) {
 
   if (marker) {
     updatePoiMarkerPopup(poiObj, idx);
-    marker.openPopup();
 
     marker.on('drag', () => {
       const latlng = marker.getLatLng();
@@ -51582,6 +51818,9 @@ function addPoi(lat, lon, name = null, alt = 0) {
   updatePoiListUI();
   updateLayerPoiSelectOptions();
   updateGrid();
+  if (marker && typeof marker.openPopup === 'function') {
+    marker.openPopup();
+  }
   return poiObj;
 }
 
@@ -51598,9 +51837,11 @@ function deletePoi(idx) {
     // Remove it from the list
     pois.splice(idx, 1);
     
-    // Re-index remaining POIs after index
+    // Re-index remaining POIs after index (preserving custom user-renamed POIs)
     for (let i = idx; i < pois.length; i++) {
-      pois[i].name = `POI ${i}`;
+      if (!pois[i].name || /^POI \d+$/.test(pois[i].name)) {
+        pois[i].name = `POI ${i}`;
+      }
       // Update marker text and class
       const newHtml = `<div style="background-color: #f43f5e; width: 16px; height: 16px; border-radius: 50%; border: 3px solid #f8fafc; box-shadow: 0 0 10px rgba(244,63,94,0.8); display: flex; align-items: center; justify-content: center; color: white; font-size: 8px; font-weight: bold;">${i}</div>`;
       if (pois[i].marker) {
