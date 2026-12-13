@@ -48508,6 +48508,98 @@ describe('POI Popup Inline Rename & Delete Controls (v1.279.0, Issue #370)', () 
     }
   });
 });
+
+describe('Vertical Facade & Rotated Pattern Heading Alignment (v1.279.1, Issue #371)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.279.1', () => {
+    assertVersionConsistency('1.279.1');
+  });
+
+  test('generateLayerWaypoints aligns Vertical Facade headings with localToGeodetic CCW rotation at 214 deg', () => {
+    const centerLat = 41.3215;
+    const centerLon = -88.9950;
+
+    // 1. Perpendicular to Facade at Grid Rotation = 214 deg -> heading must be (0 - 214 + 360) % 360 = 146 deg (SSE toward target)
+    const perpLayer = {
+      id: 'vf-rot-perp',
+      enabled: true,
+      pattern: 'vertical-facade',
+      gridRotation: 214,
+      facadeWidth: 40,
+      facadeMinAlt: 10,
+      facadeMaxAlt: 30,
+      facadeStandoff: 15,
+      facadeScanMode: 'horizontal',
+      facadeHeadingMode: 'perpendicular',
+      altitude: 30,
+      gimbalPitch: 0,
+      overlapFront: 70,
+      overlapSide: 70,
+      speed: 4,
+      centerLat,
+      centerLon
+    };
+    const perpRes = generateLayerWaypoints(perpLayer, centerLat, centerLon, 4, 'stopAndShoot', 'curved', 'followWayline', 0);
+    assert.ok(perpRes.waypoints.length >= 4, 'Must generate vertical facade waypoints');
+    assert.strictEqual(perpRes.waypoints[0].heading, 146, 'Perpendicular facade heading at 214° CCW rotation must be 146° (SSE)');
+    assert.strictEqual(perpRes.photos[0].heading, 146, 'Photo heading must also be 146°');
+
+    // Verify geodetic bearing from the middle waypoint of row 0 back to center target matches 146° within 1°
+    const midIdx = Math.floor(perpRes.waypoints.length / 2);
+    const midLocal = geodeticToLocal(perpRes.waypoints[midIdx].lat, perpRes.waypoints[midIdx].lon, centerLat, centerLon);
+    // Outward normal from center to standoff line at (x=0, y=-15) rotated 214° CCW:
+    const refGeo = localToGeodetic(0, -15, centerLat, centerLon, 214);
+    const toTargetLocal = geodeticToLocal(centerLat, centerLon, refGeo.lat, refGeo.lon);
+    const geodeticToTargetBearing = ((Math.atan2(toTargetLocal.x, toTargetLocal.y) * 180 / Math.PI) + 360) % 360;
+    assert.ok(Math.abs(geodeticToTargetBearing - 146) < 1.0, `Expected geodetic bearing toward target ~146°, got ${geodeticToTargetBearing.toFixed(2)}°`);
+
+    // 2. Along Flight Line at Grid Rotation = 214 deg -> headings must be 236° (WSW) and 56° (ENE)
+    const fpLayer = { ...perpLayer, id: 'vf-rot-fp', facadeHeadingMode: 'flightPath' };
+    const fpRes = generateLayerWaypoints(fpLayer, centerLat, centerLon, 4, 'stopAndShoot', 'curved', 'followWayline', 0);
+    assert.strictEqual(fpRes.waypoints[0].heading, 236, 'Forward pass flightPath heading at 214° rotation must be 236° (WSW)');
+
+    // Verify wp[0] -> wp[1] actual geodetic bearing matches 236° within 1°
+    const stepVec = geodeticToLocal(fpRes.waypoints[1].lat, fpRes.waypoints[1].lon, fpRes.waypoints[0].lat, fpRes.waypoints[0].lon);
+    const actualSegBearing = ((Math.atan2(stepVec.x, stepVec.y) * 180 / Math.PI) + 360) % 360;
+    assert.ok(Math.abs(actualSegBearing - 236) < 1.0, `Expected wp0->wp1 bearing ~236°, got ${actualSegBearing.toFixed(2)}°`);
+
+    // Verify reverse pass waypoint (ringIndex === 1) has heading 56°
+    const revWp = fpRes.waypoints.find(w => w.ringIndex === 1);
+    assert.ok(revWp, 'Must have second tier (reverse pass) waypoint');
+    assert.strictEqual(revWp.heading, 56, 'Reverse pass flightPath heading at 214° rotation must be 56° (ENE)');
+  });
+
+  test('ensurePreCaptureGimbalSetupWaypoint offsets vertical-facade flightPath setback away from facade at 214 deg', () => {
+    const centerLat = 41.3215;
+    const centerLon = -88.9950;
+    const wp0Geo = localToGeodetic(-20, -15, centerLat, centerLon, 214);
+    const wp0 = {
+      lat: wp0Geo.lat,
+      lon: wp0Geo.lon,
+      alt: 20,
+      pitch: -25,
+      heading: 236,
+      layerId: 'vf-fp-setback',
+      isVerticalFacade: true,
+      layerPattern: 'vertical-facade'
+    };
+    const fakeLayer = {
+      id: 'vf-fp-setback',
+      pattern: 'vertical-facade',
+      facadeHeadingMode: 'flightPath',
+      gridRotation: 214,
+      captureMode: 'stopAndShoot',
+      gimbalPitch: -25,
+      autoSettlingEnabled: true
+    };
+
+    const result = ensurePreCaptureGimbalSetupWaypoint([wp0], [fakeLayer], [], centerLat, centerLon);
+    assert.strictEqual(result.length, 2, 'Must inject pre-capture setup waypoint');
+    const setupVec = geodeticToLocal(result[0].lat, result[0].lon, wp0.lat, wp0.lon);
+    const setupBearing = ((Math.atan2(setupVec.x, setupVec.y) * 180 / Math.PI) + 360) % 360;
+    // Outward normal away from facade (opposite of 146° SSE) is 326° NNW = (180 - 214 + 360) % 360
+    assert.ok(Math.abs(setupBearing - 326) < 1.5, `Setback bearing must point away from facade (~326° NNW), got ${setupBearing.toFixed(2)}°`);
+  });
+});
 });
 
 

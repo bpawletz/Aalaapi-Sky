@@ -2943,7 +2943,7 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
       let finalHeading = pt.heading;
       let finalHeadingMode = pt.headingMode || headingMode || null;
       if (finalHeading !== null && finalHeading !== undefined) {
-        finalHeading = (finalHeading + actualRotation) % 360;
+        finalHeading = (((finalHeading - actualRotation) % 360) + 360) % 360;
       }
       return {
         ...geo,
@@ -3028,7 +3028,7 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
       const pitch = pt.pitch !== undefined ? pt.pitch : (pt.gimbalPitch !== undefined ? pt.gimbalPitch : defaultGimbalPitch);
       let finalHeading = pt.heading;
       if (finalHeading !== null && finalHeading !== undefined) {
-        finalHeading = (finalHeading + actualRotation) % 360;
+        finalHeading = (((finalHeading - actualRotation) % 360) + 360) % 360;
       }
       return {
         ...geo,
@@ -3324,7 +3324,7 @@ function ensurePreCaptureGimbalSetupWaypoint(waypoints, flightLayersList, active
   const isVerticalFacade = (pattern === 'vertical-facade' || wp0.isVerticalFacade);
   if (isVerticalFacade && wpLayer && wpLayer.facadeHeadingMode === 'flightPath') {
     const rot = (wpLayer.gridRotation !== undefined && !isNaN(Number(wpLayer.gridRotation))) ? Number(wpLayer.gridRotation) : 0;
-    setbackBearingDeg = ((rot + 180) % 360 + 360) % 360;
+    setbackBearingDeg = (((180 - rot) % 360) + 360) % 360;
   } else if (wp0.heading !== undefined && wp0.heading !== null && !isNaN(Number(wp0.heading))) {
     setbackBearingDeg = ((Number(wp0.heading) + 180) % 360 + 360) % 360;
   } else if (waypoints.length > 1 && waypoints[1] && waypoints[1].lat !== undefined && waypoints[1].lon !== undefined) {

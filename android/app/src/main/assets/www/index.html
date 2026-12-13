@@ -9663,7 +9663,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.279.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.279.1</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -17900,7 +17900,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.279.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.279.1</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18107,6 +18107,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.279.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Vertical Facade &amp; Rotated Pattern Camera Heading Alignment (Closes #371):</strong> Fixed a CCW-vs-CW sign mismatch in rotated waypoint/photo heading transforms so Vertical Facade <em>Perpendicular to Facade</em> and <em>Along Flight Line</em> camera cones align accurately with <code>Grid Rotation</code> at every angle.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.279.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -38339,7 +38345,7 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
       let finalHeading = pt.heading;
       let finalHeadingMode = pt.headingMode || headingMode || null;
       if (finalHeading !== null && finalHeading !== undefined) {
-        finalHeading = (finalHeading + actualRotation) % 360;
+        finalHeading = (((finalHeading - actualRotation) % 360) + 360) % 360;
       }
       return {
         ...geo,
@@ -38424,7 +38430,7 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
       const pitch = pt.pitch !== undefined ? pt.pitch : (pt.gimbalPitch !== undefined ? pt.gimbalPitch : defaultGimbalPitch);
       let finalHeading = pt.heading;
       if (finalHeading !== null && finalHeading !== undefined) {
-        finalHeading = (finalHeading + actualRotation) % 360;
+        finalHeading = (((finalHeading - actualRotation) % 360) + 360) % 360;
       }
       return {
         ...geo,
@@ -38720,7 +38726,7 @@ function ensurePreCaptureGimbalSetupWaypoint(waypoints, flightLayersList, active
   const isVerticalFacade = (pattern === 'vertical-facade' || wp0.isVerticalFacade);
   if (isVerticalFacade && wpLayer && wpLayer.facadeHeadingMode === 'flightPath') {
     const rot = (wpLayer.gridRotation !== undefined && !isNaN(Number(wpLayer.gridRotation))) ? Number(wpLayer.gridRotation) : 0;
-    setbackBearingDeg = ((rot + 180) % 360 + 360) % 360;
+    setbackBearingDeg = (((180 - rot) % 360) + 360) % 360;
   } else if (wp0.heading !== undefined && wp0.heading !== null && !isNaN(Number(wp0.heading))) {
     setbackBearingDeg = ((Number(wp0.heading) + 180) % 360 + 360) % 360;
   } else if (waypoints.length > 1 && waypoints[1] && waypoints[1].lat !== undefined && waypoints[1].lon !== undefined) {

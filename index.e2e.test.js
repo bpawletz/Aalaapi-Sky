@@ -15922,5 +15922,61 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    test('Vertical Facade camera cones align with Grid Rotation in both Perpendicular and Along Flight Line modes (Issue #371)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof getCurrentWaypoints === 'function', { timeout: 15000 });
+        const res = await page.evaluate(async () => {
+          if (typeof setGridCenter === 'function') {
+            setGridCenter(41.3215, -88.9950);
+          }
+          const gridTypeEl = document.getElementById('grid-type');
+          gridTypeEl.value = 'vertical-facade';
+          gridTypeEl.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 120));
+
+          const rotEl = document.getElementById('grid-rotation');
+          rotEl.value = '214';
+          rotEl.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 120));
+
+          const perpWps = getCurrentWaypoints();
+          const perpHeading0 = perpWps[0]?.heading;
+          const perpTransform0 = perpWps[0]?.mapMarker?.getElement()?.querySelector('.wp-marker-wrapper')?.style.transform || '';
+
+          const facadeHeadEl = document.getElementById('facade-heading-mode');
+          facadeHeadEl.value = 'flightPath';
+          facadeHeadEl.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 120));
+
+          const fpWps = getCurrentWaypoints();
+          const fpHeading0 = fpWps[0]?.heading;
+          const fpTransform0 = fpWps[0]?.mapMarker?.getElement()?.querySelector('.wp-marker-wrapper')?.style.transform || '';
+          const revWp = fpWps.find(w => w.ringIndex === 1);
+          const fpHeadingRev = revWp?.heading;
+
+          return {
+            perpHeading0,
+            perpTransform0,
+            fpHeading0,
+            fpTransform0,
+            fpHeadingRev
+          };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.perpHeading0, 146, 'Perpendicular facade heading at 214° rotation must be 146°');
+        assert.ok(res.perpTransform0.includes('rotate(146deg)'), `Expected rotate(146deg), got "${res.perpTransform0}"`);
+        assert.strictEqual(res.fpHeading0, 236, 'Along Flight Line forward pass heading at 214° rotation must be 236°');
+        assert.ok(res.fpTransform0.includes('rotate(236deg)'), `Expected rotate(236deg), got "${res.fpTransform0}"`);
+        assert.strictEqual(res.fpHeadingRev, 56, 'Along Flight Line reverse pass heading at 214° rotation must be 56°');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });

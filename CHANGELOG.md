@@ -1,3 +1,17 @@
+## [1.279.1] - 2026-12-13
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Vertical Facade & Rotated Pattern Camera Heading Alignment (Closes #371)**:
+  - Fixed a CCW-vs-CW rotation sign mismatch where rotating a **Vertical Facade Grid** (or other rotated flight patterns) via `Grid Rotation` rotated the flight path counter-clockwise while rotating camera headings clockwise.
+  - **Perpendicular to Facade** camera cones now point dead perpendicular straight toward the target facade at every rotation angle (e.g. `146°` SSE at `Grid Rotation = 214°`), and **Along Flight Line** cones align directly along the horizontal pass direction (`236°` / `56°`) rather than tilting diagonally across the line.
+
+#### Under the Hood & Technical Details
+- **Layer Coordinate Transform (`src/layers/LayerManager.js`)**:
+  - Updated waypoint and photo heading transforms in `generateLayerWaypoints()` from `(finalHeading + actualRotation) % 360` to `(((finalHeading - actualRotation) % 360) + 360) % 360` to match `localToGeodetic()`'s counter-clockwise coordinate rotation.
+  - Updated `ensurePreCaptureGimbalSetupWaypoint()` `vertical-facade` (`flightPath` mode) setback bearing from `rot + 180` to `(((180 - rot) % 360) + 360) % 360` so pre-capture setback points away from the facade wall at all rotations.
+
 ## [1.279.0] - 2026-12-12
 
 Pilots can now rename any Point of Interest (POI) inline and delete secondary POIs directly from the 2D map POI marker popup.
