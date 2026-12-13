@@ -4,7 +4,7 @@
     "playwright": "^1.65.2"
   },
   "name": "aalaapi-sky",
-  "version": "1.279.1",
+  "version": "1.280.0",
   "description": "Aalaapi-Sky Drone Flight Planner & Editor for DJI Fly",
   "main": "src/main.js",
   "scripts": {
@@ -24,6 +24,7 @@
     "irl:status": "node tools/qa/irl_tracker.js status",
     "irl:sync": "node tools/qa/irl_tracker.js sync",
     "irl:check": "node tools/qa/irl_tracker.js check",
+    "irl:reset": "node tools/qa/irl_tracker.js reset",
     "irl:analyze": "node tools/qa/irl_tracker.js analyze",
     "record:features": "node tools/record_features.js",
     "record:features:all": "node tools/record_features.js --all",

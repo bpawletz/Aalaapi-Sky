@@ -361,3 +361,81 @@ describe('IRL Test Plan Tracker & Post-Flight Log Analyzer Tests', () => {
     assert.strictEqual(matchedRow.flight_pattern, 'single');
   });
 });
+
+describe('Shared Flight-Plan Pipeline Hash Auto-Invalidation & Manual Reset (v1.280.0, Issue #372)', () => {
+  const tracker = require('./irl_tracker');
+  test('computePatternCodeHashes returns deterministic sharedPipelineHash sensitive to LayerManager and WpmlCompiler changes', () => {
+    const base = tracker.computePatternCodeHashes();
+    assert.ok(base.sharedPipelineHash && base.sharedPipelineHash.length === 12, 'sharedPipelineHash must be 12-char hex');
+
+    const withModifiedWpml = tracker.computePatternCodeHashes(undefined, {
+      'src/export/WpmlCompiler.js': '// modified wpml compiler'
+    });
+    assert.notStrictEqual(withModifiedWpml.sharedPipelineHash, base.sharedPipelineHash, 'WpmlCompiler change must change sharedPipelineHash');
+
+    const withModifiedLayerMgr = tracker.computePatternCodeHashes(undefined, {
+      'src/layers/LayerManager.js': 'function generateLayerWaypoints() { return "changed"; }'
+    });
+    assert.notStrictEqual(withModifiedLayerMgr.sharedPipelineHash, base.sharedPipelineHash, 'generateLayerWaypoints change must change sharedPipelineHash');
+  });
+
+  test('syncIrlStatus auto-invalidates VERIFIED pattern to NEEDS_RETEST (0/6) when sharedPipelineHash changes while preserving history', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'irl-pipeline-test-'));
+    const statusPath = path.join(tmpDir, 'irl_test_status.json');
+    const planMdPath = path.join(tmpDir, 'IRL_TEST_PLAN.md');
+
+    try {
+      // 1. Initialize & mark vertical-facade VERIFIED
+      tracker.syncIrlStatus({ statusPath, planMdPath });
+      tracker.recordPatternVerification('vertical-facade', {
+        pilot: 'Test RPIC',
+        notes: 'Initial 6/6 pass'
+      }, { statusPath, planMdPath });
+
+      const verifiedState = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+      assert.strictEqual(verifiedState.patterns['vertical-facade'].status, 'VERIFIED');
+      assert.ok(verifiedState.patterns['vertical-facade'].verifiedPipelineHash, 'Must record verifiedPipelineHash on VERIFIED');
+
+      // 2. Simulate a change in WpmlCompiler.js without touching PatternGenerators.js
+      const { state, invalidatedPatterns } = tracker.syncIrlStatus({
+        statusPath,
+        planMdPath,
+        customSourceOverrides: {
+          'src/export/WpmlCompiler.js': '// simulated wpml export change'
+        }
+      });
+
+      assert.ok(invalidatedPatterns.includes('vertical-facade'), 'vertical-facade must be auto-invalidated when WPML compiler changes');
+      assert.strictEqual(state.patterns['vertical-facade'].status, 'NEEDS_RETEST');
+      assert.strictEqual(Object.values(state.patterns['vertical-facade'].checklist).filter(Boolean).length, 0, 'Checklist must reset to 0/6');
+      assert.strictEqual(state.patterns['vertical-facade'].history.length, 1, 'Historical verification entry must be preserved');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test('resetPatternVerification resets a single pattern or --all verified patterns cleanly', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'irl-reset-test-'));
+    const statusPath = path.join(tmpDir, 'irl_test_status.json');
+    const planMdPath = path.join(tmpDir, 'IRL_TEST_PLAN.md');
+
+    try {
+      tracker.syncIrlStatus({ statusPath, planMdPath });
+      tracker.recordPatternVerification('single', { pilot: 'RPIC' }, { statusPath, planMdPath });
+      tracker.recordPatternVerification('double', { pilot: 'RPIC' }, { statusPath, planMdPath });
+
+      // Reset single only
+      const r1 = tracker.resetPatternVerification('single', { statusPath, planMdPath, reason: 'Single grid tweak' });
+      assert.deepStrictEqual(r1.resetPatterns, ['single']);
+      assert.strictEqual(r1.state.patterns['single'].status, 'NEEDS_RETEST');
+      assert.strictEqual(r1.state.patterns['double'].status, 'VERIFIED');
+
+      // Reset --all remaining verified
+      const r2 = tracker.resetPatternVerification('--all', { statusPath, planMdPath, reason: 'Global heading update' });
+      assert.deepStrictEqual(r2.resetPatterns, ['double']);
+      assert.strictEqual(r2.state.patterns['double'].status, 'NEEDS_RETEST');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

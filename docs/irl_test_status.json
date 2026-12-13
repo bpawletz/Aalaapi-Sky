@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "lastUpdated": "2026-12-12T11:48:01.921Z",
-  "currentAppVersion": "1.277.2",
+  "lastUpdated": "2026-12-13T13:55:22.860Z",
+  "currentAppVersion": "1.280.0",
   "masterIssueUrl": "https://github.com/bpawletz/Aalaapi-Sky/issues/202",
   "legalDisclaimer": "LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER (\"THE LEGALIZE\"): An \"IRL Verified\" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.",
-  "wpmlCompilerHash": "cb1f30428843",
+  "wpmlCompilerHash": "33cc94b96c6c",
+  "sharedPipelineHash": "4366111e8218",
   "patterns": {
     "single": {
       "id": "single",
@@ -16,14 +17,14 @@
       ],
       "codeHash": "2060d0169374",
       "verifiedCodeHash": "2060d0169374",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.210.0",
       "lastTestedDate": "2026-10-30T20:40:20.063Z",
       "testedBy": "RPIC Field QA",
       "droneModel": "DJI Mini 4 Pro",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "IRL Field flight verification (FlightRecord_2026-10-30_[16-27-06].txt): 100% WPs (24/24), RMS XTE=0.05m, Max XTE=0.10m, AltErr=0.07m, 47 photos",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -43,12 +44,12 @@
         "turnaroundOvershootM": 10
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": {
         "plannedWaypoints": 24,
@@ -107,7 +108,9 @@
             "durationFormatted": "05:08"
           }
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "double": {
       "id": "double",
@@ -119,14 +122,14 @@
       ],
       "codeHash": "dd5cae736203",
       "verifiedCodeHash": "dd5cae736203",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.215.2",
       "lastTestedDate": "2026-11-01T22:33:06.571Z",
       "testedBy": "RPIC Field QA",
       "droneModel": "DJI Mini 4 Pro",
       "firmware": "01.00.0600",
-      "notes": "Verified all 6 IRL field test phases via FlightRecord_2026-11-01_[17-20-25]. RMS XTE=1.11m, Max XTE=3.27m, Pitch Err=0.0 deg, Yaw Err Mean=0.2 deg / Max=1.7 deg.",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -146,12 +149,12 @@
         "turnaroundOvershootM": 10
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": null,
       "history": [
@@ -174,7 +177,9 @@
           },
           "telemetryMetrics": null
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "target-splat": {
       "id": "target-splat",
@@ -293,7 +298,9 @@
             "flightLog": "FlightRecord_2026-11-15_[14-56-56].txt"
           }
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "orbit": {
       "id": "orbit",
@@ -305,14 +312,14 @@
       ],
       "codeHash": "64011bf49858",
       "verifiedCodeHash": "64011bf49858",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.215.0",
       "lastTestedDate": "2026-11-01T21:27:28.794Z",
       "testedBy": "RPIC Field QA",
       "droneModel": "DJI Mini 4 Pro",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "Verified all 6 IRL field test phases in FlightRecord_2026-11-01_[16-07-51].txt.",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -328,12 +335,12 @@
         "frontOverlapPct": 75
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": null,
       "history": [
@@ -356,7 +363,9 @@
           },
           "telemetryMetrics": null
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "multi-orbit": {
       "id": "multi-orbit",
@@ -368,14 +377,14 @@
       ],
       "codeHash": "0d54cef3c772",
       "verifiedCodeHash": "0d54cef3c772",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.220.0",
       "lastTestedDate": "2026-11-05T22:47:02.000Z",
       "testedBy": "RPIC Field QA (FlightRecord_2026-11-05_[17-47-02].txt)",
       "droneModel": "DJI Mini 4 Pro (68)",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "IRL Field flight verification (FlightRecord_2026-11-05_[17-47-02].txt): 100% WPs (25/25), RMS XTE=0.28m, Max XTE=1.40m [WP 0], AltErr=0.06m [Max 0.10m at WP 0], PitchErr=0.2° (Max 4.4° [WP 0]), YawErr=1.3° (Max 1.9° [WP 12]), 50/25 photos (200%), Ending Batt=52%.",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -393,12 +402,12 @@
         "pathMode": "curved"
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": {
         "plannedWaypoints": 25,
@@ -471,7 +480,9 @@
             "flightLog": "FlightRecord_2026-11-05_[17-47-02].txt"
           }
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "tower": {
       "id": "tower",
@@ -483,14 +494,14 @@
       ],
       "codeHash": "691c76eb56a7",
       "verifiedCodeHash": "691c76eb56a7",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.219.2",
       "lastTestedDate": "2026-11-03T21:51:24Z",
       "testedBy": "RPIC Field QA (Verified FlightRecord_2026-11-03_[16-51-24].txt)",
       "droneModel": "DJI Mini 4 Pro",
       "firmware": "RC 2 / DJI Fly v1.21.18",
-      "notes": "Flown and verified via FlightRecord_2026-11-03_[16-51-24].txt. Executed 3 horizontal inspection tiers (22m, 19m, 16m) with 27 waypoints, 0.58m RMS XTE, 0.14m RMS alt variance, 0.0° pitch error, 0.6° mean yaw error, and 43 stop-and-shoot photos. Field note: low-sun solar flare/sunburst seen at WP 0 (270°) and WP 1 (230°) due to sunset azimuth 245° and elevation 5.8°-9.0° (Issue #229).",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -509,12 +520,12 @@
         "pathMode": "straight"
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": {
         "waypointCount": 27,
@@ -579,7 +590,9 @@
             "flightLog": "FlightRecord_2026-11-03_[16-51-24].txt"
           }
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "vertical-facade": {
       "id": "vertical-facade",
@@ -591,14 +604,14 @@
       ],
       "codeHash": "d8232774e98a",
       "verifiedCodeHash": "d8232774e98a",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.243.2",
       "lastTestedDate": "2026-11-10T01:09:30Z",
       "testedBy": "RPIC Field QA (Verified FlightRecord_2026-11-09_[17-09-30].txt)",
       "droneModel": "DJI Mini 4 Pro",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "Flown and verified via FlightRecord_2026-11-09_[17-09-30].txt. Executed 6 horizontal raster rows (30m to 12m, 3.6m row spacing, 15m lateral span at 5m spacing, 15m standoff) with 24 stop-and-shoot waypoints at -45° gimbal pitch and fixed 0° heading. 100% WP completion, 0.74m RMS XTE (max 1.22m at WP 16 row transition), 0.2m RMS alt variance (max 0.6m undershoot at WP 4 descent), 0.0° pitch error, 0.1° mean yaw error, 35/24 photos (146%), exit ΔH 0.06m, 71% battery at landing. Deviation from recommended test params: flown at -45° gimbal pitch (vs 0° horizontal), 12m-30m altitude band (vs 15m-40m), and 3.4 m/s (vs 2.5 m/s); Phase 4 verified pitch hold at the planned -45°.",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -617,12 +630,12 @@
         "pathMode": "straight"
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": {
         "waypointCount": 24,
@@ -683,7 +696,9 @@
             "flightLog": "FlightRecord_2026-11-09_[17-09-30].txt"
           }
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "continuous-helix": {
       "id": "continuous-helix",
@@ -729,7 +744,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "star-pass": {
       "id": "star-pass",
@@ -772,7 +789,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "photo-sphere": {
       "id": "photo-sphere",
@@ -814,7 +833,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "hyperlapse": {
       "id": "hyperlapse",
@@ -857,7 +878,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "light-art": {
       "id": "light-art",
@@ -901,7 +924,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "grid-orbit-combo": {
       "id": "grid-orbit-combo",
@@ -946,7 +971,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "grid-multi-orbit-combo": {
       "id": "grid-multi-orbit-combo",
@@ -991,7 +1018,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "freeform": {
       "id": "freeform",
@@ -1032,7 +1061,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "road-following": {
       "id": "road-following",
@@ -1044,14 +1075,14 @@
       ],
       "codeHash": "e20683d1d303",
       "verifiedCodeHash": "e20683d1d303",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.215.4",
       "lastTestedDate": "2026-11-01T22:58:32.548Z",
       "testedBy": "RPIC Field QA",
       "droneModel": "DJI Mini 4 Pro (68)",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "Verified all 6 phases in FlightRecord_2026-11-01_[17-45-04].txt: 100% WPs, RMS XTE=0.4m, PitchErr=0 deg, YawErr=0.2 deg, 4/2 photos.",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -1066,12 +1097,12 @@
         "pathMode": "curved"
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": null,
       "history": [
@@ -1094,7 +1125,9 @@
           },
           "telemetryMetrics": null
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "corridor": {
       "id": "corridor",
@@ -1106,14 +1139,14 @@
       ],
       "codeHash": "4ff8bc9f909e",
       "verifiedCodeHash": "4ff8bc9f909e",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.215.1",
       "lastTestedDate": "2026-11-01T22:18:31.187Z",
       "testedBy": "RPIC Field QA",
       "droneModel": "DJI Mini 4 Pro",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "Verified all 6 IRL field test phases in FlightRecord_2026-11-01_[17-10-42].txt.",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -1131,12 +1164,12 @@
         "pathMode": "curved"
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": null,
       "history": [
@@ -1159,7 +1192,9 @@
           },
           "telemetryMetrics": null
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "exclusion-box": {
       "id": "exclusion-box",
@@ -1199,7 +1234,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "exclusion-freeform": {
       "id": "exclusion-freeform",
@@ -1238,7 +1275,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "boundary-polygon": {
       "id": "boundary-polygon",
@@ -1250,14 +1289,14 @@
       ],
       "codeHash": "49ed96c0dfa0",
       "verifiedCodeHash": "49ed96c0dfa0",
-      "status": "VERIFIED",
+      "status": "NEEDS_RETEST",
       "lastModifiedVersion": "1.209.0",
       "lastTestedVersion": "1.250.2",
       "lastTestedDate": "2026-11-16T22:21:54.841Z",
       "testedBy": "RPIC Field QA (FlightRecord_2026-11-16_[16-38-27].txt)",
       "droneModel": "DJI Mini 4 Pro (68)",
       "firmware": "RC 2 / DJI Fly",
-      "notes": "Verified alongside target-splat mission via FlightRecord_2026-11-16_[16-38-27].txt: 0 phantom placemarks injected into waylines.wpml; full 6/6 phase mission execution (93/93 WPs, RMS XTE=0.37m, Batt End=40%).",
+      "notes": "Auto-flagged NEEDS_RETEST: Shared flight-plan/WPML pipeline hash changed (legacy -> 4366111e8218) in v1.280.0.",
       "testParams": {
         "centerCoords": [
           41.3215,
@@ -1267,12 +1306,12 @@
         "elevationOffsetM": 0
       },
       "checklist": {
-        "kmz_import": true,
-        "entry_altitude": true,
-        "geometry_path": true,
-        "heading_gimbal": true,
-        "capture_trigger": true,
-        "exit_rth": true
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
       },
       "lastTelemetryMetrics": null,
       "history": [
@@ -1295,7 +1334,9 @@
           },
           "telemetryMetrics": null
         }
-      ]
+      ],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "fiducial-markers": {
       "id": "fiducial-markers",
@@ -1334,7 +1375,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "dome-shell": {
       "id": "dome-shell",
@@ -1378,7 +1421,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "polygon-grid": {
       "id": "polygon-grid",
@@ -1425,7 +1470,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "sar-search": {
       "id": "sar-search",
@@ -1470,7 +1517,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "perimeter-patrol": {
       "id": "perimeter-patrol",
@@ -1514,7 +1563,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     },
     "cinematic-reveal": {
       "id": "cinematic-reveal",
@@ -1560,7 +1611,9 @@
         "exit_rth": false
       },
       "lastTelemetryMetrics": null,
-      "history": []
+      "history": [],
+      "pipelineHash": "4366111e8218",
+      "verifiedPipelineHash": null
     }
   },
   "releasePlans": [

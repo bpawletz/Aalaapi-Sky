@@ -67,6 +67,7 @@ You can also run static AST module graph verification at any time:
 ```bash
 npm run check:modules
 ```
+- **Mandatory IRL Status Sync on Flight-Plan Changes**: Whenever you modify flight-plan generation (`src/patterns/`, `src/3d/GeometryBuilder.js`), shared mission/heading/setback compilation (`src/layers/LayerManager.js`), or WPML export (`src/export/WpmlCompiler.js`), you **MUST** run `npm run irl:sync` **before** running `python scratch/build.py` so `docs/irl_test_status.json`, `docs/IRL_TEST_PLAN.md`, and the in-app `🧪 Re-Test` badge automatically reset stale `VERIFIED` patterns (`6/6 ✅ IRL`) to `NEEDS_RETEST` (`0/6`). You can also manually reset one or all patterns with `npm run irl:reset -- <patternId|--all> --reason "..."`.
 
 ## 4. Standard Verification & Mandatory Regression Testing (Unit & E2E Tests)
 After applying updates, bumping versions, and running the build script, run both the unit and Playwright E2E UI test suites to verify code correctness:

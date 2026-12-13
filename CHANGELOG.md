@@ -1,3 +1,20 @@
+## [1.280.0] - 2026-12-13
+
+Upgraded the IRL Field Test QA Tracker so changes to shared flight-plan compilation or WPML export automatically reset stale `6/6 ✅ IRL` badges to `🧪 Re-Test` (`0/6`).
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Automatic IRL Re-Test Invalidation on Shared Flight-Plan & WPML Changes (Closes #372)**:
+  - Expanded the IRL AST Code-Hash Invalidator to watch shared flight-plan compilation (`generateLayerWaypoints`, `ensurePreCaptureGimbalSetupWaypoint`, `getEffectiveWaypointHeading`, `getEffectiveLayerCustomHeading`) and WPML export (`WpmlCompiler.js`) in addition to individual pattern generators.
+  - Applied a Strict Safety reset via `npm run irl:sync`, flipping previously verified flight patterns affected by recent heading/WPML changes (`v1.277.6` & `v1.279.1`) to `NEEDS_RETEST` (`0/6` → amber `🧪 Re-Test` badge in the sidebar) while preserving their full historical verification log.
+  - Added `npm run irl:reset <patternId|--all> --reason "..."` for manual on-demand IRL pass resets.
+
+#### Under the Hood & Technical Details
+- **IRL Tracker (`tools/qa/irl_tracker.js`, `package.json`, `AGENTS.md`)**:
+  - Added `SHARED_PIPELINE_FUNCTIONS`, `sharedPipelineHash` computation in `computePatternCodeHashes()`, per-pattern `pipelineHash` / `verifiedPipelineHash` tracking, and `resetPatternVerification()`.
+  - Updated `AGENTS.md` to mandate running `npm run irl:sync` before `python scratch/build.py` whenever flight-plan, heading, or WPML logic changes.
+
 ## [1.279.1] - 2026-12-13
 
 ### 🐛 Fixed

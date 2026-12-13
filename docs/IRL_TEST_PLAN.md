@@ -3,9 +3,9 @@
 > [!CAUTION]
 > **LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER ("THE LEGALIZE"): An "IRL Verified" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.**
 
-**Document & Tracker Version:** `v1.277.2` | **WPML Compiler Hash:** `cb1f30428843` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
+**Document & Tracker Version:** `v1.280.0` | **WPML Compiler Hash:** `33cc94b96c6c` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
 
-**Summary Progress:** **9 / 26** Patterns Verified | **1** Needs Re-Test | **16** Untested | **0** Failed
+**Summary Progress:** **0 / 26** Patterns Verified | **10** Needs Re-Test | **16** Untested | **0** Failed
 
 ---
 
@@ -79,13 +79,13 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 
 | # | Pattern ID | Pattern Name | Category | Status | Code Hash | Last Tested Ver | Drone / Firmware | Phases |
 | :---: | :--- | :--- | :--- | :---: | :---: | :---: | :--- | :---: |
-| 1 | `single` | **2D Map (Nadir Grid)** | Mapping & 3D | ✅ `VERIFIED` | `2060d0169374` | v1.210.0 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `6/6` |
-| 2 | `double` | **3D Splat (Double Grid)** | Mapping & 3D | ✅ `VERIFIED` | `dd5cae736203` | v1.215.2 | DJI Mini 4 Pro (01.00.0600) | `6/6` |
+| 1 | `single` | **2D Map (Nadir Grid)** | Mapping & 3D | 🧪 `NEEDS_RETEST` | `2060d0169374` | v1.210.0 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
+| 2 | `double` | **3D Splat (Double Grid)** | Mapping & 3D | 🧪 `NEEDS_RETEST` | `dd5cae736203` | v1.215.2 | DJI Mini 4 Pro (01.00.0600) | `0/6` |
 | 3 | `target-splat` | **Target Splat (Frustum Grid)** | Mapping & 3D | 🧪 `NEEDS_RETEST` | `207972ba8771` | v1.250.2 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
-| 4 | `orbit` | **3D Object (Circular Orbit)** | Orbit & Structure | ✅ `VERIFIED` | `64011bf49858` | v1.215.0 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `6/6` |
-| 5 | `multi-orbit` | **3D Object (Multi-Tiered Orbit)** | Orbit & Structure | ✅ `VERIFIED` | `0d54cef3c772` | v1.220.0 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `6/6` |
-| 6 | `tower` | **3D Structure (Tower Audit)** | Orbit & Structure | ✅ `VERIFIED` | `691c76eb56a7` | v1.219.2 | DJI Mini 4 Pro (RC 2 / DJI Fly v1.21.18) | `6/6` |
-| 7 | `vertical-facade` | **Vertical Facade (Planar Infrastructure)** | Orbit & Structure | ✅ `VERIFIED` | `d8232774e98a` | v1.243.2 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `6/6` |
+| 4 | `orbit` | **3D Object (Circular Orbit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `64011bf49858` | v1.215.0 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
+| 5 | `multi-orbit` | **3D Object (Multi-Tiered Orbit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `0d54cef3c772` | v1.220.0 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
+| 6 | `tower` | **3D Structure (Tower Audit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `691c76eb56a7` | v1.219.2 | DJI Mini 4 Pro (RC 2 / DJI Fly v1.21.18) | `0/6` |
+| 7 | `vertical-facade` | **Vertical Facade (Planar Infrastructure)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `d8232774e98a` | v1.243.2 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
 | 8 | `continuous-helix` | **Continuous Helix (Corkscrew Orbit)** | Orbit & Structure | ⬜ `UNTESTED` | `29e3be3b2fcb` | — | — | `0/6` |
 | 9 | `star-pass` | **Star Pass (Cross-Hatch POI Inspection)** | Orbit & Structure | ⬜ `UNTESTED` | `2a4cf7306d93` | — | — | `0/6` |
 | 10 | `photo-sphere` | **360° Pano (Photo Sphere)** | Creative & Pano | ⬜ `UNTESTED` | `e0584da7f38d` | — | — | `0/6` |
@@ -94,11 +94,11 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 | 13 | `grid-orbit-combo` | **2D + 3D Hybrid (Grid + Orbit Combo)** | Mapping & 3D | ⬜ `UNTESTED` | `ee49e925a455` | — | — | `0/6` |
 | 14 | `grid-multi-orbit-combo` | **2D + 3D Hybrid (Grid + Multi-Orbit)** | Mapping & 3D | ⬜ `UNTESTED` | `5d8e10e013e4` | — | — | `0/6` |
 | 15 | `freeform` | **Freeform Flight Plan (Manual Waypoints)** | Linear & Route | ⬜ `UNTESTED` | `1af7e6adb578` | — | — | `0/6` |
-| 16 | `road-following` | **Road Following (Offset Path)** | Linear & Route | ✅ `VERIFIED` | `e20683d1d303` | v1.215.4 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `6/6` |
-| 17 | `corridor` | **Corridor Mapping (Multi-Pass Polyline)** | Linear & Route | ✅ `VERIFIED` | `4ff8bc9f909e` | v1.215.1 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `6/6` |
+| 16 | `road-following` | **Road Following (Offset Path)** | Linear & Route | 🧪 `NEEDS_RETEST` | `e20683d1d303` | v1.215.4 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
+| 17 | `corridor` | **Corridor Mapping (Multi-Pass Polyline)** | Linear & Route | 🧪 `NEEDS_RETEST` | `4ff8bc9f909e` | v1.215.1 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
 | 18 | `exclusion-box` | **Exclusion Zone (Rectangular Box)** | Safety & GCP | ⬜ `UNTESTED` | `912ee3191092` | — | — | `0/6` |
 | 19 | `exclusion-freeform` | **Exclusion Zone (Freeform Polygon)** | Safety & GCP | ⬜ `UNTESTED` | `3950f2668594` | — | — | `0/6` |
-| 20 | `boundary-polygon` | **Boundary / Parcel (Drawing Layer)** | Safety & GCP | ✅ `VERIFIED` | `49ed96c0dfa0` | v1.250.2 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `6/6` |
+| 20 | `boundary-polygon` | **Boundary / Parcel (Drawing Layer)** | Safety & GCP | 🧪 `NEEDS_RETEST` | `49ed96c0dfa0` | v1.250.2 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
 | 21 | `fiducial-markers` | **Fiducial / GCPs (ArUco / AprilTag Survey)** | Safety & GCP | ⬜ `UNTESTED` | `66a0acd7ab2e` | — | — | `0/6` |
 | 22 | `dome-shell` | **Hemispherical Dome (3D Geodesic Shell)** | Orbit & Structure | ⬜ `UNTESTED` | `1a6a09ce38be` | — | — | `0/6` |
 | 23 | `polygon-grid` | **Polygon Area Grid (Custom Survey)** | Mapping & 3D | ⬜ `UNTESTED` | `867bcbae0dc0` | — | — | `0/6` |
@@ -113,27 +113,27 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 ### Category A: Mapping & 3D Surveys
 
 #### `single` — 2D Map (Nadir Grid)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `2060d0169374` (`src/patterns/PatternGenerators.js` -> `generateGridCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `2060d0169374` (`src/patterns/PatternGenerators.js` -> `generateGridCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `altitudeM: 50`, `widthM: 80`, `heightM: 80`, `rotationDeg: 0`, `speedMps: 6`, `gimbalPitchDeg: -90`, `captureMode: continuous`, `headingMode: followWayline`, `pathMode: straight`, `frontOverlapPct: 75`, `sideOverlapPct: 70`, `turnaroundOvershootM: 10`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export KMZ and load into DJI Fly / RC 2; verify lawn-mower line count and turnaround overshoot nodes.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Launch and verify climb to 50m AGL (±1.5m) before entering southern/northern entry overshoot waypoint.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm parallel N-S survey lines maintain computed line spacing and 6.0 m/s cruise speed.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify aircraft nose tracks forward wayline heading (0° / 180°) and gimbal locks at -90° true nadir.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify continuous distance-interval shutter fires evenly along survey lines and suppresses photos on turnaround overshoot segments.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm mission completes final line, executes configured Finish Action (RTH at safe ceiling), and responds to RC Pause.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export KMZ and load into DJI Fly / RC 2; verify lawn-mower line count and turnaround overshoot nodes.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Launch and verify climb to 50m AGL (±1.5m) before entering southern/northern entry overshoot waypoint.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm parallel N-S survey lines maintain computed line spacing and 6.0 m/s cruise speed.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify aircraft nose tracks forward wayline heading (0° / 180°) and gimbal locks at -90° true nadir.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify continuous distance-interval shutter fires evenly along survey lines and suppresses photos on turnaround overshoot segments.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm mission completes final line, executes configured Finish Action (RTH at safe ceiling), and responds to RC Pause.
 - **Edge-Case & Safety Watchout:** Verify that turnaround overshoot waypoints (isTurnaroundPoint: true, skipPhoto: true) allow the gimbal to level out after 180° turns before re-entering the survey boundary.
 
 #### `double` — 3D Splat (Double Grid)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `dd5cae736203` (`src/patterns/PatternGenerators.js` -> `generateGridCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `dd5cae736203` (`src/patterns/PatternGenerators.js` -> `generateGridCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `altitudeM: 50`, `widthM: 70`, `heightM: 70`, `rotationDeg: 0`, `speedMps: 5`, `gimbalPitchDeg: -60`, `captureMode: continuous`, `headingMode: followWayline`, `pathMode: straight`, `frontOverlapPct: 75`, `sideOverlapPct: 70`, `turnaroundOvershootM: 10`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export Double Grid KMZ and verify both Pass 1 (N-S) and Pass 2 (E-W) orthogonal crosshatch passes appear on RC 2.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify ascent to 50m AGL and smooth entry into Pass 1 Line 0.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify seamless corner junction from Pass 1 final waypoint directly into Pass 2 Line 0 without diagonal deadhead transit across the grid.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Confirm 90° yaw rotation at Pass 1 -> Pass 2 transition and steady -60° oblique gimbal pitch on all four compass headings.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm oblique photos fire across both orthogonal passes with zero duplicate trigger at the Pass 1/Pass 2 corner junction.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify RTH initiation after Pass 2 completion with >= 20% battery margin.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export Double Grid KMZ and verify both Pass 1 (N-S) and Pass 2 (E-W) orthogonal crosshatch passes appear on RC 2.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify ascent to 50m AGL and smooth entry into Pass 1 Line 0.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify seamless corner junction from Pass 1 final waypoint directly into Pass 2 Line 0 without diagonal deadhead transit across the grid.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Confirm 90° yaw rotation at Pass 1 -> Pass 2 transition and steady -60° oblique gimbal pitch on all four compass headings.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm oblique photos fire across both orthogonal passes with zero duplicate trigger at the Pass 1/Pass 2 corner junction.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify RTH initiation after Pass 2 completion with >= 20% battery margin.
 - **Edge-Case & Safety Watchout:** Watch the Pass 1 -> Pass 2 corner transition: aircraft must rotate 90° and settle before starting perpendicular pass.
 
 #### `target-splat` — Target Splat (Frustum Grid)
@@ -187,51 +187,51 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 ### Category B: Orbit & 3D Structure Inspections
 
 #### `orbit` — 3D Object (Circular Orbit)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `64011bf49858` (`src/patterns/PatternGenerators.js` -> `generateOrbitCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `64011bf49858` (`src/patterns/PatternGenerators.js` -> `generateOrbitCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `altitudeM: 40`, `radiusM: 30`, `speedMps: 4`, `gimbalPitchDeg: -45`, `captureMode: continuous`, `headingMode: towardCenter`, `pathMode: curved`, `frontOverlapPct: 75`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Load Circular Orbit KMZ on RC 2; verify circular ring waypoints and curved turn radius tags.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm climb to 40m AGL and tangent entry onto the 30m radius circumference.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify smooth coordinated banking (`curved` path mode) around the 360° circumference at constant 30m standoff.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Confirm nose (`towardCenter`) and -45° gimbal remain locked on the central POI `[41.3215, -88.9950]` throughout 360° rotation.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify angular photo spacing captures evenly spaced inward-facing frames around the full circle.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm orbit closes cleanly at 360° and executes RTH without spiraling inward.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Load Circular Orbit KMZ on RC 2; verify circular ring waypoints and curved turn radius tags.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm climb to 40m AGL and tangent entry onto the 30m radius circumference.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify smooth coordinated banking (`curved` path mode) around the 360° circumference at constant 30m standoff.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Confirm nose (`towardCenter`) and -45° gimbal remain locked on the central POI `[41.3215, -88.9950]` throughout 360° rotation.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify angular photo spacing captures evenly spaced inward-facing frames around the full circle.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm orbit closes cleanly at 360° and executes RTH without spiraling inward.
 - **Edge-Case & Safety Watchout:** Check crosswind yaw crabbing: gimbal yaw compensation should keep the central POI centered within ±8°.
 
 #### `multi-orbit` — 3D Object (Multi-Tiered Orbit)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `0d54cef3c772` (`src/patterns/PatternGenerators.js` -> `generateMultiOrbitCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `0d54cef3c772` (`src/patterns/PatternGenerators.js` -> `generateMultiOrbitCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `minAltitudeM: 25`, `maxAltitudeM: 55`, `tiers: 3`, `descentOrder: max-to-min`, `radiusM: 30`, `speedMps: 4`, `gimbalPitchDeg: -45`, `captureMode: continuous`, `headingMode: towardCenter`, `pathMode: curved`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export 3-tier Multi-Orbit (`max-to-min`) and verify 3 stacked elevation rings (55m, 40m, 25m) on RC 2.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify initial climb to top ring (55m AGL) before entering orbit.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm smooth step-down altitude transitions (55m -> 40m -> 25m) between completed 360° rings.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify continuous inward `towardCenter` yaw lock and tier-adjusted pitch across all 3 rings.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm photo capture across all 3 tiers without missed triggers during inter-tier descent.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify RTH climbs back to safe RTH ceiling from the lowest tier (25m) before returning home.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export 3-tier Multi-Orbit (`max-to-min`) and verify 3 stacked elevation rings (55m, 40m, 25m) on RC 2.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify initial climb to top ring (55m AGL) before entering orbit.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm smooth step-down altitude transitions (55m -> 40m -> 25m) between completed 360° rings.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify continuous inward `towardCenter` yaw lock and tier-adjusted pitch across all 3 rings.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm photo capture across all 3 tiers without missed triggers during inter-tier descent.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify RTH climbs back to safe RTH ceiling from the lowest tier (25m) before returning home.
 - **Edge-Case & Safety Watchout:** Top-down (`max-to-min`) order avoids rotor downwash dust; verify RTH climbs vertically before horizontal transit from low tier.
 
 #### `tower` — 3D Structure (Tower Audit)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `691c76eb56a7` (`src/patterns/PatternGenerators.js` -> `generateTowerCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `691c76eb56a7` (`src/patterns/PatternGenerators.js` -> `generateTowerCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `towerRadiusM: 15`, `guyWireBufferM: 10`, `minHeightM: 20`, `maxHeightM: 60`, `tiers: 3`, `direction: horizontal`, `speedMps: 2.5`, `gimbalPitchDeg: -15`, `captureMode: stopAndShoot`, `headingMode: towardCenter`, `pathMode: straight`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Load Tower Audit KMZ; verify total effective standoff equals Tower Radius (15m) + Guy-Wire Buffer (10m) = 25m.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm entry at top tier (60m AGL) at full 25m buffered radial standoff.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify horizontal rings (or vertical columns) never encroach inside the 25m safety cylinder.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify inward `towardCenter` heading lock and -15° shallow inspection pitch.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify `stopAndShoot` halts aircraft completely (ground speed <= 0.5 m/s) and settles before firing each inspection photo.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm vertical climb above `maxHeightM` (60m + buffer) before horizontal RTH transit.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Load Tower Audit KMZ; verify total effective standoff equals Tower Radius (15m) + Guy-Wire Buffer (10m) = 25m.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm entry at top tier (60m AGL) at full 25m buffered radial standoff.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify horizontal rings (or vertical columns) never encroach inside the 25m safety cylinder.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify inward `towardCenter` heading lock and -15° shallow inspection pitch.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify `stopAndShoot` halts aircraft completely (ground speed <= 0.5 m/s) and settles before firing each inspection photo.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm vertical climb above `maxHeightM` (60m + buffer) before horizontal RTH transit.
 - **Edge-Case & Safety Watchout:** CRITICAL: Never fly near real guyed towers without physically verifying guy-wire anchor radii and setting Guy-Wire Buffer >= 10m.
 
 #### `vertical-facade` — Vertical Facade (Planar Infrastructure)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `d8232774e98a` (`src/patterns/PatternGenerators.js` -> `generateVerticalFacadeCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `d8232774e98a` (`src/patterns/PatternGenerators.js` -> `generateVerticalFacadeCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `facadeWidthM: 40`, `minAltM: 15`, `maxAltM: 40`, `standoffM: 15`, `rotationDeg: 0`, `rasterOrder: horizontal`, `speedMps: 2.5`, `gimbalPitchDeg: 0`, `captureMode: stopAndShoot`, `headingMode: fixed`, `pathMode: straight`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export Vertical Facade KMZ and confirm vertical 2D planar wall grid loads in DJI Fly.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify entry at 15m perpendicular standoff distance and initial tier altitude (40m or 15m).
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm aircraft translates laterally and vertically within a flat plane parallel to the target wall (zero standoff drift).
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify aircraft heading stays locked perpendicular to the facade plane and gimbal pitch holds 0° horizontal.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm `stopAndShoot` pause and shutter firing at each facade grid node.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify safe lateral pull-back / climb to RTH altitude upon completing final facade pass.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export Vertical Facade KMZ and confirm vertical 2D planar wall grid loads in DJI Fly.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify entry at 15m perpendicular standoff distance and initial tier altitude (40m or 15m).
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm aircraft translates laterally and vertically within a flat plane parallel to the target wall (zero standoff drift).
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify aircraft heading stays locked perpendicular to the facade plane and gimbal pitch holds 0° horizontal.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm `stopAndShoot` pause and shutter firing at each facade grid node.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify safe lateral pull-back / climb to RTH altitude upon completing final facade pass.
 - **Edge-Case & Safety Watchout:** Verify that rotating `grid-rotation` rotates both the vertical flight plane and the perpendicular camera normal vector identically.
 
 #### `continuous-helix` — Continuous Helix (Corkscrew Orbit)
@@ -285,27 +285,27 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 - **Edge-Case & Safety Watchout:** Verify Three-Tier Hierarchy cascade: waypoints set to `inherit` resolve to Layer settings, while explicit overrides take precedence.
 
 #### `road-following` — Road Following (Offset Path)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `e20683d1d303` (`src/layers/LayerManager.js` -> `generateRoadFlightWaypoints`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `e20683d1d303` (`src/layers/LayerManager.js` -> `generateRoadFlightWaypoints`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `altitudeM: 45`, `roadOffsetM: 15`, `speedMps: 5.5`, `gimbalPitchDeg: auto`, `captureMode: continuous`, `headingMode: followWayline`, `pathMode: curved`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Draw/snap a 3-node road polyline with +15m right-hand lateral offset and export KMZ.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm climb to 45m AGL and entry at offset start coordinate (not directly over road centerline).
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify parallel offset trajectory maintains constant +15m lateral separation around road bends.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify `auto` road-focus gimbal pitch (`-atan2(45, 15) = -72°`) and inward/forward orientation keep road centered in frame.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify distance-interval photo triggers fire along the entire offset corridor.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm safe RTH from road endpoint.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Draw/snap a 3-node road polyline with +15m right-hand lateral offset and export KMZ.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm climb to 45m AGL and entry at offset start coordinate (not directly over road centerline).
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify parallel offset trajectory maintains constant +15m lateral separation around road bends.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify `auto` road-focus gimbal pitch (`-atan2(45, 15) = -72°`) and inward/forward orientation keep road centered in frame.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Verify distance-interval photo triggers fire along the entire offset corridor.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Confirm safe RTH from road endpoint.
 - **Edge-Case & Safety Watchout:** Verify miter/bevel offset geometry at sharp road bends does not self-intersect or cross over the active roadway.
 
 #### `corridor` — Corridor Mapping (Multi-Pass Polyline)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `4ff8bc9f909e` (`src/patterns/PatternGenerators.js` -> `generateCorridorCoordinates`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `4ff8bc9f909e` (`src/patterns/PatternGenerators.js` -> `generateCorridorCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `altitudeM: 60`, `corridorWidthM: 60`, `passes: 3`, `overshootM: 15`, `turnType: bulb`, `speedMps: 6.5`, `gimbalPitchDeg: -90`, `captureMode: continuous`, `headingMode: followWayline`, `pathMode: curved`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export 3-pass Corridor Mapping KMZ (60m width, 15m overshoot, `bulb` turnarounds) and verify on RC 2.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm climb to 60m AGL at Pass 1 entry overshoot waypoint.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify 3 parallel offset swaths track the polyline centerline with smooth bulb turnaround loops at corridor ends.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify aircraft nose aligns with each swath direction and gimbal maintains -90° nadir (or -60° oblique).
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm continuous photos fire along corridor swaths and pause (`skipPhoto: true`) during bulb turnaround loops.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify RTH from the end of Pass 3.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export 3-pass Corridor Mapping KMZ (60m width, 15m overshoot, `bulb` turnarounds) and verify on RC 2.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Confirm climb to 60m AGL at Pass 1 entry overshoot waypoint.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Verify 3 parallel offset swaths track the polyline centerline with smooth bulb turnaround loops at corridor ends.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify aircraft nose aligns with each swath direction and gimbal maintains -90° nadir (or -60° oblique).
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm continuous photos fire along corridor swaths and pause (`skipPhoto: true`) during bulb turnaround loops.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify RTH from the end of Pass 3.
 - **Edge-Case & Safety Watchout:** At polyline vertex bends > 45°, verify outer swath miter clamping prevents excessive corner overshoot.
 
 #### `perimeter-patrol` — Perimeter Patrol (Closed Boundary Loop)
@@ -397,15 +397,15 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 - **Edge-Case & Safety Watchout:** Test concave polygon indentations to verify segment-polygon collision check (`isSegmentCollidingWithPolygon`) prevents shortcutting across restricted airspace.
 
 #### `boundary-polygon` — Boundary / Parcel (Drawing Layer)
-- **Current Status:** ✅ `VERIFIED` | **Generator Hash:** `49ed96c0dfa0` (`src/layers/LayerManager.js` -> `compileMissionGeometry`)
+- **Current Status:** 🧪 `NEEDS_RETEST` | **Generator Hash:** `49ed96c0dfa0` (`src/layers/LayerManager.js` -> `compileMissionGeometry`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `verticesCount: 4`, `elevationOffsetM: 0`
 - **6-Phase Field Verification Checklist:**
-  - [x] **Phase 1: KMZ / WPML Export & RC 2 Import**: Create a 4-vertex `boundary-polygon` parcel layer alongside an active survey layer; verify the boundary layer itself exports 0 flight waypoints in `waylines.wpml`.
-  - [x] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify acreage (`ac` / `ha`) and perimeter (`m` / `ft`) readouts match geodetic ground truth.
-  - [x] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Click "Sync from Boundary" on a `polygon-grid` layer and verify exact vertex transfer.
-  - [x] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Open 3D View and verify the parcel boundary renders as a ground-draped 3D ribbon.
-  - [x] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Open Photo Inspector on a captured survey photo and verify the parcel boundary projects accurately onto the image plane.
-  - [x] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify Undo/Redo and project JSON export/import preserve all boundary vertices and styling.
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Create a 4-vertex `boundary-polygon` parcel layer alongside an active survey layer; verify the boundary layer itself exports 0 flight waypoints in `waylines.wpml`.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify acreage (`ac` / `ha`) and perimeter (`m` / `ft`) readouts match geodetic ground truth.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Click "Sync from Boundary" on a `polygon-grid` layer and verify exact vertex transfer.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Open 3D View and verify the parcel boundary renders as a ground-draped 3D ribbon.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Open Photo Inspector on a captured survey photo and verify the parcel boundary projects accurately onto the image plane.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify Undo/Redo and project JSON export/import preserve all boundary vertices and styling.
 - **Edge-Case & Safety Watchout:** Boundary layers are non-flying spatial reference layers; ensure they never inject phantom placemarks into exported WPML.
 
 #### `fiducial-markers` — Fiducial / GCPs (ArUco / AprilTag Survey)

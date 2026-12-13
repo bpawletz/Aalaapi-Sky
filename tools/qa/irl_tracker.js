@@ -846,9 +846,16 @@ function extractFunctionBody(fileContent, funcName) {
   return '';
 }
 
+const SHARED_PIPELINE_FUNCTIONS = [
+  { sourceFile: 'src/layers/LayerManager.js', fn: 'generateLayerWaypoints' },
+  { sourceFile: 'src/layers/LayerManager.js', fn: 'ensurePreCaptureGimbalSetupWaypoint' },
+  { sourceFile: 'src/layers/LayerManager.js', fn: 'getEffectiveWaypointHeading' },
+  { sourceFile: 'src/layers/LayerManager.js', fn: 'getEffectiveLayerCustomHeading' }
+];
+
 /**
- * Computes deterministic 12-character SHA-256 hashes for all 26 pattern generators
- * plus the WPML compiler.
+ * Computes deterministic 12-character SHA-256 hashes for all 26 pattern generators,
+ * the shared flight-plan compilation pipeline, and the WPML compiler.
  */
 function computePatternCodeHashes(rootDir = ROOT_DIR, customSourceOverrides = {}) {
   const fileCache = new Map();
@@ -866,6 +873,14 @@ function computePatternCodeHashes(rootDir = ROOT_DIR, customSourceOverrides = {}
   const wpmlSource = readSource('src/export/WpmlCompiler.js').replace(/\r\n/g, '\n');
   const wpmlCompilerHash = crypto.createHash('sha256').update(wpmlSource).digest('hex').slice(0, 12);
 
+  const sharedParts = [`wpml:${wpmlCompilerHash}`];
+  for (const item of SHARED_PIPELINE_FUNCTIONS) {
+    const src = readSource(item.sourceFile);
+    const body = extractFunctionBody(src, item.fn);
+    sharedParts.push(`${item.sourceFile}#${item.fn}:${body || 'fallback'}`);
+  }
+  const sharedPipelineHash = crypto.createHash('sha256').update(sharedParts.join('\n')).digest('hex').slice(0, 12);
+
   const patternHashes = {};
   for (const def of PATTERN_DEFINITIONS) {
     const src = readSource(def.sourceFile);
@@ -878,14 +893,14 @@ function computePatternCodeHashes(rootDir = ROOT_DIR, customSourceOverrides = {}
     patternHashes[def.id] = crypto.createHash('sha256').update(combined).digest('hex').slice(0, 12);
   }
 
-  return { wpmlCompilerHash, patternHashes };
+  return { wpmlCompilerHash, sharedPipelineHash, patternHashes };
 }
 
 /**
  * Builds or loads the structured IRL test status JSON object.
  */
 function loadOrInitStatus(statusPath = DEFAULT_STATUS_PATH, rootDir = ROOT_DIR) {
-  const { wpmlCompilerHash, patternHashes } = computePatternCodeHashes(rootDir);
+  const { wpmlCompilerHash, sharedPipelineHash, patternHashes } = computePatternCodeHashes(rootDir);
   const appVer = getAppVersion();
 
   let existing = null;
@@ -904,6 +919,7 @@ function loadOrInitStatus(statusPath = DEFAULT_STATUS_PATH, rootDir = ROOT_DIR) 
     masterIssueUrl: (existing && existing.masterIssueUrl) || MASTER_ISSUE_URL,
     legalDisclaimer: LEGAL_NON_GUARANTEE_DISCLAIMER,
     wpmlCompilerHash,
+    sharedPipelineHash,
     patterns: {},
     releasePlans: (existing && Array.isArray(existing.releasePlans)) ? existing.releasePlans : []
   };
@@ -930,6 +946,8 @@ function loadOrInitStatus(statusPath = DEFAULT_STATUS_PATH, rootDir = ROOT_DIR) 
         generatorFunctions: def.generatorFunctions,
         codeHash: currentHash,
         verifiedCodeHash: null,
+        pipelineHash: sharedPipelineHash,
+        verifiedPipelineHash: null,
         status: 'UNTESTED',
         lastModifiedVersion: appVer,
         lastTestedVersion: null,
@@ -951,6 +969,8 @@ function loadOrInitStatus(statusPath = DEFAULT_STATUS_PATH, rootDir = ROOT_DIR) 
         category: def.category,
         sourceFile: def.sourceFile,
         generatorFunctions: def.generatorFunctions,
+        pipelineHash: prev.pipelineHash || sharedPipelineHash,
+        verifiedPipelineHash: prev.verifiedPipelineHash !== undefined ? prev.verifiedPipelineHash : null,
         testParams: def.testParams,
         checklist: { ...defaultChecklist, ...(prev.checklist || {}) },
         history: Array.isArray(prev.history) ? prev.history : []
@@ -962,8 +982,9 @@ function loadOrInitStatus(statusPath = DEFAULT_STATUS_PATH, rootDir = ROOT_DIR) 
 }
 
 /**
- * Synchronizes code hashes, auto-invalidates VERIFIED patterns whose generator code changed
- * to NEEDS_RETEST, writes docs/irl_test_status.json, and regenerates docs/IRL_TEST_PLAN.md.
+ * Synchronizes code hashes, auto-invalidates VERIFIED patterns whose generator code
+ * or shared flight-plan/WPML pipeline changed to NEEDS_RETEST, writes
+ * docs/irl_test_status.json, and regenerates docs/IRL_TEST_PLAN.md.
  */
 function syncIrlStatus(options = {}) {
   const statusPath = options.statusPath || DEFAULT_STATUS_PATH;
@@ -972,11 +993,12 @@ function syncIrlStatus(options = {}) {
   const customSourceOverrides = options.customSourceOverrides || {};
 
   const state = loadOrInitStatus(statusPath, rootDir);
-  const { wpmlCompilerHash, patternHashes } = computePatternCodeHashes(rootDir, customSourceOverrides);
+  const { wpmlCompilerHash, sharedPipelineHash, patternHashes } = computePatternCodeHashes(rootDir, customSourceOverrides);
   const appVer = options.appVersion || getAppVersion();
 
   state.currentAppVersion = appVer;
   state.wpmlCompilerHash = wpmlCompilerHash;
+  state.sharedPipelineHash = sharedPipelineHash;
   state.legalDisclaimer = LEGAL_NON_GUARANTEE_DISCLAIMER;
 
   const invalidatedPatterns = [];
@@ -985,25 +1007,34 @@ function syncIrlStatus(options = {}) {
     const p = state.patterns[def.id];
     const newHash = patternHashes[def.id];
     const oldHash = p.codeHash;
+    const oldPipelineHash = p.pipelineHash;
 
-    if (oldHash && oldHash !== newHash) {
+    if ((oldHash && oldHash !== newHash) || (oldPipelineHash && oldPipelineHash !== sharedPipelineHash)) {
       p.lastModifiedVersion = appVer;
     }
     p.codeHash = newHash;
+    p.pipelineHash = sharedPipelineHash;
 
-    // Auto-invalidate if previously VERIFIED and generator hash changed from verifiedCodeHash
-    if (p.status === 'VERIFIED' && p.verifiedCodeHash && p.verifiedCodeHash !== newHash) {
-      p.status = 'NEEDS_RETEST';
-      p.checklist = {
-        kmz_import: false,
-        entry_altitude: false,
-        geometry_path: false,
-        heading_gimbal: false,
-        capture_trigger: false,
-        exit_rth: false
-      };
-      p.notes = `Auto-flagged NEEDS_RETEST: Generator code hash changed (${p.verifiedCodeHash} -> ${newHash}) in v${appVer}.`;
-      invalidatedPatterns.push(def.id);
+    // Auto-invalidate if previously VERIFIED / OPERATIONAL_VARIANCE and either generator or shared pipeline hash changed
+    if (p.status === 'VERIFIED' || p.status === 'OPERATIONAL_VARIANCE') {
+      const generatorChanged = Boolean(p.verifiedCodeHash && p.verifiedCodeHash !== newHash);
+      const pipelineChanged = Boolean(p.verifiedPipelineHash !== sharedPipelineHash);
+      if (generatorChanged || pipelineChanged) {
+        p.status = 'NEEDS_RETEST';
+        p.checklist = {
+          kmz_import: false,
+          entry_altitude: false,
+          geometry_path: false,
+          heading_gimbal: false,
+          capture_trigger: false,
+          exit_rth: false
+        };
+        const reasons = [];
+        if (generatorChanged) reasons.push(`Generator code hash changed (${p.verifiedCodeHash} -> ${newHash})`);
+        if (pipelineChanged) reasons.push(`Shared flight-plan/WPML pipeline hash changed (${p.verifiedPipelineHash || 'legacy'} -> ${sharedPipelineHash})`);
+        p.notes = `Auto-flagged NEEDS_RETEST: ${reasons.join('; ')} in v${appVer}.`;
+        invalidatedPatterns.push(def.id);
+      }
     }
   }
 
@@ -1017,6 +1048,54 @@ function syncIrlStatus(options = {}) {
   fs.writeFileSync(planMdPath, markdown, 'utf8');
 
   return { state, invalidatedPatterns, markdown };
+}
+
+/**
+ * Manually resets one pattern or all verified patterns to NEEDS_RETEST (0/6) while preserving history.
+ */
+function resetPatternVerification(target, options = {}) {
+  const statusPath = options.statusPath || DEFAULT_STATUS_PATH;
+  const planMdPath = options.planMdPath || DEFAULT_PLAN_MD_PATH;
+  const rootDir = options.rootDir || ROOT_DIR;
+  const reason = options.reason || 'Manual IRL verification reset after flight-plan changes';
+  const appVer = options.appVersion || getAppVersion();
+
+  const state = loadOrInitStatus(statusPath, rootDir);
+  const resetAll = (target === '--all' || target === 'all');
+  const resetPatterns = [];
+
+  if (!resetAll && !state.patterns[target]) {
+    throw new Error(`Unknown flight pattern ID: '${target}'`);
+  }
+
+  for (const def of PATTERN_DEFINITIONS) {
+    if (!resetAll && def.id !== target) continue;
+    const p = state.patterns[def.id];
+    if (resetAll && p.status !== 'VERIFIED' && p.status !== 'OPERATIONAL_VARIANCE') continue;
+    p.status = 'NEEDS_RETEST';
+    p.checklist = {
+      kmz_import: false,
+      entry_altitude: false,
+      geometry_path: false,
+      heading_gimbal: false,
+      capture_trigger: false,
+      exit_rth: false
+    };
+    p.lastModifiedVersion = appVer;
+    p.notes = `Reset to NEEDS_RETEST (v${appVer}): ${reason}`;
+    resetPatterns.push(def.id);
+  }
+
+  state.currentAppVersion = appVer;
+  state.lastUpdated = new Date().toISOString();
+  fs.mkdirSync(path.dirname(statusPath), { recursive: true });
+  fs.writeFileSync(statusPath, JSON.stringify(state, null, 2) + '\n', 'utf8');
+
+  const markdown = generateIrlTestPlanMarkdown(state);
+  fs.mkdirSync(path.dirname(planMdPath), { recursive: true });
+  fs.writeFileSync(planMdPath, markdown, 'utf8');
+
+  return { state, resetPatterns, markdown };
 }
 
 /**
@@ -1054,6 +1133,7 @@ function recordPatternVerification(patternId, payload = {}, options = {}) {
   } else if (allChecked) {
     p.status = 'VERIFIED';
     p.verifiedCodeHash = p.codeHash;
+    p.verifiedPipelineHash = p.pipelineHash || state.sharedPipelineHash || null;
   } else {
     p.status = payload.status || (Object.values(p.checklist).some(Boolean) ? 'NEEDS_RETEST' : 'UNTESTED');
   }
@@ -1075,6 +1155,7 @@ function recordPatternVerification(patternId, payload = {}, options = {}) {
     version: appVer,
     status: p.status,
     codeHash: p.codeHash,
+    pipelineHash: p.pipelineHash || state.sharedPipelineHash || null,
     testedBy: p.testedBy,
     droneModel: p.droneModel,
     firmware: p.firmware,
@@ -1864,6 +1945,11 @@ if (require.main === module) {
     });
     console.log('\n' + res.markdownReport + '\n');
     process.exit(res.passedAll ? 0 : 2);
+  } else if (cmd === 'reset') {
+    const target = args[1] || '--all';
+    const reason = getFlag('--reason', 'Manual IRL verification reset after flight-plan changes');
+    const { resetPatterns } = resetPatternVerification(target, { reason });
+    console.log(`[IRL TRACKER] Reset ${resetPatterns.length} pattern(s) to NEEDS_RETEST: ${resetPatterns.join(', ') || 'none'}`);
   } else if (cmd === 'add-update') {
     const version = getFlag('--version', getAppVersion());
     const issue = getFlag('--issue');
@@ -1880,7 +1966,7 @@ if (require.main === module) {
     });
     console.log('\n' + issueCommentMarkdown + '\n');
   } else {
-    console.error(`Unknown command: ${cmd}. Supported commands: status, sync, check, analyze, add-update`);
+    console.error(`Unknown command: ${cmd}. Supported commands: status, sync, check, reset, analyze, add-update`);
     process.exit(1);
   }
 }
@@ -1890,12 +1976,14 @@ module.exports = {
   MASTER_ISSUE_URL,
   PHASE_KEYS,
   PHASE_LABELS,
+  SHARED_PIPELINE_FUNCTIONS,
   PATTERN_DEFINITIONS,
   extractFunctionBody,
   computePatternCodeHashes,
   loadOrInitStatus,
   syncIrlStatus,
   recordPatternVerification,
+  resetPatternVerification,
   addReleaseTestPlan,
   analyzeFlightLogAgainstPlan,
   analyzeLogFiles,

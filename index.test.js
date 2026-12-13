@@ -48600,6 +48600,12 @@ describe('Vertical Facade & Rotated Pattern Heading Alignment (v1.279.1, Issue #
     assert.ok(Math.abs(setupBearing - 326) < 1.5, `Setback bearing must point away from facade (~326° NNW), got ${setupBearing.toFixed(2)}°`);
   });
 });
+
+describe('IRL Auto-Reset on Shared Flight-Plan & WPML Changes (v1.280.0, Issue #372)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.280.0', () => {
+    assertVersionConsistency('1.280.0');
+  });
+});
 });
 
 
