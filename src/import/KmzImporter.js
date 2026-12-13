@@ -2051,7 +2051,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
   if (hoverSlider && hoverValText) {
     hoverSlider.addEventListener('input', () => {
       const val = parseInt(hoverSlider.value);
-      hoverValText.textContent = `${val}`;
+      hoverValText.textContent = `${val}s`;
       updateWarningVisibility();
       throttledUpdateRealtimeMarker();
     });
@@ -2091,6 +2091,52 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
     throttledUpdateRealtimeMarker();
   });
 
+  let headingInlineCtrl = null;
+  if (typeof attachClickToEditSliderValue === 'function') {
+    attachClickToEditSliderValue(altValText, altSlider, {
+      label: 'Altitude',
+      inputMode: 'decimal',
+      getDisplayValue: () => {
+        const curMeters = parseFloat(altSlider.value);
+        return getUnitSystem() === 'imperial' ? Math.round(curMeters * M_TO_FT) : Math.round(curMeters);
+      },
+      parseToSliderValue: (val) => (getUnitSystem() === 'imperial' ? val / M_TO_FT : val)
+    });
+    attachClickToEditSliderValue(pitchValText, pitchSlider, {
+      label: 'Gimbal Pitch',
+      inputMode: 'decimal',
+      getDisplayValue: () => Math.round(parseFloat(pitchSlider.value))
+    });
+    if (speedSlider && speedValText) {
+      attachClickToEditSliderValue(speedValText, speedSlider, {
+        label: 'Speed',
+        inputMode: 'decimal',
+        isEditable: () => !speedSlider.disabled,
+        getDisplayValue: () => parseFloat(speedSlider.value)
+      });
+    }
+    if (hoverSlider && hoverValText) {
+      attachClickToEditSliderValue(hoverValText, hoverSlider, {
+        label: 'Hover Duration',
+        inputMode: 'numeric',
+        getDisplayValue: () => parseInt(hoverSlider.value, 10)
+      });
+    }
+    if (zoomSlider && zoomValText) {
+      attachClickToEditSliderValue(zoomValText, zoomSlider, {
+        label: 'Camera Zoom',
+        inputMode: 'decimal',
+        getDisplayValue: () => parseFloat(zoomSlider.value).toFixed(1)
+      });
+    }
+    headingInlineCtrl = attachClickToEditSliderValue(headingValText, headingSlider, {
+      label: 'Custom Heading Angle',
+      inputMode: 'numeric',
+      isEditable: () => headingModeSelect.value === 'custom',
+      getDisplayValue: () => Math.round(parseFloat(headingSlider.value))
+    });
+  }
+
   headingModeSelect.addEventListener('change', () => {
     if (headingModeSelect.value === 'custom') {
       if (wp.heading === null || wp.heading === undefined || isNaN(wp.heading)) {
@@ -2109,6 +2155,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
       headingSlider.style.display = 'none';
       headingValText.textContent = 'Auto';
     }
+    if (headingInlineCtrl) headingInlineCtrl.syncEditableState();
     if (poiSelect) {
       const mode = headingModeSelect.value;
       const wpLayer = (wp.layerId && typeof flightLayers !== 'undefined') ? flightLayers.find(l => l.id === wp.layerId) : ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);

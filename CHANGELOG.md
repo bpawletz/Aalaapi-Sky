@@ -1,3 +1,21 @@
+## [1.278.0] - 2026-12-12
+
+Pilots can now click directly on numeric readout values in both the 2D Map Waypoint Editor and the 3D FPV Waypoint Editor to type exact numbers instead of dragging sliders.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Click-to-Edit Inline Numeric Typing in 2D & 3D Waypoint Editors (Closes #369)**:
+  - Click (or focus and press `Enter`/`Space`) on **Altitude**, **Pitch**, **Speed**, **Hover**, **Camera Zoom**, or **Custom Heading Angle** readouts in the 2D Map Waypoint Editor popup or 3D FPV Waypoint Editor to type exact numeric values directly.
+  - Supports unit-aware Altitude input (automatically converting typed feet to meters in Imperial mode), negative Pitch angles (`-90°` to `60°`), optional unit suffix stripping (e.g. `7.5 m/s`, `199°`, `4s`), automatic clamping to valid slider bounds, `Enter`/blur commit, and `Escape` cancel.
+  - Preserves disabled state on non-applicable fields (final waypoint Speed `N/A` and non-Custom Heading `Auto`).
+
+#### Under the Hood & Technical Details
+- **Reusable Inline Editor Helper (`src/core/Utils.js`, `index.css`)**:
+  - Added `attachClickToEditSliderValue(valueEl, sliderEl, options)` using `<input type="text" inputmode="decimal" enterkeyhint="done">` with IME-safe `isComposing` Enter handling, event propagation guards for Leaflet, and `:focus-visible` keyboard styling (`.wp-inline-editable`, `.wp-inline-edit-input`).
+- **2D & 3D Waypoint Editor Integration (`src/import/KmzImporter.js`, `src/3d/FpvHud.js`)**:
+  - Wired all 6 numeric slider readouts in `createWaypointEditorDOM()` and `FpvHud.js`, dynamically syncing `.is-disabled` state when switching Heading Mode or selecting the final waypoint, and preserving the `s` suffix on Hover slider updates.
+
 ## [1.277.6] - 2026-12-12
 
 ### 🐛 Fixed

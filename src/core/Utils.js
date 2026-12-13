@@ -247,12 +247,179 @@ function showToast(message, type = 'info', duration = 3500) {
   return toast;
 }
 
+/**
+ * Attach accessible click-to-edit inline numeric input to a slider value readout.
+ * Uses <input type="text" inputmode="decimal" enterkeyhint="done"> to avoid native
+ * number-input spinner/scroll issues while supporting keyboard navigation, IME safety,
+ * unit conversion, range clamping, and step snapping.
+ */
+function attachClickToEditSliderValue(valueEl, sliderEl, options = {}) {
+  const noopController = { syncEditableState() {} };
+  if (!valueEl || !sliderEl || typeof valueEl.addEventListener !== 'function') {
+    return noopController;
+  }
+  if (valueEl._clickToEditController) {
+    return valueEl._clickToEditController;
+  }
+
+  const label = options.label || 'value';
+  const isEditableFn = typeof options.isEditable === 'function'
+    ? options.isEditable
+    : () => !sliderEl.disabled;
+
+  if (valueEl.classList) valueEl.classList.add('wp-inline-editable');
+  if (typeof valueEl.setAttribute === 'function') {
+    valueEl.setAttribute('role', 'button');
+    valueEl.setAttribute('aria-label', `Edit ${label}`);
+  }
+
+  const syncEditableState = () => {
+    const editable = Boolean(isEditableFn());
+    if (valueEl.classList) valueEl.classList.toggle('is-disabled', !editable);
+    if (typeof valueEl.setAttribute === 'function') {
+      valueEl.setAttribute('tabindex', editable ? '0' : '-1');
+      valueEl.setAttribute('aria-disabled', editable ? 'false' : 'true');
+    }
+    valueEl.title = editable ? `Click to type exact ${label.toLowerCase()}` : '';
+  };
+
+  syncEditableState();
+
+  let activeInput = null;
+
+  const openEditor = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (activeInput || !isEditableFn()) return;
+    const parent = valueEl.parentNode;
+    if (!parent || typeof document === 'undefined' || !document.createElement) return;
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'wp-inline-edit-input';
+    input.setAttribute('inputmode', options.inputMode || 'decimal');
+    input.setAttribute('enterkeyhint', 'done');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'none');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('aria-label', `Edit ${label}`);
+
+    const initialDisplay = typeof options.getDisplayValue === 'function'
+      ? options.getDisplayValue()
+      : sliderEl.value;
+    input.value = (initialDisplay !== undefined && initialDisplay !== null) ? String(initialDisplay) : '';
+
+    const prevDisplay = valueEl.style.display;
+    valueEl.style.display = 'none';
+    parent.insertBefore(input, valueEl.nextSibling);
+    activeInput = input;
+
+    let closed = false;
+    const closeEditor = (shouldCommit, restoreFocus) => {
+      if (closed) return;
+      closed = true;
+      const rawText = input.value;
+      if (input.parentNode) {
+        input.parentNode.removeChild(input);
+      }
+      valueEl.style.display = prevDisplay || '';
+      activeInput = null;
+
+      if (shouldCommit) {
+        const cleaned = String(rawText || '')
+          .trim()
+          .replace(/^(?:auto\s*\(?)/i, '')
+          .replace(/(?:m\/s|mph|ft|m|s|deg|°|x|\))+\s*$/gi, '')
+          .trim();
+        if (cleaned !== '') {
+          const parsed = Number(cleaned);
+          if (Number.isFinite(parsed)) {
+            let targetVal = typeof options.parseToSliderValue === 'function'
+              ? options.parseToSliderValue(parsed)
+              : parsed;
+            if (Number.isFinite(targetVal)) {
+              const minVal = sliderEl.min !== '' && sliderEl.min !== undefined ? parseFloat(sliderEl.min) : NaN;
+              const maxVal = sliderEl.max !== '' && sliderEl.max !== undefined ? parseFloat(sliderEl.max) : NaN;
+              if (Number.isFinite(minVal)) targetVal = Math.max(minVal, targetVal);
+              if (Number.isFinite(maxVal)) targetVal = Math.min(maxVal, targetVal);
+
+              const stepStr = String(options.step !== undefined ? options.step : (sliderEl.step || '1'));
+              const stepNum = parseFloat(stepStr);
+              if (Number.isFinite(stepNum) && stepNum > 0) {
+                const decimals = stepStr.includes('.') ? stepStr.split('.')[1].length : 0;
+                const base = Number.isFinite(minVal) ? minVal : 0;
+                targetVal = Math.round((targetVal - base) / stepNum) * stepNum + base;
+                if (Number.isFinite(minVal)) targetVal = Math.max(minVal, targetVal);
+                if (Number.isFinite(maxVal)) targetVal = Math.min(maxVal, targetVal);
+                targetVal = Number(targetVal.toFixed(decimals));
+              }
+
+              sliderEl.value = String(targetVal);
+              if (typeof sliderEl.dispatchEvent === 'function' && typeof Event === 'function') {
+                sliderEl.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+              if (typeof options.onCommit === 'function') {
+                options.onCommit(targetVal);
+              }
+            }
+          }
+        }
+      }
+
+      syncEditableState();
+      if (restoreFocus && typeof valueEl.focus === 'function') {
+        valueEl.focus();
+      }
+    };
+
+    const stopProp = (ev) => ev.stopPropagation();
+    input.addEventListener('click', stopProp);
+    input.addEventListener('mousedown', stopProp);
+    input.addEventListener('pointerdown', stopProp);
+
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') {
+        if (ev.isComposing) return;
+        ev.preventDefault();
+        closeEditor(true, true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeEditor(false, true);
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      closeEditor(true, false);
+    });
+
+    if (typeof input.focus === 'function') input.focus();
+    if (typeof input.select === 'function') input.select();
+  };
+
+  valueEl.addEventListener('click', openEditor);
+  valueEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (e.isComposing) return;
+      openEditor(e);
+    }
+  });
+
+  const controller = { syncEditableState };
+  valueEl._clickToEditController = controller;
+  return controller;
+}
+
 // Global exports
 if (typeof window !== 'undefined') {
   window.formatDistance = formatDistance;
   window.formatSpeed = formatSpeed;
   window.formatUnitDistance = formatUnitDistance;
   window.showToast = showToast;
+  window.attachClickToEditSliderValue = attachClickToEditSliderValue;
   window.M_TO_FT = M_TO_FT;
   window.FT_TO_M = FT_TO_M;
   window.MPS_TO_MPH = MPS_TO_MPH;

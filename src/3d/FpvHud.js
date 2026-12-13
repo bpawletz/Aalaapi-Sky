@@ -725,6 +725,9 @@ function updateFPVEditorUI() {
         headingSlider.style.display = 'none';
         headingVal.textContent = `${Math.round(displayAngle)}°`;
       }
+      if (headingVal._clickToEditController) headingVal._clickToEditController.syncEditableState();
+      const fpvSpeedValSync = document.getElementById('fpv-edit-speed-val');
+      if (fpvSpeedValSync && fpvSpeedValSync._clickToEditController) fpvSpeedValSync._clickToEditController.syncEditableState();
     }
   }
 
@@ -1387,6 +1390,62 @@ function setupFPVListeners() {
         updateFPVEditorUI();
       }
     });
+  }
+
+  // Click-to-Edit Inline Numeric Inputs for 3D FPV Waypoint Editor (Issue #369)
+  if (typeof attachClickToEditSliderValue === 'function') {
+    const editSpeedVal = document.getElementById('fpv-edit-speed-val');
+    const editHoverVal = document.getElementById('fpv-edit-hover-val');
+    const editZoomVal = document.getElementById('fpv-edit-zoom-val');
+
+    if (editAltVal && editAltSlider) {
+      attachClickToEditSliderValue(editAltVal, editAltSlider, {
+        label: 'Altitude',
+        inputMode: 'decimal',
+        getDisplayValue: () => {
+          const curMeters = parseFloat(editAltSlider.value);
+          return getUnitSystem() === 'imperial' ? Math.round(curMeters * M_TO_FT) : Math.round(curMeters);
+        },
+        parseToSliderValue: (val) => (getUnitSystem() === 'imperial' ? val / M_TO_FT : val)
+      });
+    }
+    if (editPitchVal && editPitchSlider) {
+      attachClickToEditSliderValue(editPitchVal, editPitchSlider, {
+        label: 'Gimbal Pitch',
+        inputMode: 'decimal',
+        getDisplayValue: () => Math.round(parseFloat(editPitchSlider.value))
+      });
+    }
+    if (editSpeedVal && editSpeedSlider) {
+      attachClickToEditSliderValue(editSpeedVal, editSpeedSlider, {
+        label: 'Speed',
+        inputMode: 'decimal',
+        isEditable: () => !editSpeedSlider.disabled,
+        getDisplayValue: () => parseFloat(editSpeedSlider.value)
+      });
+    }
+    if (editHoverVal && editHoverSlider) {
+      attachClickToEditSliderValue(editHoverVal, editHoverSlider, {
+        label: 'Hover Duration',
+        inputMode: 'numeric',
+        getDisplayValue: () => parseInt(editHoverSlider.value, 10)
+      });
+    }
+    if (editZoomVal && editZoomSlider) {
+      attachClickToEditSliderValue(editZoomVal, editZoomSlider, {
+        label: 'Camera Zoom',
+        inputMode: 'decimal',
+        getDisplayValue: () => parseFloat(editZoomSlider.value).toFixed(1)
+      });
+    }
+    if (editHeadingVal && editHeadingSlider && editHeadingMode) {
+      attachClickToEditSliderValue(editHeadingVal, editHeadingSlider, {
+        label: 'Custom Heading Angle',
+        inputMode: 'numeric',
+        isEditable: () => editHeadingMode.value === 'custom',
+        getDisplayValue: () => Math.round(parseFloat(editHeadingSlider.value))
+      });
+    }
   }
 
   // FPV Heading Mode Help Button (v1.88.0)

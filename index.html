@@ -9469,6 +9469,51 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
   display: none !important;
 }
 
+/* ─── Waypoint Editor Click-to-Edit Inline Numeric Inputs (Issue #369) ─── */
+.wp-inline-editable {
+  display: inline-block;
+  cursor: text;
+  border-bottom: 1px dashed rgba(6, 182, 212, 0.48);
+  border-radius: 3px;
+  padding: 0 2px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.wp-inline-editable:hover:not(.is-disabled) {
+  background: rgba(6, 182, 212, 0.14);
+  border-bottom-color: #06b6d4;
+}
+
+.wp-inline-editable:focus-visible:not(.is-disabled) {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+  background: rgba(6, 182, 212, 0.16);
+}
+
+.wp-inline-editable.is-disabled {
+  cursor: default;
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.wp-inline-edit-input {
+  width: 54px;
+  padding: 0 4px;
+  margin: -1px 0;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid #06b6d4;
+  border-radius: 4px;
+  text-align: right;
+  box-sizing: border-box;
+  outline: 2px solid rgba(6, 182, 212, 0.35);
+  outline-offset: 1px;
+}
+
 </style>
   
   <!-- App Icon & Favicon -->
@@ -9545,7 +9590,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.277.6</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.278.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14640,6 +14685,15 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 8px; padding: 12px;">
+            <strong style="color: #67e8f9; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>⌨️</span>
+              Click-to-Edit Inline Numeric Typing in Waypoint Editors (v1.278.0) (Closes #369)
+            </strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45;">
+              <li><strong>Precision Keyboard Entry:</strong> Click any numeric readout (Altitude, Pitch, Speed, Hover, Camera Zoom, or Custom Heading Angle) in the 2D Map Waypoint Editor or 3D FPV Editor to type an exact value, press <code>Enter</code> to apply, or <code>Escape</code> to cancel.</li>
+            </ul>
+          </div>
           <div style="background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(192, 132, 252, 0.5); border-radius: 8px; padding: 12px;">
             <strong style="color: #d8b4fe; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>✨</span>
@@ -17764,7 +17818,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.277.6</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.278.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -17971,6 +18025,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.278.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Click-to-Edit Inline Numeric Typing in 2D &amp; 3D Waypoint Editors (Closes #369):</strong> Click any numeric readout (Altitude, Pitch, Speed, Hover, Camera Zoom, or Custom Heading Angle) to type exact values directly with unit-aware Imperial/Metric altitude conversion, range clamping, <code>Enter</code>/blur commit, and <code>Escape</code> cancel.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.277.6):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -29863,12 +29923,179 @@ function showToast(message, type = 'info', duration = 3500) {
   return toast;
 }
 
+/**
+ * Attach accessible click-to-edit inline numeric input to a slider value readout.
+ * Uses <input type="text" inputmode="decimal" enterkeyhint="done"> to avoid native
+ * number-input spinner/scroll issues while supporting keyboard navigation, IME safety,
+ * unit conversion, range clamping, and step snapping.
+ */
+function attachClickToEditSliderValue(valueEl, sliderEl, options = {}) {
+  const noopController = { syncEditableState() {} };
+  if (!valueEl || !sliderEl || typeof valueEl.addEventListener !== 'function') {
+    return noopController;
+  }
+  if (valueEl._clickToEditController) {
+    return valueEl._clickToEditController;
+  }
+
+  const label = options.label || 'value';
+  const isEditableFn = typeof options.isEditable === 'function'
+    ? options.isEditable
+    : () => !sliderEl.disabled;
+
+  if (valueEl.classList) valueEl.classList.add('wp-inline-editable');
+  if (typeof valueEl.setAttribute === 'function') {
+    valueEl.setAttribute('role', 'button');
+    valueEl.setAttribute('aria-label', `Edit ${label}`);
+  }
+
+  const syncEditableState = () => {
+    const editable = Boolean(isEditableFn());
+    if (valueEl.classList) valueEl.classList.toggle('is-disabled', !editable);
+    if (typeof valueEl.setAttribute === 'function') {
+      valueEl.setAttribute('tabindex', editable ? '0' : '-1');
+      valueEl.setAttribute('aria-disabled', editable ? 'false' : 'true');
+    }
+    valueEl.title = editable ? `Click to type exact ${label.toLowerCase()}` : '';
+  };
+
+  syncEditableState();
+
+  let activeInput = null;
+
+  const openEditor = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (activeInput || !isEditableFn()) return;
+    const parent = valueEl.parentNode;
+    if (!parent || typeof document === 'undefined' || !document.createElement) return;
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'wp-inline-edit-input';
+    input.setAttribute('inputmode', options.inputMode || 'decimal');
+    input.setAttribute('enterkeyhint', 'done');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'none');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('aria-label', `Edit ${label}`);
+
+    const initialDisplay = typeof options.getDisplayValue === 'function'
+      ? options.getDisplayValue()
+      : sliderEl.value;
+    input.value = (initialDisplay !== undefined && initialDisplay !== null) ? String(initialDisplay) : '';
+
+    const prevDisplay = valueEl.style.display;
+    valueEl.style.display = 'none';
+    parent.insertBefore(input, valueEl.nextSibling);
+    activeInput = input;
+
+    let closed = false;
+    const closeEditor = (shouldCommit, restoreFocus) => {
+      if (closed) return;
+      closed = true;
+      const rawText = input.value;
+      if (input.parentNode) {
+        input.parentNode.removeChild(input);
+      }
+      valueEl.style.display = prevDisplay || '';
+      activeInput = null;
+
+      if (shouldCommit) {
+        const cleaned = String(rawText || '')
+          .trim()
+          .replace(/^(?:auto\s*\(?)/i, '')
+          .replace(/(?:m\/s|mph|ft|m|s|deg|°|x|\))+\s*$/gi, '')
+          .trim();
+        if (cleaned !== '') {
+          const parsed = Number(cleaned);
+          if (Number.isFinite(parsed)) {
+            let targetVal = typeof options.parseToSliderValue === 'function'
+              ? options.parseToSliderValue(parsed)
+              : parsed;
+            if (Number.isFinite(targetVal)) {
+              const minVal = sliderEl.min !== '' && sliderEl.min !== undefined ? parseFloat(sliderEl.min) : NaN;
+              const maxVal = sliderEl.max !== '' && sliderEl.max !== undefined ? parseFloat(sliderEl.max) : NaN;
+              if (Number.isFinite(minVal)) targetVal = Math.max(minVal, targetVal);
+              if (Number.isFinite(maxVal)) targetVal = Math.min(maxVal, targetVal);
+
+              const stepStr = String(options.step !== undefined ? options.step : (sliderEl.step || '1'));
+              const stepNum = parseFloat(stepStr);
+              if (Number.isFinite(stepNum) && stepNum > 0) {
+                const decimals = stepStr.includes('.') ? stepStr.split('.')[1].length : 0;
+                const base = Number.isFinite(minVal) ? minVal : 0;
+                targetVal = Math.round((targetVal - base) / stepNum) * stepNum + base;
+                if (Number.isFinite(minVal)) targetVal = Math.max(minVal, targetVal);
+                if (Number.isFinite(maxVal)) targetVal = Math.min(maxVal, targetVal);
+                targetVal = Number(targetVal.toFixed(decimals));
+              }
+
+              sliderEl.value = String(targetVal);
+              if (typeof sliderEl.dispatchEvent === 'function' && typeof Event === 'function') {
+                sliderEl.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+              if (typeof options.onCommit === 'function') {
+                options.onCommit(targetVal);
+              }
+            }
+          }
+        }
+      }
+
+      syncEditableState();
+      if (restoreFocus && typeof valueEl.focus === 'function') {
+        valueEl.focus();
+      }
+    };
+
+    const stopProp = (ev) => ev.stopPropagation();
+    input.addEventListener('click', stopProp);
+    input.addEventListener('mousedown', stopProp);
+    input.addEventListener('pointerdown', stopProp);
+
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') {
+        if (ev.isComposing) return;
+        ev.preventDefault();
+        closeEditor(true, true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeEditor(false, true);
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      closeEditor(true, false);
+    });
+
+    if (typeof input.focus === 'function') input.focus();
+    if (typeof input.select === 'function') input.select();
+  };
+
+  valueEl.addEventListener('click', openEditor);
+  valueEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (e.isComposing) return;
+      openEditor(e);
+    }
+  });
+
+  const controller = { syncEditableState };
+  valueEl._clickToEditController = controller;
+  return controller;
+}
+
 // Global exports
 if (typeof window !== 'undefined') {
   window.formatDistance = formatDistance;
   window.formatSpeed = formatSpeed;
   window.formatUnitDistance = formatUnitDistance;
   window.showToast = showToast;
+  window.attachClickToEditSliderValue = attachClickToEditSliderValue;
   window.M_TO_FT = M_TO_FT;
   window.FT_TO_M = FT_TO_M;
   window.MPS_TO_MPH = MPS_TO_MPH;
@@ -115002,7 +115229,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
   if (hoverSlider && hoverValText) {
     hoverSlider.addEventListener('input', () => {
       const val = parseInt(hoverSlider.value);
-      hoverValText.textContent = `${val}`;
+      hoverValText.textContent = `${val}s`;
       updateWarningVisibility();
       throttledUpdateRealtimeMarker();
     });
@@ -115042,6 +115269,52 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
     throttledUpdateRealtimeMarker();
   });
 
+  let headingInlineCtrl = null;
+  if (typeof attachClickToEditSliderValue === 'function') {
+    attachClickToEditSliderValue(altValText, altSlider, {
+      label: 'Altitude',
+      inputMode: 'decimal',
+      getDisplayValue: () => {
+        const curMeters = parseFloat(altSlider.value);
+        return getUnitSystem() === 'imperial' ? Math.round(curMeters * M_TO_FT) : Math.round(curMeters);
+      },
+      parseToSliderValue: (val) => (getUnitSystem() === 'imperial' ? val / M_TO_FT : val)
+    });
+    attachClickToEditSliderValue(pitchValText, pitchSlider, {
+      label: 'Gimbal Pitch',
+      inputMode: 'decimal',
+      getDisplayValue: () => Math.round(parseFloat(pitchSlider.value))
+    });
+    if (speedSlider && speedValText) {
+      attachClickToEditSliderValue(speedValText, speedSlider, {
+        label: 'Speed',
+        inputMode: 'decimal',
+        isEditable: () => !speedSlider.disabled,
+        getDisplayValue: () => parseFloat(speedSlider.value)
+      });
+    }
+    if (hoverSlider && hoverValText) {
+      attachClickToEditSliderValue(hoverValText, hoverSlider, {
+        label: 'Hover Duration',
+        inputMode: 'numeric',
+        getDisplayValue: () => parseInt(hoverSlider.value, 10)
+      });
+    }
+    if (zoomSlider && zoomValText) {
+      attachClickToEditSliderValue(zoomValText, zoomSlider, {
+        label: 'Camera Zoom',
+        inputMode: 'decimal',
+        getDisplayValue: () => parseFloat(zoomSlider.value).toFixed(1)
+      });
+    }
+    headingInlineCtrl = attachClickToEditSliderValue(headingValText, headingSlider, {
+      label: 'Custom Heading Angle',
+      inputMode: 'numeric',
+      isEditable: () => headingModeSelect.value === 'custom',
+      getDisplayValue: () => Math.round(parseFloat(headingSlider.value))
+    });
+  }
+
   headingModeSelect.addEventListener('change', () => {
     if (headingModeSelect.value === 'custom') {
       if (wp.heading === null || wp.heading === undefined || isNaN(wp.heading)) {
@@ -115060,6 +115333,7 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
       headingSlider.style.display = 'none';
       headingValText.textContent = 'Auto';
     }
+    if (headingInlineCtrl) headingInlineCtrl.syncEditableState();
     if (poiSelect) {
       const mode = headingModeSelect.value;
       const wpLayer = (wp.layerId && typeof flightLayers !== 'undefined') ? flightLayers.find(l => l.id === wp.layerId) : ((typeof getActiveLayer === 'function') ? getActiveLayer() : null);
@@ -117960,6 +118234,9 @@ function updateFPVEditorUI() {
         headingSlider.style.display = 'none';
         headingVal.textContent = `${Math.round(displayAngle)}°`;
       }
+      if (headingVal._clickToEditController) headingVal._clickToEditController.syncEditableState();
+      const fpvSpeedValSync = document.getElementById('fpv-edit-speed-val');
+      if (fpvSpeedValSync && fpvSpeedValSync._clickToEditController) fpvSpeedValSync._clickToEditController.syncEditableState();
     }
   }
 
@@ -118622,6 +118899,62 @@ function setupFPVListeners() {
         updateFPVEditorUI();
       }
     });
+  }
+
+  // Click-to-Edit Inline Numeric Inputs for 3D FPV Waypoint Editor (Issue #369)
+  if (typeof attachClickToEditSliderValue === 'function') {
+    const editSpeedVal = document.getElementById('fpv-edit-speed-val');
+    const editHoverVal = document.getElementById('fpv-edit-hover-val');
+    const editZoomVal = document.getElementById('fpv-edit-zoom-val');
+
+    if (editAltVal && editAltSlider) {
+      attachClickToEditSliderValue(editAltVal, editAltSlider, {
+        label: 'Altitude',
+        inputMode: 'decimal',
+        getDisplayValue: () => {
+          const curMeters = parseFloat(editAltSlider.value);
+          return getUnitSystem() === 'imperial' ? Math.round(curMeters * M_TO_FT) : Math.round(curMeters);
+        },
+        parseToSliderValue: (val) => (getUnitSystem() === 'imperial' ? val / M_TO_FT : val)
+      });
+    }
+    if (editPitchVal && editPitchSlider) {
+      attachClickToEditSliderValue(editPitchVal, editPitchSlider, {
+        label: 'Gimbal Pitch',
+        inputMode: 'decimal',
+        getDisplayValue: () => Math.round(parseFloat(editPitchSlider.value))
+      });
+    }
+    if (editSpeedVal && editSpeedSlider) {
+      attachClickToEditSliderValue(editSpeedVal, editSpeedSlider, {
+        label: 'Speed',
+        inputMode: 'decimal',
+        isEditable: () => !editSpeedSlider.disabled,
+        getDisplayValue: () => parseFloat(editSpeedSlider.value)
+      });
+    }
+    if (editHoverVal && editHoverSlider) {
+      attachClickToEditSliderValue(editHoverVal, editHoverSlider, {
+        label: 'Hover Duration',
+        inputMode: 'numeric',
+        getDisplayValue: () => parseInt(editHoverSlider.value, 10)
+      });
+    }
+    if (editZoomVal && editZoomSlider) {
+      attachClickToEditSliderValue(editZoomVal, editZoomSlider, {
+        label: 'Camera Zoom',
+        inputMode: 'decimal',
+        getDisplayValue: () => parseFloat(editZoomSlider.value).toFixed(1)
+      });
+    }
+    if (editHeadingVal && editHeadingSlider && editHeadingMode) {
+      attachClickToEditSliderValue(editHeadingVal, editHeadingSlider, {
+        label: 'Custom Heading Angle',
+        inputMode: 'numeric',
+        isEditable: () => editHeadingMode.value === 'custom',
+        getDisplayValue: () => Math.round(parseFloat(editHeadingSlider.value))
+      });
+    }
   }
 
   // FPV Heading Mode Help Button (v1.88.0)

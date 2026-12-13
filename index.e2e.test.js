@@ -15748,5 +15748,101 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    test('Click-to-Edit inline numeric typing works for Speed, Pitch, Hover, and Custom Heading in 2D Waypoint Editor (Issue #369)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof getCurrentWaypoints === 'function', { timeout: 15000 });
+        const res = await page.evaluate(async () => {
+          let wps = getCurrentWaypoints();
+          if (!wps || wps.length === 0) {
+            if (typeof setGridCenter === 'function') {
+              setGridCenter(41.3215, -88.9950);
+              await new Promise(r => setTimeout(r, 150));
+            }
+            wps = getCurrentWaypoints();
+          }
+          if (!wps || wps.length === 0 || !wps[0].mapMarker) {
+            return { error: 'No waypoint markers generated on map' };
+          }
+
+          wps[0].mapMarker.openPopup();
+          await new Promise(r => setTimeout(r, 80));
+
+          const typeInline = async (valId, text, key = 'Enter') => {
+            const el = document.getElementById(valId);
+            if (!el) throw new Error(`Missing readout ${valId}`);
+            el.click();
+            await new Promise(r => setTimeout(r, 20));
+            const input = el.parentNode.querySelector('.wp-inline-edit-input');
+            if (!input) throw new Error(`Inline input did not open for ${valId}`);
+            input.value = text;
+            input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+            await new Promise(r => setTimeout(r, 50));
+          };
+
+          // 1. Speed -> 7.5
+          await typeInline('edit-wp-speed-val', '7.5');
+          const speedSliderVal = document.getElementById('edit-wp-speed')?.value;
+          const speedLabel = document.getElementById('edit-wp-speed-val')?.textContent;
+
+          // 2. Pitch -> -35
+          await typeInline('edit-wp-pitch-val', '-35');
+          const pitchSliderVal = document.getElementById('edit-wp-pitch')?.value;
+          const pitchLabel = document.getElementById('edit-wp-pitch-val')?.textContent;
+
+          // 3. Hover -> 12, then Escape test -> stays 12
+          await typeInline('edit-wp-hover-val', '12');
+          await typeInline('edit-wp-hover-val', '44', 'Escape');
+          const hoverSliderVal = document.getElementById('edit-wp-hover')?.value;
+          const hoverLabel = document.getElementById('edit-wp-hover-val')?.textContent;
+
+          // 4. Custom Heading Angle -> 245
+          const modeSelect = document.getElementById('edit-wp-heading-mode');
+          modeSelect.value = 'custom';
+          modeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 60));
+
+          await typeInline('edit-wp-heading-val', '245');
+          await new Promise(r => setTimeout(r, 80));
+          const headingSliderVal = document.getElementById('edit-wp-heading')?.value;
+          const headingLabel = document.getElementById('edit-wp-heading-val')?.textContent;
+          const markerEl = wps[0].mapMarker.getElement();
+          const liveTransform = markerEl?.querySelector('.wp-marker-wrapper')?.style.transform || '';
+
+          document.getElementById('save-wp-btn')?.click();
+          await new Promise(r => setTimeout(r, 100));
+
+          return {
+            speedSliderVal,
+            speedLabel,
+            pitchSliderVal,
+            pitchLabel,
+            hoverSliderVal,
+            hoverLabel,
+            headingSliderVal,
+            headingLabel,
+            liveTransform
+          };
+        });
+
+        assert.strictEqual(res.error, undefined, res.error || 'E2E click-to-edit failed');
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.speedSliderVal, '7.5');
+        assert.strictEqual(res.speedLabel, '7.5 m/s');
+        assert.strictEqual(res.pitchSliderVal, '-35');
+        assert.strictEqual(res.pitchLabel, '-35°');
+        assert.strictEqual(res.hoverSliderVal, '12');
+        assert.strictEqual(res.hoverLabel, '12s');
+        assert.strictEqual(res.headingSliderVal, '245');
+        assert.strictEqual(res.headingLabel, '245°');
+        assert.ok(res.liveTransform.includes('rotate(245deg)'), `Expected rotate(245deg), got "${res.liveTransform}"`);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });

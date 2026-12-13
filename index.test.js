@@ -48313,6 +48313,115 @@ describe('Custom Angle Heading Live Preview & 3-Tier Cascade (v1.277.6, Issue #3
     }
   });
 });
+
+describe('Waypoint Editor Click-to-Edit Inline Numeric Typing (v1.278.0, Issue #369)', () => {
+  test('Version consistency: package.json, CHANGELOG, templates match v1.278.0', () => {
+    assertVersionConsistency('1.278.0');
+  });
+
+  test('attachClickToEditSliderValue commits valid numbers, strips units, clamps bounds, converts imperial altitude, and cancels on Escape', () => {
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM('<div><span id="val">5 m/s</span><input id="slider" type="range" min="0.2" max="15" step="0.1" value="5"></div>');
+    const origDoc = global.document;
+    const origEvent = global.Event;
+    global.document = dom.window.document;
+    global.Event = dom.window.Event;
+
+    try {
+      const valEl = dom.window.document.getElementById('val');
+      const sliderEl = dom.window.document.getElementById('slider');
+      let inputCount = 0;
+      sliderEl.addEventListener('input', () => {
+        inputCount++;
+        valEl.textContent = `${sliderEl.value} m/s`;
+      });
+
+      const ctrl = attachClickToEditSliderValue(valEl, sliderEl, {
+        label: 'Speed',
+        inputMode: 'decimal',
+        getDisplayValue: () => parseFloat(sliderEl.value)
+      });
+
+      assert.ok(valEl.classList.contains('wp-inline-editable'), 'Readout must get wp-inline-editable class');
+      assert.strictEqual(valEl.getAttribute('role'), 'button');
+      assert.strictEqual(valEl.getAttribute('tabindex'), '0');
+
+      // 1. Click to edit, type "7.5 m/s" and press Enter
+      valEl.click();
+      let inlineInput = dom.window.document.querySelector('.wp-inline-edit-input');
+      assert.ok(inlineInput, 'Clicking readout must insert inline text input');
+      assert.strictEqual(inlineInput.type, 'text');
+      assert.strictEqual(inlineInput.getAttribute('inputmode'), 'decimal');
+      inlineInput.value = '7.5 m/s';
+      inlineInput.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      assert.strictEqual(sliderEl.value, '7.5', 'Slider must update to 7.5');
+      assert.strictEqual(valEl.textContent, '7.5 m/s', 'Readout must update via slider input event');
+      assert.strictEqual(inputCount, 1);
+
+      // 2. Clamp out-of-range high value (99 -> 15)
+      valEl.click();
+      inlineInput = dom.window.document.querySelector('.wp-inline-edit-input');
+      inlineInput.value = '99';
+      inlineInput.dispatchEvent(new dom.window.Event('blur'));
+      assert.strictEqual(sliderEl.value, '15', 'Out-of-range value must clamp to slider max (15)');
+
+      // 3. Escape cancels without firing input
+      const prevCount = inputCount;
+      valEl.click();
+      inlineInput = dom.window.document.querySelector('.wp-inline-edit-input');
+      inlineInput.value = '3.3';
+      inlineInput.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert.strictEqual(sliderEl.value, '15', 'Escape must cancel without changing slider value');
+      assert.strictEqual(inputCount, prevCount);
+
+      // 4. Invalid / NaN text is ignored
+      valEl.click();
+      inlineInput = dom.window.document.querySelector('.wp-inline-edit-input');
+      inlineInput.value = 'abc';
+      inlineInput.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      assert.strictEqual(sliderEl.value, '15', 'Non-numeric input must be ignored');
+
+      // 5. Disabled slider prevents opening inline editor
+      sliderEl.disabled = true;
+      ctrl.syncEditableState();
+      assert.ok(valEl.classList.contains('is-disabled'));
+      valEl.click();
+      assert.strictEqual(dom.window.document.querySelector('.wp-inline-edit-input'), null, 'Disabled field must not open inline input');
+    } finally {
+      global.document = origDoc;
+      global.Event = origEvent;
+    }
+  });
+
+  test('attachClickToEditSliderValue supports custom parseToSliderValue (Imperial ft -> m)', () => {
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM('<div><span id="alt-val">164</span><input id="alt-slider" type="range" min="5" max="120" step="1" value="50"></div>');
+    const origDoc = global.document;
+    const origEvent = global.Event;
+    global.document = dom.window.document;
+    global.Event = dom.window.Event;
+
+    try {
+      const valEl = dom.window.document.getElementById('alt-val');
+      const sliderEl = dom.window.document.getElementById('alt-slider');
+      attachClickToEditSliderValue(valEl, sliderEl, {
+        label: 'Altitude',
+        getDisplayValue: () => Math.round(parseFloat(sliderEl.value) * M_TO_FT),
+        parseToSliderValue: (ft) => ft / M_TO_FT
+      });
+
+      valEl.click();
+      const inlineInput = dom.window.document.querySelector('.wp-inline-edit-input');
+      assert.strictEqual(inlineInput.value, String(Math.round(50 * M_TO_FT)));
+      inlineInput.value = '100 ft';
+      inlineInput.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      assert.strictEqual(sliderEl.value, String(Math.round(100 / M_TO_FT)), '100 ft must convert to ~30 m');
+    } finally {
+      global.document = origDoc;
+      global.Event = origEvent;
+    }
+  });
+});
 });
 
 
