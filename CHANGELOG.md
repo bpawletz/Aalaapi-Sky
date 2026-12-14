@@ -1,3 +1,45 @@
+## [1.284.0] - 2026-12-14
+
+Added a synchronized **"Not a Professional Land Surveying or Survey-Grade Tool"** legal disclaimer across all in-app safety/About modals, repository legal docs, and contextual Parcel/GCP tool banners, and relabeled the Fiducial / GCP card badge from `SURVEY` to `GCP`.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Non-Surveying & Geodetic Accuracy Disclaimer (Closes #376)**:
+  - Added a dedicated **"Not a Professional Land Surveying or Survey-Grade Tool"** advisory card to the initial Flight Safety & Liability Disclaimer modal (`#disclaimer-modal`) and a matching clause inside the About modal's `"The Legalize"` section (`#about-trademarks-section`).
+  - Added synchronized legal clauses to `README.md` (`Disclaimer & Legal Warning`) and `CREDITS.md` (Section 4, Item 16), explicitly clarifying that Aalaapi Sky relies on consumer web map tiles, unverified DEM approximations, and standard GNSS and must not be used for professional land surveying, legal property boundary determination, construction stakeout, or regulated deliverables without a licensed Professional Land Surveyor (PLS).
+  - Appended concise visual-reference-only reminders to the active **Parcel / Boundary** (`#boundary-instructions`) and **Fiducial Markers & GCPs** (`#fiducial-instructions`) banners.
+
+### 🔄 Changed
+
+#### Pilot & Operational Features
+- **Fiducial / GCP Card Badge (`index_template.html`) (Closes #376)**:
+  - Relabeled the pill badge on the Fiducial / GCP tool card from `SURVEY` to `GCP` to avoid implying certified land-surveying capability.
+
+#### Under the Hood & Technical Details
+- **Legal Governance & Automated Regression Tests (`AGENTS.md`, `index.test.js`)**:
+  - Documented the Non-Surveying & Geodetic Accuracy Disclaimer requirement in `AGENTS.md` Section 12.4 alongside the IRL Verification Non-Guarantee clause.
+  - Added automated unit test verification in `index.test.js` asserting disclaimer parity across `CREDITS.md`, `README.md`, `#disclaimer-modal`, `#about-trademarks-section`, `#boundary-instructions`, `#fiducial-instructions`, and the `GCP` badge label.
+
+## [1.283.0] - 2026-12-14
+
+Added RFC 7946 GeoJSON geometry import/export for spatial mission layers (boundaries, survey polygons, exclusion zones, corridors) and full planned mission GeoJSON export for GIS deliverables, strictly isolated from DJI `.kmz` / WPML compilation.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **RFC 7946 GeoJSON Layer Import & Export (Closes #375)**:
+  - Added 1-click **Import GeoJSON** and **Export GeoJSON** controls to Boundary/Parcel (`boundary-polygon`) and Exclusion Polygon (`exclusion-freeform`) layers, plus **Import GeoJSON** for Polygon Area Grid (`polygon-grid`), Perimeter Patrol (`perimeter-patrol`), and Corridor (`corridor`) layers.
+  - Supports `Polygon`, `MultiPolygon`, `LineString`, `MultiLineString`, `Feature`, and `FeatureCollection` files from QGIS, ArcGIS, county parcel GIS, and WebODM, with automatic map centering and 1-click Undo support.
+- **Full Mission GeoJSON Export (GIS Deliverable)**:
+  - Added **Export Mission GeoJSON (`.geojson`)** (`#export-geojson-btn`) in Section 4 to export the complete planned mission—3D `[lon, lat, alt]` flight path `LineString`, numbered waypoint `Point`s with altitude/speed/gimbal/heading metadata, boundaries, exclusion zones, and GCP/fiducial points—completely separate from DJI `.kmz` exports.
+
+#### Under the Hood & Technical Details
+- **Zero-Dependency GeoJSON Service (`src/geo/GeoJsonService.js`, `src/main.js`, `src/export/Packager.js`, `src/ui/EventBindings.js`)**:
+  - Implemented `validateWgs84Coord()`, `parseGeoJsonPolygons()`, `parseGeoJsonLineStrings()`, `buildLayerGeometryGeoJson()`, `exportLayerGeometryGeoJson()`, and `buildMissionGeoJson()` with strict WGS84 (`EPSG:4326`) validation rejecting `NaN`, non-finite numbers, and projected CRS (e.g., UTM meters) before touching mission state.
+  - Added `exportMissionGeoJson()` in `src/export/Packager.js` without modifying `src/export/WpmlCompiler.js` or `generateKMZBlob()`.
+  - Added unit tests, a DJI `.kmz` non-corruption regression test, and Playwright E2E tests in `index.test.js` and `index.e2e.test.js`.
+
 ## [1.282.0] - 2026-12-14
 
 Added a standards-compliant **`CITATION.cff` (Citation File Format 1.2.0)** file at the repository root with README citation guidance, 7-location version tracking in `AGENTS.md`, and automated CFF schema & version-parity tests.

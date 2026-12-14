@@ -424,6 +424,38 @@ function exportAutelKml() {
   triggerFileDownload(blob, `Mission_Autel_${ts}.kml`, 'application/vnd.google-earth.kml+xml');
 }
 
+function exportMissionGeoJson() {
+  const currentWps = typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : [];
+  const allLayers = (typeof flightLayers !== 'undefined' && Array.isArray(flightLayers)) ? flightLayers : [];
+  const hasSpatialGeometry = allLayers.some(l =>
+    l && (
+      (Array.isArray(l.boundaryPolygon) && l.boundaryPolygon.length >= 3) ||
+      (Array.isArray(l.polygonVertices) && l.polygonVertices.length >= 3) ||
+      (Array.isArray(l.fiducialMarkers) && l.fiducialMarkers.length > 0)
+    )
+  );
+  if ((!currentWps || currentWps.length === 0) && !hasSpatialGeometry) {
+    alert("Please select or generate waypoints or draw a spatial boundary first.");
+    return false;
+  }
+  if (typeof buildMissionGeoJson !== 'function') {
+    alert("GeoJSON service is not available.");
+    return false;
+  }
+  const defaultAltitude = parseFloat(document.getElementById('altitude')?.value) || 50.0;
+  const geojson = buildMissionGeoJson(currentWps, allLayers, { defaultAltitude });
+  const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
+  const ts = typeof formatISO8601ForFilename === 'function'
+    ? formatISO8601ForFilename()
+    : new Date().toISOString().replace(/:/g, '-');
+  triggerFileDownload(blob, `Mission_Aalaapi_${ts}.geojson`, 'application/geo+json');
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.exportMissionGeoJson = exportMissionGeoJson;
+}
+
 function initMultiVendorToggle() {
   const toggle = document.getElementById('multivendor-toggle');
   const exportContainer = document.getElementById('multivendor-export-container');

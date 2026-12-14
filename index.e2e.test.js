@@ -15978,5 +15978,75 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    test('RFC 7946 GeoJSON Boundary Import, Layer Export & Mission GeoJSON Export (Issue #375)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof parseGeoJsonPolygons === 'function' && typeof buildMissionGeoJson === 'function', { timeout: 15000 });
+
+        // Switch active layer to boundary-polygon
+        await page.evaluate(() => {
+          const gridTypeEl = document.getElementById('grid-type');
+          gridTypeEl.value = 'boundary-polygon';
+          gridTypeEl.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await page.waitForTimeout(150);
+
+        // Upload RFC 7946 GeoJSON Polygon via #layer-geojson-file-input
+        const sampleGeoJson = JSON.stringify({
+          type: 'FeatureCollection',
+          features: [{
+            type: 'Feature',
+            properties: { name: 'Utica Test Parcel' },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[
+                [-88.9960, 41.3220],
+                [-88.9940, 41.3220],
+                [-88.9940, 41.3210],
+                [-88.9960, 41.3210],
+                [-88.9960, 41.3220]
+              ]]
+            }
+          }]
+        });
+
+        await page.setInputFiles('#layer-geojson-file-input', {
+          name: 'utica_parcel.geojson',
+          mimeType: 'application/geo+json',
+          buffer: Buffer.from(sampleGeoJson, 'utf8')
+        });
+        await page.waitForTimeout(250);
+
+        const result = await page.evaluate(() => {
+          const active = typeof getActiveLayer === 'function' ? getActiveLayer() : null;
+          const exportBtn = document.getElementById('export-geojson-btn');
+          const layerGj = active && typeof buildLayerGeometryGeoJson === 'function' ? buildLayerGeometryGeoJson(active) : null;
+          const missionGj = typeof buildMissionGeoJson === 'function' ? buildMissionGeoJson(getCurrentWaypoints(), flightLayers) : null;
+          return {
+            boundaryLen: active?.boundaryPolygon?.length || 0,
+            layerName: active?.name || '',
+            hasExportBtn: Boolean(exportBtn),
+            layerGjType: layerGj?.type || null,
+            layerGjRingLen: layerGj?.features?.[0]?.geometry?.coordinates?.[0]?.length || 0,
+            missionGjType: missionGj?.type || null,
+            missionHasBoundary: Boolean(missionGj?.features?.some(f => f.properties?.featureRole === 'boundary_parcel'))
+          };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(result.boundaryLen, 4, 'Imported GeoJSON polygon should populate 4 deduplicated vertices');
+        assert.strictEqual(result.hasExportBtn, true, 'Export Mission GeoJSON button must exist in DOM');
+        assert.strictEqual(result.layerGjType, 'FeatureCollection', 'Layer GeoJSON export must be a FeatureCollection');
+        assert.strictEqual(result.layerGjRingLen, 5, 'Exported polygon ring must be closed (5 coords)');
+        assert.strictEqual(result.missionGjType, 'FeatureCollection', 'Mission GeoJSON export must be a FeatureCollection');
+        assert.strictEqual(result.missionHasBoundary, true, 'Mission GeoJSON must include imported boundary parcel');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });

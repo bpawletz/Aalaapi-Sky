@@ -48651,6 +48651,282 @@ describe('CITATION.cff Metadata & Schema Validation (v1.282.0, Issue #374)', () 
     assertVersionConsistency('1.282.0');
   });
 });
+
+describe('RFC 7946 GeoJSON Layer Import/Export & Full Mission GeoJSON Export (v1.283.0, Issue #375)', () => {
+  test('validateWgs84Coord accepts valid WGS84 and rejects NaN, out-of-range, and UTM projected CRS', () => {
+    const ok = validateWgs84Coord([-88.9950, 41.3215, 50]);
+    assert.strictEqual(ok.valid, true);
+    assert.strictEqual(ok.lat, 41.3215);
+    assert.strictEqual(ok.lon, -88.9950);
+    assert.strictEqual(ok.alt, 50);
+
+    const badNan = validateWgs84Coord([NaN, 41.3215]);
+    assert.strictEqual(badNan.valid, false);
+
+    const badRange = validateWgs84Coord([-88.9950, 95.0]);
+    assert.strictEqual(badRange.valid, false);
+
+    const badUtm = validateWgs84Coord([333000, 4576000]);
+    assert.strictEqual(badUtm.valid, false);
+    assert.match(badUtm.error, /projected CRS|EPSG:4326/i);
+  });
+
+  test('parseGeoJsonPolygons parses Polygon/MultiPolygon/FeatureCollection, converts [lon,lat], and strips closing vertex', () => {
+    const fc = {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { name: 'North Field' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [-88.9960, 41.3220],
+            [-88.9940, 41.3220],
+            [-88.9940, 41.3210],
+            [-88.9960, 41.3210],
+            [-88.9960, 41.3220]
+          ]]
+        }
+      }]
+    };
+
+    const parsed = parseGeoJsonPolygons(JSON.stringify(fc));
+    assert.strictEqual(parsed.error, undefined);
+    assert.strictEqual(parsed.rings.length, 1);
+    assert.strictEqual(parsed.rings[0].name, 'North Field');
+    assert.strictEqual(parsed.rings[0].vertices.length, 4, 'Duplicate closing vertex must be stripped');
+    assert.strictEqual(parsed.rings[0].vertices[0].lat, 41.3220);
+    assert.strictEqual(parsed.rings[0].vertices[0].lon, -88.9960);
+
+    // Reject projected UTM polygon
+    const utmPoly = {
+      type: 'Polygon',
+      coordinates: [[[333000, 4576000], [333100, 4576000], [333100, 4576100], [333000, 4576000]]]
+    };
+    const badRes = parseGeoJsonPolygons(utmPoly);
+    assert.ok(badRes.error, 'UTM polygon must be rejected with an error');
+    assert.strictEqual(badRes.rings.length, 0);
+  });
+
+  test('parseGeoJsonLineStrings parses LineString with optional altitude and rejects invalid lines', () => {
+    const lineFeature = {
+      type: 'Feature',
+      properties: { name: 'Utility Corridor' },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-88.9960, 41.3215, 45],
+          [-88.9950, 41.3215, 48],
+          [-88.9940, 41.3218, 50]
+        ]
+      }
+    };
+    const res = parseGeoJsonLineStrings(lineFeature);
+    assert.strictEqual(res.error, undefined);
+    assert.strictEqual(res.lines.length, 1);
+    assert.strictEqual(res.lines[0].vertices.length, 3);
+    assert.strictEqual(res.lines[0].vertices[2].alt, 50);
+
+    const tooShort = parseGeoJsonLineStrings({ type: 'LineString', coordinates: [[-88.995, 41.3215]] });
+    assert.ok(tooShort.error);
+  });
+
+  test('buildLayerGeometryGeoJson re-closes polygon rings and exports corridor LineStrings in RFC 7946 order', () => {
+    const polyLayer = {
+      id: 'layer-b1',
+      name: 'Test Parcel',
+      pattern: 'boundary-polygon',
+      boundaryPolygon: [
+        { lat: 41.3220, lon: -88.9960 },
+        { lat: 41.3220, lon: -88.9940 },
+        { lat: 41.3210, lon: -88.9940 },
+        { lat: 41.3210, lon: -88.9960 }
+      ]
+    };
+    const polyGj = buildLayerGeometryGeoJson(polyLayer);
+    assert.strictEqual(polyGj.type, 'FeatureCollection');
+    assert.strictEqual(polyGj.features[0].geometry.type, 'Polygon');
+    const ring = polyGj.features[0].geometry.coordinates[0];
+    assert.strictEqual(ring.length, 5, 'Exported RFC 7946 ring must be closed');
+    assert.deepStrictEqual(ring[0], ring[4]);
+    assert.deepStrictEqual(ring[0], [-88.9960, 41.3220]);
+
+    const corrLayer = {
+      id: 'layer-c1',
+      name: 'Pipeline Run',
+      pattern: 'corridor',
+      corridorWidth: 50,
+      corridorCenterline: [
+        { lat: 41.3215, lon: -88.9960 },
+        { lat: 41.3215, lon: -88.9940 }
+      ]
+    };
+    const corrGj = buildLayerGeometryGeoJson(corrLayer);
+    assert.strictEqual(corrGj.features[0].geometry.type, 'LineString');
+    assert.deepStrictEqual(corrGj.features[0].geometry.coordinates[0], [-88.9960, 41.3215]);
+  });
+
+  test('buildMissionGeoJson produces RFC 7946 FeatureCollection with 3D flight path, waypoints, boundaries, exclusions, and GCPs', () => {
+    const wps = [
+      { lat: 41.3215, lon: -88.9955, alt: 50, speed: 5, pitch: -90, heading: 90, layerId: 'l1', layerName: 'Grid' },
+      { lat: 41.3215, lon: -88.9945, alt: 50, speed: 5, pitch: -90, heading: 90, layerId: 'l1', layerName: 'Grid' }
+    ];
+    const layers = [
+      {
+        id: 'b1',
+        name: 'Parcel A',
+        pattern: 'boundary-polygon',
+        isDrawingLayer: true,
+        boundaryPolygon: [
+          { lat: 41.3220, lon: -88.9960 },
+          { lat: 41.3220, lon: -88.9940 },
+          { lat: 41.3210, lon: -88.9940 }
+        ]
+      },
+      {
+        id: 'e1',
+        name: 'Tower Keep-Out',
+        pattern: 'exclusion-freeform',
+        isExclusionZone: true,
+        polygonVertices: [
+          { lat: 41.3216, lon: -88.9952 },
+          { lat: 41.3216, lon: -88.9948 },
+          { lat: 41.3214, lon: -88.9948 }
+        ]
+      },
+      {
+        id: 'g1',
+        name: 'GCPs',
+        pattern: 'fiducial-markers',
+        isFiducialLayer: true,
+        fiducialMarkers: [{ id: 'gcp-1', code: 'GCP1', lat: 41.3215, lon: -88.9950, alt: 0 }]
+      }
+    ];
+
+    const missionGj = buildMissionGeoJson(wps, layers, { defaultAltitude: 50 });
+    assert.strictEqual(missionGj.type, 'FeatureCollection');
+    const roles = missionGj.features.map(f => f.properties.featureRole);
+    assert.ok(roles.includes('flight_path'), 'Must include flight_path LineString');
+    assert.strictEqual(roles.filter(r => r === 'waypoint').length, 2, 'Must include 2 waypoint Point features');
+    assert.ok(roles.includes('boundary_parcel'), 'Must include boundary_parcel Polygon');
+    assert.ok(roles.includes('exclusion_zone'), 'Must include exclusion_zone Polygon');
+    assert.ok(roles.includes('gcp_fiducial'), 'Must include gcp_fiducial Point');
+
+    const pathFeat = missionGj.features.find(f => f.properties.featureRole === 'flight_path');
+    assert.deepStrictEqual(pathFeat.geometry.coordinates[0], [-88.9955, 41.3215, 50]);
+  });
+
+  test('DJI .kmz non-corruption regression: GeoJSON-imported polygon compiles to clean WPML with zero NaN and untouched WpmlCompiler.js', () => {
+    const gj = {
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[
+          [-88.9960, 41.3220],
+          [-88.9940, 41.3220],
+          [-88.9940, 41.3210],
+          [-88.9960, 41.3210],
+          [-88.9960, 41.3220]
+        ]]
+      }
+    };
+    const parsed = parseGeoJsonPolygons(gj);
+    assert.strictEqual(parsed.error, undefined);
+    const centroid = computeVertexCentroid(parsed.rings[0].vertices);
+    const vertices = attachLocalMeters(parsed.rings[0].vertices, centroid.lat, centroid.lon);
+
+    // Generate waypoints from imported polygon vertices and compile DJI WPML
+    const mockPolyLayer = {
+      id: 'layer-gj-poly',
+      pattern: 'polygon-grid',
+      centerLat: centroid.lat,
+      centerLon: centroid.lon,
+      polygonVertices: vertices,
+      polygonGridAngle: 0,
+      polygonGridPass: 'single'
+    };
+    const genRes = generatePolygonGridCoordinates(mockPolyLayer, 20, 15, 50, -90, 5);
+    const rawWps = Array.isArray(genRes) ? genRes : (genRes && genRes.waypoints ? genRes.waypoints : []);
+    assert.ok(rawWps.length >= 2, `Expected polygon grid waypoints from GeoJSON import, got ${rawWps.length}`);
+    const wps = rawWps.map(wp => {
+      const geo = (wp.lat !== undefined && wp.lon !== undefined)
+        ? { lat: wp.lat, lon: wp.lon }
+        : localToGeodetic(wp.x, wp.y, centroid.lat, centroid.lon);
+      return { ...wp, lat: geo.lat, lon: geo.lon, alt: wp.alt || 50 };
+    });
+    wps.forEach((wp, idx) => {
+      assert.ok(Number.isFinite(wp.lat) && Number.isFinite(wp.lon), `Waypoint ${idx} must have finite lat/lon`);
+    });
+
+    const wpmlXml = buildWaylinesWpml(
+      wps,
+      50,
+      5,
+      'followWayline',
+      'goHome',
+      -90,
+      'distance',
+      'toPointAndStopWithDiscontinuityCurvature'
+    );
+    const fixed = validateAndFixWpml(wpmlXml);
+    assert.ok(fixed.wpmlXml.includes('<wpml:waylineId>'), 'WPML XML must contain valid waylineId');
+    assert.ok(!fixed.wpmlXml.includes('NaN'), 'WPML XML must never contain NaN');
+    assert.ok(!fixed.wpmlXml.includes('GeoJSON'), 'WPML XML must never leak GeoJSON metadata');
+    const audit = validateWpmlMission(fixed.wpmlXml);
+    assert.strictEqual(audit.errors.length, 0, `WPML audit must have 0 errors, got: ${audit.errors.join('; ')}`);
+
+    const compilerSrc = fs.readFileSync(path.join(__dirname, 'src', 'export', 'WpmlCompiler.js'), 'utf8');
+    assert.ok(!/geojson/i.test(compilerSrc), 'WpmlCompiler.js must remain completely isolated from GeoJSON');
+
+    assertVersionConsistency('1.283.0');
+  });
+});
+
+describe('Non-Surveying & Geodetic Accuracy Disclaimer (v1.284.0, Issue #376)', () => {
+  test('Version consistency: v1.284.0 across package.json, changelog, CITATION.cff, android gradle, index_template.html, and index.html', () => {
+    assertVersionConsistency('1.284.0');
+    const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
+    assert.ok(changelog.includes('## [1.284.0] - 2026-12-14'), 'CHANGELOG.md must include 1.284.0 header');
+    const template = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    assert.ok(template.includes('Changelog (v1.284.0):'), 'index_template.html must include v1.284.0 changelog');
+    assert.ok(html.includes('Changelog (v1.284.0):'), 'index.html must include v1.284.0 changelog');
+  });
+
+  test('"The Legalize" includes the Non-Surveying & Geodetic Accuracy Disclaimer across CREDITS.md, README.md, #disclaimer-modal, #about-trademarks-section, and contextual Parcel/GCP banners', () => {
+    const creditsText = fs.readFileSync(path.join(__dirname, 'CREDITS.md'), 'utf8');
+    const readmeText = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+    const agentsText = fs.readFileSync(path.join(__dirname, 'AGENTS.md'), 'utf8');
+    const htmlText = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+
+    assert.ok(/Non-Surveying & Geodetic Accuracy Disclaimer/.test(creditsText), 'CREDITS.md must include Non-Surveying & Geodetic Accuracy Disclaimer');
+    assert.ok(/Professional Land Surveyor \(PLS\)/.test(creditsText), 'CREDITS.md must reference licensed Professional Land Surveyor (PLS)');
+    assert.ok(/Not a Professional Land Surveying or Survey-Grade Tool/.test(readmeText), 'README.md must include non-surveying disclaimer');
+    assert.ok(/Professional Land Surveyor \(PLS\)/.test(readmeText), 'README.md must reference licensed Professional Land Surveyor (PLS)');
+    assert.ok(/Non-Surveying & Geodetic Accuracy Disclaimer/.test(agentsText), 'AGENTS.md must document Non-Surveying & Geodetic Accuracy Disclaimer');
+
+    const dom = new JSDOM(htmlText.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const doc = dom.window.document;
+
+    const disclaimer = doc.getElementById('disclaimer-modal');
+    assert.ok(disclaimer && disclaimer.textContent.includes('Not a Professional Land Surveying or Survey-Grade Tool'), '#disclaimer-modal must include non-surveying card');
+    assert.ok(disclaimer.textContent.includes('Professional Land Surveyor (PLS)'), '#disclaimer-modal must mention Professional Land Surveyor (PLS)');
+
+    const trademarks = doc.getElementById('about-trademarks-section');
+    assert.ok(trademarks && trademarks.textContent.includes('Not a Professional Land Surveying or Geodetic Measurement Tool'), '#about-trademarks-section must include non-surveying clause');
+    assert.ok(trademarks.textContent.includes('Professional Land Surveyor (PLS)'), '#about-trademarks-section must mention Professional Land Surveyor (PLS)');
+
+    const boundaryBanner = doc.getElementById('boundary-instructions');
+    assert.ok(boundaryBanner && /not for legal property boundaries or professional land surveying/i.test(boundaryBanner.textContent), '#boundary-instructions must include visual-reference-only non-surveying notice');
+
+    const fiducialBanner = doc.getElementById('fiducial-instructions');
+    assert.ok(fiducialBanner && /not certified for professional land surveying/i.test(fiducialBanner.textContent), '#fiducial-instructions must include non-surveying notice');
+
+    const fiducialBadge = doc.querySelector('.fiducial-card .pattern-badge-tool');
+    assert.ok(fiducialBadge, '.fiducial-card .pattern-badge-tool must exist');
+    assert.strictEqual(fiducialBadge.textContent.trim(), 'GCP', 'Fiducial / GCP card badge must be relabeled from SURVEY to GCP');
+  });
+});
 });
 
 

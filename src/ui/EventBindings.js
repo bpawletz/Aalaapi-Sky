@@ -584,6 +584,146 @@ function initUIEventListeners() {
     });
   }
 
+  // RFC 7946 GeoJSON Layer Geometry Import & Export + Full Mission GeoJSON Export (Issue #375)
+  const layerGeoJsonFileInput = document.getElementById('layer-geojson-file-input');
+  const geoJsonImportTriggerIds = [
+    'btn-import-boundary-geojson',
+    'polygon-grid-import-geojson-btn',
+    'perimeter-patrol-import-geojson-btn',
+    'exclusion-freeform-import-geojson-btn',
+    'corridor-import-geojson-btn'
+  ];
+  geoJsonImportTriggerIds.forEach(btnId => {
+    const btn = document.getElementById(btnId);
+    if (btn && layerGeoJsonFileInput) {
+      btn.addEventListener('click', () => {
+        layerGeoJsonFileInput.value = '';
+        layerGeoJsonFileInput.click();
+      });
+    }
+  });
+
+  if (layerGeoJsonFileInput) {
+    layerGeoJsonFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+      if (!activeLayer) {
+        alert('Please select a flight or boundary layer first.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const text = evt.target.result;
+        const pattern = activeLayer.pattern || '';
+        const isLinearLayer = pattern === 'corridor' || pattern === 'road-following' || pattern === 'freeform';
+
+        let importedVertices = null;
+        let importedName = null;
+        let warnings = [];
+
+        if (isLinearLayer) {
+          if (typeof parseGeoJsonLineStrings !== 'function') {
+            alert('GeoJSON LineString parser is not available.');
+            return;
+          }
+          const res = parseGeoJsonLineStrings(text);
+          if (res.error || !res.lines || res.lines.length === 0) {
+            alert(`GeoJSON Import Failed: ${res.error || 'No valid LineString found.'}`);
+            return;
+          }
+          importedVertices = res.lines[0].vertices;
+          importedName = res.lines[0].name;
+          warnings = res.warnings || [];
+        } else {
+          if (typeof parseGeoJsonPolygons !== 'function') {
+            alert('GeoJSON Polygon parser is not available.');
+            return;
+          }
+          const res = parseGeoJsonPolygons(text);
+          if (res.error || !res.rings || res.rings.length === 0) {
+            alert(`GeoJSON Import Failed: ${res.error || 'No valid Polygon found.'}`);
+            return;
+          }
+          importedVertices = res.rings[0].vertices;
+          importedName = res.rings[0].name;
+          warnings = res.warnings || [];
+        }
+
+        if (typeof pushUndoSnapshot === 'function') {
+          pushUndoSnapshot('Import GeoJSON Geometry');
+        }
+
+        const centroid = (typeof computeVertexCentroid === 'function') ? computeVertexCentroid(importedVertices) : null;
+        const cloned = (centroid && typeof attachLocalMeters === 'function')
+          ? attachLocalMeters(importedVertices, centroid.lat, centroid.lon)
+          : importedVertices.map(v => ({
+              lat: v.lat,
+              lon: v.lon,
+              ...(v.alt !== undefined ? { alt: v.alt } : {})
+            }));
+
+        if (pattern === 'corridor') {
+          activeLayer.corridorCenterline = cloned;
+        } else if (pattern === 'road-following') {
+          activeLayer.roadWaypoints = cloned;
+        } else if (pattern === 'freeform') {
+          activeLayer.freeformWaypoints = cloned;
+        } else if (pattern === 'boundary-polygon') {
+          activeLayer.boundaryPolygon = cloned;
+          activeLayer.polygonVertices = cloned.map(v => ({ lat: v.lat, lon: v.lon, x: v.x, y: v.y }));
+        } else {
+          activeLayer.polygonVertices = cloned;
+        }
+
+        if (importedName && (pattern === 'boundary-polygon') && (!activeLayer.name || activeLayer.name.includes('Boundary'))) {
+          activeLayer.name = importedName;
+        }
+
+        if (centroid) {
+          activeLayer.centerLat = centroid.lat;
+          activeLayer.centerLon = centroid.lon;
+          if (typeof centerMarker !== 'undefined' && centerMarker && typeof centerMarker.setLatLng === 'function') {
+            centerMarker.setLatLng([centroid.lat, centroid.lon]);
+          }
+          if (typeof map !== 'undefined' && map && typeof map.setView === 'function') {
+            map.setView([centroid.lat, centroid.lon], Math.max(map.getZoom ? map.getZoom() : 16, 16));
+          }
+        }
+
+        if (typeof renderLayersList === 'function') renderLayersList();
+        if (typeof updateGrid === 'function') updateGrid();
+        if (typeof saveAllSettingsToLocalStorage === 'function') saveAllSettingsToLocalStorage();
+        if (typeof showToast === 'function') {
+          const warnSuffix = warnings.length > 0 ? ` (${warnings[0]})` : '';
+          showToast(`🗺️ Imported ${cloned.length} GeoJSON vertices into ${activeLayer.name || pattern}${warnSuffix}`, 4000);
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  ['btn-export-boundary-geojson', 'exclusion-freeform-export-geojson-btn'].forEach(btnId => {
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      btn.addEventListener('click', () => {
+        const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+        if (activeLayer && typeof exportLayerGeometryGeoJson === 'function') {
+          exportLayerGeometryGeoJson(activeLayer);
+        }
+      });
+    }
+  });
+
+  const exportMissionGeoJsonBtn = document.getElementById('export-geojson-btn');
+  if (exportMissionGeoJsonBtn) {
+    exportMissionGeoJsonBtn.addEventListener('click', () => {
+      if (typeof exportMissionGeoJson === 'function') {
+        exportMissionGeoJson();
+      }
+    });
+  }
+
   // Card 6: Fiducial Markers & GCPs Event Listeners (v1.104.0)
   const fiducialNameInput = document.getElementById('fiducial-layer-name');
   if (fiducialNameInput) {
