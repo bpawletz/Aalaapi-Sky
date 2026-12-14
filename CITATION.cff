@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+type: software
+title: "Aalaapi Sky"
+message: "If you use Aalaapi Sky in your research, photogrammetry, 3D mapping, or drone operations, please cite it using the metadata from this file."
+version: "1.282.0"
+date-released: "2026-12-14"
+license: AGPL-3.0-only
+repository-code: "https://github.com/bpawletz/Aalaapi-Sky"
+url: "https://github.com/bpawletz/Aalaapi-Sky"
+authors:
+  - name: "Aalaapi Sky Contributors"
+    website: "https://github.com/bpawletz/Aalaapi-Sky"
+abstract: >-
+  Aalaapi Sky is a browser-based drone waypoint mission planner and editor
+  supporting DJI WPML V2, 2D photogrammetry mapping, 3D Gaussian Splatting
+  flight patterns, interactive 3D FPV mission preview, live FAA/NOAA airspace
+  and weather overlays, and local companion tooling.
+keywords:
+  - drone
+  - uav
+  - uas
+  - flight-planning
+  - waypoint-mission
+  - dji
+  - wpml
+  - photogrammetry
+  - gaussian-splatting
+  - 3d-mapping
+  - gis
+  - geospatial
+  - aalaapi-sky

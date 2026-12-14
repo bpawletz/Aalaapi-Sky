@@ -11,8 +11,8 @@ android {
         applicationId = "com.aalaapi.sky"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1281000
-        versionName = "1.281.0"
+        versionCode = 1282000
+        versionName = "1.282.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

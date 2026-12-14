@@ -31,7 +31,7 @@ Every time you make a functional change to the codebase (bug fix, new feature, s
      ```
 
 ## 2. Required Version Locations
-When changing the project version, you must update the version tag in the following **six** locations:
+When changing the project version, you must update the version tag in the following **seven** locations:
 
 1. **`package.json`:**
    - Update the `"version"` field:
@@ -54,6 +54,8 @@ When changing the project version, you must update the version tag in the follow
    - Example: `<span class="header-version-badge" ...>v1.26.14</span>`
 6. **`android/app/build.gradle.kts` (6th location):**
    - Update `versionCode` (e.g. `versionCode = 12350` for `1.235.0`) and `versionName = "X.Y.Z"`.
+7. **`CITATION.cff` (7th location):**
+   - Update `version: "X.Y.Z"` and `date-released: "YYYY-MM-DD"` to match `package.json` and `CHANGELOG.md`.
 
 ## 3. Build & Compilation Step
 `index.html` is a single-file application bundle compiled from `index_template.html`, `index.css`, and modular JavaScript files organized in `src/`.

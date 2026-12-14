@@ -1,3 +1,20 @@
+## [1.282.0] - 2026-12-14
+
+Added a standards-compliant **`CITATION.cff` (Citation File Format 1.2.0)** file at the repository root with README citation guidance, 7-location version tracking in `AGENTS.md`, and automated CFF schema & version-parity tests.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Software Citation Metadata (`CITATION.cff`, `README.md`) (Closes #374)**:
+  - Added a CFF `1.2.0` `CITATION.cff` file attributed to collective entity `"Aalaapi Sky Contributors"`, enabling GitHub's native **"Cite this repository"** widget (APA & BibTeX) for researchers, photogrammetrists, and drone operators.
+  - Added a **"Citing Aalaapi Sky"** section to `README.md` with a ready-to-copy BibTeX snippet and link to `CITATION.cff`.
+
+#### Under the Hood & Technical Details
+- **Version Governance & Automated CFF Validation (`AGENTS.md`, `index.test.js`, `.github/workflows/ci-tests.yml`)**:
+  - Registered `CITATION.cff` (`version` & `date-released`) as the 7th required version location in `AGENTS.md` Section 2.
+  - Extended `assertVersionConsistency()` and added a dedicated `CITATION.cff` schema, zero-PII, and `package.json` version-parity test suite in `index.test.js`.
+  - Added `CITATION.cff` to `.github/workflows/ci-tests.yml` path triggers and synchronized SPDX/CycloneDX AI provenance BOMs.
+
 ## [1.281.0] - 2026-12-14
 
 Added dual-standard **ISO/IEC 5962 (SPDX 3.0.1 JSON-LD)** and **ECMA-424 (CycloneDX 1.6 JSON)** AI-generated source code provenance and licensing BOM generation with strict CI enforcement.

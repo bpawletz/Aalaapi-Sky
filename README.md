@@ -142,6 +142,21 @@ Aalaapi Sky is licensed under the **GNU Affero General Public License v3.0 (`AGP
 
 ---
 
+## 📖 Citing Aalaapi Sky
+
+If you use Aalaapi Sky in academic research, photogrammetry pipelines, 3D Gaussian Splatting datasets, or technical publications, please cite it using the metadata in [`CITATION.cff`](CITATION.cff) (or click **"Cite this repository"** in the GitHub sidebar):
+
+```bibtex
+@software{aalaapi_sky,
+  author  = {{Aalaapi Sky Contributors}},
+  title   = {{Aalaapi Sky}},
+  url     = {https://github.com/bpawletz/Aalaapi-Sky},
+  license = {AGPL-3.0-only}
+}
+```
+
+---
+
 ## ☕ Buy Me a Coffee
 
 Aalaapi Sky is provided free of charge as open-source software. If you enjoy using this flight planner and want to buy the developer a coffee, you can leave a voluntary tip at **[buymeacoffee.com/romah74](https://buymeacoffee.com/romah74)**.

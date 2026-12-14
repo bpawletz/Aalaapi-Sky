@@ -34,6 +34,13 @@ function assertVersionConsistency(targetVersion) {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('header-version-badge'), 'index.html must contain header-version-badge');
   assert.ok(indexHtml.includes('version-tag'), 'index.html must contain version-tag');
+
+  const citationPath = path.join(__dirname, 'CITATION.cff');
+  assert.ok(fs.existsSync(citationPath), 'CITATION.cff must exist at repository root');
+  const citationCff = fs.readFileSync(citationPath, 'utf8');
+  const cffVerMatch = citationCff.match(/^version:\s*["']?([\d.]+)["']?\s*$/m);
+  assert.ok(cffVerMatch, 'CITATION.cff must declare a valid version field');
+  assert.ok(semverGte(cffVerMatch[1], targetVersion), `CITATION.cff version (${cffVerMatch[1]}) must be >= ${targetVersion}`);
 }
 global.assertVersionConsistency = assertVersionConsistency;
 
@@ -48604,6 +48611,44 @@ describe('Vertical Facade & Rotated Pattern Heading Alignment (v1.279.1, Issue #
 describe('IRL Auto-Reset on Shared Flight-Plan & WPML Changes (v1.280.0, Issue #372)', () => {
   test('Version consistency: package.json, CHANGELOG, templates match v1.280.0', () => {
     assertVersionConsistency('1.280.0');
+  });
+});
+
+describe('CITATION.cff Metadata & Schema Validation (v1.282.0, Issue #374)', () => {
+  test('CITATION.cff conforms to CFF 1.2.0 required fields, license, and zero-PII policy', () => {
+    const cffPath = path.join(__dirname, 'CITATION.cff');
+    assert.ok(fs.existsSync(cffPath), 'CITATION.cff must exist at repository root');
+    const cff = fs.readFileSync(cffPath, 'utf8');
+
+    assert.match(cff, /^cff-version:\s*1\.2\.0\s*$/m, 'Must declare cff-version: 1.2.0');
+    assert.match(cff, /^type:\s*software\s*$/m, 'Must declare type: software');
+    assert.match(cff, /^title:\s*["']?Aalaapi Sky["']?\s*$/m, 'Must declare title: Aalaapi Sky');
+    assert.match(cff, /^message:\s*.+$/m, 'Must declare non-empty message');
+    assert.match(cff, /^license:\s*AGPL-3\.0-only\s*$/m, 'Must declare SPDX license AGPL-3.0-only');
+    assert.match(cff, /^repository-code:\s*["']?https:\/\/github\.com\/bpawletz\/Aalaapi-Sky["']?\s*$/m, 'Must declare repository-code URL');
+    assert.match(cff, /^url:\s*["']?https:\/\/github\.com\/bpawletz\/Aalaapi-Sky["']?\s*$/m, 'Must declare project URL');
+    assert.match(cff, /^authors:\s*$/m, 'Must declare authors list');
+    assert.match(cff, /^\s*-\s*name:\s*["']?Aalaapi Sky Contributors["']?\s*$/m, 'Must attribute collective entity Aalaapi Sky Contributors');
+    assert.match(cff, /^abstract:\s*/m, 'Must include an abstract');
+    assert.match(cff, /^keywords:\s*$/m, 'Must include keywords list');
+    assert.match(cff, /^date-released:\s*["']?\d{4}-\d{2}-\d{2}["']?\s*$/m, 'Must include ISO-8601 YYYY-MM-DD date-released');
+
+    // Enforce AGENTS.md Section 8 zero-PII / no local machine path leaks
+    assert.doesNotMatch(cff, /@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/, 'CITATION.cff must not contain personal email addresses');
+    assert.doesNotMatch(cff, /[A-Za-z]:\\Users\\|\/Users\/|\/home\//, 'CITATION.cff must not contain local machine paths');
+  });
+
+  test('CITATION.cff version matches package.json and README documents citation', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    const cff = fs.readFileSync(path.join(__dirname, 'CITATION.cff'), 'utf8');
+    const cffVerMatch = cff.match(/^version:\s*["']?([\d.]+)["']?\s*$/m);
+    assert.ok(cffVerMatch, 'CITATION.cff must have a version field');
+    assert.strictEqual(cffVerMatch[1], pkg.version, `CITATION.cff version (${cffVerMatch[1]}) must match package.json (${pkg.version})`);
+
+    const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+    assert.ok(readme.includes('CITATION.cff'), 'README.md must reference CITATION.cff');
+
+    assertVersionConsistency('1.282.0');
   });
 });
 });

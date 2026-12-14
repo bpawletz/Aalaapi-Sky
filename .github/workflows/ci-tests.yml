@@ -16,6 +16,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'docs/ai_provenance*.json'
+      - 'CITATION.cff'
       - '.github/workflows/ci-tests.yml'
   pull_request:
     branches:
@@ -32,6 +33,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'docs/ai_provenance*.json'
+      - 'CITATION.cff'
       - '.github/workflows/ci-tests.yml'
   workflow_dispatch:
 
