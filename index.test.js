@@ -17663,7 +17663,7 @@ describe('v1.104.0 Ground Control Points (GCPs) & Fiducial Markers Survey Suite 
     assert.ok(indexHtml.includes('v1.143.0') || indexHtml.includes('Version 1.143.0') || indexHtml.includes('Changelog (v1.107.1):'), 'index.html missing Changelog (v1.107.1)');
   });
 
-  test('DOM Architecture: Section 1 has fiducial-markers pattern card with SURVEY badge, and Section 2 has layer-card-fiducial with all controls', () => {
+  test('DOM Architecture: Section 1 has fiducial-markers pattern card with GCP badge, and Section 2 has layer-card-fiducial with all controls', () => {
     const tmpl = fs.readFileSync('index_template.html', 'utf8');
     const dom = new JSDOM(tmpl);
     const doc = dom.window.document;
@@ -17672,7 +17672,7 @@ describe('v1.104.0 Ground Control Points (GCPs) & Fiducial Markers Survey Suite 
     assert.ok(patternCard, '.pattern-card[data-value="fiducial-markers"] must exist');
     const badge = patternCard.querySelector('.pattern-badge-tool, .pattern-badge');
     assert.ok(badge, 'Pattern badge must exist on fiducial card');
-    assert.strictEqual(badge.textContent.trim(), 'SURVEY');
+    assert.strictEqual(badge.textContent.trim(), 'GCP');
 
     const cardFiducial = doc.getElementById('layer-card-fiducial');
     assert.ok(cardFiducial, '#layer-card-fiducial must exist in Section 2');

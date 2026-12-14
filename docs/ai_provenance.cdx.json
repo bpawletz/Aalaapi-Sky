@@ -4,7 +4,7 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-14T14:56:14Z",
+    "timestamp": "2026-12-14T15:00:23Z",
     "tools": {
       "components": [
         {
@@ -614,7 +614,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b245706b23c33eea65c23e4cb262e49c9ccdde61fdb6bd95b2be8a5202d4cd37"
+          "content": "9e4ec69e80cb884ba155b417dc359ca7c123512f0f915e7044b8c43fa0e92783"
         }
       ],
       "properties": [
@@ -719,7 +719,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3d3279326961cf8d90c0223677c98d2ec734320ecb6ec962d237388f73742d02"
+          "content": "0c2b41b97a643091e3b36fed4cee544a76479e1e28495956848ec2cd202e5783"
         }
       ],
       "properties": [

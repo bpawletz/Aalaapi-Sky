@@ -19,7 +19,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_doc",
       "specVersion": "3.0.1",
-      "created": "2026-12-14T14:56:14Z",
+      "created": "2026-12-14T15:00:23Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -49,7 +49,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_ai-coding-agent",
       "specVersion": "3.0.1",
-      "created": "2026-12-14T14:56:14Z",
+      "created": "2026-12-14T15:00:23Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -67,7 +67,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_antigravity",
       "specVersion": "3.0.1",
-      "created": "2026-12-14T14:56:14Z",
+      "created": "2026-12-14T15:00:23Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -665,7 +665,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "b245706b23c33eea65c23e4cb262e49c9ccdde61fdb6bd95b2be8a5202d4cd37"
+          "hashValue": "9e4ec69e80cb884ba155b417dc359ca7c123512f0f915e7044b8c43fa0e92783"
         }
       ],
       "comment": "AI-Origin: ai-generated; AI-Tool: Antigravity; Source: git-trailer"
@@ -767,7 +767,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "3d3279326961cf8d90c0223677c98d2ec734320ecb6ec962d237388f73742d02"
+          "hashValue": "0c2b41b97a643091e3b36fed4cee544a76479e1e28495956848ec2cd202e5783"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
