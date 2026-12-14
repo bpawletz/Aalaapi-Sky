@@ -1,3 +1,20 @@
+## [1.281.0] - 2026-12-14
+
+Added dual-standard **ISO/IEC 5962 (SPDX 3.0.1 JSON-LD)** and **ECMA-424 (CycloneDX 1.6 JSON)** AI-generated source code provenance and licensing BOM generation with strict CI enforcement.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Dual-Standard AI Provenance & License BOMs (Closes #373)**:
+  - Published synchronized machine-readable provenance manifests in `docs/ai_provenance.spdx.json` (SPDX 3.0.1 JSON-LD) and `docs/ai_provenance.cdx.json` (CycloneDX 1.6 JSON), plus a human-readable audit summary in `docs/AI_PROVENANCE.md`.
+  - Records file-level `AGPL-3.0-only` licensing, copyright, canonical SHA-256 integrity hashes, and AI-origin attribution (`ai-generated`, `ai-assisted`, `human`) with zero PII or local paths.
+
+#### Under the Hood & Technical Details
+- **Provenance CLI & Validator (`tools/provenance/provenance_bom.js`, `docs/ai_provenance_overrides.json`, `package.json`)**:
+  - Added zero-dependency CLI supporting `npm run provenance:sync`, `npm run provenance:check`, `npm run provenance:status`, and `npm run provenance:mark`.
+  - Implemented 4-tier provenance precedence (inline `SPDX-License-Identifier` / `AI-Origin` / `AI-Tool` headers > glob overrides > Git commit trailers > repository defaults) with CRLF/LF-normalized SHA-256 digests and glob exclusions for `recordings/**`, `dist/**`, `node_modules/**`, and build artifacts.
+  - Wired strict `npm run provenance:check` enforcement into `.github/workflows/ci-tests.yml`, added 6 unit tests in `tools/provenance/provenance_bom.test.js`, and documented Section 20 in `AGENTS.md` and `CONTRIBUTING.md`.
+
 ## [1.280.0] - 2026-12-13
 
 Upgraded the IRL Field Test QA Tracker so changes to shared flight-plan compilation or WPML export automatically reset stale `6/6 ✅ IRL` badges to `🧪 Re-Test` (`0/6`).

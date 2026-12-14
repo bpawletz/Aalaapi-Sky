@@ -15,6 +15,7 @@ on:
       - 'index.e2e.test.js'
       - 'package.json'
       - 'package-lock.json'
+      - 'docs/ai_provenance*.json'
       - '.github/workflows/ci-tests.yml'
   pull_request:
     branches:
@@ -30,6 +31,7 @@ on:
       - 'index.e2e.test.js'
       - 'package.json'
       - 'package-lock.json'
+      - 'docs/ai_provenance*.json'
       - '.github/workflows/ci-tests.yml'
   workflow_dispatch:
 
@@ -69,6 +71,9 @@ jobs:
 
       - name: Verify IRL Function Hashes & Test Plan Synchronization
         run: npm run irl:check
+
+      - name: Verify SPDX 3.0.1 & CycloneDX 1.6 AI Provenance BOMs
+        run: npm run provenance:check
 
       - name: Run Full Unit & Companion Test Suites
         run: npm run test:unit

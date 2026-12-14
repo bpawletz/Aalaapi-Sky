@@ -60,6 +60,12 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 * Limit the first line to 72 characters or less
 * Reference issues and pull requests liberally after the first line
 
+### AI-Assisted Contributions & Provenance (SPDX 3.0.1 & CycloneDX 1.6)
+
+* Aalaapi Sky tracks file-level licensing (`AGPL-3.0-only`) and AI provenance in `docs/ai_provenance.spdx.json` (**ISO/IEC 5962 / SPDX 3.0.1**) and `docs/ai_provenance.cdx.json` (**ECMA-424 / CycloneDX 1.6**).
+* For new AI-generated or AI-assisted files, you can add inline headers using `npm run provenance:mark -- <file> --origin <ai-generated|ai-assisted|human> --tool <tool-name>` or include `AI-Origin:` / `AI-Tool:` Git commit trailers.
+* After editing tracked source files, run `npm run provenance:sync` and verify with `npm run provenance:check` before opening a Pull Request.
+
 ## Code of Conduct
 
 Please note that this project is released with a Contributor Code of Conduct. By participating in this project you agree to abide by its terms. See `CODE_OF_CONDUCT.md` for more information.

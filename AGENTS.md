@@ -410,3 +410,25 @@ To prevent platform regressions where an Android fix breaks Windows Desktop (or 
      2. **Mobile / Android Touch Context:** `viewport: 412x915`, `isMobile: true`, `hasTouch: true`, Android/mobile user agent.
    - Assertions must verify that controls open on click/tap, close cleanly, and have zero bounding-box overlaps with active alert banners.
 
+## 20. AI-Generated Code Provenance & License BOM Policy (ISO/IEC 5962 SPDX 3.0.1 & ECMA-424 CycloneDX 1.6)
+To maintain transparent, standards-compliant licensing (`AGPL-3.0-only`) and AI-generation provenance across the repository without adding any runtime bundle bloat, Aalaapi Sky publishes synchronized dual-standard Bills of Materials:
+- **ISO/IEC 5962 (SPDX 3.0.1 JSON-LD):** `docs/ai_provenance.spdx.json`
+- **ECMA-424 (CycloneDX 1.6 JSON):** `docs/ai_provenance.cdx.json`
+- **Glob & Override Configuration:** `docs/ai_provenance_overrides.json`
+
+Whenever creating or modifying tracked source files (`src/**`, `tools/**`, `scratch/build.py`, `index_template.html`, `index.css`, `android/**`, `docs/*.md`), AI agents **MUST**:
+1. **Inline Provenance Headers (New / Substantially AI-Authored Files):**
+   - Include standard top-of-file headers (or run `npm run provenance:mark -- <file> --origin <ai-generated|ai-assisted|human> --tool <AgentName>`):
+     ```js
+     // SPDX-License-Identifier: AGPL-3.0-only
+     // AI-Origin: ai-generated
+     // AI-Tool: Antigravity
+     ```
+   - Valid `AI-Origin` values: `ai-generated`, `ai-assisted`, `human`, `unclassified`.
+2. **Git Commit Trailers (Optional Supplement):**
+   - Commits may include standard trailers (`AI-Origin: ai-assisted`, `AI-Tool: Antigravity`) without personal emails or PII (per Section 8).
+3. **Mandatory BOM Synchronization & Strict CI Enforcement:**
+   - Before committing any tracked source file edit, run `npm run provenance:sync` to regenerate `docs/ai_provenance.spdx.json`, `docs/ai_provenance.cdx.json`, and `docs/AI_PROVENANCE.md`.
+   - GitHub Actions CI (`unit-and-schema` job) executes `npm run provenance:check` and **fails the build** on missing/stale files, SHA-256 hash drift, schema errors, cross-BOM mismatches, or local-path/email PII leaks.
+
+

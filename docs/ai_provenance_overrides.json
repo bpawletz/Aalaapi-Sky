@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "defaultOrigin": "ai-assisted",
+  "defaultTool": "AI-Coding-Agent",
+  "defaultLicense": "AGPL-3.0-only",
+  "copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+  "includeGlobs": [
+    "src/**/*.js",
+    "tools/**/*.js",
+    "tools/**/*.py",
+    "tools/**/*.cs",
+    "tools/**/*.html",
+    "tools/**/*.ps1",
+    "tools/**/*.sh",
+    "scratch/build.py",
+    "index_template.html",
+    "index.css",
+    "index.test.js",
+    "index.e2e.test.js",
+    "android/app/src/main/java/**/*.kt",
+    "android/app/src/main/java/**/*.java",
+    "android/app/build.gradle.kts",
+    "android/build.gradle.kts",
+    "android/settings.gradle.kts",
+    "docs/*.md"
+  ],
+  "excludeGlobs": [
+    "node_modules/**",
+    "**/node_modules/**",
+    "dist/**",
+    "recordings/**",
+    "videos/**",
+    "error/**",
+    "test-results/**",
+    "**/__pycache__/**",
+    "**/.venv/**",
+    "**/.git/**",
+    "android/build/**",
+    "android/app/build/**",
+    "android/.gradle/**",
+    "index.html",
+    "docs/ai_provenance.spdx.json",
+    "docs/ai_provenance.cdx.json",
+    "docs/AI_PROVENANCE.md",
+    "docs/IRL_TEST_PLAN.md",
+    "*.exe",
+    "*.dll",
+    "*.so",
+    "*.kmz",
+    "*.zip",
+    "*.mp4",
+    "*.webm",
+    "*.png",
+    "*.jpg",
+    "*.jpeg",
+    "*.db",
+    "*.pyc"
+  ],
+  "rules": [
+    {
+      "glob": "src/**",
+      "origin": "ai-assisted",
+      "tool": "AI-Coding-Agent",
+      "license": "AGPL-3.0-only",
+      "note": "Core Aalaapi Sky web application modules"
+    },
+    {
+      "glob": "tools/**",
+      "origin": "ai-assisted",
+      "tool": "AI-Coding-Agent",
+      "license": "AGPL-3.0-only",
+      "note": "Companion bridge, QA, build, and Node-RED tooling"
+    },
+    {
+      "glob": "android/**",
+      "origin": "ai-assisted",
+      "tool": "AI-Coding-Agent",
+      "license": "AGPL-3.0-only",
+      "note": "Android native wrapper and hardware bridges"
+    },
+    {
+      "glob": "docs/*.md",
+      "origin": "ai-assisted",
+      "tool": "AI-Coding-Agent",
+      "license": "AGPL-3.0-only",
+      "note": "Project technical documentation"
+    }
+  ]
+}
