@@ -3657,6 +3657,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('gpu-profile-changed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onGpuProfileChanged === 'function') {
+          FlightDiagnostics.onGpuProfileChanged(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('cloud-gpu-shutdown', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onCloudGpuShutdown === 'function') {
+          FlightDiagnostics.onCloudGpuShutdown(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {

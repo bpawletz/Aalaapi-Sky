@@ -9663,7 +9663,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.285.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.286.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14784,6 +14784,15 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(14, 165, 233, 0.13); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 8px; padding: 12px;">
+            <strong style="color: #7dd3fc; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>☁️</span>
+              Cloud GPU Quick-Connect (Vast.ai &amp; RunPod) &amp; Cost Guard Auto-Shutdown (v1.286.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Switch between your Local WSL2 NVIDIA GPU and rented Vast.ai or RunPod cloud GPUs directly from Flight Diagnostics with host-isolated credentials, 1-click RunPod Pod ID URL auto-fill, and Cost Guard automatic pod shutdown after local deliverable caching.
+            </p>
+          </div>
           <div style="background: linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(168, 85, 247, 0.14)); border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 8px; padding: 12px;">
             <strong style="color: #fde68a; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>⚡</span>
@@ -17944,7 +17953,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.285.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.286.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18154,6 +18163,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.286.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Cloud GPU Quick-Connect (Vast.ai / RunPod) &amp; Cost Guard Auto-Shutdown (Closes #363):</strong> Added host-isolated GPU compute profiles (<code>tools/companion/cloud_gpu_profiles.js</code>), REST/SSE endpoints (<code>/api/process/gpu-profiles*</code>), Flight Diagnostics <strong>☁️ Cloud GPU</strong> switcher drawer with RunPod Pod ID auto-fill, post-pipeline Cost Guard pod shutdown, and companion GHCR workflow + templates in <code>bpawletz/aalaapi-processing</code>.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.285.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -24331,6 +24346,9 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <button id="diag-btn-full-pipeline" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; font-weight: 700; border-color: rgba(245, 158, 11, 0.6); color: #fde68a; background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(168, 85, 247, 0.24));" title="One-click sequential Full 3D Pipeline: Step 1/2 NodeODM (Ortho/DSM/DTM/GLB) → Step 2/2 3DGS Splat on the same clean photo set with zero GPU VRAM contention">
               <span>⚡</span> Full 3D Pipeline
             </button>
+            <button id="diag-btn-cloud-gpu" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; background: rgba(14, 165, 233, 0.14);" title="Switch between Local WSL2 GPU and Remote Cloud GPU (Vast.ai / RunPod) compute profiles with host-isolated credentials and Cost Guard auto-shutdown">
+              <span>☁️</span> <span id="diag-cloud-gpu-btn-label">GPU: Local</span>
+            </button>
             <button id="diag-btn-triage-photos" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(251, 146, 60, 0.45); color: #fb923c; background: rgba(251, 146, 60, 0.12);" title="Run OpenCV Image Quality, Motion Blur (Laplacian), Exposure Histogram &amp; ORB Feature Density Triage Gate">
               <span>🔍</span> Quality Triage
             </button>
@@ -24424,6 +24442,62 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <button id="diag-btn-export-gcp-list" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.14);" title="Download OpenDroneMap / WebODM compliant EPSG:4326 gcp_list.txt">📥 Export gcp_list.txt (WebODM)</button>
             <button id="diag-btn-export-gcp-csv" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Download GCP observations &amp; solvePnP residuals CSV">📊 Export GCP CSV</button>
             <button id="diag-btn-export-gcp-json" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35);" title="Download full GCP detection JSON manifest">📋 Export GCP JSON</button>
+          </div>
+        </div>
+
+        <!-- Cloud GPU Quick-Connect & Cost Guard Drawer (Vast.ai / RunPod, Issue #363) -->
+        <div id="diag-cloud-gpu-drawer" class="diag-cloud-gpu-drawer hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(15, 23, 42, 0.97)); border-bottom: 1px solid rgba(56, 189, 248, 0.45); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #7dd3fc;">☁️ Cloud GPU Quick-Connect (Local WSL2 / Vast.ai / RunPod)</strong>
+              <span id="diag-cloud-gpu-active-badge" class="badge" style="font-size: 0.65rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);">🖥️ Local WSL2 GPU</span>
+              <span id="diag-cloud-gpu-key-badge" class="badge hidden" style="font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 Provider Key Saved (Host Only)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span style="font-size: 0.65rem; color: #94a3b8;">See <code>docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md</code></span>
+              <button id="diag-cloud-gpu-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide Cloud GPU drawer">&times;</button>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Profile:</span>
+                <select id="diag-gpu-profile-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;">
+                  <option value="local-wsl2" selected>🖥️ Local WSL2 GPU</option>
+                  <option value="cloud-vastai">⚡ Vast.ai Cloud GPU</option>
+                  <option value="cloud-runpod">🚀 RunPod Cloud GPU</option>
+                </select>
+              </label>
+              <button id="diag-btn-gpu-profile-activate" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.48); background: rgba(16, 185, 129, 0.14);">⚡ Activate Profile</button>
+              <label id="diag-cloud-runpod-id-wrap" class="hidden" style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>RunPod Pod ID:</span>
+                <input id="diag-cloud-runpod-id" type="text" placeholder="e.g. abc123xyz" style="width: 115px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+                <button id="diag-btn-cloud-runpod-fill" type="button" class="btn-secondary" style="width: auto; padding: 2px 7px; font-size: 0.66rem; color: #c084fc; border-color: rgba(168, 85, 247, 0.45);" title="Auto-fill RunPod proxy HTTPS URLs (:8100, :3100, :3000)">Auto-Fill URLs</button>
+              </label>
+              <label id="diag-cloud-vast-id-wrap" class="hidden" style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Vast.ai Instance ID:</span>
+                <input id="diag-cloud-vast-id" type="text" placeholder="e.g. 12345678" style="width: 105px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);" title="Vast.ai or RunPod API key (stored host-side only for Cost Guard shutdown)">
+                <span>Provider API Key:</span>
+                <input id="diag-cloud-provider-key" type="password" autocomplete="off" placeholder="(host only)" style="width: 115px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-gpu-profile-save" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem;">💾 Save Profile</button>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically stop the active Vast.ai / RunPod pod after Full 3D Pipeline caches deliverables locally and the GPU queue is empty">
+                <input id="diag-cloud-auto-stop" type="checkbox" />
+                <span>🛑 Cost Guard: Auto-Stop Cloud Pod after local cache</span>
+              </label>
+              <span style="font-size: 0.66rem; color: #38bdf8;">💡 Tip: Local NodeODM + Remote Cloud 3DGS run in parallel automatically via host-aware GPU lanes.</span>
+            </div>
+            <button id="diag-btn-cloud-stop-pod" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #fca5a5; border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.12);" title="Immediately stop the configured Vast.ai / RunPod cloud pod to stop GPU billing">🛑 Stop Cloud Pod Now</button>
           </div>
         </div>
 
@@ -30905,6 +30979,53 @@ class BasePlatformAdapter {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(pipelineId ? { pipelineId } : {})
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 12d. Cloud GPU Compute Profiles & Cost Guard (Vast.ai / RunPod, Issue #363) ───
+  async getGpuProfiles(apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async saveGpuProfile(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async activateGpuProfile(profileId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles/activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async deleteGpuProfile(profileId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async shutdownCloudGpuPod(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles/shutdown-pod`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
@@ -71126,6 +71247,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('gpu-profile-changed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onGpuProfileChanged === 'function') {
+          FlightDiagnostics.onGpuProfileChanged(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('cloud-gpu-shutdown', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onCloudGpuShutdown === 'function') {
+          FlightDiagnostics.onCloudGpuShutdown(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {
@@ -101106,6 +101245,35 @@ const FlightDiagnostics = {
       });
     }
 
+    // Cloud GPU Quick-Connect & Cost Guard UI bindings (Issue #363)
+    const diagBtnCloudGpu = document.getElementById('diag-btn-cloud-gpu');
+    if (diagBtnCloudGpu && typeof diagBtnCloudGpu.addEventListener === 'function') {
+      diagBtnCloudGpu.addEventListener('click', () => this.toggleCloudGpuDrawer());
+    }
+    const diagCloudGpuDismissBtn = document.getElementById('diag-cloud-gpu-dismiss-btn');
+    if (diagCloudGpuDismissBtn && typeof diagCloudGpuDismissBtn.addEventListener === 'function') {
+      diagCloudGpuDismissBtn.addEventListener('click', () => this.toggleCloudGpuDrawer(false));
+    }
+    const diagGpuProfileSelect = document.getElementById('diag-gpu-profile-select');
+    if (diagGpuProfileSelect && typeof diagGpuProfileSelect.addEventListener === 'function') {
+      diagGpuProfileSelect.addEventListener('change', () => this.onCloudGpuProfileSelectChange());
+    }
+    const diagBtnGpuActivate = document.getElementById('diag-btn-gpu-profile-activate');
+    if (diagBtnGpuActivate && typeof diagBtnGpuActivate.addEventListener === 'function') {
+      diagBtnGpuActivate.addEventListener('click', () => this.activateSelectedGpuProfile());
+    }
+    const diagBtnGpuSave = document.getElementById('diag-btn-gpu-profile-save');
+    if (diagBtnGpuSave && typeof diagBtnGpuSave.addEventListener === 'function') {
+      diagBtnGpuSave.addEventListener('click', () => this.saveSelectedGpuProfile());
+    }
+    const diagBtnRunpodFill = document.getElementById('diag-btn-cloud-runpod-fill');
+    if (diagBtnRunpodFill && typeof diagBtnRunpodFill.addEventListener === 'function') {
+      diagBtnRunpodFill.addEventListener('click', () => this.applyRunPodQuickFill());
+    }
+    const diagBtnCloudStopPod = document.getElementById('diag-btn-cloud-stop-pod');
+    if (diagBtnCloudStopPod && typeof diagBtnCloudStopPod.addEventListener === 'function') {
+      diagBtnCloudStopPod.addEventListener('click', () => this.shutdownActiveCloudPod());
+    }
     // Unified Sequential Full 3D Pipeline UI bindings (Issue #362)
     const diagBtnFullPipeline = document.getElementById('diag-btn-full-pipeline');
     if (diagBtnFullPipeline && typeof diagBtnFullPipeline.addEventListener === 'function') {
@@ -111852,6 +112020,10 @@ const FlightDiagnostics = {
       continueOnError: overrideOptions.continueOnError !== undefined ? Boolean(overrideOptions.continueOnError) : true,
       autoCleanNodeOdm,
       autoCleanSplat,
+      autoStopCloudPod: overrideOptions.autoStopCloudPod !== undefined
+        ? Boolean(overrideOptions.autoStopCloudPod)
+        : Boolean(document.getElementById('diag-cloud-auto-stop')?.checked),
+      cloudProfileId: this.activeGpuProfileId || document.getElementById('diag-gpu-profile-select')?.value || 'local-wsl2',
       photos,
       nodeodm: {
         nodeodmUrl: document.getElementById('diag-nodeodm-url-input')?.value?.trim() || undefined,
@@ -112015,6 +112187,229 @@ const FlightDiagnostics = {
     } catch (err) {
       if (typeof showToast === 'function') showToast(`Cancel pipeline failed: ${err.message}`, 'error');
       return null;
+    }
+  },
+
+  // ─── Cloud GPU Quick-Connect Profiles & Cost Guard (Vast.ai / RunPod, Issue #363) ───
+  activeGpuProfileId: 'local-wsl2',
+  gpuProfilesList: [],
+
+  toggleCloudGpuDrawer(forceState) {
+    const drawer = document.getElementById('diag-cloud-gpu-drawer');
+    if (!drawer) return;
+    const isHidden = drawer.classList.contains('hidden');
+    const shouldShow = typeof forceState === 'boolean' ? forceState : isHidden;
+    drawer.classList.toggle('hidden', !shouldShow);
+    if (shouldShow) {
+      this.refreshGpuProfiles().catch(() => {});
+    }
+  },
+
+  applyRunPodQuickFill(podIdOverride) {
+    const podInput = document.getElementById('diag-cloud-runpod-id');
+    const rawId = podIdOverride !== undefined ? String(podIdOverride) : String(podInput?.value || '');
+    const clean = rawId.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!clean) {
+      if (typeof showToast === 'function') showToast('Enter a RunPod Pod ID first (e.g. abc123xyz).', 'warning');
+      return null;
+    }
+    const urls = {
+      splatApiUrl: `https://${clean}-8100.proxy.runpod.net`,
+      splatViewerUrl: `https://${clean}-3100.proxy.runpod.net`,
+      nodeodmUrl: `https://${clean}-3000.proxy.runpod.net`
+    };
+    const splatApiEl = document.getElementById('diag-splat-api-url-input');
+    const splatViewerEl = document.getElementById('diag-splat-viewer-url-input');
+    const odmUrlEl = document.getElementById('diag-nodeodm-url-input');
+    if (splatApiEl) splatApiEl.value = urls.splatApiUrl;
+    if (splatViewerEl) splatViewerEl.value = urls.splatViewerUrl;
+    if (odmUrlEl) odmUrlEl.value = urls.nodeodmUrl;
+    if (typeof showToast === 'function') {
+      showToast(`🚀 Auto-filled RunPod proxy URLs for pod ${clean} (:8100, :3100, :3000).`, 'success');
+    }
+    return urls;
+  },
+
+  onCloudGpuProfileSelectChange() {
+    const sel = document.getElementById('diag-gpu-profile-select');
+    const selectedId = sel?.value || 'local-wsl2';
+    const profile = (this.gpuProfilesList || []).find((p) => p.id === selectedId) || null;
+    const provider = profile?.provider || (selectedId === 'cloud-runpod' ? 'runpod' : (selectedId === 'cloud-vastai' ? 'vastai' : 'local'));
+
+    const rpWrap = document.getElementById('diag-cloud-runpod-id-wrap');
+    const vastWrap = document.getElementById('diag-cloud-vast-id-wrap');
+    const rpInput = document.getElementById('diag-cloud-runpod-id');
+    const vastInput = document.getElementById('diag-cloud-vast-id');
+    const keyBadge = document.getElementById('diag-cloud-gpu-key-badge');
+    const autoStopChk = document.getElementById('diag-cloud-auto-stop');
+
+    if (rpWrap) rpWrap.classList.toggle('hidden', provider !== 'runpod');
+    if (vastWrap) vastWrap.classList.toggle('hidden', provider !== 'vastai');
+    if (profile) {
+      if (rpInput) rpInput.value = profile.podId || '';
+      if (vastInput) vastInput.value = profile.instanceId || '';
+      if (keyBadge) keyBadge.classList.toggle('hidden', !profile.hasProviderApiKey);
+      if (autoStopChk) autoStopChk.checked = Boolean(profile.autoStopCloudPod);
+    }
+  },
+
+  _renderGpuProfilesUI(data) {
+    if (!data || typeof data !== 'object') return;
+    if (Array.isArray(data.profiles)) this.gpuProfilesList = data.profiles;
+    if (data.activeProfileId) this.activeGpuProfileId = data.activeProfileId;
+
+    const sel = document.getElementById('diag-gpu-profile-select');
+    if (sel && Array.isArray(this.gpuProfilesList) && this.gpuProfilesList.length > 0) {
+      sel.innerHTML = '';
+      for (const p of this.gpuProfilesList) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        const icon = p.provider === 'runpod' ? '🚀' : (p.provider === 'vastai' ? '⚡' : (p.provider === 'local' ? '🖥️' : '☁️'));
+        opt.textContent = `${icon} ${p.name}`;
+        if (p.id === this.activeGpuProfileId) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }
+
+    const active = (this.gpuProfilesList || []).find((p) => p.id === this.activeGpuProfileId) || data.activeProfile || null;
+    const badge = document.getElementById('diag-cloud-gpu-active-badge');
+    const btnLbl = document.getElementById('diag-cloud-gpu-btn-label');
+    if (active) {
+      const icon = active.provider === 'runpod' ? '🚀' : (active.provider === 'vastai' ? '⚡' : (active.provider === 'local' ? '🖥️' : '☁️'));
+      if (badge) badge.textContent = `${icon} ${active.name}`;
+      if (btnLbl) btnLbl.textContent = active.provider === 'local' ? 'GPU: Local' : `GPU: ${active.name}`;
+    }
+    this.onCloudGpuProfileSelectChange();
+  },
+
+  async refreshGpuProfiles() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      const data = (typeof Platform !== 'undefined' && typeof Platform.getGpuProfiles === 'function')
+        ? await Platform.getGpuProfiles(apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles`)).json();
+      if (data && data.success) {
+        this._renderGpuProfilesUI(data);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async saveSelectedGpuProfile() {
+    const apiBase = this._getSplatApiBase();
+    const selectedId = document.getElementById('diag-gpu-profile-select')?.value || 'local-wsl2';
+    const existing = (this.gpuProfilesList || []).find((p) => p.id === selectedId);
+    const provider = existing?.provider || (selectedId === 'cloud-runpod' ? 'runpod' : (selectedId === 'cloud-vastai' ? 'vastai' : 'local'));
+    const keyEl = document.getElementById('diag-cloud-provider-key');
+
+    const payload = {
+      id: selectedId,
+      name: existing?.name || selectedId,
+      provider,
+      nodeodmUrl: document.getElementById('diag-nodeodm-url-input')?.value?.trim() || undefined,
+      splatApiUrl: document.getElementById('diag-splat-api-url-input')?.value?.trim() || undefined,
+      splatViewerUrl: document.getElementById('diag-splat-viewer-url-input')?.value?.trim() || undefined,
+      podId: document.getElementById('diag-cloud-runpod-id')?.value?.trim() || undefined,
+      instanceId: document.getElementById('diag-cloud-vast-id')?.value?.trim() || undefined,
+      providerApiKey: keyEl?.value?.trim() || undefined,
+      autoCleanNodeOdm: Boolean(document.getElementById('diag-nodeodm-auto-clean')?.checked),
+      autoCleanSplat: Boolean(document.getElementById('diag-splat-auto-clean')?.checked),
+      autoStopCloudPod: Boolean(document.getElementById('diag-cloud-auto-stop')?.checked)
+    };
+
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.saveGpuProfile === 'function')
+        ? await Platform.saveGpuProfile(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+      if (keyEl) keyEl.value = '';
+      if (res && res.success) {
+        this._renderGpuProfilesUI(res);
+        if (typeof showToast === 'function') showToast(`💾 Saved GPU profile "${res.profile?.name || selectedId}" on Companion Host.`, 'success');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Save GPU profile failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async activateSelectedGpuProfile(profileIdOverride) {
+    const apiBase = this._getSplatApiBase();
+    const profileId = profileIdOverride || document.getElementById('diag-gpu-profile-select')?.value || 'local-wsl2';
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.activateGpuProfile === 'function')
+        ? await Platform.activateGpuProfile(profileId, apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles/activate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId })
+          })).json();
+      if (res && res.success) {
+        this.onGpuProfileChanged(res);
+        if (typeof showToast === 'function') {
+          showToast(`☁️ Switched active GPU compute profile to ${res.activeProfile?.name || profileId}.`, 'success');
+        }
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Activate GPU profile failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  onGpuProfileChanged(data) {
+    if (!data || typeof data !== 'object') return;
+    this._renderGpuProfilesUI(data);
+    const active = data.activeProfile || (this.gpuProfilesList || []).find((p) => p.id === data.activeProfileId);
+    if (active) {
+      const odmUrl = document.getElementById('diag-nodeodm-url-input');
+      const splatApi = document.getElementById('diag-splat-api-url-input');
+      const splatViewer = document.getElementById('diag-splat-viewer-url-input');
+      const odmClean = document.getElementById('diag-nodeodm-auto-clean');
+      const splatClean = document.getElementById('diag-splat-auto-clean');
+      if (odmUrl && active.nodeodmUrl) odmUrl.value = active.nodeodmUrl;
+      if (splatApi && active.splatApiUrl) splatApi.value = active.splatApiUrl;
+      if (splatViewer && active.splatViewerUrl) splatViewer.value = active.splatViewerUrl;
+      if (odmClean) odmClean.checked = Boolean(active.autoCleanNodeOdm);
+      if (splatClean) splatClean.checked = Boolean(active.autoCleanSplat);
+    }
+  },
+
+  async shutdownActiveCloudPod() {
+    const apiBase = this._getSplatApiBase();
+    const profileId = document.getElementById('diag-gpu-profile-select')?.value || this.activeGpuProfileId;
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.shutdownCloudGpuPod === 'function')
+        ? await Platform.shutdownCloudGpuPod({ profileId }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles/shutdown-pod`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId })
+          })).json();
+      if (res) this.onCloudGpuShutdown(res);
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Cloud GPU stop failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  onCloudGpuShutdown(data) {
+    if (!data || typeof data !== 'object') return;
+    if (typeof showToast === 'function') {
+      if (data.success) {
+        showToast(`🛑 Cloud GPU pod stopped (${data.provider || 'cloud'}) — GPU billing halted.`, 'success');
+      } else if (data.skipped) {
+        showToast(data.reason || 'Local WSL2 GPU profile does not support remote pod stop.', 'info');
+      } else {
+        showToast(`Cloud GPU stop failed: ${data.error || 'Unknown error'}`, 'warning');
+      }
     }
   },
 

@@ -48967,6 +48967,50 @@ describe('Unified Sequential Full 3D Pipeline & Remote Splat Auto-Clean (v1.285.
     assert.ok(serverSrc.includes("pathname === '/api/process/pipeline/cancel'"), 'server.js must expose POST /api/process/pipeline/cancel');
   });
 });
+
+describe('Cloud GPU Quick-Connect Profiles & Cost Guard (v1.286.0, Issue #363)', () => {
+  test('Version consistency: v1.286.0 across package.json, changelog, CITATION.cff, android gradle, index_template.html, and index.html', () => {
+    assertVersionConsistency('1.286.0');
+    const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
+    assert.ok(changelog.includes('## [1.286.0] - 2026-12-14'), 'CHANGELOG.md must include 1.286.0 header');
+    const template = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    assert.ok(template.includes('Changelog (v1.286.0):'), 'index_template.html must include v1.286.0 changelog');
+    assert.ok(html.includes('Changelog (v1.286.0):'), 'index.html must include v1.286.0 changelog');
+  });
+
+  test('Flight Diagnostics UI contains Cloud GPU switcher, Quick-Connect drawer, Cost Guard controls, and Companion API/SSE hooks', () => {
+    const htmlText = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const dom = new JSDOM(htmlText.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const doc = dom.window.document;
+
+    assert.ok(doc.getElementById('diag-btn-cloud-gpu'), '#diag-btn-cloud-gpu must exist');
+    assert.ok(doc.getElementById('diag-cloud-gpu-drawer'), '#diag-cloud-gpu-drawer must exist');
+    assert.ok(doc.getElementById('diag-gpu-profile-select'), '#diag-gpu-profile-select must exist');
+    assert.ok(doc.getElementById('diag-cloud-runpod-id'), '#diag-cloud-runpod-id must exist');
+    assert.ok(doc.getElementById('diag-btn-cloud-runpod-fill'), '#diag-btn-cloud-runpod-fill must exist');
+    assert.ok(doc.getElementById('diag-cloud-vast-id'), '#diag-cloud-vast-id must exist');
+    assert.ok(doc.getElementById('diag-cloud-auto-stop'), '#diag-cloud-auto-stop must exist');
+    assert.ok(doc.getElementById('diag-btn-cloud-stop-pod'), '#diag-btn-cloud-stop-pod must exist');
+
+    const guidePath = path.join(__dirname, 'docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md');
+    assert.ok(fs.existsSync(guidePath), 'docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md must exist');
+
+    const adapterSrc = fs.readFileSync(path.join(__dirname, 'src/platform/BasePlatformAdapter.js'), 'utf8');
+    assert.ok(adapterSrc.includes('async getGpuProfiles('), 'BasePlatformAdapter must implement getGpuProfiles');
+    assert.ok(adapterSrc.includes('async activateGpuProfile('), 'BasePlatformAdapter must implement activateGpuProfile');
+    assert.ok(adapterSrc.includes('async shutdownCloudGpuPod('), 'BasePlatformAdapter must implement shutdownCloudGpuPod');
+
+    const apiSrc = fs.readFileSync(path.join(__dirname, 'src/bridge/ApiClient.js'), 'utf8');
+    assert.ok(apiSrc.includes("addEventListener('gpu-profile-changed'"), 'ApiClient must listen for gpu-profile-changed SSE');
+    assert.ok(apiSrc.includes("addEventListener('cloud-gpu-shutdown'"), 'ApiClient must listen for cloud-gpu-shutdown SSE');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, 'tools/companion/server.js'), 'utf8');
+    assert.ok(serverSrc.includes("pathname === '/api/process/gpu-profiles'"), 'server.js must expose /api/process/gpu-profiles');
+    assert.ok(serverSrc.includes("pathname === '/api/process/gpu-profiles/activate'"), 'server.js must expose /api/process/gpu-profiles/activate');
+    assert.ok(serverSrc.includes("pathname === '/api/process/gpu-profiles/shutdown-pod'"), 'server.js must expose /api/process/gpu-profiles/shutdown-pod');
+  });
+});
 });
 
 

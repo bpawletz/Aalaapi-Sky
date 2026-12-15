@@ -2005,6 +2005,35 @@ const FlightDiagnostics = {
       });
     }
 
+    // Cloud GPU Quick-Connect & Cost Guard UI bindings (Issue #363)
+    const diagBtnCloudGpu = document.getElementById('diag-btn-cloud-gpu');
+    if (diagBtnCloudGpu && typeof diagBtnCloudGpu.addEventListener === 'function') {
+      diagBtnCloudGpu.addEventListener('click', () => this.toggleCloudGpuDrawer());
+    }
+    const diagCloudGpuDismissBtn = document.getElementById('diag-cloud-gpu-dismiss-btn');
+    if (diagCloudGpuDismissBtn && typeof diagCloudGpuDismissBtn.addEventListener === 'function') {
+      diagCloudGpuDismissBtn.addEventListener('click', () => this.toggleCloudGpuDrawer(false));
+    }
+    const diagGpuProfileSelect = document.getElementById('diag-gpu-profile-select');
+    if (diagGpuProfileSelect && typeof diagGpuProfileSelect.addEventListener === 'function') {
+      diagGpuProfileSelect.addEventListener('change', () => this.onCloudGpuProfileSelectChange());
+    }
+    const diagBtnGpuActivate = document.getElementById('diag-btn-gpu-profile-activate');
+    if (diagBtnGpuActivate && typeof diagBtnGpuActivate.addEventListener === 'function') {
+      diagBtnGpuActivate.addEventListener('click', () => this.activateSelectedGpuProfile());
+    }
+    const diagBtnGpuSave = document.getElementById('diag-btn-gpu-profile-save');
+    if (diagBtnGpuSave && typeof diagBtnGpuSave.addEventListener === 'function') {
+      diagBtnGpuSave.addEventListener('click', () => this.saveSelectedGpuProfile());
+    }
+    const diagBtnRunpodFill = document.getElementById('diag-btn-cloud-runpod-fill');
+    if (diagBtnRunpodFill && typeof diagBtnRunpodFill.addEventListener === 'function') {
+      diagBtnRunpodFill.addEventListener('click', () => this.applyRunPodQuickFill());
+    }
+    const diagBtnCloudStopPod = document.getElementById('diag-btn-cloud-stop-pod');
+    if (diagBtnCloudStopPod && typeof diagBtnCloudStopPod.addEventListener === 'function') {
+      diagBtnCloudStopPod.addEventListener('click', () => this.shutdownActiveCloudPod());
+    }
     // Unified Sequential Full 3D Pipeline UI bindings (Issue #362)
     const diagBtnFullPipeline = document.getElementById('diag-btn-full-pipeline');
     if (diagBtnFullPipeline && typeof diagBtnFullPipeline.addEventListener === 'function') {
@@ -12751,6 +12780,10 @@ const FlightDiagnostics = {
       continueOnError: overrideOptions.continueOnError !== undefined ? Boolean(overrideOptions.continueOnError) : true,
       autoCleanNodeOdm,
       autoCleanSplat,
+      autoStopCloudPod: overrideOptions.autoStopCloudPod !== undefined
+        ? Boolean(overrideOptions.autoStopCloudPod)
+        : Boolean(document.getElementById('diag-cloud-auto-stop')?.checked),
+      cloudProfileId: this.activeGpuProfileId || document.getElementById('diag-gpu-profile-select')?.value || 'local-wsl2',
       photos,
       nodeodm: {
         nodeodmUrl: document.getElementById('diag-nodeodm-url-input')?.value?.trim() || undefined,
@@ -12914,6 +12947,229 @@ const FlightDiagnostics = {
     } catch (err) {
       if (typeof showToast === 'function') showToast(`Cancel pipeline failed: ${err.message}`, 'error');
       return null;
+    }
+  },
+
+  // ─── Cloud GPU Quick-Connect Profiles & Cost Guard (Vast.ai / RunPod, Issue #363) ───
+  activeGpuProfileId: 'local-wsl2',
+  gpuProfilesList: [],
+
+  toggleCloudGpuDrawer(forceState) {
+    const drawer = document.getElementById('diag-cloud-gpu-drawer');
+    if (!drawer) return;
+    const isHidden = drawer.classList.contains('hidden');
+    const shouldShow = typeof forceState === 'boolean' ? forceState : isHidden;
+    drawer.classList.toggle('hidden', !shouldShow);
+    if (shouldShow) {
+      this.refreshGpuProfiles().catch(() => {});
+    }
+  },
+
+  applyRunPodQuickFill(podIdOverride) {
+    const podInput = document.getElementById('diag-cloud-runpod-id');
+    const rawId = podIdOverride !== undefined ? String(podIdOverride) : String(podInput?.value || '');
+    const clean = rawId.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!clean) {
+      if (typeof showToast === 'function') showToast('Enter a RunPod Pod ID first (e.g. abc123xyz).', 'warning');
+      return null;
+    }
+    const urls = {
+      splatApiUrl: `https://${clean}-8100.proxy.runpod.net`,
+      splatViewerUrl: `https://${clean}-3100.proxy.runpod.net`,
+      nodeodmUrl: `https://${clean}-3000.proxy.runpod.net`
+    };
+    const splatApiEl = document.getElementById('diag-splat-api-url-input');
+    const splatViewerEl = document.getElementById('diag-splat-viewer-url-input');
+    const odmUrlEl = document.getElementById('diag-nodeodm-url-input');
+    if (splatApiEl) splatApiEl.value = urls.splatApiUrl;
+    if (splatViewerEl) splatViewerEl.value = urls.splatViewerUrl;
+    if (odmUrlEl) odmUrlEl.value = urls.nodeodmUrl;
+    if (typeof showToast === 'function') {
+      showToast(`🚀 Auto-filled RunPod proxy URLs for pod ${clean} (:8100, :3100, :3000).`, 'success');
+    }
+    return urls;
+  },
+
+  onCloudGpuProfileSelectChange() {
+    const sel = document.getElementById('diag-gpu-profile-select');
+    const selectedId = sel?.value || 'local-wsl2';
+    const profile = (this.gpuProfilesList || []).find((p) => p.id === selectedId) || null;
+    const provider = profile?.provider || (selectedId === 'cloud-runpod' ? 'runpod' : (selectedId === 'cloud-vastai' ? 'vastai' : 'local'));
+
+    const rpWrap = document.getElementById('diag-cloud-runpod-id-wrap');
+    const vastWrap = document.getElementById('diag-cloud-vast-id-wrap');
+    const rpInput = document.getElementById('diag-cloud-runpod-id');
+    const vastInput = document.getElementById('diag-cloud-vast-id');
+    const keyBadge = document.getElementById('diag-cloud-gpu-key-badge');
+    const autoStopChk = document.getElementById('diag-cloud-auto-stop');
+
+    if (rpWrap) rpWrap.classList.toggle('hidden', provider !== 'runpod');
+    if (vastWrap) vastWrap.classList.toggle('hidden', provider !== 'vastai');
+    if (profile) {
+      if (rpInput) rpInput.value = profile.podId || '';
+      if (vastInput) vastInput.value = profile.instanceId || '';
+      if (keyBadge) keyBadge.classList.toggle('hidden', !profile.hasProviderApiKey);
+      if (autoStopChk) autoStopChk.checked = Boolean(profile.autoStopCloudPod);
+    }
+  },
+
+  _renderGpuProfilesUI(data) {
+    if (!data || typeof data !== 'object') return;
+    if (Array.isArray(data.profiles)) this.gpuProfilesList = data.profiles;
+    if (data.activeProfileId) this.activeGpuProfileId = data.activeProfileId;
+
+    const sel = document.getElementById('diag-gpu-profile-select');
+    if (sel && Array.isArray(this.gpuProfilesList) && this.gpuProfilesList.length > 0) {
+      sel.innerHTML = '';
+      for (const p of this.gpuProfilesList) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        const icon = p.provider === 'runpod' ? '🚀' : (p.provider === 'vastai' ? '⚡' : (p.provider === 'local' ? '🖥️' : '☁️'));
+        opt.textContent = `${icon} ${p.name}`;
+        if (p.id === this.activeGpuProfileId) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }
+
+    const active = (this.gpuProfilesList || []).find((p) => p.id === this.activeGpuProfileId) || data.activeProfile || null;
+    const badge = document.getElementById('diag-cloud-gpu-active-badge');
+    const btnLbl = document.getElementById('diag-cloud-gpu-btn-label');
+    if (active) {
+      const icon = active.provider === 'runpod' ? '🚀' : (active.provider === 'vastai' ? '⚡' : (active.provider === 'local' ? '🖥️' : '☁️'));
+      if (badge) badge.textContent = `${icon} ${active.name}`;
+      if (btnLbl) btnLbl.textContent = active.provider === 'local' ? 'GPU: Local' : `GPU: ${active.name}`;
+    }
+    this.onCloudGpuProfileSelectChange();
+  },
+
+  async refreshGpuProfiles() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      const data = (typeof Platform !== 'undefined' && typeof Platform.getGpuProfiles === 'function')
+        ? await Platform.getGpuProfiles(apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles`)).json();
+      if (data && data.success) {
+        this._renderGpuProfilesUI(data);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async saveSelectedGpuProfile() {
+    const apiBase = this._getSplatApiBase();
+    const selectedId = document.getElementById('diag-gpu-profile-select')?.value || 'local-wsl2';
+    const existing = (this.gpuProfilesList || []).find((p) => p.id === selectedId);
+    const provider = existing?.provider || (selectedId === 'cloud-runpod' ? 'runpod' : (selectedId === 'cloud-vastai' ? 'vastai' : 'local'));
+    const keyEl = document.getElementById('diag-cloud-provider-key');
+
+    const payload = {
+      id: selectedId,
+      name: existing?.name || selectedId,
+      provider,
+      nodeodmUrl: document.getElementById('diag-nodeodm-url-input')?.value?.trim() || undefined,
+      splatApiUrl: document.getElementById('diag-splat-api-url-input')?.value?.trim() || undefined,
+      splatViewerUrl: document.getElementById('diag-splat-viewer-url-input')?.value?.trim() || undefined,
+      podId: document.getElementById('diag-cloud-runpod-id')?.value?.trim() || undefined,
+      instanceId: document.getElementById('diag-cloud-vast-id')?.value?.trim() || undefined,
+      providerApiKey: keyEl?.value?.trim() || undefined,
+      autoCleanNodeOdm: Boolean(document.getElementById('diag-nodeodm-auto-clean')?.checked),
+      autoCleanSplat: Boolean(document.getElementById('diag-splat-auto-clean')?.checked),
+      autoStopCloudPod: Boolean(document.getElementById('diag-cloud-auto-stop')?.checked)
+    };
+
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.saveGpuProfile === 'function')
+        ? await Platform.saveGpuProfile(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+      if (keyEl) keyEl.value = '';
+      if (res && res.success) {
+        this._renderGpuProfilesUI(res);
+        if (typeof showToast === 'function') showToast(`💾 Saved GPU profile "${res.profile?.name || selectedId}" on Companion Host.`, 'success');
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Save GPU profile failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async activateSelectedGpuProfile(profileIdOverride) {
+    const apiBase = this._getSplatApiBase();
+    const profileId = profileIdOverride || document.getElementById('diag-gpu-profile-select')?.value || 'local-wsl2';
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.activateGpuProfile === 'function')
+        ? await Platform.activateGpuProfile(profileId, apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles/activate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId })
+          })).json();
+      if (res && res.success) {
+        this.onGpuProfileChanged(res);
+        if (typeof showToast === 'function') {
+          showToast(`☁️ Switched active GPU compute profile to ${res.activeProfile?.name || profileId}.`, 'success');
+        }
+      }
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Activate GPU profile failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  onGpuProfileChanged(data) {
+    if (!data || typeof data !== 'object') return;
+    this._renderGpuProfilesUI(data);
+    const active = data.activeProfile || (this.gpuProfilesList || []).find((p) => p.id === data.activeProfileId);
+    if (active) {
+      const odmUrl = document.getElementById('diag-nodeodm-url-input');
+      const splatApi = document.getElementById('diag-splat-api-url-input');
+      const splatViewer = document.getElementById('diag-splat-viewer-url-input');
+      const odmClean = document.getElementById('diag-nodeodm-auto-clean');
+      const splatClean = document.getElementById('diag-splat-auto-clean');
+      if (odmUrl && active.nodeodmUrl) odmUrl.value = active.nodeodmUrl;
+      if (splatApi && active.splatApiUrl) splatApi.value = active.splatApiUrl;
+      if (splatViewer && active.splatViewerUrl) splatViewer.value = active.splatViewerUrl;
+      if (odmClean) odmClean.checked = Boolean(active.autoCleanNodeOdm);
+      if (splatClean) splatClean.checked = Boolean(active.autoCleanSplat);
+    }
+  },
+
+  async shutdownActiveCloudPod() {
+    const apiBase = this._getSplatApiBase();
+    const profileId = document.getElementById('diag-gpu-profile-select')?.value || this.activeGpuProfileId;
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.shutdownCloudGpuPod === 'function')
+        ? await Platform.shutdownCloudGpuPod({ profileId }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/gpu-profiles/shutdown-pod`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId })
+          })).json();
+      if (res) this.onCloudGpuShutdown(res);
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Cloud GPU stop failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  onCloudGpuShutdown(data) {
+    if (!data || typeof data !== 'object') return;
+    if (typeof showToast === 'function') {
+      if (data.success) {
+        showToast(`🛑 Cloud GPU pod stopped (${data.provider || 'cloud'}) — GPU billing halted.`, 'success');
+      } else if (data.skipped) {
+        showToast(data.reason || 'Local WSL2 GPU profile does not support remote pod stop.', 'info');
+      } else {
+        showToast(`Cloud GPU stop failed: ${data.error || 'Unknown error'}`, 'warning');
+      }
     }
   },
 

@@ -96,6 +96,7 @@ const nodeodmClient = require('./nodeodm_client.js');
 const splatClient = require('./splat_client.js');
 const { createGpuQueue } = require('./gpu_queue.js');
 const { createPipelineOrchestrator } = require('./pipeline_orchestrator.js');
+const cloudGpuProfiles = require('./cloud_gpu_profiles.js');
 const SolarEphemeris = require('./solar_ephemeris.js');
 const { TileCacheManager } = require('./tile_cache.js');
 const tileCache = new TileCacheManager();
@@ -1044,6 +1045,50 @@ function broadcastPipelineComplete(snapshot) {
   }
 }
 
+function broadcastGpuProfileChanged(payload) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'gpu-profile-changed',
+    timestamp: new Date().toISOString(),
+    ...payload
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: gpu-profile-changed\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastCloudGpuShutdown(payload) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'cloud-gpu-shutdown',
+    timestamp: new Date().toISOString(),
+    ...payload
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: cloud-gpu-shutdown\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
 const pipelineOrchestrator = createPipelineOrchestrator({
   gpuQueue,
   nodeodmClient,
@@ -1054,7 +1099,12 @@ const pipelineOrchestrator = createPipelineOrchestrator({
   onNodeOdmComplete: (res) => broadcastNodeOdmComplete(res),
   onSplatProgress: (prog) => broadcastSplatProgress(prog),
   onSplatLog: (entry) => broadcastSplatLog(entry),
-  onSplatComplete: (res) => broadcastSplatComplete(res)
+  onSplatComplete: (res) => broadcastSplatComplete(res),
+  stopCloudPodFn: async (profileId, opts) => {
+    const res = await cloudGpuProfiles.stopCloudGpuPod(profileId, opts);
+    broadcastCloudGpuShutdown(res);
+    return res;
+  }
 });
 
 function broadcastIngestComplete(ingestData) {
@@ -7653,6 +7703,112 @@ const handleHttpRequest = async (req, res) => {
             'Access-Control-Allow-Private-Network': 'true'
           });
           res.end(JSON.stringify({ ...result, queue: gpuQueue.getSnapshot() }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    // Host-Isolated Cloud GPU Compute Profiles & Cost Guard API (Vast.ai / RunPod, Issue #363)
+    if (pathname === '/api/process/gpu-profiles' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({ success: true, ...cloudGpuProfiles.getClientSafeProfiles() }));
+      return;
+    }
+
+    if (pathname === '/api/process/gpu-profiles' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = cloudGpuProfiles.upsertProfile(payload);
+          res.writeHead(result.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/gpu-profiles' && req.method === 'DELETE') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const targetId = payload.profileId || payload.id || parsedUrl.searchParams.get('id');
+          const result = cloudGpuProfiles.deleteProfile(targetId);
+          res.writeHead(result.success ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/gpu-profiles/activate' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = cloudGpuProfiles.activateProfile(payload.profileId || payload.id, {
+            nodeodmClient,
+            splatClient
+          });
+          if (result.success) {
+            broadcastGpuProfileChanged(result);
+          }
+          res.writeHead(result.success ? 200 : 404, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/gpu-profiles/shutdown-pod' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = await cloudGpuProfiles.stopCloudGpuPod(payload.profileId || null, {
+            dryRun: Boolean(payload.dryRun),
+            reason: payload.reason || 'manual_pilot_stop'
+          });
+          broadcastCloudGpuShutdown(result);
+          res.writeHead(result.success || result.skipped ? 200 : 400, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(result));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
           res.end(JSON.stringify({ success: false, error: err.message }));

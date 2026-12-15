@@ -16144,4 +16144,92 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('Cloud GPU Quick-Connect Profiles & Cost Guard E2E (v1.286.0, Issue #363)', () => {
+    test('E2E: Cloud GPU drawer toggles, RunPod Pod ID auto-fills proxy URLs, and onGpuProfileChanged syncs UI', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 15000 });
+        const res = await page.evaluate(() => {
+          const drawer = document.getElementById('diag-cloud-gpu-drawer');
+          const sel = document.getElementById('diag-gpu-profile-select');
+          const rpWrap = document.getElementById('diag-cloud-runpod-id-wrap');
+          const rpInput = document.getElementById('diag-cloud-runpod-id');
+          const btnLbl = document.getElementById('diag-cloud-gpu-btn-label');
+          const splatApi = document.getElementById('diag-splat-api-url-input');
+          const splatViewer = document.getElementById('diag-splat-viewer-url-input');
+          const odmUrl = document.getElementById('diag-nodeodm-url-input');
+
+          if (!drawer || !sel || !rpInput || !splatApi || !odmUrl) {
+            return { error: 'Missing Cloud GPU Quick-Connect DOM elements' };
+          }
+
+          FlightDiagnostics.toggleCloudGpuDrawer(true);
+          const drawerVisible = !drawer.classList.contains('hidden');
+
+          // Switch to RunPod profile and test Pod ID auto-fill
+          sel.value = 'cloud-runpod';
+          FlightDiagnostics.onCloudGpuProfileSelectChange();
+          const rpWrapVisible = rpWrap ? !rpWrap.classList.contains('hidden') : false;
+
+          rpInput.value = 'pod77xyz';
+          FlightDiagnostics.applyRunPodQuickFill();
+
+          const filledUrls = {
+            splatApi: splatApi.value,
+            splatViewer: splatViewer ? splatViewer.value : '',
+            odmUrl: odmUrl.value
+          };
+
+          // Simulate SSE gpu-profile-changed event
+          FlightDiagnostics.onGpuProfileChanged({
+            activeProfileId: 'cloud-runpod',
+            activeProfile: {
+              id: 'cloud-runpod',
+              name: 'RunPod Cloud GPU',
+              provider: 'runpod',
+              nodeodmUrl: 'https://pod77xyz-3000.proxy.runpod.net',
+              splatApiUrl: 'https://pod77xyz-8100.proxy.runpod.net',
+              splatViewerUrl: 'https://pod77xyz-3100.proxy.runpod.net',
+              autoCleanNodeOdm: true,
+              autoCleanSplat: true,
+              autoStopCloudPod: true,
+              hasProviderApiKey: true
+            },
+            profiles: [
+              { id: 'local-wsl2', name: 'Local WSL2 GPU', provider: 'local' },
+              { id: 'cloud-vastai', name: 'Vast.ai Cloud GPU', provider: 'vastai' },
+              {
+                id: 'cloud-runpod',
+                name: 'RunPod Cloud GPU',
+                provider: 'runpod',
+                podId: 'pod77xyz',
+                autoStopCloudPod: true,
+                hasProviderApiKey: true
+              }
+            ]
+          });
+
+          const labelAfterSwitch = btnLbl ? btnLbl.textContent : '';
+          FlightDiagnostics.toggleCloudGpuDrawer(false);
+
+          return { drawerVisible, rpWrapVisible, filledUrls, labelAfterSwitch };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.error, undefined, res.error);
+        assert.strictEqual(res.drawerVisible, true);
+        assert.strictEqual(res.rpWrapVisible, true);
+        assert.strictEqual(res.filledUrls.splatApi, 'https://pod77xyz-8100.proxy.runpod.net');
+        assert.strictEqual(res.filledUrls.splatViewer, 'https://pod77xyz-3100.proxy.runpod.net');
+        assert.strictEqual(res.filledUrls.odmUrl, 'https://pod77xyz-3000.proxy.runpod.net');
+        assert.ok(res.labelAfterSwitch.includes('RunPod'), `Expected RunPod in button label, got ${res.labelAfterSwitch}`);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

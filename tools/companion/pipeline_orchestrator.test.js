@@ -201,3 +201,40 @@ test('pipeline_orchestrator supports continueOnError (partial) and fail-fast (fa
   assert.equal(snapB.steps.nodeodm.status, 'failed');
   assert.equal(snapB.steps.splat.status, 'skipped');
 });
+
+test('pipeline_orchestrator invokes Cost Guard stopCloudPodFn when autoStopCloudPod is enabled (Issue #363)', async () => {
+  const gpuQueue = createGpuQueue({ dedupWindowMs: 0 });
+  const stoppedCalls = [];
+
+  const mockSplat = {
+    getSplatConfig: () => ({ splatApiUrl: 'https://rpod99-8100.proxy.runpod.net', preset: 'fast' }),
+    submitSplatTask: async () => ({ success: true, manifest: { taskId: 's-cloud-1', splatCount: 120000 } }),
+    cancelSplatTask: async () => ({ success: true })
+  };
+
+  let resolveDone;
+  const donePromise = new Promise((r) => { resolveDone = r; });
+
+  const orch = createPipelineOrchestrator({
+    gpuQueue,
+    splatClient: mockSplat,
+    stopCloudPodFn: async (profileId, opts) => {
+      stoppedCalls.push({ profileId, opts });
+      return { success: true, provider: 'runpod', podId: 'rpod99' };
+    },
+    onComplete: (snap) => resolveDone(snap)
+  });
+
+  orch.runPipeline({
+    missionUuid: 'mission_cloud_stop',
+    steps: ['splat'],
+    autoStopCloudPod: true,
+    cloudProfileId: 'cloud-runpod'
+  });
+
+  const snap = await donePromise;
+  assert.equal(snap.status, 'completed');
+  assert.equal(snap.cloudPodStopped, true);
+  assert.equal(stoppedCalls.length, 1);
+  assert.equal(stoppedCalls[0].profileId, 'cloud-runpod');
+});

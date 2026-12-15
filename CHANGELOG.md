@@ -1,3 +1,24 @@
+## [1.286.0] - 2026-12-14
+
+Added Cloud GPU Quick-Connect compute profiles (**Local WSL2 GPU**, **Vast.ai**, **RunPod**, and custom remote endpoints) with host-isolated credentials, RunPod Pod ID URL auto-fill, Cost Guard automatic pod shutdown after local deliverable caching, and companion GHCR workflows + pod templates in `bpawletz/aalaapi-processing`.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Cloud GPU Quick-Connect Profiles & Cost Guard (Closes #363)**:
+  - Added the **☁️ GPU: Local** toolbar switcher (`#diag-btn-cloud-gpu`) and collapsible **☁️ Cloud GPU Quick-Connect** drawer (`#diag-cloud-gpu-drawer`) in Flight Diagnostics to switch seamlessly between `Local WSL2 GPU`, `Vast.ai Cloud GPU`, `RunPod Cloud GPU`, and custom remote GPU profiles.
+  - Added **RunPod Pod ID Auto-Fill** (`#diag-btn-cloud-runpod-fill`) to populate `https://<podId>-{8100,3100,3000}.proxy.runpod.net` endpoints in one click.
+  - Added **🛑 Cost Guard: Auto-Stop Cloud Pod after local cache** (`#diag-cloud-auto-stop`) and manual **🛑 Stop Cloud Pod Now** (`#diag-btn-cloud-stop-pod`) supporting Vast.ai (`PUT /api/v0/instances/:id/`), RunPod GraphQL (`podStop`), and custom shutdown webhooks with all provider API keys stored exclusively on the Companion Host.
+  - Added `docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md` documenting GHCR prebuilt images, Vast.ai/RunPod pod templates, idle auto-shutdown, and automatic Local-NodeODM + Cloud-3DGS parallel execution.
+
+#### Under the Hood & Technical Details
+- **Host-Isolated Cloud GPU Profile Store & REST/SSE API (`tools/companion/cloud_gpu_profiles.js`, `tools/companion/server.js`, `tools/companion/pipeline_orchestrator.js`)**:
+  - Created `cloud_gpu_profiles.js` with secret masking, built-in profile protection, synchronized activation across `nodeodm_client` & `splat_client`, and authenticated Vast.ai / RunPod / Webhook shutdown calls.
+  - Exposed `GET/POST/DELETE /api/process/gpu-profiles`, `POST /api/process/gpu-profiles/activate`, and `POST /api/process/gpu-profiles/shutdown-pod` in `server.js` with zero-polling `gpu-profile-changed` and `cloud-gpu-shutdown` SSE broadcasts.
+  - Integrated post-pipeline Cost Guard pod shutdown in `pipeline_orchestrator.js` when `autoStopCloudPod` is enabled and the GPU queue is empty.
+- **Client Adapter & Regression Tests (`src/platform/BasePlatformAdapter.js`, `src/bridge/ApiClient.js`, `src/3d/DigitalTwin.js`)**:
+  - Added unit tests in `tools/companion/cloud_gpu_profiles.test.js`, `tools/companion/pipeline_orchestrator.test.js`, `index.test.js`, and Playwright E2E coverage in `index.e2e.test.js`.
+
 ## [1.285.0] - 2026-12-14
 
 Completed the unified post-flight 3D processing workflow by adding a one-click sequential **Full 3D Pipeline (NodeODM → 3DGS Splat)** orchestrator on top of the FIFO GPU queue, unified SSE progress events, and automatic remote 3DGS Splat task cleanup after local deliverable caching.

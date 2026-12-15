@@ -71,6 +71,7 @@ function createPipelineOrchestrator(deps = {}) {
   const onSplatProgress = typeof deps.onSplatProgress === 'function' ? deps.onSplatProgress : null;
   const onSplatLog = typeof deps.onSplatLog === 'function' ? deps.onSplatLog : null;
   const onSplatComplete = typeof deps.onSplatComplete === 'function' ? deps.onSplatComplete : null;
+  const stopCloudPodFn = typeof deps.stopCloudPodFn === 'function' ? deps.stopCloudPodFn : null;
   const maxRecent = Number.isFinite(deps.maxRecent) ? deps.maxRecent : 10;
 
   let activePipeline = null;
@@ -123,6 +124,9 @@ function createPipelineOrchestrator(deps = {}) {
       continueOnError: Boolean(pipe.continueOnError),
       autoCleanNodeOdm: Boolean(pipe.autoCleanNodeOdm),
       autoCleanSplat: Boolean(pipe.autoCleanSplat),
+      autoStopCloudPod: Boolean(pipe.autoStopCloudPod),
+      cloudPodStopped: Boolean(pipe.cloudPodStopped),
+      cloudPodShutdownResult: pipe.cloudPodShutdownResult || null,
       steps: stepsOut,
       startedAt: pipe.startedAt,
       updatedAt: pipe.updatedAt,
@@ -431,6 +435,10 @@ function createPipelineOrchestrator(deps = {}) {
       continueOnError,
       autoCleanNodeOdm: Boolean(payload.autoCleanNodeOdm ?? payload.nodeodm?.autoCleanNodeOdm),
       autoCleanSplat: Boolean(payload.autoCleanSplat ?? payload.splat?.autoCleanSplat),
+      autoStopCloudPod: Boolean(payload.autoStopCloudPod),
+      cloudProfileId: payload.cloudProfileId || null,
+      cloudPodStopped: false,
+      cloudPodShutdownResult: null,
       cancelRequested: false,
       startedAt: nowIso,
       updatedAt: nowIso,
@@ -509,6 +517,31 @@ function createPipelineOrchestrator(deps = {}) {
 
       pipe.currentStep = null;
       pipe.activeQueueId = null;
+
+      // Optional Cost Guard: stop ephemeral Cloud GPU pod once local deliverables are cached and queue is empty (Issue #363)
+      if (
+        pipe.autoStopCloudPod &&
+        !pipe.cancelRequested &&
+        succeededCount > 0 &&
+        stopCloudPodFn
+      ) {
+        // Yield one tick so gpuQueue.pump()'s finally block clears the just-finished running entry
+        await new Promise((r) => setImmediate(r));
+        const qSnap = typeof gpuQueue?.getSnapshot === 'function' ? gpuQueue.getSnapshot() : { totalActive: 0, totalQueued: 0 };
+        if ((qSnap.totalActive || 0) === 0 && (qSnap.totalQueued || 0) === 0) {
+          try {
+            const stopRes = await stopCloudPodFn(pipe.cloudProfileId || null, { reason: 'pipeline_complete_cost_guard' });
+            pipe.cloudPodShutdownResult = stopRes || null;
+            pipe.cloudPodStopped = Boolean(stopRes && stopRes.success);
+            if (pipe.cloudPodStopped) {
+              pipe.stage = `${pipe.stage} · 🛑 Cloud GPU Pod Stopped`;
+            }
+          } catch (stopErr) {
+            pipe.cloudPodShutdownResult = { success: false, error: stopErr?.message || String(stopErr) };
+          }
+        }
+      }
+
       emitProgress(pipe);
       emitComplete(pipe);
     });

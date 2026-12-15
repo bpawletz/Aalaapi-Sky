@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.285.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.286.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5211,6 +5211,15 @@
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(14, 165, 233, 0.13); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 8px; padding: 12px;">
+            <strong style="color: #7dd3fc; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>☁️</span>
+              Cloud GPU Quick-Connect (Vast.ai &amp; RunPod) &amp; Cost Guard Auto-Shutdown (v1.286.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Switch between your Local WSL2 NVIDIA GPU and rented Vast.ai or RunPod cloud GPUs directly from Flight Diagnostics with host-isolated credentials, 1-click RunPod Pod ID URL auto-fill, and Cost Guard automatic pod shutdown after local deliverable caching.
+            </p>
+          </div>
           <div style="background: linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(168, 85, 247, 0.14)); border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 8px; padding: 12px;">
             <strong style="color: #fde68a; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>⚡</span>
@@ -8371,7 +8380,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.285.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.286.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8581,6 +8590,12 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.286.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Cloud GPU Quick-Connect (Vast.ai / RunPod) &amp; Cost Guard Auto-Shutdown (Closes #363):</strong> Added host-isolated GPU compute profiles (<code>tools/companion/cloud_gpu_profiles.js</code>), REST/SSE endpoints (<code>/api/process/gpu-profiles*</code>), Flight Diagnostics <strong>☁️ Cloud GPU</strong> switcher drawer with RunPod Pod ID auto-fill, post-pipeline Cost Guard pod shutdown, and companion GHCR workflow + templates in <code>bpawletz/aalaapi-processing</code>.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.285.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -14758,6 +14773,9 @@
             <button id="diag-btn-full-pipeline" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; font-weight: 700; border-color: rgba(245, 158, 11, 0.6); color: #fde68a; background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(168, 85, 247, 0.24));" title="One-click sequential Full 3D Pipeline: Step 1/2 NodeODM (Ortho/DSM/DTM/GLB) → Step 2/2 3DGS Splat on the same clean photo set with zero GPU VRAM contention">
               <span>⚡</span> Full 3D Pipeline
             </button>
+            <button id="diag-btn-cloud-gpu" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; background: rgba(14, 165, 233, 0.14);" title="Switch between Local WSL2 GPU and Remote Cloud GPU (Vast.ai / RunPod) compute profiles with host-isolated credentials and Cost Guard auto-shutdown">
+              <span>☁️</span> <span id="diag-cloud-gpu-btn-label">GPU: Local</span>
+            </button>
             <button id="diag-btn-triage-photos" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(251, 146, 60, 0.45); color: #fb923c; background: rgba(251, 146, 60, 0.12);" title="Run OpenCV Image Quality, Motion Blur (Laplacian), Exposure Histogram &amp; ORB Feature Density Triage Gate">
               <span>🔍</span> Quality Triage
             </button>
@@ -14851,6 +14869,62 @@
             <button id="diag-btn-export-gcp-list" type="button" class="btn-secondary" style="width: auto; padding: 4px 10px; font-size: 0.72rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.14);" title="Download OpenDroneMap / WebODM compliant EPSG:4326 gcp_list.txt">📥 Export gcp_list.txt (WebODM)</button>
             <button id="diag-btn-export-gcp-csv" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Download GCP observations &amp; solvePnP residuals CSV">📊 Export GCP CSV</button>
             <button id="diag-btn-export-gcp-json" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35);" title="Download full GCP detection JSON manifest">📋 Export GCP JSON</button>
+          </div>
+        </div>
+
+        <!-- Cloud GPU Quick-Connect & Cost Guard Drawer (Vast.ai / RunPod, Issue #363) -->
+        <div id="diag-cloud-gpu-drawer" class="diag-cloud-gpu-drawer hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(15, 23, 42, 0.97)); border-bottom: 1px solid rgba(56, 189, 248, 0.45); display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #7dd3fc;">☁️ Cloud GPU Quick-Connect (Local WSL2 / Vast.ai / RunPod)</strong>
+              <span id="diag-cloud-gpu-active-badge" class="badge" style="font-size: 0.65rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);">🖥️ Local WSL2 GPU</span>
+              <span id="diag-cloud-gpu-key-badge" class="badge hidden" style="font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 Provider Key Saved (Host Only)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span style="font-size: 0.65rem; color: #94a3b8;">See <code>docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md</code></span>
+              <button id="diag-cloud-gpu-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide Cloud GPU drawer">&times;</button>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Profile:</span>
+                <select id="diag-gpu-profile-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;">
+                  <option value="local-wsl2" selected>🖥️ Local WSL2 GPU</option>
+                  <option value="cloud-vastai">⚡ Vast.ai Cloud GPU</option>
+                  <option value="cloud-runpod">🚀 RunPod Cloud GPU</option>
+                </select>
+              </label>
+              <button id="diag-btn-gpu-profile-activate" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; font-weight: 600; color: #34d399; border-color: rgba(16, 185, 129, 0.48); background: rgba(16, 185, 129, 0.14);">⚡ Activate Profile</button>
+              <label id="diag-cloud-runpod-id-wrap" class="hidden" style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>RunPod Pod ID:</span>
+                <input id="diag-cloud-runpod-id" type="text" placeholder="e.g. abc123xyz" style="width: 115px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+                <button id="diag-btn-cloud-runpod-fill" type="button" class="btn-secondary" style="width: auto; padding: 2px 7px; font-size: 0.66rem; color: #c084fc; border-color: rgba(168, 85, 247, 0.45);" title="Auto-fill RunPod proxy HTTPS URLs (:8100, :3100, :3000)">Auto-Fill URLs</button>
+              </label>
+              <label id="diag-cloud-vast-id-wrap" class="hidden" style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Vast.ai Instance ID:</span>
+                <input id="diag-cloud-vast-id" type="text" placeholder="e.g. 12345678" style="width: 105px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);" title="Vast.ai or RunPod API key (stored host-side only for Cost Guard shutdown)">
+                <span>Provider API Key:</span>
+                <input id="diag-cloud-provider-key" type="password" autocomplete="off" placeholder="(host only)" style="width: 115px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+              </label>
+              <button id="diag-btn-gpu-profile-save" type="button" class="btn-secondary" style="width: auto; padding: 3px 8px; font-size: 0.70rem;">💾 Save Profile</button>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.70rem; color: var(--text-muted);">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically stop the active Vast.ai / RunPod pod after Full 3D Pipeline caches deliverables locally and the GPU queue is empty">
+                <input id="diag-cloud-auto-stop" type="checkbox" />
+                <span>🛑 Cost Guard: Auto-Stop Cloud Pod after local cache</span>
+              </label>
+              <span style="font-size: 0.66rem; color: #38bdf8;">💡 Tip: Local NodeODM + Remote Cloud 3DGS run in parallel automatically via host-aware GPU lanes.</span>
+            </div>
+            <button id="diag-btn-cloud-stop-pod" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #fca5a5; border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.12);" title="Immediately stop the configured Vast.ai / RunPod cloud pod to stop GPU billing">🛑 Stop Cloud Pod Now</button>
           </div>
         </div>
 

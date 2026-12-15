@@ -599,6 +599,53 @@ class BasePlatformAdapter {
     return await res.json();
   }
 
+  // ─── 12d. Cloud GPU Compute Profiles & Cost Guard (Vast.ai / RunPod, Issue #363) ───
+  async getGpuProfiles(apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async saveGpuProfile(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async activateGpuProfile(profileId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles/activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async deleteGpuProfile(profileId, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async shutdownCloudGpuPod(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/gpu-profiles/shutdown-pod`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
   async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
     const res = await fetch(`${apiBase}/api/process/nodeodm/config`, {
       method: 'POST',
