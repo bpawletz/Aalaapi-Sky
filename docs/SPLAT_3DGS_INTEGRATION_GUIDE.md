@@ -60,3 +60,18 @@ These ports are offset from WebODM (`:8000`) and NodeODM (`:3000`) so both photo
 4. When training completes:
    - **Phase 1:** Click **✨ Open 3DGS Viewer** to inspect the full-fidelity splat in the embedded `@sparkjsdev/spark` modal (or download `.SPZ`, `.SPLAT`, `.PLY`, `cameras.json`, `training.zip`).
    - **Phase 2:** Click **🧊 Overlay in 3D Digital Twin** to superimpose `scene.splat` directly onto your planned/actual flight trajectory with live **Splat Size**, **Opacity**, **Ground Offset**, **Scale**, and **Yaw Align** controls.
+
+---
+
+## Unified Full 3D Pipeline (NodeODM → 3DGS Splat) & Disk-Space Optimization
+
+To avoid CUDA VRAM contention on single-GPU machines (8–16 GB) and prevent duplicated multi-GB scratch data across NodeODM and MinIO:
+
+1. **One-Click Full 3D Pipeline**: Click **⚡ Full 3D Pipeline** in the Flight Diagnostics photo gallery toolbar. The Companion Bridge (`tools/companion/pipeline_orchestrator.js`) executes **Step 1/2: NodeODM** and **Step 2/2: 3DGS Splat** strictly sequentially through `gpu_queue.js`, streaming zero-polling SSE updates (`pipeline-progress`, `pipeline-complete`) and auto-populating both deliverables bars.
+   - REST endpoints: `POST /api/process/pipeline/run`, `GET /api/process/pipeline/status`, `POST /api/process/pipeline/cancel`.
+2. **Remote Auto-Clean Options**:
+   - **Auto-Clean NodeODM after download** (`#diag-nodeodm-auto-clean`): Removes the NodeODM task after `all.zip` and GeoTIFFs are saved locally.
+   - **Auto-Clean Splat after local cache** (`#diag-splat-auto-clean`): Issues `DELETE /api/v1/tasks/:id` to reclaim MinIO storage **only after** `.spz` or `.splat` deliverables are verified on local disk.
+3. **Docker & WSL2 Storage Tips (`bpawletz/aalaapi-processing`)**:
+   - Both Docker stacks are launched from the sibling repository `bpawletz/aalaapi-processing` alongside `start-bridge.bat` / `npm run bridge`.
+   - Aligning `nvidia/cuda` base image tags across `aalaapi-webodm` and `aalaapi-splat` allows Docker overlayfs to deduplicate shared multi-GB CUDA runtime layers; after stopping stacks, run `docker system prune` / WSL2 `fstrim /` to reclaim sparse `ext4.vhdx` space.

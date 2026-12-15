@@ -48927,6 +48927,46 @@ describe('Non-Surveying & Geodetic Accuracy Disclaimer (v1.284.0, Issue #376)', 
     assert.strictEqual(fiducialBadge.textContent.trim(), 'GCP', 'Fiducial / GCP card badge must be relabeled from SURVEY to GCP');
   });
 });
+
+describe('Unified Sequential Full 3D Pipeline & Remote Splat Auto-Clean (v1.285.0, Issue #362)', () => {
+  test('Version consistency: v1.285.0 across package.json, changelog, CITATION.cff, android gradle, index_template.html, and index.html', () => {
+    assertVersionConsistency('1.285.0');
+    const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
+    assert.ok(changelog.includes('## [1.285.0] - 2026-12-14'), 'CHANGELOG.md must include 1.285.0 header');
+    const template = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    assert.ok(template.includes('Changelog (v1.285.0):'), 'index_template.html must include v1.285.0 changelog');
+    assert.ok(html.includes('Changelog (v1.285.0):'), 'index.html must include v1.285.0 changelog');
+  });
+
+  test('Flight Diagnostics UI contains Full 3D Pipeline button, unified progress bar, Splat auto-clean checkbox, and SSE/Platform hooks', () => {
+    const htmlText = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const dom = new JSDOM(htmlText.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const doc = dom.window.document;
+
+    assert.ok(doc.getElementById('diag-btn-full-pipeline'), '#diag-btn-full-pipeline must exist');
+    assert.ok(doc.getElementById('diag-pipeline-bar'), '#diag-pipeline-bar must exist');
+    assert.ok(doc.getElementById('diag-pipeline-step-odm'), '#diag-pipeline-step-odm must exist');
+    assert.ok(doc.getElementById('diag-pipeline-step-splat'), '#diag-pipeline-step-splat must exist');
+    assert.ok(doc.getElementById('diag-pipeline-progress-bar'), '#diag-pipeline-progress-bar must exist');
+    assert.ok(doc.getElementById('diag-btn-pipeline-cancel'), '#diag-btn-pipeline-cancel must exist');
+    assert.ok(doc.getElementById('diag-splat-auto-clean'), '#diag-splat-auto-clean checkbox must exist');
+
+    const adapterSrc = fs.readFileSync(path.join(__dirname, 'src/platform/BasePlatformAdapter.js'), 'utf8');
+    assert.ok(adapterSrc.includes('async runFullPipeline('), 'BasePlatformAdapter must implement runFullPipeline');
+    assert.ok(adapterSrc.includes('async getPipelineStatus('), 'BasePlatformAdapter must implement getPipelineStatus');
+    assert.ok(adapterSrc.includes('async cancelFullPipeline('), 'BasePlatformAdapter must implement cancelFullPipeline');
+
+    const apiSrc = fs.readFileSync(path.join(__dirname, 'src/bridge/ApiClient.js'), 'utf8');
+    assert.ok(apiSrc.includes("addEventListener('pipeline-progress'"), 'ApiClient must listen for pipeline-progress SSE');
+    assert.ok(apiSrc.includes("addEventListener('pipeline-complete'"), 'ApiClient must listen for pipeline-complete SSE');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, 'tools/companion/server.js'), 'utf8');
+    assert.ok(serverSrc.includes("pathname === '/api/process/pipeline/run'"), 'server.js must expose POST /api/process/pipeline/run');
+    assert.ok(serverSrc.includes("pathname === '/api/process/pipeline/status'"), 'server.js must expose GET /api/process/pipeline/status');
+    assert.ok(serverSrc.includes("pathname === '/api/process/pipeline/cancel'"), 'server.js must expose POST /api/process/pipeline/cancel');
+  });
+});
 });
 
 

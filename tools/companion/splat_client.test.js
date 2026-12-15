@@ -752,3 +752,153 @@ test('submitSplatTask sends SIMPLE_RADIAL defaults and protects existing healthy
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('submitSplatTask autoCleanSplat deletes remote task only after local cache succeeds (Issue #362)', async () => {
+  const tmp = createTempDir('aalaapi-splat-autoclean-');
+  const missionUuid = 'mission_autoclean';
+  const rawDir = path.join(tmp, missionUuid, 'photos', 'raw');
+  fs.mkdirSync(rawDir, { recursive: true });
+  ['DJI_0001.JPG', 'DJI_0002.JPG', 'DJI_0003.JPG'].forEach((name) => {
+    fs.writeFileSync(path.join(rawDir, name), Buffer.from('jpeg-data-' + name));
+  });
+
+  // Verify config persistence for autoCleanSplat
+  const scratchCfg = path.join(tmp, 'scratch_cfg.json');
+  const userCfg = path.join(tmp, 'user_cfg.json');
+  const saved = splatClient.saveSplatConfig(
+    { autoCleanSplat: true },
+    { scratchConfigPath: scratchCfg, userConfigPath: userCfg, ignoreEnv: true }
+  );
+  assert.equal(saved.autoCleanSplat, true);
+  assert.equal(
+    splatClient.getSplatConfig({ scratchConfigPath: scratchCfg, userConfigPath: userCfg, ignoreEnv: true }).autoCleanSplat,
+    true
+  );
+
+  const deletedTaskIds = [];
+  let taskCounter = 0;
+
+  const server = http.createServer((req, res) => {
+    const urlPath = req.url.split('?')[0];
+    if (req.method === 'GET' && urlPath === '/api/v1/projects') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([{ id: 'proj-1', name: 'Aalaapi Sky Missions' }]));
+      return;
+    }
+    if (req.method === 'POST' && urlPath === '/api/v1/projects') {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id: 'proj-1', name: 'Aalaapi Sky Missions' }));
+      });
+      return;
+    }
+    if (req.method === 'POST' && urlPath === '/api/v1/tasks') {
+      req.resume();
+      req.on('end', () => {
+        taskCounter += 1;
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id: `task-clean-${taskCounter}`, project_id: 'proj-1', status: 'created' }));
+      });
+      return;
+    }
+    if (req.method === 'POST' && urlPath.endsWith('/upload')) {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ uploaded: 3 }));
+      });
+      return;
+    }
+    if (req.method === 'POST' && urlPath.endsWith('/commit')) {
+      req.resume();
+      req.on('end', () => {
+        const id = urlPath.split('/')[4];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id, project_id: 'proj-1', status: 'queued' }));
+      });
+      return;
+    }
+    if (req.method === 'GET' && urlPath.endsWith('/events')) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ status: 'completed', progress: 100, message: 'done' })}\n\n`);
+      res.end();
+      return;
+    }
+    if (req.method === 'GET' && /\/api\/v1\/tasks\/task-clean-\d+$/.test(urlPath)) {
+      const id = path.basename(urlPath);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id,
+        project_id: 'proj-1',
+        name: 'Clean Test',
+        status: 'completed',
+        preset: 'fast',
+        vram_profile: 'standard_8gb',
+        trainer_backend: 'gsplat',
+        image_count: 3,
+        registered_images: 3,
+        splat_count: 100000,
+        assets: [
+          { kind: 'splat', filename: 'scene.splat', size_bytes: 32000 },
+          { kind: 'cameras', filename: 'cameras.json', size_bytes: 64 }
+        ]
+      }));
+      return;
+    }
+    if (req.method === 'GET' && urlPath.endsWith('/assets/scene.splat')) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      res.end(Buffer.alloc(32000));
+      return;
+    }
+    if (req.method === 'GET' && urlPath.endsWith('/assets/cameras.json')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([{ id: 0, width: 999, height: 750, fx: 730, fy: 730, position: [0, 0, 0] }]));
+      return;
+    }
+    if (req.method === 'DELETE' && /\/api\/v1\/tasks\/task-clean-\d+$/.test(urlPath)) {
+      deletedTaskIds.push(path.basename(urlPath));
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const apiUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // Case 1: autoCleanSplat + autoDownloadAssets => deletes remote task after local cache
+    const res1 = await splatClient.submitSplatTask({
+      archivesRootDir: tmp,
+      missionUuid,
+      splatApiUrl: apiUrl,
+      apiKey: 'test-key',
+      preset: 'fast',
+      autoDownloadAssets: true,
+      autoCleanSplat: true,
+      photos: [{ filename: 'DJI_0001.JPG' }, { filename: 'DJI_0002.JPG' }, { filename: 'DJI_0003.JPG' }]
+    });
+    assert.equal(res1.remoteCleaned, true);
+    assert.deepEqual(deletedTaskIds, ['task-clean-1']);
+
+    // Case 2: autoCleanSplat + autoDownloadAssets=false => safety guard prevents remote deletion
+    const res2 = await splatClient.submitSplatTask({
+      archivesRootDir: tmp,
+      missionUuid,
+      splatApiUrl: apiUrl,
+      apiKey: 'test-key',
+      preset: 'fast',
+      autoDownloadAssets: false,
+      autoCleanSplat: true,
+      photos: [{ filename: 'DJI_0001.JPG' }, { filename: 'DJI_0002.JPG' }, { filename: 'DJI_0003.JPG' }]
+    });
+    assert.equal(res2.remoteCleaned, false);
+    assert.deepEqual(deletedTaskIds, ['task-clean-1'], 'Must NOT delete remote task when local caching is disabled');
+  } finally {
+    server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

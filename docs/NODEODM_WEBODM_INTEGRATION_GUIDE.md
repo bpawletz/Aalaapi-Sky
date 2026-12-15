@@ -98,3 +98,10 @@ When a live Docker `opendronemap/nodeodm` server is not running on the configure
 ---
 
 *OpenDroneMap, NodeODM, and WebODM are open-source photogrammetry projects by the OpenDroneMap Contributors (`BSD-3-Clause` / `AGPL-3.0`). Aalaapi Sky is an independent project and is not affiliated with or endorsed by OpenDroneMap.*
+
+---
+
+## Unified Full 3D Pipeline (NodeODM + 3DGS Splat) & Disk-Space Cleanup
+
+- Click **⚡ Full 3D Pipeline** in Flight Diagnostics to run **Step 1/2: NodeODM** followed sequentially by **Step 2/2: 3DGS Splat** on the same clean (non-quarantined) photo set through the Companion Bridge's FIFO GPU queue (`POST /api/process/pipeline/run`, `GET /api/process/pipeline/status`, `POST /api/process/pipeline/cancel`, SSE `pipeline-progress` / `pipeline-complete`).
+- Enable **Auto-Clean NodeODM after download** and **Auto-Clean Splat after local cache** to automatically reclaim remote container/MinIO scratch space once local deliverables are safely cached. See [SPLAT_3DGS_INTEGRATION_GUIDE.md](SPLAT_3DGS_INTEGRATION_GUIDE.md) for WSL2/Docker CUDA layer deduplication tips.

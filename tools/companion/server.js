@@ -95,6 +95,7 @@ const fiducialEngine = require('./fiducial_engine.js');
 const nodeodmClient = require('./nodeodm_client.js');
 const splatClient = require('./splat_client.js');
 const { createGpuQueue } = require('./gpu_queue.js');
+const { createPipelineOrchestrator } = require('./pipeline_orchestrator.js');
 const SolarEphemeris = require('./solar_ephemeris.js');
 const { TileCacheManager } = require('./tile_cache.js');
 const tileCache = new TileCacheManager();
@@ -995,6 +996,65 @@ function broadcastGpuQueueUpdate(snapshot) {
 
 const gpuQueue = createGpuQueue({
   onUpdate: (snapshot) => broadcastGpuQueueUpdate(snapshot)
+});
+
+function broadcastPipelineProgress(snapshot) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'pipeline-progress',
+    timestamp: new Date().toISOString(),
+    pipeline: snapshot,
+    ...snapshot
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: pipeline-progress\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastPipelineComplete(snapshot) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'pipeline-complete',
+    timestamp: new Date().toISOString(),
+    pipeline: snapshot,
+    ...snapshot
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: pipeline-complete\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+const pipelineOrchestrator = createPipelineOrchestrator({
+  gpuQueue,
+  nodeodmClient,
+  splatClient,
+  onProgress: (snapshot) => broadcastPipelineProgress(snapshot),
+  onComplete: (snapshot) => broadcastPipelineComplete(snapshot),
+  onNodeOdmProgress: (prog) => broadcastNodeOdmProgress(prog),
+  onNodeOdmComplete: (res) => broadcastNodeOdmComplete(res),
+  onSplatProgress: (prog) => broadcastSplatProgress(prog),
+  onSplatLog: (entry) => broadcastSplatLog(entry),
+  onSplatComplete: (res) => broadcastSplatComplete(res)
 });
 
 function broadcastIngestComplete(ingestData) {
@@ -7518,6 +7578,76 @@ const handleHttpRequest = async (req, res) => {
           const payload = body ? JSON.parse(body) : {};
           const result = gpuQueue.clearPending(payload.lane || null);
           res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ ...result, queue: gpuQueue.getSnapshot() }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    // Unified Sequential Full 3D Pipeline API (NodeODM -> 3DGS Splat, Issue #362)
+    if (pathname === '/api/process/pipeline/run' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const result = pipelineOrchestrator.runPipeline({
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase
+          });
+          const statusCode = result.success ? 202 : (result.busy ? 409 : 400);
+          res.writeHead(statusCode, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            ...result,
+            accepted: Boolean(result.success),
+            queue: gpuQueue.getSnapshot()
+          }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/pipeline/status' && req.method === 'GET') {
+      const pipelineId = parsedUrl.searchParams.get('pipelineId') || undefined;
+      const missionUuid = parsedUrl.searchParams.get('missionUuid') || undefined;
+      const status = pipelineOrchestrator.getStatus({ pipelineId, missionUuid });
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({
+        success: true,
+        ...status,
+        queue: gpuQueue.getSnapshot()
+      }));
+      return;
+    }
+
+    if (pathname === '/api/process/pipeline/cancel' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const result = await pipelineOrchestrator.cancelPipeline(payload.pipelineId || null);
+          res.writeHead(result.success ? 200 : 404, {
             'Content-Type': 'application/json',
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Private-Network': 'true'

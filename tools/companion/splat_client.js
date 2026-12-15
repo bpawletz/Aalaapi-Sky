@@ -111,7 +111,8 @@ function getSplatConfig(options = {}) {
     vramProfile,
     trainerBackend,
     excludeQuarantined: merged.splatExcludeQuarantined !== undefined ? Boolean(merged.splatExcludeQuarantined) : true,
-    autoDownloadAssets: merged.splatAutoDownloadAssets !== undefined ? Boolean(merged.splatAutoDownloadAssets) : true
+    autoDownloadAssets: merged.splatAutoDownloadAssets !== undefined ? Boolean(merged.splatAutoDownloadAssets) : true,
+    autoCleanSplat: merged.splatAutoCleanRemote !== undefined ? Boolean(merged.splatAutoCleanRemote) : false
   };
 }
 
@@ -153,6 +154,9 @@ function saveSplatConfig(updates = {}, options = {}) {
   const nextAutoDownloadAssets = updates.autoDownloadAssets !== undefined
     ? Boolean(updates.autoDownloadAssets)
     : current.autoDownloadAssets;
+  const nextAutoCleanSplat = updates.autoCleanSplat !== undefined
+    ? Boolean(updates.autoCleanSplat)
+    : current.autoCleanSplat;
 
   const patch = {
     splatApiUrl: nextApiUrl,
@@ -162,7 +166,8 @@ function saveSplatConfig(updates = {}, options = {}) {
     splatVramProfile: nextVramProfile,
     splatTrainerBackend: nextTrainerBackend,
     splatExcludeQuarantined: nextExcludeQuarantined,
-    splatAutoDownloadAssets: nextAutoDownloadAssets
+    splatAutoDownloadAssets: nextAutoDownloadAssets,
+    splatAutoCleanRemote: nextAutoCleanSplat
   };
 
   for (const cfgPath of [userPath, scratchPath]) {
@@ -191,7 +196,8 @@ function getClientSafeSplatConfig(options = {}) {
     vramProfile: cfg.vramProfile,
     trainerBackend: cfg.trainerBackend,
     excludeQuarantined: cfg.excludeQuarantined,
-    autoDownloadAssets: cfg.autoDownloadAssets
+    autoDownloadAssets: cfg.autoDownloadAssets,
+    autoCleanSplat: cfg.autoCleanSplat
   };
 }
 
@@ -1488,6 +1494,7 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
     ? payload.trainerBackend
     : cfg.trainerBackend;
   const autoDownload = payload.autoDownloadAssets !== undefined ? Boolean(payload.autoDownloadAssets) : cfg.autoDownloadAssets;
+  const autoCleanSplat = payload.autoCleanSplat !== undefined ? Boolean(payload.autoCleanSplat) : Boolean(cfg.autoCleanSplat);
 
   const emitProgress = (p) => {
     activeSplatJob = Object.assign({}, activeSplatJob || {}, p, { updatedAt: new Date().toISOString() });
@@ -1730,6 +1737,31 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
       });
     }
 
+    // 7b. Optional remote Splat task cleanup (Issue #362) — ONLY after primary deliverables are verified locally
+    let remoteCleaned = false;
+    const hasLocalPrimaryAsset = Boolean(
+      (downloaded.spz?.localPath && fs.existsSync(downloaded.spz.localPath)) ||
+      (downloaded.splat?.localPath && fs.existsSync(downloaded.splat.localPath))
+    );
+    if (autoCleanSplat) {
+      if (autoDownload && hasLocalPrimaryAsset) {
+        try {
+          emitLog(`[Companion] 🧹 Auto-cleaning remote Splat task ${task.id} to free MinIO disk space...`, task.id);
+          const delRes = await deleteSplatTask(task.id, { splatApiUrl: apiUrl, apiKey });
+          remoteCleaned = Boolean(delRes && delRes.success);
+          if (remoteCleaned) {
+            emitLog(`[Companion] 🧹 Remote Splat task ${task.id} deleted (local archive intact).`, task.id);
+          } else {
+            emitLog(`[Companion] ⚠️ Remote Splat auto-clean returned non-2xx for task ${task.id}.`, task.id);
+          }
+        } catch (cleanErr) {
+          emitLog(`[Companion] ⚠️ Remote Splat auto-clean failed: ${cleanErr?.message || cleanErr}`, task.id);
+        }
+      } else {
+        emitLog('[Companion] ⚠️ Skipped remote Splat auto-clean because local deliverable caching was disabled or incomplete.', task.id);
+      }
+    }
+
     const hostBase = payload.hostBase || 'http://127.0.0.1:8765';
     const assetLinks = {};
     for (const asset of (task.assets || [])) {
@@ -1772,6 +1804,7 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
       quality,
       viewerUrl: `${viewerUrl}/viewer/${encodeURIComponent(task.id)}`,
       assets: assetLinks,
+      remoteCleaned,
       completedAt: task.completed_at || new Date().toISOString()
     };
 
@@ -1818,6 +1851,7 @@ async function submitSplatTask(payload = {}, onProgress = null, onLog = null) {
       task,
       manifest: activeManifest,
       runs,
+      remoteCleaned,
       protectedPreviousRun,
       degenerateRun: protectedPreviousRun ? manifest : null,
       viewerEmbedUrl: buildViewerEmbedUrl(activeManifest.taskId, { splatApiUrl: apiUrl, splatViewerUrl: viewerUrl, apiKey })

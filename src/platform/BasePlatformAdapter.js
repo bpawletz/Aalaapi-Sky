@@ -567,6 +567,38 @@ class BasePlatformAdapter {
     return await res.json();
   }
 
+  // ─── 12c. Unified Sequential Full 3D Pipeline (NodeODM -> 3DGS Splat, Issue #362) ───
+  async runFullPipeline(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/pipeline/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && res.status !== 409) throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+    return data;
+  }
+
+  async getPipelineStatus(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const params = new URLSearchParams();
+    if (options.pipelineId) params.set('pipelineId', options.pipelineId);
+    if (options.missionUuid) params.set('missionUuid', options.missionUuid);
+    const q = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${apiBase}/api/process/pipeline/status${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelFullPipeline(pipelineId = null, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/pipeline/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pipelineId ? { pipelineId } : {})
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
   async saveNodeOdmConfig(payload = {}, apiBase = 'http://127.0.0.1:8765') {
     const res = await fetch(`${apiBase}/api/process/nodeodm/config`, {
       method: 'POST',

@@ -3639,6 +3639,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('pipeline-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onPipelineProgress === 'function') {
+          FlightDiagnostics.onPipelineProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('pipeline-complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onPipelineComplete === 'function') {
+          FlightDiagnostics.onPipelineComplete(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {

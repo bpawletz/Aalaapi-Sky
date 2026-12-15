@@ -16049,4 +16049,99 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('Unified Full 3D Pipeline & Remote Splat Auto-Clean E2E (v1.285.0, Issue #362)', () => {
+    test('E2E: Flight Diagnostics renders Full 3D Pipeline controls, updates unified progress bar via SSE handlers, and exposes Splat Auto-Clean toggle', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof FlightDiagnostics !== 'undefined', { timeout: 15000 });
+        const res = await page.evaluate(() => {
+          const btn = document.getElementById('diag-btn-full-pipeline');
+          const bar = document.getElementById('diag-pipeline-bar');
+          const odmBadge = document.getElementById('diag-pipeline-step-odm');
+          const splatBadge = document.getElementById('diag-pipeline-step-splat');
+          const cleanBadge = document.getElementById('diag-pipeline-autoclean-badge');
+          const pctEl = document.getElementById('diag-pipeline-progress-text');
+          const stageEl = document.getElementById('diag-pipeline-stage-text');
+          const cancelBtn = document.getElementById('diag-btn-pipeline-cancel');
+          const splatCleanChk = document.getElementById('diag-splat-auto-clean');
+
+          if (!btn || !bar || !odmBadge || !splatBadge || !splatCleanChk) {
+            return { error: 'Missing Full 3D Pipeline or Splat Auto-Clean DOM elements' };
+          }
+
+          // Simulate Step 1/2 running -> Step 2/2 running -> Complete via FlightDiagnostics SSE handlers
+          FlightDiagnostics.onPipelineProgress({
+            pipelineId: 'pipe_e2e_test',
+            status: 'running',
+            overallProgress: 65,
+            stage: 'Step 2/2: 3DGS Splat — Training 4500/15000',
+            autoCleanNodeOdm: true,
+            autoCleanSplat: true,
+            steps: {
+              nodeodm: { enabled: true, status: 'completed', progress: 100, remoteCleaned: true },
+              splat: { enabled: true, status: 'running', progress: 30, remoteCleaned: false }
+            }
+          });
+
+          const midState = {
+            barVisible: !bar.classList.contains('hidden'),
+            odmText: odmBadge.textContent,
+            splatText: splatBadge.textContent,
+            cleanBadgeVisible: cleanBadge ? !cleanBadge.classList.contains('hidden') : false,
+            pctText: pctEl ? pctEl.textContent : '',
+            stageText: stageEl ? stageEl.textContent : '',
+            cancelVisible: cancelBtn ? !cancelBtn.classList.contains('hidden') : false,
+            btnDisabled: btn.disabled
+          };
+
+          FlightDiagnostics.onPipelineComplete({
+            pipelineId: 'pipe_e2e_test',
+            status: 'completed',
+            overallProgress: 100,
+            stage: '✅ Full 3D Pipeline Complete (NodeODM + 3DGS Splat Ready)',
+            autoCleanNodeOdm: true,
+            autoCleanSplat: true,
+            steps: {
+              nodeodm: { enabled: true, status: 'completed', progress: 100, remoteCleaned: true },
+              splat: { enabled: true, status: 'completed', progress: 100, remoteCleaned: true }
+            }
+          });
+
+          const endState = {
+            odmText: odmBadge.textContent,
+            splatText: splatBadge.textContent,
+            pctText: pctEl ? pctEl.textContent : '',
+            cancelVisible: cancelBtn ? !cancelBtn.classList.contains('hidden') : false,
+            btnDisabled: btn.disabled
+          };
+
+          // Clean up UI state
+          bar.classList.add('hidden');
+          return { midState, endState, hasSplatCleanChk: splatCleanChk.type === 'checkbox' };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.error, undefined, res.error);
+        assert.strictEqual(res.hasSplatCleanChk, true);
+        assert.strictEqual(res.midState.barVisible, true);
+        assert.ok(res.midState.odmText.includes('Done'), `Expected ODM Done badge, got ${res.midState.odmText}`);
+        assert.ok(res.midState.splatText.includes('30%'), `Expected Splat 30% badge, got ${res.midState.splatText}`);
+        assert.strictEqual(res.midState.cleanBadgeVisible, true);
+        assert.strictEqual(res.midState.pctText, '65%');
+        assert.strictEqual(res.midState.cancelVisible, true);
+        assert.strictEqual(res.midState.btnDisabled, true);
+
+        assert.ok(res.endState.splatText.includes('Done'), `Expected Splat Done badge, got ${res.endState.splatText}`);
+        assert.strictEqual(res.endState.pctText, '100%');
+        assert.strictEqual(res.endState.cancelVisible, false);
+        assert.strictEqual(res.endState.btnDisabled, false);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

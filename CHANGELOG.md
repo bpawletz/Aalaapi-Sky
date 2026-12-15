@@ -1,3 +1,25 @@
+## [1.285.0] - 2026-12-14
+
+Completed the unified post-flight 3D processing workflow by adding a one-click sequential **Full 3D Pipeline (NodeODM → 3DGS Splat)** orchestrator on top of the FIFO GPU queue, unified SSE progress events, and automatic remote 3DGS Splat task cleanup after local deliverable caching.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **One-Click Full 3D Pipeline (NodeODM → 3DGS Splat) (Closes #362)**:
+  - Added the **⚡ Full 3D Pipeline** toolbar button (`#diag-btn-full-pipeline`) and unified progress banner (`#diag-pipeline-bar`) in Flight Diagnostics that sequentially runs **Step 1/2: NodeODM** (Orthomosaic, DSM/DTM, Textured `.GLB`, LAZ) followed by **Step 2/2: 3DGS Splat** on the same clean (non-quarantined) photo set with zero GPU VRAM contention.
+  - Both individual deliverables bars auto-populate on completion, and active pipelines can be canceled cleanly (`#diag-btn-pipeline-cancel`) without starting unstarted subsequent steps.
+- **Auto-Clean Remote 3DGS Splat Task After Local Cache (Closes #362)**:
+  - Added the **Auto-Clean Splat after local cache** option (`#diag-splat-auto-clean`) in the 3DGS Splat panel (persisted in host config), automatically deleting the remote MinIO/Splat task (`DELETE /api/v1/tasks/:id`) only after `.spz` or `.splat` deliverables are verified on local disk.
+  - Documented the combined pipeline API and WSL2/Docker CUDA disk-saving tips in `docs/SPLAT_3DGS_INTEGRATION_GUIDE.md` and `docs/NODEODM_WEBODM_INTEGRATION_GUIDE.md` (with Layer 1 Docker stack launching handled by sibling repository `bpawletz/aalaapi-processing` per #365).
+
+#### Under the Hood & Technical Details
+- **Sequential Pipeline Orchestrator & REST/SSE API (`tools/companion/pipeline_orchestrator.js`, `tools/companion/server.js`)**:
+  - Created `createPipelineOrchestrator` composing `gpu_queue.js`, `nodeodm_client.js`, and `splat_client.js` with mission deduplication, configurable `continueOnError`, unified `overallProgress`, and zero-polling SSE broadcasts (`pipeline-progress`, `pipeline-complete`) over `/api/status/stream`, `/api/stream`, and `/api/media/progress`.
+  - Added `POST /api/process/pipeline/run`, `GET /api/process/pipeline/status`, and `POST /api/process/pipeline/cancel` endpoints in `tools/companion/server.js`.
+- **Client Adapter, SSE Listeners & Tests (`src/platform/BasePlatformAdapter.js`, `src/bridge/ApiClient.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `runFullPipeline`, `getPipelineStatus`, and `cancelFullPipeline` to `BasePlatformAdapter`, registered `pipeline-progress` / `pipeline-complete` SSE handlers in `ApiClient.js`, and added `FlightDiagnostics.runFull3dPipeline`, `onPipelineProgress`, `onPipelineComplete`, `cancelFull3dPipeline`, and `restorePipelineStatus`.
+  - Added unit tests in `tools/companion/pipeline_orchestrator.test.js`, `tools/companion/splat_client.test.js`, `index.test.js`, and Playwright E2E coverage in `index.e2e.test.js`.
+
 ## [1.284.0] - 2026-12-14
 
 Added a synchronized **"Not a Professional Land Surveying or Survey-Grade Tool"** legal disclaimer across all in-app safety/About modals, repository legal docs, and contextual Parcel/GCP tool banners, and relabeled the Fiducial / GCP card badge from `SURVEY` to `GCP`.

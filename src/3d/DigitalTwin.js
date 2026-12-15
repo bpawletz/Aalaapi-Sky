@@ -2005,6 +2005,22 @@ const FlightDiagnostics = {
       });
     }
 
+    // Unified Sequential Full 3D Pipeline UI bindings (Issue #362)
+    const diagBtnFullPipeline = document.getElementById('diag-btn-full-pipeline');
+    if (diagBtnFullPipeline && typeof diagBtnFullPipeline.addEventListener === 'function') {
+      diagBtnFullPipeline.addEventListener('click', () => this.runFull3dPipeline());
+    }
+    const diagBtnPipelineCancel = document.getElementById('diag-btn-pipeline-cancel');
+    if (diagBtnPipelineCancel && typeof diagBtnPipelineCancel.addEventListener === 'function') {
+      diagBtnPipelineCancel.addEventListener('click', () => this.cancelFull3dPipeline());
+    }
+    const diagPipelineDismissBtn = document.getElementById('diag-pipeline-dismiss-btn');
+    if (diagPipelineDismissBtn && typeof diagPipelineDismissBtn.addEventListener === 'function') {
+      diagPipelineDismissBtn.addEventListener('click', () => {
+        const bar = document.getElementById('diag-pipeline-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
     // Local 3DGS Splat Service UI bindings (Issue #361 Phase 1 & Phase 2)
     const diagBtnSplatPanel = document.getElementById('diag-btn-splat-panel');
     if (diagBtnSplatPanel && typeof diagBtnSplatPanel.addEventListener === 'function') {
@@ -12467,6 +12483,7 @@ const FlightDiagnostics = {
       this.probeSplatServer({ silent: true }).catch(() => {});
       this.restoreSplatMissionState().catch(() => {});
       this.refreshGpuQueue().catch(() => {});
+      this.restorePipelineStatus().catch(() => {});
     }
   },
 
@@ -12653,6 +12670,253 @@ const FlightDiagnostics = {
     }
   },
 
+  // ─── Unified Sequential Full 3D Pipeline (NodeODM -> 3DGS Splat, Issue #362) ───
+  activePipelineId: null,
+  lastPipelineSnapshot: null,
+
+  async restorePipelineStatus() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+        || this.activeInspectionManifest?.missionUuid
+        || this.flightManifest?.missionUuid
+        || this.activeMissionUuid
+        || this.currentMissionUuid;
+      const data = (typeof Platform !== 'undefined' && typeof Platform.getPipelineStatus === 'function')
+        ? await Platform.getPipelineStatus({ missionUuid }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/pipeline/status${missionUuid ? `?missionUuid=${encodeURIComponent(missionUuid)}` : ''}`)).json();
+      if (data && data.active) {
+        this.onPipelineProgress(data.active);
+      } else if (data && data.pipeline && data.pipeline.status === 'running') {
+        this.onPipelineProgress(data.pipeline);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async runFull3dPipeline(overrideOptions = {}) {
+    const apiBase = this._getSplatApiBase();
+    const missionUuid = overrideOptions.missionUuid
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || this.activeMissionUuid
+      || this.currentMissionUuid
+      || `mission_${Date.now()}`;
+    const missionName = overrideOptions.missionName
+      || (typeof this.getActiveFlightDisplayName === 'function' ? this.getActiveFlightDisplayName() : null)
+      || this.activeMissionName
+      || missionUuid;
+
+    const rawPhotos = (typeof this.getActiveTriagePhotoList === 'function' ? this.getActiveTriagePhotoList() : null)
+      || (Array.isArray(this.flightPhotos) ? this.flightPhotos : null)
+      || (Array.isArray(this.missionPhotos) ? this.missionPhotos : []);
+    const photos = (rawPhotos || []).map((p) => ({
+      id: p.photoId || p.id || p.filename || p.fileName,
+      photoId: p.photoId || p.id || p.filename || p.fileName,
+      filename: p.filename || p.fileName || p.photoId || p.id,
+      filePath: p.filePath || p.rawPath || undefined,
+      rawPath: p.rawPath || p.filePath || undefined,
+      lat: p.actual?.lat ?? p.lat,
+      lon: p.actual?.lon ?? p.lon,
+      altAgl: p.actual?.altAgl ?? p.altAgl ?? 35,
+      alt: p.actual?.altAgl ?? p.alt ?? p.altitude,
+      quarantined: Boolean(p.quarantined || p.includedIn3d === false),
+      includedIn3d: p.includedIn3d !== false && !p.quarantined
+    }));
+
+    const includeGcp = document.getElementById('diag-nodeodm-include-gcp')?.checked !== false;
+    let gcpListTxt = '';
+    if (includeGcp && typeof this.buildClientWebOdmGcpListTxt === 'function') {
+      const built = this.buildClientWebOdmGcpListTxt(rawPhotos);
+      gcpListTxt = (this.fiducialReport && this.fiducialReport.webodmGcpListTxt && built.observationCount === 0)
+        ? this.fiducialReport.webodmGcpListTxt
+        : (built.observationCount > 0 ? built.content : '');
+    }
+
+    const autoCleanNodeOdm = overrideOptions.autoCleanNodeOdm !== undefined
+      ? Boolean(overrideOptions.autoCleanNodeOdm)
+      : Boolean(document.getElementById('diag-nodeodm-auto-clean')?.checked);
+    const autoCleanSplat = overrideOptions.autoCleanSplat !== undefined
+      ? Boolean(overrideOptions.autoCleanSplat)
+      : Boolean(document.getElementById('diag-splat-auto-clean')?.checked);
+
+    const payload = {
+      missionUuid,
+      missionName,
+      flightName: missionName,
+      steps: Array.isArray(overrideOptions.steps) ? overrideOptions.steps : ['nodeodm', 'splat'],
+      continueOnError: overrideOptions.continueOnError !== undefined ? Boolean(overrideOptions.continueOnError) : true,
+      autoCleanNodeOdm,
+      autoCleanSplat,
+      photos,
+      nodeodm: {
+        nodeodmUrl: document.getElementById('diag-nodeodm-url-input')?.value?.trim() || undefined,
+        token: document.getElementById('diag-nodeodm-token-input')?.value?.trim() || undefined,
+        preset: document.getElementById('diag-nodeodm-preset-select')?.value || 'survey-dsm-dtm',
+        includeGcpList: includeGcp,
+        gcpListTxt,
+        rollingShutter: document.getElementById('diag-nodeodm-rolling-shutter')?.checked !== false,
+        autoTuneMemory: !Boolean(document.getElementById('diag-nodeodm-no-resize')?.checked),
+        autoImportWebOdm: Boolean(document.getElementById('diag-webodm-auto-import')?.checked),
+        autoCleanNodeOdm,
+        webodmProjectId: document.getElementById('diag-webodm-project-select')?.value || undefined
+      },
+      splat: {
+        splatApiUrl: document.getElementById('diag-splat-api-url-input')?.value?.trim() || undefined,
+        splatViewerUrl: document.getElementById('diag-splat-viewer-url-input')?.value?.trim() || undefined,
+        preset: document.getElementById('diag-splat-preset-select')?.value || 'balanced',
+        vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
+        trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
+        excludeQuarantined: document.getElementById('diag-splat-exclude-quarantined')?.checked !== false,
+        autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false,
+        autoCleanSplat
+      }
+    };
+
+    const btn = document.getElementById('diag-btn-full-pipeline');
+    if (btn) btn.disabled = true;
+
+    this.onPipelineProgress({
+      status: 'running',
+      overallProgress: 2,
+      stage: 'Submitting sequential Full 3D Pipeline (NodeODM → 3DGS Splat)...',
+      autoCleanNodeOdm,
+      autoCleanSplat,
+      steps: {
+        nodeodm: { enabled: true, status: 'queued', progress: 0 },
+        splat: { enabled: true, status: 'pending', progress: 0 }
+      }
+    });
+
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.runFullPipeline === 'function')
+        ? await Platform.runFullPipeline(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/pipeline/run`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+
+      if (!res || res.success === false) {
+        throw new Error(res?.error || 'Failed to start Full 3D Pipeline');
+      }
+      if (res.pipeline) {
+        this.onPipelineProgress(res.pipeline);
+      }
+      if (res.queue) {
+        this.renderGpuQueueBar(res.queue);
+      }
+      if (typeof showToast === 'function') {
+        showToast('⚡ Full 3D Pipeline started: Step 1/2 NodeODM → Step 2/2 3DGS Splat (sequential GPU queue).', 'info');
+      }
+      return res;
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      this.onPipelineProgress({
+        status: 'failed',
+        overallProgress: 0,
+        stage: `❌ Full 3D Pipeline failed to start: ${err.message}`,
+        steps: {
+          nodeodm: { enabled: true, status: 'failed', progress: 0 },
+          splat: { enabled: true, status: 'skipped', progress: 0 }
+        }
+      });
+      if (typeof showToast === 'function') showToast(`Full 3D Pipeline error: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  _formatPipelineStepBadge(prefix, step) {
+    if (!step || !step.enabled) return `${prefix}: Skipped`;
+    const pct = Number.isFinite(Number(step.progress)) ? Math.round(Number(step.progress)) : 0;
+    if (step.status === 'running') return `${prefix}: 🔄 ${pct}%`;
+    if (step.status === 'queued') return `${prefix}: ⏳ Queued`;
+    if (step.status === 'completed') return `${prefix}: ✅ Done${step.remoteCleaned ? ' 🧹' : ''}`;
+    if (step.status === 'failed') return `${prefix}: ❌ Failed`;
+    if (step.status === 'canceled') return `${prefix}: ⏹ Canceled`;
+    if (step.status === 'skipped') return `${prefix}: ⏭ Skipped`;
+    return `${prefix}: Pending`;
+  },
+
+  onPipelineProgress(rawPayload) {
+    const snap = rawPayload?.pipeline || rawPayload;
+    if (!snap || typeof snap !== 'object') return;
+    this.lastPipelineSnapshot = snap;
+    if (snap.pipelineId) this.activePipelineId = snap.pipelineId;
+
+    const bar = document.getElementById('diag-pipeline-bar');
+    const odmBadge = document.getElementById('diag-pipeline-step-odm');
+    const splatBadge = document.getElementById('diag-pipeline-step-splat');
+    const cleanBadge = document.getElementById('diag-pipeline-autoclean-badge');
+    const pctEl = document.getElementById('diag-pipeline-progress-text');
+    const progressFill = document.getElementById('diag-pipeline-progress-bar');
+    const stageEl = document.getElementById('diag-pipeline-stage-text');
+    const cancelBtn = document.getElementById('diag-btn-pipeline-cancel');
+    const triggerBtn = document.getElementById('diag-btn-full-pipeline');
+
+    if (bar) bar.classList.remove('hidden');
+    if (odmBadge && snap.steps?.nodeodm) {
+      odmBadge.textContent = this._formatPipelineStepBadge('1/2 🛰️ NodeODM', snap.steps.nodeodm);
+    }
+    if (splatBadge && snap.steps?.splat) {
+      splatBadge.textContent = this._formatPipelineStepBadge('2/2 ✨ 3DGS Splat', snap.steps.splat);
+    }
+    if (cleanBadge) {
+      const anyClean = Boolean(snap.autoCleanNodeOdm || snap.autoCleanSplat);
+      cleanBadge.classList.toggle('hidden', !anyClean);
+    }
+
+    const pct = Math.max(0, Math.min(100, Math.round(Number(snap.overallProgress) || 0)));
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (progressFill) progressFill.style.width = `${pct}%`;
+    if (stageEl && snap.stage) stageEl.textContent = snap.stage;
+
+    const isRunning = snap.status === 'running' || snap.status === 'queued';
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !isRunning);
+    if (triggerBtn) triggerBtn.disabled = isRunning;
+  },
+
+  onPipelineComplete(rawPayload) {
+    const snap = rawPayload?.pipeline || rawPayload;
+    if (!snap || typeof snap !== 'object') return;
+    this.onPipelineProgress(snap);
+    this.activePipelineId = null;
+
+    if (typeof showToast === 'function') {
+      if (snap.status === 'completed') {
+        showToast('⚡ Full 3D Pipeline Complete — NodeODM & 3DGS Splat deliverables are ready!', 'success');
+      } else if (snap.status === 'partial') {
+        showToast('⚠️ Full 3D Pipeline finished with partial results. Check NodeODM/3DGS panels for details.', 'warning');
+      } else if (snap.status === 'canceled') {
+        showToast('⏹ Full 3D Pipeline canceled.', 'info');
+      } else {
+        showToast('❌ Full 3D Pipeline failed. Check NodeODM/3DGS logs.', 'error');
+      }
+    }
+  },
+
+  async cancelFull3dPipeline() {
+    const apiBase = this._getSplatApiBase();
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.cancelFullPipeline === 'function')
+        ? await Platform.cancelFullPipeline(this.activePipelineId, apiBase)
+        : await (await fetch(`${apiBase}/api/process/pipeline/cancel`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.activePipelineId ? { pipelineId: this.activePipelineId } : {})
+          })).json();
+      if (res && res.pipeline) this.onPipelineProgress(res.pipeline);
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Cancel pipeline failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
   toggleSplatHelper() {
     const drawer = document.getElementById('diag-splat-helper-drawer');
     if (drawer) drawer.classList.toggle('hidden');
@@ -12696,11 +12960,13 @@ const FlightDiagnostics = {
         const trainerSel = document.getElementById('diag-splat-trainer-select');
         const exqChk = document.getElementById('diag-splat-exclude-quarantined');
         const dlChk = document.getElementById('diag-splat-auto-download');
+        const cleanChk = document.getElementById('diag-splat-auto-clean');
         if (presetSel && data.config.preset) presetSel.value = data.config.preset;
         if (vramSel && data.config.vramProfile) vramSel.value = data.config.vramProfile;
         if (trainerSel && data.config.trainerBackend) trainerSel.value = data.config.trainerBackend;
         if (exqChk && data.config.excludeQuarantined !== undefined) exqChk.checked = Boolean(data.config.excludeQuarantined);
         if (dlChk && data.config.autoDownloadAssets !== undefined) dlChk.checked = Boolean(data.config.autoDownloadAssets);
+        if (cleanChk && data.config.autoCleanSplat !== undefined) cleanChk.checked = Boolean(data.config.autoCleanSplat);
         if (keyBadge) {
           keyBadge.style.display = data.config.hasApiKey ? 'inline-flex' : 'none';
         }
@@ -12760,7 +13026,8 @@ const FlightDiagnostics = {
       vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
       trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
       excludeQuarantined: document.getElementById('diag-splat-exclude-quarantined')?.checked !== false,
-      autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false
+      autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false,
+      autoCleanSplat: Boolean(document.getElementById('diag-splat-auto-clean')?.checked)
     };
 
     try {
@@ -12841,6 +13108,7 @@ const FlightDiagnostics = {
     }));
     const excludeQuarantined = document.getElementById('diag-splat-exclude-quarantined')?.checked !== false;
     const autoDownloadAssets = document.getElementById('diag-splat-auto-download')?.checked !== false;
+    const autoCleanSplat = Boolean(document.getElementById('diag-splat-auto-clean')?.checked);
 
     const payload = {
       async: true,
@@ -12853,7 +13121,8 @@ const FlightDiagnostics = {
       vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
       trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
       excludeQuarantined,
-      autoDownloadAssets
+      autoDownloadAssets,
+      autoCleanSplat
     };
 
     const submitBtn = document.getElementById('diag-btn-splat-submit');

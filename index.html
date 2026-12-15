@@ -9663,7 +9663,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.284.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.285.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14784,6 +14784,15 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(168, 85, 247, 0.14)); border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 8px; padding: 12px;">
+            <strong style="color: #fde68a; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>⚡</span>
+              One-Click Full 3D Pipeline (NodeODM → 3DGS Splat) &amp; Remote Splat Auto-Clean (v1.285.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Launch both NodeODM photogrammetry and 3DGS Splat training in one click from Flight Diagnostics with strict sequential GPU execution (zero VRAM contention), live unified <code>Step 1/2 → Step 2/2</code> SSE progress, and optional automatic remote Splat cleanup after local archive caching.
+            </p>
+          </div>
           <div style="background: rgba(6, 182, 212, 0.12); border: 1px solid rgba(6, 182, 212, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #22d3ee; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🗺️</span>
@@ -17935,7 +17944,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.284.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.285.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18145,6 +18154,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.285.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Unified Full 3D Pipeline (NodeODM → 3DGS Splat) &amp; Remote Splat Auto-Clean (Closes #362):</strong> Added <code>tools/companion/pipeline_orchestrator.js</code>, REST endpoints (<code>/api/process/pipeline/{run,status,cancel}</code>), zero-polling <code>pipeline-progress</code> / <code>pipeline-complete</code> SSE broadcasts, the one-click <strong>⚡ Full 3D Pipeline</strong> button and unified progress banner in Flight Diagnostics, and safe post-cache remote Splat auto-clean (<code>#diag-splat-auto-clean</code>).</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.284.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -24313,6 +24328,9 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <button id="diag-btn-splat-panel" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(168, 85, 247, 0.52); color: #c084fc; background: rgba(168, 85, 247, 0.14);" title="Local 3D Gaussian Splatting (3DGS) Service — Train splats via CUDA gsplat worker, stream live SSE progress, embed viewer, and overlay in 3D Digital Twin">
               <span>✨</span> 3DGS Splat
             </button>
+            <button id="diag-btn-full-pipeline" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; font-weight: 700; border-color: rgba(245, 158, 11, 0.6); color: #fde68a; background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(168, 85, 247, 0.24));" title="One-click sequential Full 3D Pipeline: Step 1/2 NodeODM (Ortho/DSM/DTM/GLB) → Step 2/2 3DGS Splat on the same clean photo set with zero GPU VRAM contention">
+              <span>⚡</span> Full 3D Pipeline
+            </button>
             <button id="diag-btn-triage-photos" type="button" class="btn-secondary diag-photos-btn" style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(251, 146, 60, 0.45); color: #fb923c; background: rgba(251, 146, 60, 0.12);" title="Run OpenCV Image Quality, Motion Blur (Laplacian), Exposure Histogram &amp; ORB Feature Density Triage Gate">
               <span>🔍</span> Quality Triage
             </button>
@@ -24407,6 +24425,28 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <button id="diag-btn-export-gcp-csv" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);" title="Download GCP observations &amp; solvePnP residuals CSV">📊 Export GCP CSV</button>
             <button id="diag-btn-export-gcp-json" type="button" class="btn-secondary" style="width: auto; padding: 4px 9px; font-size: 0.72rem; color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35);" title="Download full GCP detection JSON manifest">📋 Export GCP JSON</button>
           </div>
+        </div>
+
+        <!-- Unified Sequential Full 3D Pipeline Banner (ODM -> 3DGS, Issue #362) -->
+        <div id="diag-pipeline-bar" class="diag-pipeline-bar hidden" style="padding: 10px 16px; background: linear-gradient(135deg, rgba(6, 182, 212, 0.14), rgba(168, 85, 247, 0.14), rgba(15, 23, 42, 0.96)); border-bottom: 1px solid rgba(245, 158, 11, 0.48); display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong style="font-size: 0.78rem; color: #fde68a;">⚡ Full 3D Pipeline (ODM → 3DGS)</strong>
+              <span id="diag-pipeline-step-odm" class="badge" style="font-size: 0.65rem; padding: 2px 7px; border-radius: 999px; background: rgba(6, 182, 212, 0.16); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.4);">1/2 🛰️ NodeODM: Pending</span>
+              <span style="color: var(--text-muted); font-size: 0.7rem;">→</span>
+              <span id="diag-pipeline-step-splat" class="badge" style="font-size: 0.65rem; padding: 2px 7px; border-radius: 999px; background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.4);">2/2 ✨ 3DGS Splat: Pending</span>
+              <span id="diag-pipeline-autoclean-badge" class="badge hidden" style="font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🧹 Auto-Clean Enabled</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span id="diag-pipeline-progress-text" style="font-family: monospace; font-size: 0.72rem; color: #fde68a; font-weight: 700;">0%</span>
+              <button id="diag-btn-pipeline-cancel" type="button" class="btn-secondary hidden" style="width: auto; padding: 2px 8px; font-size: 0.66rem; color: #fca5a5; border-color: rgba(248, 113, 113, 0.45);" title="Cancel the running Full 3D Pipeline and skip remaining steps">✕ Cancel Pipeline</button>
+              <button id="diag-pipeline-dismiss-btn" type="button" class="panel-collapse-btn" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 6px;" title="Hide pipeline bar">&times;</button>
+            </div>
+          </div>
+          <div style="width: 100%; height: 6px; background: rgba(15, 23, 42, 0.9); border-radius: 999px; overflow: hidden; border: 1px solid rgba(245, 158, 11, 0.32);">
+            <div id="diag-pipeline-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #06b6d4, #a855f7, #f59e0b); transition: width 0.25s ease;"></div>
+          </div>
+          <div id="diag-pipeline-stage-text" style="font-size: 0.69rem; color: #cbd5e1;">Ready to run sequential NodeODM → 3DGS Splat pipeline.</div>
         </div>
 
         <!-- Unified Sequential GPU Processing Queue Bar (Issue #362) -->
@@ -24683,6 +24723,10 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
               <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically cache .spz, .splat, cameras.json, and thumbnail.jpg into local mission archive">
                 <input id="diag-splat-auto-download" type="checkbox" checked />
                 <span>Auto-Cache Assets Locally</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Automatically delete remote Splat task from MinIO/Splat Service after .spz/.splat assets are verified cached locally (saves WSL2/Docker disk space)">
+                <input id="diag-splat-auto-clean" type="checkbox" />
+                <span>Auto-Clean Splat after local cache</span>
               </label>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
@@ -30829,6 +30873,38 @@ class BasePlatformAdapter {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(lane ? { lane } : {})
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  // ─── 12c. Unified Sequential Full 3D Pipeline (NodeODM -> 3DGS Splat, Issue #362) ───
+  async runFullPipeline(payload = {}, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/pipeline/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && res.status !== 409) throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+    return data;
+  }
+
+  async getPipelineStatus(options = {}, apiBase = 'http://127.0.0.1:8765') {
+    const params = new URLSearchParams();
+    if (options.pipelineId) params.set('pipelineId', options.pipelineId);
+    if (options.missionUuid) params.set('missionUuid', options.missionUuid);
+    const q = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${apiBase}/api/process/pipeline/status${q}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    return await res.json();
+  }
+
+  async cancelFullPipeline(pipelineId = null, apiBase = 'http://127.0.0.1:8765') {
+    const res = await fetch(`${apiBase}/api/process/pipeline/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pipelineId ? { pipelineId } : {})
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
@@ -71032,6 +71108,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('pipeline-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onPipelineProgress === 'function') {
+          FlightDiagnostics.onPipelineProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('pipeline-complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onPipelineComplete === 'function') {
+          FlightDiagnostics.onPipelineComplete(data);
+        }
+      } catch (_) {}
+    });
+
 
 
     companionStatusEventSource.onerror = () => {
@@ -101012,6 +101106,22 @@ const FlightDiagnostics = {
       });
     }
 
+    // Unified Sequential Full 3D Pipeline UI bindings (Issue #362)
+    const diagBtnFullPipeline = document.getElementById('diag-btn-full-pipeline');
+    if (diagBtnFullPipeline && typeof diagBtnFullPipeline.addEventListener === 'function') {
+      diagBtnFullPipeline.addEventListener('click', () => this.runFull3dPipeline());
+    }
+    const diagBtnPipelineCancel = document.getElementById('diag-btn-pipeline-cancel');
+    if (diagBtnPipelineCancel && typeof diagBtnPipelineCancel.addEventListener === 'function') {
+      diagBtnPipelineCancel.addEventListener('click', () => this.cancelFull3dPipeline());
+    }
+    const diagPipelineDismissBtn = document.getElementById('diag-pipeline-dismiss-btn');
+    if (diagPipelineDismissBtn && typeof diagPipelineDismissBtn.addEventListener === 'function') {
+      diagPipelineDismissBtn.addEventListener('click', () => {
+        const bar = document.getElementById('diag-pipeline-bar');
+        if (bar) bar.classList.add('hidden');
+      });
+    }
     // Local 3DGS Splat Service UI bindings (Issue #361 Phase 1 & Phase 2)
     const diagBtnSplatPanel = document.getElementById('diag-btn-splat-panel');
     if (diagBtnSplatPanel && typeof diagBtnSplatPanel.addEventListener === 'function') {
@@ -111474,6 +111584,7 @@ const FlightDiagnostics = {
       this.probeSplatServer({ silent: true }).catch(() => {});
       this.restoreSplatMissionState().catch(() => {});
       this.refreshGpuQueue().catch(() => {});
+      this.restorePipelineStatus().catch(() => {});
     }
   },
 
@@ -111660,6 +111771,253 @@ const FlightDiagnostics = {
     }
   },
 
+  // ─── Unified Sequential Full 3D Pipeline (NodeODM -> 3DGS Splat, Issue #362) ───
+  activePipelineId: null,
+  lastPipelineSnapshot: null,
+
+  async restorePipelineStatus() {
+    try {
+      const apiBase = this._getSplatApiBase();
+      const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+        || this.activeInspectionManifest?.missionUuid
+        || this.flightManifest?.missionUuid
+        || this.activeMissionUuid
+        || this.currentMissionUuid;
+      const data = (typeof Platform !== 'undefined' && typeof Platform.getPipelineStatus === 'function')
+        ? await Platform.getPipelineStatus({ missionUuid }, apiBase)
+        : await (await fetch(`${apiBase}/api/process/pipeline/status${missionUuid ? `?missionUuid=${encodeURIComponent(missionUuid)}` : ''}`)).json();
+      if (data && data.active) {
+        this.onPipelineProgress(data.active);
+      } else if (data && data.pipeline && data.pipeline.status === 'running') {
+        this.onPipelineProgress(data.pipeline);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async runFull3dPipeline(overrideOptions = {}) {
+    const apiBase = this._getSplatApiBase();
+    const missionUuid = overrideOptions.missionUuid
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || this.flightManifest?.missionUuid
+      || this.activeMissionUuid
+      || this.currentMissionUuid
+      || `mission_${Date.now()}`;
+    const missionName = overrideOptions.missionName
+      || (typeof this.getActiveFlightDisplayName === 'function' ? this.getActiveFlightDisplayName() : null)
+      || this.activeMissionName
+      || missionUuid;
+
+    const rawPhotos = (typeof this.getActiveTriagePhotoList === 'function' ? this.getActiveTriagePhotoList() : null)
+      || (Array.isArray(this.flightPhotos) ? this.flightPhotos : null)
+      || (Array.isArray(this.missionPhotos) ? this.missionPhotos : []);
+    const photos = (rawPhotos || []).map((p) => ({
+      id: p.photoId || p.id || p.filename || p.fileName,
+      photoId: p.photoId || p.id || p.filename || p.fileName,
+      filename: p.filename || p.fileName || p.photoId || p.id,
+      filePath: p.filePath || p.rawPath || undefined,
+      rawPath: p.rawPath || p.filePath || undefined,
+      lat: p.actual?.lat ?? p.lat,
+      lon: p.actual?.lon ?? p.lon,
+      altAgl: p.actual?.altAgl ?? p.altAgl ?? 35,
+      alt: p.actual?.altAgl ?? p.alt ?? p.altitude,
+      quarantined: Boolean(p.quarantined || p.includedIn3d === false),
+      includedIn3d: p.includedIn3d !== false && !p.quarantined
+    }));
+
+    const includeGcp = document.getElementById('diag-nodeodm-include-gcp')?.checked !== false;
+    let gcpListTxt = '';
+    if (includeGcp && typeof this.buildClientWebOdmGcpListTxt === 'function') {
+      const built = this.buildClientWebOdmGcpListTxt(rawPhotos);
+      gcpListTxt = (this.fiducialReport && this.fiducialReport.webodmGcpListTxt && built.observationCount === 0)
+        ? this.fiducialReport.webodmGcpListTxt
+        : (built.observationCount > 0 ? built.content : '');
+    }
+
+    const autoCleanNodeOdm = overrideOptions.autoCleanNodeOdm !== undefined
+      ? Boolean(overrideOptions.autoCleanNodeOdm)
+      : Boolean(document.getElementById('diag-nodeodm-auto-clean')?.checked);
+    const autoCleanSplat = overrideOptions.autoCleanSplat !== undefined
+      ? Boolean(overrideOptions.autoCleanSplat)
+      : Boolean(document.getElementById('diag-splat-auto-clean')?.checked);
+
+    const payload = {
+      missionUuid,
+      missionName,
+      flightName: missionName,
+      steps: Array.isArray(overrideOptions.steps) ? overrideOptions.steps : ['nodeodm', 'splat'],
+      continueOnError: overrideOptions.continueOnError !== undefined ? Boolean(overrideOptions.continueOnError) : true,
+      autoCleanNodeOdm,
+      autoCleanSplat,
+      photos,
+      nodeodm: {
+        nodeodmUrl: document.getElementById('diag-nodeodm-url-input')?.value?.trim() || undefined,
+        token: document.getElementById('diag-nodeodm-token-input')?.value?.trim() || undefined,
+        preset: document.getElementById('diag-nodeodm-preset-select')?.value || 'survey-dsm-dtm',
+        includeGcpList: includeGcp,
+        gcpListTxt,
+        rollingShutter: document.getElementById('diag-nodeodm-rolling-shutter')?.checked !== false,
+        autoTuneMemory: !Boolean(document.getElementById('diag-nodeodm-no-resize')?.checked),
+        autoImportWebOdm: Boolean(document.getElementById('diag-webodm-auto-import')?.checked),
+        autoCleanNodeOdm,
+        webodmProjectId: document.getElementById('diag-webodm-project-select')?.value || undefined
+      },
+      splat: {
+        splatApiUrl: document.getElementById('diag-splat-api-url-input')?.value?.trim() || undefined,
+        splatViewerUrl: document.getElementById('diag-splat-viewer-url-input')?.value?.trim() || undefined,
+        preset: document.getElementById('diag-splat-preset-select')?.value || 'balanced',
+        vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
+        trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
+        excludeQuarantined: document.getElementById('diag-splat-exclude-quarantined')?.checked !== false,
+        autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false,
+        autoCleanSplat
+      }
+    };
+
+    const btn = document.getElementById('diag-btn-full-pipeline');
+    if (btn) btn.disabled = true;
+
+    this.onPipelineProgress({
+      status: 'running',
+      overallProgress: 2,
+      stage: 'Submitting sequential Full 3D Pipeline (NodeODM → 3DGS Splat)...',
+      autoCleanNodeOdm,
+      autoCleanSplat,
+      steps: {
+        nodeodm: { enabled: true, status: 'queued', progress: 0 },
+        splat: { enabled: true, status: 'pending', progress: 0 }
+      }
+    });
+
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.runFullPipeline === 'function')
+        ? await Platform.runFullPipeline(payload, apiBase)
+        : await (await fetch(`${apiBase}/api/process/pipeline/run`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })).json();
+
+      if (!res || res.success === false) {
+        throw new Error(res?.error || 'Failed to start Full 3D Pipeline');
+      }
+      if (res.pipeline) {
+        this.onPipelineProgress(res.pipeline);
+      }
+      if (res.queue) {
+        this.renderGpuQueueBar(res.queue);
+      }
+      if (typeof showToast === 'function') {
+        showToast('⚡ Full 3D Pipeline started: Step 1/2 NodeODM → Step 2/2 3DGS Splat (sequential GPU queue).', 'info');
+      }
+      return res;
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      this.onPipelineProgress({
+        status: 'failed',
+        overallProgress: 0,
+        stage: `❌ Full 3D Pipeline failed to start: ${err.message}`,
+        steps: {
+          nodeodm: { enabled: true, status: 'failed', progress: 0 },
+          splat: { enabled: true, status: 'skipped', progress: 0 }
+        }
+      });
+      if (typeof showToast === 'function') showToast(`Full 3D Pipeline error: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  _formatPipelineStepBadge(prefix, step) {
+    if (!step || !step.enabled) return `${prefix}: Skipped`;
+    const pct = Number.isFinite(Number(step.progress)) ? Math.round(Number(step.progress)) : 0;
+    if (step.status === 'running') return `${prefix}: 🔄 ${pct}%`;
+    if (step.status === 'queued') return `${prefix}: ⏳ Queued`;
+    if (step.status === 'completed') return `${prefix}: ✅ Done${step.remoteCleaned ? ' 🧹' : ''}`;
+    if (step.status === 'failed') return `${prefix}: ❌ Failed`;
+    if (step.status === 'canceled') return `${prefix}: ⏹ Canceled`;
+    if (step.status === 'skipped') return `${prefix}: ⏭ Skipped`;
+    return `${prefix}: Pending`;
+  },
+
+  onPipelineProgress(rawPayload) {
+    const snap = rawPayload?.pipeline || rawPayload;
+    if (!snap || typeof snap !== 'object') return;
+    this.lastPipelineSnapshot = snap;
+    if (snap.pipelineId) this.activePipelineId = snap.pipelineId;
+
+    const bar = document.getElementById('diag-pipeline-bar');
+    const odmBadge = document.getElementById('diag-pipeline-step-odm');
+    const splatBadge = document.getElementById('diag-pipeline-step-splat');
+    const cleanBadge = document.getElementById('diag-pipeline-autoclean-badge');
+    const pctEl = document.getElementById('diag-pipeline-progress-text');
+    const progressFill = document.getElementById('diag-pipeline-progress-bar');
+    const stageEl = document.getElementById('diag-pipeline-stage-text');
+    const cancelBtn = document.getElementById('diag-btn-pipeline-cancel');
+    const triggerBtn = document.getElementById('diag-btn-full-pipeline');
+
+    if (bar) bar.classList.remove('hidden');
+    if (odmBadge && snap.steps?.nodeodm) {
+      odmBadge.textContent = this._formatPipelineStepBadge('1/2 🛰️ NodeODM', snap.steps.nodeodm);
+    }
+    if (splatBadge && snap.steps?.splat) {
+      splatBadge.textContent = this._formatPipelineStepBadge('2/2 ✨ 3DGS Splat', snap.steps.splat);
+    }
+    if (cleanBadge) {
+      const anyClean = Boolean(snap.autoCleanNodeOdm || snap.autoCleanSplat);
+      cleanBadge.classList.toggle('hidden', !anyClean);
+    }
+
+    const pct = Math.max(0, Math.min(100, Math.round(Number(snap.overallProgress) || 0)));
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (progressFill) progressFill.style.width = `${pct}%`;
+    if (stageEl && snap.stage) stageEl.textContent = snap.stage;
+
+    const isRunning = snap.status === 'running' || snap.status === 'queued';
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !isRunning);
+    if (triggerBtn) triggerBtn.disabled = isRunning;
+  },
+
+  onPipelineComplete(rawPayload) {
+    const snap = rawPayload?.pipeline || rawPayload;
+    if (!snap || typeof snap !== 'object') return;
+    this.onPipelineProgress(snap);
+    this.activePipelineId = null;
+
+    if (typeof showToast === 'function') {
+      if (snap.status === 'completed') {
+        showToast('⚡ Full 3D Pipeline Complete — NodeODM & 3DGS Splat deliverables are ready!', 'success');
+      } else if (snap.status === 'partial') {
+        showToast('⚠️ Full 3D Pipeline finished with partial results. Check NodeODM/3DGS panels for details.', 'warning');
+      } else if (snap.status === 'canceled') {
+        showToast('⏹ Full 3D Pipeline canceled.', 'info');
+      } else {
+        showToast('❌ Full 3D Pipeline failed. Check NodeODM/3DGS logs.', 'error');
+      }
+    }
+  },
+
+  async cancelFull3dPipeline() {
+    const apiBase = this._getSplatApiBase();
+    try {
+      const res = (typeof Platform !== 'undefined' && typeof Platform.cancelFullPipeline === 'function')
+        ? await Platform.cancelFullPipeline(this.activePipelineId, apiBase)
+        : await (await fetch(`${apiBase}/api/process/pipeline/cancel`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.activePipelineId ? { pipelineId: this.activePipelineId } : {})
+          })).json();
+      if (res && res.pipeline) this.onPipelineProgress(res.pipeline);
+      if (res && res.queue) this.renderGpuQueueBar(res.queue);
+      return res;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Cancel pipeline failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
   toggleSplatHelper() {
     const drawer = document.getElementById('diag-splat-helper-drawer');
     if (drawer) drawer.classList.toggle('hidden');
@@ -111703,11 +112061,13 @@ const FlightDiagnostics = {
         const trainerSel = document.getElementById('diag-splat-trainer-select');
         const exqChk = document.getElementById('diag-splat-exclude-quarantined');
         const dlChk = document.getElementById('diag-splat-auto-download');
+        const cleanChk = document.getElementById('diag-splat-auto-clean');
         if (presetSel && data.config.preset) presetSel.value = data.config.preset;
         if (vramSel && data.config.vramProfile) vramSel.value = data.config.vramProfile;
         if (trainerSel && data.config.trainerBackend) trainerSel.value = data.config.trainerBackend;
         if (exqChk && data.config.excludeQuarantined !== undefined) exqChk.checked = Boolean(data.config.excludeQuarantined);
         if (dlChk && data.config.autoDownloadAssets !== undefined) dlChk.checked = Boolean(data.config.autoDownloadAssets);
+        if (cleanChk && data.config.autoCleanSplat !== undefined) cleanChk.checked = Boolean(data.config.autoCleanSplat);
         if (keyBadge) {
           keyBadge.style.display = data.config.hasApiKey ? 'inline-flex' : 'none';
         }
@@ -111767,7 +112127,8 @@ const FlightDiagnostics = {
       vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
       trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
       excludeQuarantined: document.getElementById('diag-splat-exclude-quarantined')?.checked !== false,
-      autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false
+      autoDownloadAssets: document.getElementById('diag-splat-auto-download')?.checked !== false,
+      autoCleanSplat: Boolean(document.getElementById('diag-splat-auto-clean')?.checked)
     };
 
     try {
@@ -111848,6 +112209,7 @@ const FlightDiagnostics = {
     }));
     const excludeQuarantined = document.getElementById('diag-splat-exclude-quarantined')?.checked !== false;
     const autoDownloadAssets = document.getElementById('diag-splat-auto-download')?.checked !== false;
+    const autoCleanSplat = Boolean(document.getElementById('diag-splat-auto-clean')?.checked);
 
     const payload = {
       async: true,
@@ -111860,7 +112222,8 @@ const FlightDiagnostics = {
       vramProfile: document.getElementById('diag-splat-vram-select')?.value || 'standard_8gb',
       trainerBackend: document.getElementById('diag-splat-trainer-select')?.value || 'gsplat',
       excludeQuarantined,
-      autoDownloadAssets
+      autoDownloadAssets,
+      autoCleanSplat
     };
 
     const submitBtn = document.getElementById('diag-btn-splat-submit');
