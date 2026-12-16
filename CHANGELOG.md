@@ -1,3 +1,18 @@
+## [1.292.4] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Chrome Saved Password Association with Pilot Login Password Textbox (Closes #386)**:
+  - Fixed Chrome Password Manager failing to associate saved credentials with the Pilot Login password field (`#companion-signin-password`) by removing competing unowned `autocomplete="username"` / `autocomplete="current-password"` attributes from the WebODM inputs earlier in the DOM.
+  - Added a **🔐 Fill Saved Browser Password** button (`#auth-saved-password-btn`) inside the Sign In form on Chromium secure origins to directly open Chrome's saved-password picker and sign in.
+
+#### Under the Hood & Technical Details
+- **`index_template.html` & `src/bridge/CompanionAuth.js`**:
+  - Changed `#diag-webodm-user-input` and `#diag-webodm-pass-input` to `autocomplete="off"` so `#companion-signin-form` is the sole `current-password` login form on the page.
+  - Deferred `CompanionAuth.initConditionalAutofill()` until after `#companion-auth-modal` is unhidden (`modal.classList.remove('hidden')`) so inputs are visible in the layout when Chrome binds autofill.
+  - Added `CompanionAuth.signInWithSavedPassword()` calling `navigator.credentials.get({ password: true, mediation: 'optional' })` (aborting any pending conditional WebAuthn request first to avoid `OperationError`).
+
 ## [1.292.3] - 2026-12-16
 
 ### 🐛 Fixed

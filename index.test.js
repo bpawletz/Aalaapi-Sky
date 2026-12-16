@@ -49479,6 +49479,75 @@ describe('ADS-B Alert Boundary Resync & Stale SSE Frame Guard (v1.292.1 - Issue 
     }
   });
 });
+
+describe('Issue #386: Chrome Saved Password Association with Pilot Login Password Textbox (v1.292.4)', () => {
+  test('Version consistency: v1.292.4 across package.json, CHANGELOG.md, index_template.html, and index.html', () => {
+    assertVersionConsistency('1.292.4');
+  });
+
+  test('ensures #companion-signin-password is the sole current-password field and WebODM inputs use autocomplete="off"', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const doc = dom.window.document;
+
+    const webodmUser = doc.getElementById('diag-webodm-user-input');
+    const webodmPass = doc.getElementById('diag-webodm-pass-input');
+    assert.ok(webodmUser && webodmPass, 'WebODM inputs must exist');
+    assert.strictEqual(webodmUser.getAttribute('autocomplete'), 'off', '#diag-webodm-user-input must not compete for username autofill');
+    assert.strictEqual(webodmPass.getAttribute('autocomplete'), 'off', '#diag-webodm-pass-input must not compete for current-password autofill');
+
+    const currentPasswordInputs = Array.from(doc.querySelectorAll('input[autocomplete="current-password"]'));
+    assert.strictEqual(currentPasswordInputs.length, 1, 'Only #companion-signin-password should have autocomplete="current-password"');
+    assert.strictEqual(currentPasswordInputs[0].id, 'companion-signin-password');
+
+    const savedPassBtn = doc.getElementById('auth-saved-password-btn');
+    assert.ok(savedPassBtn, '#auth-saved-password-btn must exist inside #companion-signin-form');
+  });
+
+  test('CompanionAuth.signInWithSavedPassword aborts conditional request and signs in with PasswordCredential', async () => {
+    const CompanionAuth = require('./src/bridge/CompanionAuth.js');
+    assert.strictEqual(typeof CompanionAuth.signInWithSavedPassword, 'function');
+
+    const prevWindow = global.window;
+    const prevNavigator = global.navigator;
+    const origLogin = CompanionAuth.loginWithPassword;
+    let aborted = false;
+    let getOpts = null;
+    let loginArgs = null;
+
+    try {
+      global.window = { PasswordCredential: function MockPC() {} };
+      Object.defineProperty(global, 'navigator', {
+        configurable: true,
+        value: {
+          credentials: {
+            get: async (opts) => {
+              getOpts = opts;
+              return { type: 'password', id: 'pilot_saved', password: 'SavedPass#2026' };
+            }
+          }
+        }
+      });
+      CompanionAuth.conditionalAbortController = { abort: () => { aborted = true; } };
+      CompanionAuth.loginWithPassword = async (u, p) => {
+        loginArgs = [u, p];
+        return { success: true };
+      };
+
+      const res = await CompanionAuth.signInWithSavedPassword();
+      assert.strictEqual(aborted, true, 'Must abort pending conditionalAbortController before credentials.get');
+      assert.strictEqual(getOpts.password, true);
+      assert.strictEqual(getOpts.mediation, 'optional');
+      assert.deepStrictEqual(loginArgs, ['pilot_saved', 'SavedPass#2026']);
+      assert.deepStrictEqual(res, { success: true });
+    } finally {
+      CompanionAuth.loginWithPassword = origLogin;
+      CompanionAuth.conditionalAbortController = null;
+      if (prevWindow === undefined) delete global.window; else global.window = prevWindow;
+      Object.defineProperty(global, 'navigator', { configurable: true, value: prevNavigator });
+    }
+  });
+});
 });
 
 

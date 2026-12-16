@@ -299,6 +299,40 @@ const CompanionAuth = {
     }
   },
 
+  async signInWithSavedPassword() {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return null;
+    if (typeof window.PasswordCredential !== 'function' || !navigator.credentials || typeof navigator.credentials.get !== 'function') {
+      this.showToast('Saved browser password retrieval is not supported in this browser or origin.');
+      return null;
+    }
+
+    // Abort any pending conditional WebAuthn request so Chrome does not throw OperationError
+    if (this.conditionalAbortController) {
+      try { this.conditionalAbortController.abort(); } catch (_) {}
+      this.conditionalAbortController = null;
+    }
+
+    try {
+      const cred = await navigator.credentials.get({
+        password: true,
+        mediation: 'optional'
+      });
+      if (cred && cred.type === 'password' && cred.id && cred.password) {
+        const userEl = document.getElementById('companion-signin-username');
+        const passEl = document.getElementById('companion-signin-password');
+        if (userEl) userEl.value = cred.id;
+        if (passEl) passEl.value = cred.password;
+        return await this.loginWithPassword(cred.id, cred.password);
+      }
+      this.showToast('No saved browser password selected for this site.');
+      return null;
+    } catch (err) {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) return null;
+      this.showAuthError(err?.message || 'Failed to retrieve saved browser password');
+      return null;
+    }
+  },
+
   async loginWithPassword(username, password) {
     this.clearAuthError();
     try {
@@ -879,6 +913,12 @@ const CompanionAuth = {
       passkeyBtn.addEventListener('click', () => this.triggerPasskeyButtonLogin());
     }
 
+    // Saved Browser Password Picker Button (Chrome / Edge Credential Management API)
+    const savedPassBtn = document.getElementById('auth-saved-password-btn');
+    if (savedPassBtn) {
+      savedPassBtn.addEventListener('click', () => this.signInWithSavedPassword());
+    }
+
     // Google Sign-In Button
     const googleBtn = document.getElementById('auth-google-login-btn');
     if (googleBtn) {
@@ -1457,19 +1497,30 @@ const CompanionAuth = {
       statusNote.style.color = isOnline ? '#4ade80' : '#f59e0b';
     }
 
-    if (this.isAuthenticated()) {
+    const isAuthed = this.isAuthenticated();
+    if (isAuthed) {
       this.renderProfileView();
       this.switchView('profile');
     } else {
       this.switchView('signin');
-      this.initConditionalAutofill();
     }
 
     // Show Chrome file:// password-manager tip only when opened from local file://
+    const isFileProtocol = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
     const fileHint = document.getElementById('auth-file-protocol-hint');
     if (fileHint) {
-      const isFileProtocol = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
       fileHint.classList.toggle('hidden', !isFileProtocol);
+    }
+
+    // Show "Fill Saved Browser Password" button in Chromium browsers on secure origins
+    const savedPassBtn = document.getElementById('auth-saved-password-btn');
+    if (savedPassBtn) {
+      const supportsSavedPasswords = typeof window !== 'undefined' &&
+        typeof window.PasswordCredential === 'function' &&
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.credentials && typeof navigator.credentials.get === 'function') &&
+        !isFileProtocol;
+      savedPassBtn.classList.toggle('hidden', !supportsSavedPasswords);
     }
 
     this.updateGoogleSsoUI();
@@ -1477,7 +1528,13 @@ const CompanionAuth = {
     if (configPanel) configPanel.classList.add('hidden');
     const cloudChevron = document.getElementById('auth-cloud-sync-chevron');
     if (cloudChevron) cloudChevron.textContent = '▼';
+
+    // Unhide modal BEFORE starting conditional autofill so inputs are visibly laid out for Chrome Password Manager
     modal.classList.remove('hidden');
+
+    if (!isAuthed) {
+      this.initConditionalAutofill();
+    }
   },
 
   resetPasswordFields() {

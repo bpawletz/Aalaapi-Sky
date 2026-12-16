@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.292.3</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.292.4</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -8422,7 +8422,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.292.3</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.292.4</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8632,6 +8632,12 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.292.4):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Chrome Saved Password Association Fix (Closes #386):</strong> Removed competing <code>autocomplete="username"</code> / <code>current-password</code> attributes from the unowned WebODM inputs earlier in the DOM, deferred conditional autofill until after <code>#companion-auth-modal</code> is visible, and added a <strong>Fill Saved Browser Password</strong> button using <code>navigator.credentials.get({ password: true })</code>.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.292.3):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -15222,11 +15228,11 @@
               </label>
               <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
                 <span>User:</span>
-                <input id="diag-webodm-user-input" type="text" autocomplete="username" placeholder="admin" style="width: 90px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+                <input id="diag-webodm-user-input" type="text" autocomplete="off" placeholder="admin" style="width: 90px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
               </label>
               <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
                 <span>Pass:</span>
-                <input id="diag-webodm-pass-input" type="password" autocomplete="current-password" placeholder="••••••" style="width: 90px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
+                <input id="diag-webodm-pass-input" type="password" autocomplete="off" placeholder="••••••" style="width: 90px; padding: 3px 6px; font-size: 0.70rem; border-radius: 4px; background: rgba(2, 6, 23, 0.85); border: 1px solid var(--border-color); color: var(--text-main);" />
               </label>
               <button id="diag-btn-webodm-auth" type="button" class="btn-secondary" style="width: auto; padding: 3px 9px; font-size: 0.70rem; color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45);">🔌 Connect</button>
               <select id="diag-webodm-project-select" class="form-select" style="width: auto; font-size: 0.70rem; padding: 3px 6px;" title="Target WebODM (:8000) project for imported tasks">
@@ -16798,6 +16804,7 @@
               </div>
             </div>
             <button id="auth-signin-submit-btn" type="submit" class="btn-primary" style="width: 100%; padding: 9px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px;">Sign In</button>
+            <button id="auth-saved-password-btn" type="button" class="btn-secondary hidden" style="width: 100%; margin-top: 8px; padding: 7px 14px; font-weight: 600; font-size: 0.78rem; border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08); color: #38bdf8;">🔐 Fill Saved Browser Password</button>
           </form>
 
           <!-- File-protocol Password Manager Hint (shown only on file://) -->

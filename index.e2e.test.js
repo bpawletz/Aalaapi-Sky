@@ -16778,4 +16778,75 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('Issue #386: Chrome Saved Password Association & Picker E2E (v1.292.4)', () => {
+    test('signInWithSavedPassword fills username/password inputs and authenticates cleanly', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        await page.waitForFunction(() => typeof CompanionAuth !== 'undefined', { timeout: 20000 });
+        const res = await page.evaluate(async () => {
+          const origFetch = window.fetch;
+          const origPC = window.PasswordCredential;
+          const origCreds = navigator.credentials;
+          let postedBody = null;
+          try {
+            window.PasswordCredential = class MockPC {
+              constructor(init) { Object.assign(this, init); this.type = 'password'; }
+            };
+            Object.defineProperty(navigator, 'credentials', {
+              configurable: true,
+              value: {
+                get: async (opts) => {
+                  if (opts && opts.password) {
+                    return { type: 'password', id: 'pilot_saved_e2e', password: 'SavedPass#2026' };
+                  }
+                  return null;
+                },
+                store: async (c) => c,
+                preventSilentAccess: async () => {}
+              }
+            });
+            window.fetch = async (url, init) => {
+              const u = String(url || '');
+              if (u.includes('/api/auth/login')) {
+                postedBody = JSON.parse(init.body);
+                return {
+                  ok: true,
+                  status: 200,
+                  json: async () => ({
+                    success: true,
+                    token: 'e2e_saved_token_386',
+                    user: { id: 'u386', username: 'pilot_saved_e2e', displayName: 'Capt. Saved' }
+                  })
+                };
+              }
+              return origFetch.call(window, url, init);
+            };
+
+            CompanionAuth.logout(false);
+            CompanionAuth.openModal();
+            const currentPassCount = document.querySelectorAll('input[autocomplete="current-password"]').length;
+            await CompanionAuth.signInWithSavedPassword();
+            const authed = CompanionAuth.isAuthenticated();
+            CompanionAuth.logout(false);
+
+            return { currentPassCount, postedBody, authed };
+          } finally {
+            window.fetch = origFetch;
+            window.PasswordCredential = origPC;
+            Object.defineProperty(navigator, 'credentials', { configurable: true, value: origCreds });
+          }
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.currentPassCount, 1);
+        assert.deepStrictEqual(res.postedBody, { username: 'pilot_saved_e2e', password: 'SavedPass#2026' });
+        assert.strictEqual(res.authed, true);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });
