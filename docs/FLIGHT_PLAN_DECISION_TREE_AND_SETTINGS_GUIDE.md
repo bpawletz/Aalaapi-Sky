@@ -85,6 +85,7 @@ flowchart TD
     
     Structure -->|"Tall Lattice / Guyed Telecom Tower"| Tower["Tower Audit (tower)<br>Vertical/Horizontal Columns + Guy Wire Buffer"]
     Structure -->|"Flat Vertical Surface (Wall / Dam / Cliff)"| VerticalFacade["Vertical Facade (vertical-facade)<br>Planar Grid, 0° Gimbal Standoff"]
+    Structure -->|"Residential Front + Under-Overhangs / Holiday Lights"| HouseOverhang["House Front & Overhangs (house-front-overhang)<br>3-Pass (-30°/0°/+25° Up) + Cross-Yaw + Corner Wrap"]
     Structure -->|"High-Detail Single POI Assessment"| StarPass["Star Pass (star-pass)<br>Cross-Hatch Diametric POI Flyovers"]
     Structure -->|"Hemisphere / Geodesic Monolith / 3DGS"| DomeShell["Hemispherical Dome (dome-shell)<br>Constant Radial Standoff (R)<br>Auto Inward Pitch + Zenith Cap"]
     Structure -->|"Combined Ortho + Facade Mesh"| HybridChoice{"Hybrid Complexity?"}
@@ -186,6 +187,7 @@ This matrix details exactly which parameters apply to each of Aalaapi Sky's **26
 | **Multi-Tier Orbit (multi-orbit)** | Min/Max Alt | Radius | ❌ | ❌ | ✅ (Spacing) | ❌ | ❌ | -60° to -30° | Fixed (Toward Center) | Curved | Cont / Stop&Shoot | ✅ | ❌ | Orbit Tiers, Min/Max Alt, Descent order |
 | **Tower Audit (tower)** | Min/Max Alt | Radius | ❌ | ❌ | ✅ | ✅ | ✅ | 0° to -30° | Fixed (Toward Center) | Straight / Curved | Cont / Stop&Shoot | ✅ | ❌ | Tower Tiers, Guy Wire Buffer, Horiz/Vert passes |
 | **Vertical Facade (vertical-facade)** | Min/Max Alt | Facade Width | ❌ | ✅ | ✅ | ✅ | ✅ | 0° (Horizontal) | Fixed (Facing Wall) | Straight / Curved | Cont / Stop&Shoot | ✅ | ❌ | Facade Standoff, Raster Order, Min/Max Alt |
+| **House Front & Overhangs (house-front-overhang)** | Roof / Eave / Low Alt | House Width | ❌ | ✅ | ✅ | ✅ | ✅ | -30° / 0° / +25° Up | Cross-Yaw ±25° + Corner Wrap | Straight | Stop&Shoot / Cont | ✅ | ❌ | 3-Pass Toggle (Roofline/Facade/Soffit), Upward Pitch (+5° to +60°), Extra Soffit Standoff, Garage Cross-Yaw (±10°–45°), Corner Wrap (15°–60°), Pass Order |
 | **Continuous Helix (continuous-helix)** | Start/End Alt | Start/End Rad | ❌ | ❌ | ✅ | ❌ | ❌ | Auto / POI | Fixed (Toward Center) | Curved (Spiral) | Continuous (Locked) | ✅ | ❌ | Helix Loops, Direction (CW/CCW), Pitch Taper |
 | **Star Pass (star-pass)** | ✅ | Radius | ❌ | ✅ | ✅ (Spacing) | ❌ | ❌ | -60° to -90° | Follow Wayline | Straight | Cont / Stop&Shoot | ✅ | ❌ | Spoke / Radial count (3-12), Diametric passes |
 | **360° Photo Sphere (photo-sphere)** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | Multi-Ring Auto | Procedural Multi-Yaw | Straight | Stop&Shoot (Locked) | ✅ | ❌ | Ring Tiers (+30°, 0°, -30°, -90°), Shots/Ring |
@@ -370,6 +372,7 @@ flowchart TD
 | `splat-scene` | **Nerfstudio (`splatfacto`), COLMAP / GLOMAP** | Compound / Campus Scale 3DGS | `target-splat` | `target-splat` (`balanced`, `-50°`) + low `orbit` (`-25°`) | `-50°` | `80% / 75%` | `continuous` / `curved` |
 | `rc-structure` | **Meshroom (AliceVision), OpenMVG / OpenMVS** | High-Poly Architecture & Heritage BIM Mesh | `grid-multi-orbit-combo` | Top Nadir Grid + 3-Tier Descending Orbits | `-55°` | `80% / 80%` | `stopAndShoot` / `curved` |
 | `facade-wall` | **CloudCompare, OpenMVS, MeshLab (Facade Tools)** | Vertical Orthophoto, Crack Audit & M3C2 Diff | `vertical-facade` | Pair with `fiducial-markers` on wall face | `0°` | `80% / 75%` | `stopAndShoot` / `straight` |
+| `holiday-lights-eaves` | **Holiday Light Quoting, WebODM, Brush / gsplat** | House Front, Gables & Under-Overhang Soffits | `house-front-overhang` | 3-Pass (`-30°`, `0°`, `+25°`) + `±25°` Cross-Yaw + `35°` Corner Wrap | `-30° / 0° / +25°` | `80% / 75%` | `stopAndShoot` / `straight` |
 | `tower-audit` | **OpenDroneMap, CloudCompare (Tower Audit)** | Lattice Cell Tower, Turbine & Pylon Audit | `tower` | Add `exclusion-box` over guy-wire anchors | `-15°` | `80% / 75%` | `stopAndShoot` / `straight` |
 | `corridor-gis` | **WebODM / OpenDroneMap, QGIS (Corridor GIS)** | Highway, Pipeline, Rail & Utility Corridor | `corridor` | 2–3 parallel passes (`-75°`) or `road-following` | `-75°` | `75% / 70%` | `continuous` / `straight` |
 | `pano-360` | **Hugin, Pannellum, Marzipano (360° Pano Tools)** | $360^\circ \times 180^\circ$ Virtual Tour Sphere | `photo-sphere` | Stack multiple `photo-sphere` nodes | Multi-Ring | Pano Rings | `stopAndShoot` / `straight` |

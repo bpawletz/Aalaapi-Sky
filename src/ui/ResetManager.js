@@ -949,6 +949,24 @@ const PHOTOGRAPHY_TOOL_PRESETS = {
     speed: 2.5,
     tips: 'Maintain 5m-15m standoff; Stop & Shoot eliminates rolling shutter blur on hairline cracks.'
   },
+  'holiday-lights-eaves': {
+    id: 'holiday-lights-eaves',
+    name: 'Holiday Lights / Residential Eaves & Overhangs',
+    category: 'inspection',
+    tools: 'Holiday Light Quoting, WebODM, Brush / gsplat (3DGS)',
+    deliverable: 'Front Elevation, Roofline Gables & Under-Overhang Soffits',
+    primaryPattern: 'house-front-overhang',
+    comboPatterns: '3-Pass (-30° roofline, 0° facade, +25° under-overhang) + ±25° cross-yaw & 35° corner wrap',
+    altitude: 8,
+    gimbalPitch: 0,
+    frontOverlap: 80,
+    sideOverlap: 75,
+    captureMode: 'stopAndShoot',
+    headingMode: 'fixed',
+    pathMode: 'straight',
+    speed: 2.0,
+    tips: 'Align the front reference line with the frontmost garage or porch face; ±25° cross-yaw eliminates blind spots on garage return walls and tucked-in soffits.'
+  },
   'tower-audit': {
     id: 'tower-audit',
     name: 'Vertical Inspection / Tower Digital Twin',

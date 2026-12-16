@@ -94,6 +94,24 @@ function initUIEventListeners() {
       'facade-standoff': 'Facade Standoff Distance',
       'facade-scan-mode': 'Facade Scan Mode',
       'facade-heading-mode': 'Facade Heading Mode',
+      'house-width': 'House Front Width',
+      'house-eave-alt': 'House Eave Height',
+      'house-peak-alt': 'House Roof Peak',
+      'house-standoff': 'House Standoff Distance',
+      'house-include-roofline': 'House Roofline Pass',
+      'house-roofline-alt': 'House Roofline Alt',
+      'house-roofline-pitch': 'House Roofline Pitch',
+      'house-include-facade': 'House Facade Pass',
+      'house-facade-pitch': 'House Facade Pitch',
+      'house-include-overhang': 'House Under-Overhang Pass',
+      'house-overhang-alt': 'House Overhang Alt',
+      'house-overhang-pitch': 'House Overhang Upward Pitch',
+      'house-overhang-extra-standoff': 'House Extra Soffit Standoff',
+      'house-cross-yaw-mode': 'House Garage Cross-Yaw Mode',
+      'house-cross-yaw-angle': 'House Cross-Yaw Angle',
+      'house-corner-wrap': 'House Corner Wrap-Around',
+      'house-wrap-angle': 'House Wrap-Around Angle',
+      'house-pass-order': 'House Pass Order',
       'helix-radius-start': 'Helix Radius Start',
       'helix-radius-end': 'Helix Radius End',
       'helix-alt-start': 'Helix Altitude Start',
@@ -307,6 +325,13 @@ function initUIEventListeners() {
 
     // Vertical Facade Controls
     'facade-width', 'facade-min-alt', 'facade-max-alt', 'facade-standoff', 'facade-scan-mode', 'facade-heading-mode',
+
+    // House Front & Overhangs Controls (Issue #396)
+    'house-width', 'house-eave-alt', 'house-peak-alt', 'house-standoff',
+    'house-include-roofline', 'house-roofline-alt', 'house-roofline-pitch',
+    'house-include-facade', 'house-facade-pitch',
+    'house-include-overhang', 'house-overhang-alt', 'house-overhang-pitch', 'house-overhang-extra-standoff',
+    'house-cross-yaw-mode', 'house-cross-yaw-angle', 'house-corner-wrap', 'house-wrap-angle', 'house-pass-order',
 
     // Continuous Helix Controls
     'helix-radius-start', 'helix-radius-end', 'helix-alt-start', 'helix-alt-end', 'helix-revolutions',
@@ -1905,6 +1930,108 @@ function initUIEventListeners() {
     });
   };
   setupVerticalFacadeListeners();
+
+  // House Front & Overhangs Control Listeners (Issue #396)
+  const updateHouseSightlineBadge = (layer) => {
+    const badge = document.getElementById('house-sightline-badge');
+    if (!badge || !layer || typeof computeSoffitSightlineInfo !== 'function') return;
+    const info = computeSoffitSightlineInfo(
+      layer.houseEaveAlt ?? 6,
+      layer.houseOverhangAlt ?? 2.5,
+      layer.houseStandoff ?? 8,
+      layer.houseOverhangExtraStandoff ?? 2,
+      layer.houseOverhangPitch ?? 25
+    );
+    const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+    if (info.status === 'warning') {
+      badge.style.background = 'rgba(239, 68, 68, 0.14)';
+      badge.style.borderColor = 'rgba(239, 68, 68, 0.45)';
+      badge.style.color = '#fca5a5';
+      badge.innerHTML = `⚠️ ${info.warning}`;
+    } else if (info.status === 'info') {
+      badge.style.background = 'rgba(245, 158, 11, 0.14)';
+      badge.style.borderColor = 'rgba(245, 158, 11, 0.45)';
+      badge.style.color = '#fcd34d';
+      badge.innerHTML = `📐 Soffit sightline: <strong>${info.geometricAngleDeg}°</strong> up (at ${fmtD(info.totalStandoff)}) · ℹ️ ${info.warning}`;
+    } else {
+      badge.style.background = 'rgba(6, 182, 212, 0.12)';
+      badge.style.borderColor = 'rgba(6, 182, 212, 0.35)';
+      badge.style.color = '#67e8f9';
+      badge.innerHTML = `📐 Soffit sightline: <strong>${info.geometricAngleDeg}°</strong> up to eave (at ${fmtD(info.totalStandoff)} standoff) · Tip: align front line with protruding garage/porch.`;
+    }
+  };
+  if (typeof window !== 'undefined') window.updateHouseSightlineBadge = updateHouseSightlineBadge;
+
+  const setupHouseOverhangListeners = () => {
+    const ids = [
+      'house-width', 'house-eave-alt', 'house-peak-alt', 'house-standoff',
+      'house-include-roofline', 'house-roofline-alt', 'house-roofline-pitch',
+      'house-include-facade', 'house-facade-pitch',
+      'house-include-overhang', 'house-overhang-alt', 'house-overhang-pitch', 'house-overhang-extra-standoff',
+      'house-cross-yaw-mode', 'house-cross-yaw-angle', 'house-corner-wrap', 'house-wrap-angle', 'house-pass-order'
+    ];
+    const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+
+    const updateHouseOverhang = () => {
+      const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+      if (!activeLayer) return;
+
+      const readNum = (id, fallback, valId, fmtFn) => {
+        const el = document.getElementById(id);
+        if (!el) return fallback;
+        const num = parseFloat(el.value);
+        const val = isNaN(num) ? fallback : num;
+        const vEl = valId ? document.getElementById(valId) : null;
+        if (vEl) vEl.textContent = fmtFn ? fmtFn(val) : String(val);
+        return val;
+      };
+      const readBool = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? Boolean(el.checked) : fallback;
+      };
+      const readSel = (id, fallback) => {
+        const el = document.getElementById(id);
+        return (el && el.value) ? el.value : fallback;
+      };
+
+      activeLayer.houseWidth = readNum('house-width', 18, 'house-width-val', fmtD);
+      activeLayer.houseEaveAlt = readNum('house-eave-alt', 6, 'house-eave-alt-val', fmtD);
+      activeLayer.housePeakAlt = readNum('house-peak-alt', 9, 'house-peak-alt-val', fmtD);
+      activeLayer.houseStandoff = readNum('house-standoff', 8, 'house-standoff-val', fmtD);
+
+      activeLayer.houseIncludeRooflinePass = readBool('house-include-roofline', true);
+      activeLayer.houseRooflineAlt = readNum('house-roofline-alt', 12, 'house-roofline-alt-val', fmtD);
+      activeLayer.houseRooflinePitch = readNum('house-roofline-pitch', -30, 'house-roofline-pitch-val', v => `${v}°`);
+
+      activeLayer.houseIncludeFacadePass = readBool('house-include-facade', true);
+      activeLayer.houseFacadePitch = readNum('house-facade-pitch', 0, 'house-facade-pitch-val', v => `${v > 0 ? '+' : ''}${v}°`);
+
+      activeLayer.houseIncludeOverhangPass = readBool('house-include-overhang', true);
+      activeLayer.houseOverhangAlt = readNum('house-overhang-alt', 2.5, 'house-overhang-alt-val', fmtD);
+      activeLayer.houseOverhangPitch = readNum('house-overhang-pitch', 25, 'house-overhang-pitch-val', v => `+${v}°`);
+      activeLayer.houseOverhangExtraStandoff = readNum('house-overhang-extra-standoff', 2, 'house-overhang-extra-standoff-val', v => `+${fmtD(v)}`);
+
+      activeLayer.houseCrossYawMode = readSel('house-cross-yaw-mode', 'cross-yaw');
+      activeLayer.houseCrossYawAngle = readNum('house-cross-yaw-angle', 25, 'house-cross-yaw-angle-val', v => `±${v}°`);
+      activeLayer.houseCornerWrap = readBool('house-corner-wrap', true);
+      activeLayer.houseWrapAngle = readNum('house-wrap-angle', 35, 'house-wrap-angle-val', v => `${v}°`);
+      activeLayer.housePassOrder = readSel('house-pass-order', 'top-down');
+
+      updateHouseSightlineBadge(activeLayer);
+      updateGrid();
+      updateMapLegend();
+      saveAllSettingsToLocalStorage();
+    };
+
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', updateHouseOverhang);
+        el.addEventListener('change', updateHouseOverhang);
+      }
+    });
+  };
+  setupHouseOverhangListeners();
 
   // Continuous Helix Control Listeners (v1.153.0 - Issue #133)
   const setupContinuousHelixListeners = () => {

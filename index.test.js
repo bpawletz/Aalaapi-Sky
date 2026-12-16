@@ -49606,7 +49606,7 @@ describe('TTS 500 ft Buffer Violation ETA (incl. IRL Turn Time) & In-App Sequenc
 describe('GitHub Actions CI & Android APK Workflow Regression Fixes (v1.297.1, Closes #395)', () => {
   test('android-build.yml installs cargo-ndk cleanly and runs cargo ndk inside rust/aalaapi-rf-jni', () => {
     const wf = fs.readFileSync(path.join(__dirname, '.github/workflows/android-build.yml'), 'utf8');
-    assert.ok(wf.includes('taiki-e/install-action@cargo-ndk'), 'Must install cargo-ndk via install-action');
+    assert.ok(wf.includes('taiki-e/install-action@v2') && wf.includes('tool: cargo-ndk'), 'Must install cargo-ndk via taiki-e/install-action@v2');
     assert.ok(!wf.includes('cargo install cargo-ndk --locked || true'), 'Must not swallow cargo-ndk install failures');
     assert.ok(wf.includes('cd rust/aalaapi-rf-jni'), 'Must run cargo ndk from rust/aalaapi-rf-jni directory');
     assert.ok(!wf.includes('--manifest-path rust/aalaapi-rf-jni/Cargo.toml'), 'Must not pass --manifest-path after cargo ndk build from repo root');

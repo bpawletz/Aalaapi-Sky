@@ -252,6 +252,43 @@ const PATTERN_DEFINITIONS = [
     edgeCases: 'Verify that rotating `grid-rotation` rotates both the vertical flight plane and the perpendicular camera normal vector identically.'
   },
   {
+    id: 'house-front-overhang',
+    name: 'House Front & Overhangs (Holiday Lights / Eaves)',
+    category: 'Orbit & Structure',
+    sourceFile: 'src/patterns/PatternGenerators.js',
+    generatorFunctions: ['generateHouseFrontOverhangCoordinates', 'computeSoffitSightlineInfo'],
+    testParams: {
+      centerCoords: [41.3215, -88.9950],
+      houseWidthM: 18,
+      eaveAltM: 6,
+      peakAltM: 9,
+      standoffM: 8,
+      rooflineAltM: 12,
+      rooflinePitchDeg: -30,
+      facadePitchDeg: 0,
+      overhangAltM: 2.5,
+      overhangPitchDeg: 25,
+      overhangExtraStandoffM: 2,
+      crossYawMode: 'cross-yaw',
+      crossYawAngleDeg: 25,
+      cornerWrap: true,
+      wrapAngleDeg: 35,
+      passOrder: 'top-down',
+      speedMps: 2.0,
+      captureMode: 'stopAndShoot',
+      pathMode: 'straight'
+    },
+    verificationSteps: {
+      kmz_import: 'Export House Front & Overhangs KMZ and confirm 3 altitude passes (Roofline, Facade, Low Overhang) + corner wrap arcs load cleanly in DJI Fly.',
+      entry_altitude: 'Verify entry setup waypoint steps 1.5m away from the house front at safe Roofline altitude (12m) before descending.',
+      geometry_path: 'Confirm front line is aligned with the frontmost garage/porch protrusion, corner wrap arcs keep constant standoff clearance, and low overhang pass maintains 10m standoff at 2.5m AGL.',
+      heading_gimbal: 'Verify Roofline (-30°), Facade (0°), and Under-Overhang (+25° upward) gimbal transitions execute cleanly, with ±25° cross-yaw headings peering into garage return walls & recessed soffits.',
+      capture_trigger: 'Confirm `stopAndShoot` pause and shutter firing at every front, cross-yaw, and corner-wrap node without blur.',
+      exit_rth: 'Verify gimbal restores to 0° horizon after the +25° upward overhang pass and aircraft climbs to safe RTH altitude clear of trees/wires.'
+    },
+    edgeCases: 'CRITICAL: Physically verify clearance from front trees, overhead service drops, and porch columns before flying the 2.5m low overhang pass. Confirm your airframe supports the selected upward gimbal pitch (+25° works on Mini 4 Pro/Air 3/Mavic 3E; >+35° requires Mini 4 Pro/Air 3).'
+  },
+  {
     id: 'continuous-helix',
     name: 'Continuous Helix (Corkscrew Orbit)',
     category: 'Orbit & Structure',

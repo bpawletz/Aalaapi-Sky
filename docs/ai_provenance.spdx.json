@@ -19,7 +19,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_doc",
       "specVersion": "3.0.1",
-      "created": "2026-12-16T23:21:03Z",
+      "created": "2026-12-16T23:22:08Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -49,7 +49,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_ai-coding-agent",
       "specVersion": "3.0.1",
-      "created": "2026-12-16T23:21:03Z",
+      "created": "2026-12-16T23:22:08Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -67,7 +67,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_antigravity",
       "specVersion": "3.0.1",
-      "created": "2026-12-16T23:21:03Z",
+      "created": "2026-12-16T23:22:08Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -495,7 +495,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "4e68f1021f2d0dbf83fa9aa8f392c1f898a7ff2fc7e8336498160cdbac91ec20"
+          "hashValue": "38b9f746934ee10248c2e97af3fbb0913a7d1c9996038e802773f3c31b68f5b1"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -835,7 +835,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "8cf9cf3f068fa406b954ac00161e5757f3a4752b37805b8faba3cc18fd479e0a"
+          "hashValue": "68ee7bf694a5f7ec314c8ff58e668ba15f8e0dcf39966deaf5940c156a3924ba"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -2603,7 +2603,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "ca3954e3766e3e6606f7bfadd6f0f2ccf869aa2ba6b6dc6ee8dffb14284a8b40"
+          "hashValue": "f4d0d87cb341cd7d402f72f78820738c70e93bf1bf356b8f2fe344c57b199e08"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -2705,7 +2705,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "93d29319a1c778e37f5cd758b6bf59fe84075f0ecadc07bdeb5904fee611bd5c"
+          "hashValue": "a674ac0ada490cd98eee1b832c4df34c10d7532925079027c1acfbdfaa50998b"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -2773,7 +2773,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "e6a00510074ec6783cf66fb206d4b85e4de24d497a6ec48d39589c3ceaf459df"
+          "hashValue": "41fd293b3358d5d14c19b1f27e40e8fe8d745c921db7abcf90b741609836d90b"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -6615,7 +6615,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "6ef668938f5354db33fec3a87934f60c4c0cff9fb5103337d9dcd4d430c3be24"
+          "hashValue": "f1743761191b255234d9fc83ffed30b5da78df396553d01619123925326ca03f"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"

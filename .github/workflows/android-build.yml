@@ -49,7 +49,9 @@ jobs:
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libdjilog.so
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Build Native Rust RF JNI Libraries (libaalaapi_rf.so)
         run: |

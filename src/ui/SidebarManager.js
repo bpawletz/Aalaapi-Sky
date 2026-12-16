@@ -923,6 +923,7 @@ function togglePatternParameters() {
     'hyperlapse': 'Hyperlapse Time-Lapse',
     'light-art': '🎨 Light Art (Sky Painting)',
     'vertical-facade': '🏢 Vertical Facade Grid',
+    'house-front-overhang': '🏠 House Front & Overhangs',
     'continuous-helix': '🌀 Continuous Helix / Spiral',
     'star-pass': '⭐ Star Pass (Cross-Hatch)',
     'corridor': '🛣️ Multi-Pass Corridor',
@@ -939,6 +940,7 @@ function togglePatternParameters() {
   const hyperlapseContainer = document.getElementById('hyperlapse-container');
   const lightArtContainer = document.getElementById('light-art-container');
   const verticalFacadeContainer = document.getElementById('vertical-facade-container');
+  const houseOverhangContainer = document.getElementById('house-overhang-container');
   const continuousHelixContainer = document.getElementById('continuous-helix-container');
   const starPassContainer = document.getElementById('star-pass-container');
   const corridorContainer = document.getElementById('corridor-container');
@@ -988,6 +990,14 @@ function togglePatternParameters() {
       verticalFacadeContainer.classList.remove('hidden');
     } else {
       verticalFacadeContainer.classList.add('hidden');
+    }
+  }
+
+  if (houseOverhangContainer) {
+    if (gridType === 'house-front-overhang') {
+      houseOverhangContainer.classList.remove('hidden');
+    } else {
+      houseOverhangContainer.classList.add('hidden');
     }
   }
 
@@ -1385,6 +1395,86 @@ function togglePatternParameters() {
       }
     }
 
+  } else if (gridType === 'house-front-overhang') {
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
+    if (gridGeometrySection) {
+      gridGeometrySection.style.display = 'block';
+      gridGeometrySection.classList.remove('collapsed');
+    }
+    if (layerCardGeometry) layerCardGeometry.style.display = 'block';
+    if (layerCardGeometryTitle) layerCardGeometryTitle.textContent = "🏠 House Front & Overhangs Geometry";
+    if (layerCardFlight) layerCardFlight.style.display = 'block';
+    if (layerCardOptics) layerCardOptics.style.display = 'block';
+    if (layerCardModes) layerCardModes.style.display = 'block';
+    if (layerCardBoundary) {
+      layerCardBoundary.classList.add('hidden');
+      layerCardBoundary.style.display = 'none';
+    }
+    if (layerCardFiducial) {
+      layerCardFiducial.classList.add('hidden');
+      layerCardFiducial.style.display = 'none';
+    }
+    if (houseOverhangContainer) houseOverhangContainer.classList.remove('hidden');
+    if (verticalFacadeContainer) verticalFacadeContainer.classList.add('hidden');
+    if (continuousHelixContainer) continuousHelixContainer.classList.add('hidden');
+    if (towerGeometryContainer) towerGeometryContainer.classList.add('hidden');
+    if (targetSplatContainer) targetSplatContainer.classList.add('hidden');
+    if (photoSphereContainer) photoSphereContainer.classList.add('hidden');
+    if (hyperlapseContainer) hyperlapseContainer.classList.add('hidden');
+    if (lightArtContainer) lightArtContainer.classList.add('hidden');
+    if (roadOffsetContainer) roadOffsetContainer.classList.add('hidden');
+    if (roadSnapContainer) roadSnapContainer.classList.add('hidden');
+    if (exclusionAltContainer) exclusionAltContainer.classList.add('hidden');
+    if (exclusionFreeformNote) exclusionFreeformNote.classList.add('hidden');
+    if (freeformInstructions) freeformInstructions.classList.add('hidden');
+    if (altitudeControlGroup) altitudeControlGroup.style.display = 'none';
+    if (widthContainer) widthContainer.style.display = 'none';
+    if (heightContainer) heightContainer.style.display = 'none';
+    if (rotationContainer) rotationContainer.style.display = 'block';
+    if (frontOverlapContainer) frontOverlapContainer.style.display = 'block';
+    if (sideOverlapContainer) sideOverlapContainer.style.display = 'block';
+
+    // Sync #house-* inputs from activeLayer
+    if (activeLayer) {
+      const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+      const syncSlider = (id, valId, val, fmtFn) => {
+        const el = document.getElementById(id);
+        const vEl = document.getElementById(valId);
+        if (el && val !== undefined) el.value = String(val);
+        if (vEl && val !== undefined) vEl.textContent = fmtFn ? fmtFn(val) : String(val);
+      };
+      const syncCheck = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = val !== false;
+      };
+      const syncSel = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val) el.value = val;
+      };
+      syncSlider('house-width', 'house-width-val', activeLayer.houseWidth ?? 18, fmtD);
+      syncSlider('house-eave-alt', 'house-eave-alt-val', activeLayer.houseEaveAlt ?? 6, fmtD);
+      syncSlider('house-peak-alt', 'house-peak-alt-val', activeLayer.housePeakAlt ?? 9, fmtD);
+      syncSlider('house-standoff', 'house-standoff-val', activeLayer.houseStandoff ?? 8, fmtD);
+      syncCheck('house-include-roofline', activeLayer.houseIncludeRooflinePass);
+      syncSlider('house-roofline-alt', 'house-roofline-alt-val', activeLayer.houseRooflineAlt ?? 12, fmtD);
+      syncSlider('house-roofline-pitch', 'house-roofline-pitch-val', activeLayer.houseRooflinePitch ?? -30, v => `${v}°`);
+      syncCheck('house-include-facade', activeLayer.houseIncludeFacadePass);
+      syncSlider('house-facade-pitch', 'house-facade-pitch-val', activeLayer.houseFacadePitch ?? 0, v => `${v > 0 ? '+' : ''}${v}°`);
+      syncCheck('house-include-overhang', activeLayer.houseIncludeOverhangPass);
+      syncSlider('house-overhang-alt', 'house-overhang-alt-val', activeLayer.houseOverhangAlt ?? 2.5, fmtD);
+      syncSlider('house-overhang-pitch', 'house-overhang-pitch-val', activeLayer.houseOverhangPitch ?? 25, v => `+${v}°`);
+      syncSlider('house-overhang-extra-standoff', 'house-overhang-extra-standoff-val', activeLayer.houseOverhangExtraStandoff ?? 2, v => `+${fmtD(v)}`);
+      syncSel('house-cross-yaw-mode', activeLayer.houseCrossYawMode || 'cross-yaw');
+      syncSlider('house-cross-yaw-angle', 'house-cross-yaw-angle-val', activeLayer.houseCrossYawAngle ?? 25, v => `±${v}°`);
+      syncCheck('house-corner-wrap', activeLayer.houseCornerWrap);
+      syncSlider('house-wrap-angle', 'house-wrap-angle-val', activeLayer.houseWrapAngle ?? 35, v => `${v}°`);
+      syncSel('house-pass-order', activeLayer.housePassOrder || 'top-down');
+      if (typeof updateHouseSightlineBadge === 'function') {
+        updateHouseSightlineBadge(activeLayer);
+      }
+    }
+
   } else if (gridType === 'photo-sphere') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
     if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
@@ -1595,6 +1685,86 @@ function togglePatternParameters() {
       gimbalPitchSlider.value = 0;
       if (typeof updateGimbalPitchVisualizer === 'function') {
         updateGimbalPitchVisualizer(0);
+      }
+    }
+
+  } else if (gridType === 'house-front-overhang') {
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
+    if (gridGeometrySection) {
+      gridGeometrySection.style.display = 'block';
+      gridGeometrySection.classList.remove('collapsed');
+    }
+    if (layerCardGeometry) layerCardGeometry.style.display = 'block';
+    if (layerCardGeometryTitle) layerCardGeometryTitle.textContent = "🏠 House Front & Overhangs Geometry";
+    if (layerCardFlight) layerCardFlight.style.display = 'block';
+    if (layerCardOptics) layerCardOptics.style.display = 'block';
+    if (layerCardModes) layerCardModes.style.display = 'block';
+    if (layerCardBoundary) {
+      layerCardBoundary.classList.add('hidden');
+      layerCardBoundary.style.display = 'none';
+    }
+    if (layerCardFiducial) {
+      layerCardFiducial.classList.add('hidden');
+      layerCardFiducial.style.display = 'none';
+    }
+    if (houseOverhangContainer) houseOverhangContainer.classList.remove('hidden');
+    if (verticalFacadeContainer) verticalFacadeContainer.classList.add('hidden');
+    if (continuousHelixContainer) continuousHelixContainer.classList.add('hidden');
+    if (towerGeometryContainer) towerGeometryContainer.classList.add('hidden');
+    if (targetSplatContainer) targetSplatContainer.classList.add('hidden');
+    if (photoSphereContainer) photoSphereContainer.classList.add('hidden');
+    if (hyperlapseContainer) hyperlapseContainer.classList.add('hidden');
+    if (lightArtContainer) lightArtContainer.classList.add('hidden');
+    if (roadOffsetContainer) roadOffsetContainer.classList.add('hidden');
+    if (roadSnapContainer) roadSnapContainer.classList.add('hidden');
+    if (exclusionAltContainer) exclusionAltContainer.classList.add('hidden');
+    if (exclusionFreeformNote) exclusionFreeformNote.classList.add('hidden');
+    if (freeformInstructions) freeformInstructions.classList.add('hidden');
+    if (altitudeControlGroup) altitudeControlGroup.style.display = 'none';
+    if (widthContainer) widthContainer.style.display = 'none';
+    if (heightContainer) heightContainer.style.display = 'none';
+    if (rotationContainer) rotationContainer.style.display = 'block';
+    if (frontOverlapContainer) frontOverlapContainer.style.display = 'block';
+    if (sideOverlapContainer) sideOverlapContainer.style.display = 'block';
+
+    // Sync #house-* inputs from activeLayer
+    if (activeLayer) {
+      const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+      const syncSlider = (id, valId, val, fmtFn) => {
+        const el = document.getElementById(id);
+        const vEl = document.getElementById(valId);
+        if (el && val !== undefined) el.value = String(val);
+        if (vEl && val !== undefined) vEl.textContent = fmtFn ? fmtFn(val) : String(val);
+      };
+      const syncCheck = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = val !== false;
+      };
+      const syncSel = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val) el.value = val;
+      };
+      syncSlider('house-width', 'house-width-val', activeLayer.houseWidth ?? 18, fmtD);
+      syncSlider('house-eave-alt', 'house-eave-alt-val', activeLayer.houseEaveAlt ?? 6, fmtD);
+      syncSlider('house-peak-alt', 'house-peak-alt-val', activeLayer.housePeakAlt ?? 9, fmtD);
+      syncSlider('house-standoff', 'house-standoff-val', activeLayer.houseStandoff ?? 8, fmtD);
+      syncCheck('house-include-roofline', activeLayer.houseIncludeRooflinePass);
+      syncSlider('house-roofline-alt', 'house-roofline-alt-val', activeLayer.houseRooflineAlt ?? 12, fmtD);
+      syncSlider('house-roofline-pitch', 'house-roofline-pitch-val', activeLayer.houseRooflinePitch ?? -30, v => `${v}°`);
+      syncCheck('house-include-facade', activeLayer.houseIncludeFacadePass);
+      syncSlider('house-facade-pitch', 'house-facade-pitch-val', activeLayer.houseFacadePitch ?? 0, v => `${v > 0 ? '+' : ''}${v}°`);
+      syncCheck('house-include-overhang', activeLayer.houseIncludeOverhangPass);
+      syncSlider('house-overhang-alt', 'house-overhang-alt-val', activeLayer.houseOverhangAlt ?? 2.5, fmtD);
+      syncSlider('house-overhang-pitch', 'house-overhang-pitch-val', activeLayer.houseOverhangPitch ?? 25, v => `+${v}°`);
+      syncSlider('house-overhang-extra-standoff', 'house-overhang-extra-standoff-val', activeLayer.houseOverhangExtraStandoff ?? 2, v => `+${fmtD(v)}`);
+      syncSel('house-cross-yaw-mode', activeLayer.houseCrossYawMode || 'cross-yaw');
+      syncSlider('house-cross-yaw-angle', 'house-cross-yaw-angle-val', activeLayer.houseCrossYawAngle ?? 25, v => `±${v}°`);
+      syncCheck('house-corner-wrap', activeLayer.houseCornerWrap);
+      syncSlider('house-wrap-angle', 'house-wrap-angle-val', activeLayer.houseWrapAngle ?? 35, v => `${v}°`);
+      syncSel('house-pass-order', activeLayer.housePassOrder || 'top-down');
+      if (typeof updateHouseSightlineBadge === 'function') {
+        updateHouseSightlineBadge(activeLayer);
       }
     }
 
