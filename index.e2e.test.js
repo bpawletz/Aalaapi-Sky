@@ -16968,4 +16968,64 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('ADS-B Proximity Ring Breach Clear E2E Suite (v1.295.3 - Issue #392)', () => {
+    test('E2E: Proximity ring clears red .breached class immediately when breach resolves via processAirspaceData', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(() => {
+          const mgr = window.AdsbAirspaceManager;
+          const origSound = mgr.soundEnabled;
+          mgr.soundEnabled = false;
+          mgr.showProximityRing = true;
+          mgr.externalAircraftMap.clear();
+          const origin = mgr.getAlertOrigin();
+
+          // 1. Trigger breach
+          mgr.processAirspaceData({
+            success: true,
+            isClientComputed: true,
+            source: 'client-simulator',
+            aircraft: [{
+              hex: 'E2ERNG',
+              callsign: 'DAL392',
+              aircraftType: 'B738',
+              category: 'A3',
+              latitude: origin.lat + 0.008,
+              longitude: origin.lon + 0.008,
+              altitude: 1500,
+              speed: 220,
+              track: 225
+            }]
+          });
+          const ringEl = mgr.proximityCircleLayer && mgr.proximityCircleLayer.getElement ? mgr.proximityCircleLayer.getElement() : null;
+          const breachedDuringAlert = Boolean(ringEl && ringEl.classList.contains('breached'));
+
+          // 2. Clear airspace
+          mgr.processAirspaceData({
+            success: true,
+            isClientComputed: true,
+            source: 'client-simulator',
+            aircraft: []
+          });
+          const breachedAfterClear = Boolean(ringEl && ringEl.classList.contains('breached'));
+          const strokeAfterClear = mgr.proximityCircleLayer && mgr.proximityCircleLayer.options ? mgr.proximityCircleLayer.options.color : '';
+
+          mgr.soundEnabled = origSound;
+          return { hasRing: !!ringEl, breachedDuringAlert, breachedAfterClear, strokeAfterClear };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.hasRing, true, 'Proximity ring SVG element must exist');
+        assert.strictEqual(res.breachedDuringAlert, true, 'Ring must turn red (.breached) during alert');
+        assert.strictEqual(res.breachedAfterClear, false, 'Ring must remove .breached immediately once breach clears');
+        assert.strictEqual(res.strokeAfterClear, '#38bdf8', 'Ring stroke must return to calm cyan #38bdf8');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

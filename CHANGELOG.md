@@ -1,3 +1,17 @@
+## [1.295.3] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **ADS-B Proximity Ring Staying Flashing Red After Breach Clears (Closes #392)**:
+  - Fixed a bug where the ADS-B proximity boundary ring on the map stayed red and pulsing (`.breached`) even after all aircraft alerts cleared and the topbar returned to blue.
+
+#### Under the Hood & Technical Details
+- **Client Airspace Manager (`src/bridge/ApiClient.js`)**:
+  - Added `this.updateProximityRing()` calls alongside `this.updateMapMarkers()` in `processAirspaceData()`, `simulateAircraft()`, and `stopExternalWatch()` so the Leaflet proximity circle immediately syncs between red (`.breached`), amber (`.approaching`), and calm cyan (`#38bdf8`).
+- **Tests (`index.test.js`, `index.e2e.test.js`)**:
+  - Added unit and Playwright E2E regression tests verifying that `.breached` is removed and stroke color resets to `#38bdf8` immediately when `processAirspaceData()` clears a breach.
+
 ## [1.295.2] - 2026-12-16
 
 ### 🐛 Fixed

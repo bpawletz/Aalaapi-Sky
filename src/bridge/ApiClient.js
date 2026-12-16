@@ -13122,6 +13122,7 @@ const AdsbAirspaceManager = {
       this.updateVisualBanner();
       this.updateTopbarAndHud();
       this.updateMapMarkers();
+      this.updateProximityRing();
       this.updateDrawerAircraftList();
 
     } catch (e) {
@@ -13208,6 +13209,8 @@ const AdsbAirspaceManager = {
       this.updateTopbarAndHud();
 
       this.updateMapMarkers();
+
+      this.updateProximityRing();
 
       this.updateDrawerAircraftList();
 
@@ -17992,6 +17995,8 @@ const AdsbAirspaceManager = {
 
     this.updateMapMarkers();
 
+    this.updateProximityRing();
+
 
 
     if (this.isDrawerOpen) {
@@ -21315,6 +21320,8 @@ const AdsbAirspaceManager = {
     this.updateExternalWatchUI(reason);
 
     this.clearExternalAircraft();
+
+    this.updateProximityRing();
 
 
 

@@ -49653,6 +49653,82 @@ describe('Platform-Aware Aalaapi Comms SDR Link & Desktop Launcher (v1.295.2 - I
     }
   });
 });
+
+describe('ADS-B Proximity Ring Breach Clear Sync (v1.295.3 - Issue #392)', () => {
+  test('Version consistency: v1.295.3 across all version files', () => {
+    assertVersionConsistency('1.295.3');
+  });
+
+  test('processAirspaceData calls updateProximityRing and clears red .breached styling when breach resolves', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevSound = AdsbAirspaceManager.soundEnabled;
+    const prevLayerGroup = AdsbAirspaceManager.layerGroup;
+    const prevCircle = AdsbAirspaceManager.proximityCircleLayer;
+    const prevUpdateMarkers = AdsbAirspaceManager.updateMapMarkers;
+    const prevL = global.L;
+    const prevExt = AdsbAirspaceManager.externalAircraftMap;
+    const styles = [];
+    const classes = new Set();
+    try {
+      AdsbAirspaceManager.soundEnabled = false;
+      AdsbAirspaceManager.externalAircraftMap = new Map();
+      AdsbAirspaceManager.showProximityRing = true;
+      AdsbAirspaceManager.enabled = true;
+      AdsbAirspaceManager.updateMapMarkers = () => {};
+      AdsbAirspaceManager.layerGroup = { addLayer: () => {}, removeLayer: () => {} };
+      AdsbAirspaceManager.proximityCircleLayer = {
+        setLatLng: () => {},
+        setRadius: () => {},
+        setStyle: (s) => styles.push(s),
+        getElement: () => ({
+          classList: {
+            add: (c) => classes.add(c),
+            remove: (c) => classes.delete(c)
+          }
+        })
+      };
+      global.L = { circle: () => AdsbAirspaceManager.proximityCircleLayer };
+      const origin = AdsbAirspaceManager.getAlertOrigin();
+
+      // 1. Trigger a breach
+      AdsbAirspaceManager.processAirspaceData({
+        success: true,
+        isClientComputed: true,
+        source: 'client-simulator',
+        aircraft: [{
+          hex: 'RNG392',
+          callsign: 'UAL392',
+          aircraftType: 'B738',
+          category: 'A3',
+          latitude: origin.lat + 0.008,
+          longitude: origin.lon + 0.008,
+          altitude: 1500,
+          speed: 220,
+          track: 225
+        }]
+      });
+      assert.strictEqual(classes.has('breached'), true, 'Proximity ring must enter .breached state during active breach');
+      assert.strictEqual(styles[styles.length - 1].color, '#ef4444');
+
+      // 2. Breach resolves (empty airspace) -> ring must immediately clear back to calm cyan #38bdf8
+      AdsbAirspaceManager.processAirspaceData({
+        success: true,
+        isClientComputed: true,
+        source: 'client-simulator',
+        aircraft: []
+      });
+      assert.strictEqual(classes.has('breached'), false, 'Proximity ring must remove .breached class as soon as breach clears');
+      assert.strictEqual(styles[styles.length - 1].color, '#38bdf8', 'Proximity ring must reset stroke color to #38bdf8 when safe');
+    } finally {
+      AdsbAirspaceManager.soundEnabled = prevSound;
+      AdsbAirspaceManager.layerGroup = prevLayerGroup;
+      AdsbAirspaceManager.proximityCircleLayer = prevCircle;
+      AdsbAirspaceManager.updateMapMarkers = prevUpdateMarkers;
+      AdsbAirspaceManager.externalAircraftMap = prevExt;
+      if (prevL === undefined) delete global.L; else global.L = prevL;
+    }
+  });
+});
 });
 
 
