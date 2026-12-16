@@ -3622,6 +3622,8 @@ body.modal-drag-active {
   font-size: 0.78rem;
   font-weight: 600;
   font-family: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   user-select: none;
 }
@@ -3632,6 +3634,19 @@ body.modal-drag-active {
   border-color: rgba(56, 189, 248, 0.75);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6), 0 0 18px rgba(56, 189, 248, 0.35);
   transform: translateY(-2px);
+}
+
+.remote-id-clear-pill {
+  border-color: rgba(248, 113, 113, 0.45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 0 12px rgba(248, 113, 113, 0.15);
+  color: #fca5a5;
+}
+
+.remote-id-clear-pill:hover {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(248, 113, 113, 0.8);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6), 0 0 18px rgba(248, 113, 113, 0.35);
+  color: #fecaca;
 }
 
 .remote-id-cal-active-dot {

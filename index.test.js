@@ -5959,6 +5959,160 @@ describe('Weather Station Display and Map Marker Tests (v1.48.3)', () => {
     }
   });
 
+  test('RemoteIdRadar.clearDrones clears markers, hides Remote ID pills, posts /api/remote-id/clear, and preserves active ADS-B pill (Issue #385)', async () => {
+    const makeStubEl = (initiallyHidden = false) => {
+      const classes = new Set(initiallyHidden ? ['hidden'] : []);
+      return {
+        style: {},
+        textContent: '',
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          contains: (c) => classes.has(c)
+        }
+      };
+    };
+
+    const mockHud = makeStubEl(true);
+    const mockBadge = makeStubEl(true);
+    const mockBadgeText = makeStubEl(false);
+    const mockCalBtn = makeStubEl(true);
+    const mockClearBtn = makeStubEl(true);
+    const mockAdsbPill = makeStubEl(false); // ADS-B pill is active!
+
+    global._stubElements = {
+      ...(global._stubElements || {}),
+      'remote-id-airspace-hud': mockHud,
+      'remote-id-badge': mockBadge,
+      'remote-id-badge-text': mockBadgeText,
+      'remote-id-calibrate-btn': mockCalBtn,
+      'remote-id-clear-btn': mockClearBtn,
+      'adsb-map-pill': mockAdsbPill
+    };
+
+    const removedLayers = [];
+    global.testMockClearLayer = {
+      addLayer: () => {},
+      removeLayer: (l) => removedLayers.push(l)
+    };
+
+    const fetchCalls = [];
+    const origFetch = global.fetch;
+    global.fetch = async (url, opts) => {
+      fetchCalls.push({ url, opts });
+      return { ok: true, json: async () => ({ success: true, count: 0, drones: [] }) };
+    };
+
+    const origOnline = vm.runInThisContext('isCompanionOnline');
+    try {
+      // 1. GPS-less drone with signalLost should display LKP label (not Detected)
+      vm.runInThisContext(`
+        isCompanionOnline = true;
+        RemoteIdRadar.layerGroup = global.testMockClearLayer;
+        RemoteIdRadar.markers.clear();
+        RemoteIdRadar.markers.set('rf-only-drone', { marker: { id: 'm1' } });
+        RemoteIdRadar.activeDrones = [{
+          id: 'rf-only-drone',
+          model: 'Drone (Helicopter (Multirotor))',
+          rssi: -36,
+          latitude: null,
+          longitude: null,
+          signalLost: true,
+          ageSec: 42,
+          lastSeenFormatted: '42s ago'
+        }];
+        RemoteIdRadar.updateRadarUI();
+      `);
+      assert.ok(mockBadgeText.textContent.includes('LKP'), `Expected LKP label for GPS-less lost drone, got: ${mockBadgeText.textContent}`);
+      assert.strictEqual(mockClearBtn.classList.contains('hidden'), false, 'Clear button must be visible when a drone is tracked');
+
+      // 2. Clear drones while ADS-B pill is visible
+      await vm.runInThisContext(`RemoteIdRadar.clearDrones()`);
+
+      assert.strictEqual(vm.runInThisContext('RemoteIdRadar.activeDrones.length'), 0, 'activeDrones must be empty after clearDrones()');
+      assert.strictEqual(vm.runInThisContext('RemoteIdRadar.markers.size'), 0, 'markers map must be cleared');
+      assert.strictEqual(removedLayers.length, 1, 'Existing map marker must be removed from layerGroup');
+      assert.strictEqual(mockBadge.classList.contains('hidden'), true, 'Remote ID badge must be hidden');
+      assert.strictEqual(mockCalBtn.classList.contains('hidden'), true, 'Align button must be hidden');
+      assert.strictEqual(mockClearBtn.classList.contains('hidden'), true, 'Clear button must be hidden');
+      assert.strictEqual(mockHud.classList.contains('hidden'), false, 'Shared airspace HUD must stay visible while #adsb-map-pill is active');
+      assert.ok(fetchCalls.some(c => c.url.includes('/api/remote-id/clear') && c.opts && c.opts.method === 'POST'), 'Must POST to /api/remote-id/clear when companion is online');
+
+      // 3. When ADS-B pill is also hidden, HUD container should hide cleanly
+      mockAdsbPill.classList.add('hidden');
+      vm.runInThisContext('RemoteIdRadar.updateRadarUI()');
+      assert.strictEqual(mockHud.classList.contains('hidden'), true, 'Shared airspace HUD must hide when both Remote ID and ADS-B pills are hidden');
+    } finally {
+      global.fetch = origFetch;
+      vm.runInThisContext(`
+        isCompanionOnline = ${JSON.stringify(origOnline)};
+        RemoteIdRadar.markers.clear();
+        RemoteIdRadar.activeDrones = [];
+        RemoteIdRadar.isFollowing = false;
+        RemoteIdRadar.locatedDroneId = null;
+        RemoteIdRadar.layerGroup = null;
+      `);
+      delete global.testMockClearLayer;
+      delete global._stubElements['remote-id-airspace-hud'];
+      delete global._stubElements['remote-id-badge'];
+      delete global._stubElements['remote-id-badge-text'];
+      delete global._stubElements['remote-id-calibrate-btn'];
+      delete global._stubElements['remote-id-clear-btn'];
+      delete global._stubElements['adsb-map-pill'];
+    }
+  });
+
+  test('RemoteIdAirspaceTracker.clearAll removes drones, preserves totalPackets, and emits update (Issue #385)', () => {
+    const { RemoteIdAirspaceTracker, createSyntheticOdidPayload } = require('./tools/companion/remote_id_decoder.js');
+    const tracker = new RemoteIdAirspaceTracker(15, 900);
+    const updates = [];
+    tracker.on('update', (list) => updates.push(list));
+
+    const payload = createSyntheticOdidPayload({ uasId: '1581F4CLEAR00001' });
+    tracker.processAdvertisement({ mac: 'AA:BB:CC:DD:EE:01', rssi: -50, rawPayload: payload });
+    assert.strictEqual(tracker.getActiveDrones().length, 1);
+    assert.strictEqual(tracker.totalPackets, 1);
+
+    const changed = tracker.clearAll();
+    assert.strictEqual(changed, true);
+    assert.strictEqual(tracker.getActiveDrones().length, 0);
+    assert.strictEqual(tracker.totalPackets, 1, 'clearAll should preserve totalPackets counter');
+    assert.deepStrictEqual(updates[updates.length - 1], [], 'clearAll must emit empty update array');
+  });
+
+  test('AndroidNativeBridge.clearRemoteIdDrones empties tracked drones and updates RemoteIdRadar (Issue #385)', () => {
+    const { AndroidNativeBridge: bridge } = require('./src/bridge/AndroidNativeBridge.js');
+    assert.ok(bridge, 'AndroidNativeBridge must be loaded');
+    const origRadar = vm.runInThisContext('RemoteIdRadar');
+    let markersUpdated = false;
+    let uiUpdated = false;
+    const mockRadar = {
+      activeDrones: [{ id: 'ble-1' }],
+      isFollowing: true,
+      locatedDroneId: 'ble-1',
+      updateMapMarkers: () => { markersUpdated = true; },
+      updateRadarUI: () => { uiUpdated = true; }
+    };
+    const origGetter = bridge._getRemoteIdRadar;
+    try {
+      bridge._getRemoteIdRadar = () => mockRadar;
+      bridge.remoteIdDrones.set('ble-1', { id: 'ble-1', lastSeen: Date.now() });
+      bridge.clearRemoteIdDrones();
+      assert.strictEqual(bridge.remoteIdDrones.size, 0);
+      assert.strictEqual(mockRadar.activeDrones.length, 0);
+      assert.strictEqual(mockRadar.isFollowing, false);
+      assert.strictEqual(mockRadar.locatedDroneId, null);
+      assert.strictEqual(markersUpdated, true);
+      assert.strictEqual(uiUpdated, true);
+    } finally {
+      bridge._getRemoteIdRadar = origGetter;
+      bridge.remoteIdDrones.clear();
+      if (origRadar) {
+        origRadar.activeDrones = [];
+      }
+    }
+  });
+
   test('stats-panel CSS uses calc(100vh - 48px) and overflow-y auto to prevent weather clipping', () => {
     const cssContent = fs.readFileSync(path.resolve(__dirname, 'index.css'), 'utf-8');
     assert.ok(cssContent.includes('max-height: calc(100vh - 48px);'), 'index.css must allow stats-panel to expand without cutting off');

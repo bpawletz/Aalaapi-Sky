@@ -8837,6 +8837,20 @@ const RemoteIdRadar = {
 
       }
 
+      const clearBtn = document.getElementById('remote-id-clear-btn');
+
+      if (clearBtn) {
+
+        clearBtn.addEventListener('click', (e) => {
+
+          e.stopPropagation();
+
+          this.clearDrones();
+
+        });
+
+      }
+
 
 
 
@@ -10373,6 +10387,43 @@ const RemoteIdRadar = {
 
 
 
+  async clearDrones(droneId = null) {
+    if (droneId) {
+      this.activeDrones = this.activeDrones.filter(d => d.id !== droneId && d.uasId !== droneId);
+      if (this.locatedDroneId === droneId) {
+        this.isFollowing = false;
+        this.locatedDroneId = null;
+      }
+    } else {
+      this.activeDrones = [];
+      this.isFollowing = false;
+      this.locatedDroneId = null;
+    }
+
+    this.updateMapMarkers();
+    this.updateRadarUI();
+
+    const androidBridge = (typeof AndroidNativeBridge !== 'undefined' && AndroidNativeBridge) ||
+      (typeof window !== 'undefined' && window.AndroidNativeBridge) || null;
+    if (!droneId && androidBridge && typeof androidBridge.clearRemoteIdDrones === 'function' && androidBridge.remoteIdDrones && androidBridge.remoteIdDrones.size > 0) {
+      try { androidBridge.clearRemoteIdDrones(); } catch (_) {}
+    }
+
+    if (typeof fetch !== 'undefined' && isCompanionOnline) {
+      try {
+        const apiBase = typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765';
+        const headers = typeof getCompanionAuthHeaders === 'function'
+          ? { ...getCompanionAuthHeaders(), 'Content-Type': 'application/json' }
+          : { 'Content-Type': 'application/json' };
+        await fetch(`${apiBase}/api/remote-id/clear`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(droneId ? { droneId } : {})
+        });
+      } catch (_) {}
+    }
+  },
+
   updateDroneLocation(droneData) {
 
 
@@ -11375,6 +11426,10 @@ const RemoteIdRadar = {
 
     const calBtn = document.getElementById('remote-id-calibrate-btn');
 
+    const clearBtn = document.getElementById('remote-id-clear-btn');
+
+    const adsbPill = document.getElementById('adsb-map-pill');
+
 
 
 
@@ -11428,6 +11483,14 @@ const RemoteIdRadar = {
         calBtn.classList.remove('hidden');
 
 
+
+      }
+
+      if (clearBtn) {
+
+        clearBtn.style.display = 'inline-flex';
+
+        clearBtn.classList.remove('hidden');
 
       }
 
@@ -11511,11 +11574,11 @@ const RemoteIdRadar = {
 
         if (count === 1 && !first.latitude) {
 
+          const isFirstLost = !!(first.signalLost || (first.ageSec !== undefined && first.ageSec > 15));
 
-
-          label = `📡 ${first.model} Detected (${first.rssi} dBm)`;
-
-
+          label = isFirstLost
+            ? `⚠️ LKP: ${first.model || 'Drone'} (${first.lastSeenFormatted || 'Signal Lost'})`
+            : `📡 ${first.model} Detected (${first.rssi} dBm)`;
 
         }
 
@@ -11557,7 +11620,9 @@ const RemoteIdRadar = {
 
 
 
-      if (hud) {
+      const isAdsbPillVisible = !!(adsbPill && adsbPill.classList && typeof adsbPill.classList.contains === 'function' && !adsbPill.classList.contains('hidden'));
+
+      if (hud && !isAdsbPillVisible) {
 
 
 
@@ -11600,6 +11665,14 @@ const RemoteIdRadar = {
         calBtn.classList.add('hidden');
 
 
+
+      }
+
+      if (clearBtn) {
+
+        clearBtn.style.display = 'none';
+
+        clearBtn.classList.add('hidden');
 
       }
 

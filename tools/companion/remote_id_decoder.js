@@ -615,11 +615,14 @@ class RemoteIdAirspaceTracker extends EventEmitter {
    * Remove stale drones that haven't broadcast within the full retention window (default 15 mins).
    */
   cleanup(now = Date.now()) {
+    let changed = false;
     for (const [key, drone] of this.drones.entries()) {
       if (now - drone.lastSeen > this.retentionMs) {
         this.drones.delete(key);
+        changed = true;
       }
     }
+    return changed;
   }
 
   /**
@@ -636,6 +639,34 @@ class RemoteIdAirspaceTracker extends EventEmitter {
     if (changed) {
       this.emit('update', this.getActiveDrones(now));
     }
+  }
+
+  /**
+   * Manually clear all tracked drones (or a specific droneId) from tracker.
+   * Active broadcasting drones will automatically reappear on their next beacon.
+   */
+  clearAll(droneId = null) {
+    let changed = false;
+    if (droneId) {
+      const targetKey = String(droneId).toUpperCase();
+      if (this.drones.delete(targetKey) || this.drones.delete(droneId)) {
+        changed = true;
+      } else {
+        for (const [key, drone] of this.drones.entries()) {
+          if (drone.id === droneId || drone.uasId === droneId) {
+            this.drones.delete(key);
+            changed = true;
+          }
+        }
+      }
+    } else if (this.drones.size > 0) {
+      this.drones.clear();
+      changed = true;
+    }
+    if (changed) {
+      this.emit('update', this.getActiveDrones());
+    }
+    return changed;
   }
 
   /**

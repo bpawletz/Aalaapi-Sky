@@ -3639,6 +3639,8 @@ body.modal-drag-active {
   font-size: 0.78rem;
   font-weight: 600;
   font-family: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   user-select: none;
 }
@@ -3649,6 +3651,19 @@ body.modal-drag-active {
   border-color: rgba(56, 189, 248, 0.75);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6), 0 0 18px rgba(56, 189, 248, 0.35);
   transform: translateY(-2px);
+}
+
+.remote-id-clear-pill {
+  border-color: rgba(248, 113, 113, 0.45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 0 12px rgba(248, 113, 113, 0.15);
+  color: #fca5a5;
+}
+
+.remote-id-clear-pill:hover {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(248, 113, 113, 0.8);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6), 0 0 18px rgba(248, 113, 113, 0.35);
+  color: #fecaca;
 }
 
 .remote-id-cal-active-dot {
@@ -9663,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.292.2</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.292.3</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -13371,6 +13386,9 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             </svg>
             <span>Align</span>
             <span id="remote-id-cal-active-dot" class="remote-id-cal-active-dot hidden"></span>
+          </button>
+          <button id="remote-id-clear-btn" class="remote-id-action-pill remote-id-clear-pill hidden" type="button" title="Clear Remote ID detections from map and radar" aria-label="Clear Remote ID Detections">
+            <span>✕ Clear</span>
           </button>
         </div>
 
@@ -17992,7 +18010,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.292.2</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.292.3</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18202,6 +18220,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.292.3):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>One-Click Remote ID Clear Button &amp; Stale Lifecycle Fixes (Closes #385):</strong> Added an <strong>✕ Clear</strong> pill button on the floating Remote ID airspace HUD wired to <code>POST /api/remote-id/clear</code> and Android Native Bridge, fixed the SSE <code>1 &rarr; 0</code> retention expiry broadcast, fixed GPS-less LKP labels after signal loss, and preserved the sibling ADS-B traffic pill when clearing Remote ID.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.292.2):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -76754,6 +76778,20 @@ const RemoteIdRadar = {
 
       }
 
+      const clearBtn = document.getElementById('remote-id-clear-btn');
+
+      if (clearBtn) {
+
+        clearBtn.addEventListener('click', (e) => {
+
+          e.stopPropagation();
+
+          this.clearDrones();
+
+        });
+
+      }
+
 
 
 
@@ -78290,6 +78328,43 @@ const RemoteIdRadar = {
 
 
 
+  async clearDrones(droneId = null) {
+    if (droneId) {
+      this.activeDrones = this.activeDrones.filter(d => d.id !== droneId && d.uasId !== droneId);
+      if (this.locatedDroneId === droneId) {
+        this.isFollowing = false;
+        this.locatedDroneId = null;
+      }
+    } else {
+      this.activeDrones = [];
+      this.isFollowing = false;
+      this.locatedDroneId = null;
+    }
+
+    this.updateMapMarkers();
+    this.updateRadarUI();
+
+    const androidBridge = (typeof AndroidNativeBridge !== 'undefined' && AndroidNativeBridge) ||
+      (typeof window !== 'undefined' && window.AndroidNativeBridge) || null;
+    if (!droneId && androidBridge && typeof androidBridge.clearRemoteIdDrones === 'function' && androidBridge.remoteIdDrones && androidBridge.remoteIdDrones.size > 0) {
+      try { androidBridge.clearRemoteIdDrones(); } catch (_) {}
+    }
+
+    if (typeof fetch !== 'undefined' && isCompanionOnline) {
+      try {
+        const apiBase = typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765';
+        const headers = typeof getCompanionAuthHeaders === 'function'
+          ? { ...getCompanionAuthHeaders(), 'Content-Type': 'application/json' }
+          : { 'Content-Type': 'application/json' };
+        await fetch(`${apiBase}/api/remote-id/clear`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(droneId ? { droneId } : {})
+        });
+      } catch (_) {}
+    }
+  },
+
   updateDroneLocation(droneData) {
 
 
@@ -79292,6 +79367,10 @@ const RemoteIdRadar = {
 
     const calBtn = document.getElementById('remote-id-calibrate-btn');
 
+    const clearBtn = document.getElementById('remote-id-clear-btn');
+
+    const adsbPill = document.getElementById('adsb-map-pill');
+
 
 
 
@@ -79345,6 +79424,14 @@ const RemoteIdRadar = {
         calBtn.classList.remove('hidden');
 
 
+
+      }
+
+      if (clearBtn) {
+
+        clearBtn.style.display = 'inline-flex';
+
+        clearBtn.classList.remove('hidden');
 
       }
 
@@ -79428,11 +79515,11 @@ const RemoteIdRadar = {
 
         if (count === 1 && !first.latitude) {
 
+          const isFirstLost = !!(first.signalLost || (first.ageSec !== undefined && first.ageSec > 15));
 
-
-          label = `📡 ${first.model} Detected (${first.rssi} dBm)`;
-
-
+          label = isFirstLost
+            ? `⚠️ LKP: ${first.model || 'Drone'} (${first.lastSeenFormatted || 'Signal Lost'})`
+            : `📡 ${first.model} Detected (${first.rssi} dBm)`;
 
         }
 
@@ -79474,7 +79561,9 @@ const RemoteIdRadar = {
 
 
 
-      if (hud) {
+      const isAdsbPillVisible = !!(adsbPill && adsbPill.classList && typeof adsbPill.classList.contains === 'function' && !adsbPill.classList.contains('hidden'));
+
+      if (hud && !isAdsbPillVisible) {
 
 
 
@@ -79517,6 +79606,14 @@ const RemoteIdRadar = {
         calBtn.classList.add('hidden');
 
 
+
+      }
+
+      if (clearBtn) {
+
+        clearBtn.style.display = 'none';
+
+        clearBtn.classList.add('hidden');
 
       }
 
@@ -97715,6 +97812,18 @@ if (typeof module !== 'undefined' && module.exports) {
           aircraft: [],
           total: 0
         });
+      }
+    },
+
+    clearRemoteIdDrones() {
+      this.remoteIdDrones.clear();
+      const ridRadar = this._getRemoteIdRadar();
+      if (ridRadar) {
+        ridRadar.activeDrones = [];
+        ridRadar.isFollowing = false;
+        ridRadar.locatedDroneId = null;
+        if (typeof ridRadar.updateMapMarkers === 'function') ridRadar.updateMapMarkers();
+        if (typeof ridRadar.updateRadarUI === 'function') ridRadar.updateRadarUI();
       }
     },
 

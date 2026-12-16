@@ -1,3 +1,24 @@
+## [1.292.3] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **One-Click Remote ID Clear Button & Stale Airspace Lifecycle Fixes (Closes #385)**:
+  - Added an **✕ Clear** pill button (`#remote-id-clear-btn`) next to the **Align** control on the floating Remote ID airspace HUD so pilots can immediately dismiss powered-off or stale Remote ID detections and map markers.
+  - Active broadcasting drones automatically reappear on their next ~1 Hz beacon if still powered on, while powered-off drones stay cleared.
+  - Fixed RF-only / GPS-less Remote ID drones displaying `Detected (-XX dBm)` after signal loss; they now accurately transition to `⚠️ LKP: <Model> (<age> ago)` after 15 seconds of silence.
+  - Fixed clearing Remote ID hiding an active ADS-B traffic alert pill sharing the floating airspace HUD container.
+
+#### Under the Hood & Technical Details
+- **Companion Bridge Tracker & SSE Server (`tools/companion/remote_id_decoder.js`, `tools/companion/server.js`)**:
+  - Added `RemoteIdAirspaceTracker.clearAll(droneId?)` and `POST /api/remote-id/clear` (alias `/api/drones/clear`) to clear tracked drones immediately and broadcast `drones: []` over SSE.
+  - Fixed `sseRemoteIdTicker` dropping the `1 -> 0` retention expiry transition by tracking `lastRemoteIdBroadcastCount` and broadcasting when `active.length > 0 || lastRemoteIdBroadcastCount > 0`.
+- **Client Radar & Android Native Bridge (`src/bridge/ApiClient.js`, `src/bridge/AndroidNativeBridge.js`, `index_template.html`, `index.css`)**:
+  - Added `RemoteIdRadar.clearDrones(droneId?)`, `AndroidNativeBridge.clearRemoteIdDrones()`, and `.remote-id-clear-pill` styling.
+  - Updated `RemoteIdRadar.updateRadarUI()` to keep `#remote-id-airspace-hud` visible when `#adsb-map-pill` is active.
+- **Tests (`index.test.js`, `index.e2e.test.js`)**:
+  - Added unit and Playwright E2E regression tests covering `RemoteIdRadar.clearDrones()`, `RemoteIdAirspaceTracker.clearAll()`, `AndroidNativeBridge.clearRemoteIdDrones()`, GPS-less LKP labeling, and sibling ADS-B pill preservation.
+
 ## [1.292.2] - 2026-12-16
 
 ### 🐛 Fixed

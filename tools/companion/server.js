@@ -1355,12 +1355,14 @@ const sseKeepaliveTimer = setInterval(() => {
 if (sseKeepaliveTimer.unref) sseKeepaliveTimer.unref();
 
 // Periodic 1-second refresh for Remote ID ages & uptime when streaming
+let lastRemoteIdBroadcastCount = 0;
 const sseRemoteIdTicker = setInterval(() => {
   if (sseRemoteIdClients.size > 0 || sseUnifiedClients.size > 0) {
     const active = airspaceTracker.getActiveDrones();
-    if (active.length > 0) {
+    if (active.length > 0 || lastRemoteIdBroadcastCount > 0) {
       broadcastRemoteIdAirspace(active);
     }
+    lastRemoteIdBroadcastCount = active.length;
   }
 }, 1000);
 if (sseRemoteIdTicker.unref) sseRemoteIdTicker.unref();
@@ -9495,6 +9497,24 @@ const handleHttpRequest = async (req, res) => {
       airspaceTracker.clearInactive();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: true, count: airspaceTracker.getActiveDrones().length }));
+      return;
+    }
+
+    // 6a-2. Clear All (or Specific) Tracked Remote ID Drones
+    if ((pathname === '/api/remote-id/clear' || pathname === '/api/drones/clear') && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        let droneId = null;
+        try {
+          const parsed = body ? JSON.parse(body) : {};
+          if (parsed && parsed.droneId) droneId = parsed.droneId;
+        } catch (_) {}
+        airspaceTracker.clearAll(droneId);
+        const remaining = airspaceTracker.getActiveDrones();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, count: remaining.length, drones: remaining }));
+      });
       return;
     }
 

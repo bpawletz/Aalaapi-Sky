@@ -930,6 +930,18 @@
       }
     },
 
+    clearRemoteIdDrones() {
+      this.remoteIdDrones.clear();
+      const ridRadar = this._getRemoteIdRadar();
+      if (ridRadar) {
+        ridRadar.activeDrones = [];
+        ridRadar.isFollowing = false;
+        ridRadar.locatedDroneId = null;
+        if (typeof ridRadar.updateMapMarkers === 'function') ridRadar.updateMapMarkers();
+        if (typeof ridRadar.updateRadarUI === 'function') ridRadar.updateRadarUI();
+      }
+    },
+
     // ─── ADS-B Ingestion (TCP 30003 SBS-1 / RTL-SDR OTG) ─────────────────────
     ingestAdsbSbsLine(csvLine) {
       const update = ClientAdsbProcessor.parseSbsLine(csvLine);

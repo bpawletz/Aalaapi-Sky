@@ -1643,6 +1643,68 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
     assert.ok(calResult.success, `Map & Remote ID Alignment E2E test failed: ${JSON.stringify(calResult)}`);
   });
 
+  test('Remote ID HUD Clear button removes powered-off drone pill and markers while keeping active ADS-B pill (Issue #385)', async () => {
+    await page.waitForFunction(() => !!window.RemoteIdRadar, { timeout: 15000 });
+    const clearResult = await page.evaluate(() => {
+      if (!window.RemoteIdRadar) return { error: 'RemoteIdRadar not found' };
+
+      const hud = document.getElementById('remote-id-airspace-hud');
+      const badge = document.getElementById('remote-id-badge');
+      const calBtn = document.getElementById('remote-id-calibrate-btn');
+      const clearBtn = document.getElementById('remote-id-clear-btn');
+      const adsbPill = document.getElementById('adsb-map-pill');
+      const wasAdsbHidden = adsbPill ? adsbPill.classList.contains('hidden') : true;
+
+      // Simulate active ADS-B pill alongside a Remote ID drone
+      if (adsbPill) adsbPill.classList.remove('hidden');
+
+      window.RemoteIdRadar.updateDroneLocation({
+        id: 'e2e-clear-drone',
+        uasId: '1581F4CLEAR999',
+        model: 'Drone (Helicopter (Multirotor))',
+        latitude: 41.3215,
+        longitude: -88.9950,
+        rssi: -36,
+        signalLost: true,
+        ageSec: 30,
+        lastSeenFormatted: '30s ago'
+      });
+
+      const clearBtnVisibleBefore = !!(clearBtn && !clearBtn.classList.contains('hidden') && clearBtn.style.display !== 'none');
+      const markerCountBefore = window.RemoteIdRadar.markers.size;
+
+      // Click the Clear button
+      if (clearBtn) clearBtn.click();
+
+      const badgeHiddenAfter = !!(badge && badge.classList.contains('hidden'));
+      const calBtnHiddenAfter = !!(calBtn && calBtn.classList.contains('hidden'));
+      const clearBtnHiddenAfter = !!(clearBtn && clearBtn.classList.contains('hidden'));
+      const hudStillVisibleForAdsb = !!(hud && !hud.classList.contains('hidden'));
+      const dronesAfter = window.RemoteIdRadar.activeDrones.length;
+      const markersAfter = window.RemoteIdRadar.markers.size;
+
+      // Restore ADS-B pill state
+      if (adsbPill && wasAdsbHidden) adsbPill.classList.add('hidden');
+      window.RemoteIdRadar.updateRadarUI();
+      const hudHiddenWhenBothGone = wasAdsbHidden ? !!(hud && hud.classList.contains('hidden')) : true;
+
+      return {
+        success: clearBtnVisibleBefore && markerCountBefore >= 1 && badgeHiddenAfter && calBtnHiddenAfter && clearBtnHiddenAfter && hudStillVisibleForAdsb && dronesAfter === 0 && markersAfter === 0 && hudHiddenWhenBothGone,
+        clearBtnVisibleBefore,
+        markerCountBefore,
+        badgeHiddenAfter,
+        calBtnHiddenAfter,
+        clearBtnHiddenAfter,
+        hudStillVisibleForAdsb,
+        dronesAfter,
+        markersAfter,
+        hudHiddenWhenBothGone
+      };
+    });
+
+    assert.ok(clearResult.success, `Remote ID Clear HUD E2E test failed: ${JSON.stringify(clearResult)}`);
+  });
+
   test('Double Grid and Freeform generate valid WPML with followWayline for double grid and path following for freeform', async () => {
     const wpmlResult = await page.evaluate(async () => {
       // 1. Double Grid with oblique pitch
