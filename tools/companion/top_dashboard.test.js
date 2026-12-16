@@ -326,6 +326,17 @@ test('Top Dashboard - RF Scanners row, badges, footer hints & help screen contro
   }, { cols: 120, rows: 26 });
   assert.ok(rustAdsbOut.includes('connected (12 aircraft)'), 'Expected ADS-B connected count');
   assert.ok(rustAdsbOut.includes('[Rust]'), 'Expected [Rust] indicator on ADS-B DEVICES row');
+
+  // Rust RTMP engine indicator renders [Rust] on DEVICES row
+  const rustRtmpOut = renderFrame({
+    ...baseState,
+    devices: {
+      ...baseState.devices,
+      rtmp: { listening: true, port: 1935, engine: 'rust', activeStreams: [] }
+    }
+  }, { cols: 120, rows: 26 });
+  assert.ok(rustRtmpOut.includes('ready :1935'), 'Expected RTMP ready :1935');
+  assert.ok(rustRtmpOut.includes('[Rust]'), 'Expected [Rust] indicator on RTMP DEVICES row');
 });
 
 test('Top Dashboard - TOP ENDPOINTS columns stay aligned across HTTP methods, long paths, and terminal widths (Issue #384)', (t) => {

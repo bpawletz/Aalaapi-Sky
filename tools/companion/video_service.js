@@ -10,8 +10,148 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const readline = require('node:readline');
+const { EventEmitter } = require('node:events');
 const { spawn, execSync } = require('node:child_process');
 const { RTMPServer } = require('./rtmp_server.js');
+
+function resolveRustRtmpBinary() {
+  if (process.argv.includes('--legacy-rtmp') || process.env.AALAAPI_LEGACY_RTMP === '1') {
+    return null;
+  }
+  const binName = process.platform === 'win32' ? 'aalaapi-rtmp.exe' : 'aalaapi-rtmp';
+  const candidates = [
+    process.env.AALAAPI_RTMP_BIN || null,
+    path.resolve(__dirname, '../../rust/aalaapi-rtmp/target/release', binName),
+    path.resolve(__dirname, '../../rust/aalaapi-rtmp/target/debug', binName),
+    path.join(__dirname, binName),
+    path.join(__dirname, 'bin', binName)
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch (_) {}
+  }
+  return null;
+}
+
+/**
+ * Drop-in EventEmitter adapter wrapping the native Rust `aalaapi-rtmp` binary,
+ * exposing the exact same events and `getStatus()` contract as Node's `RTMPServer`.
+ */
+class RustRTMPServer extends EventEmitter {
+  constructor(options = {}) {
+    super();
+    this.port = options.port || 1935;
+    this.host = options.host || '0.0.0.0';
+    this.binPath = options.binPath || resolveRustRtmpBinary();
+    this.listening = false;
+    this.engine = 'rust';
+    this.proc = null;
+    this.activeStreams = new Map();
+  }
+
+  start() {
+    if (this.proc) return Promise.resolve({ port: this.port, host: this.host });
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const args = [`--host=${this.host}`, `--port=${this.port}`];
+      const child = spawn(this.binPath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+      this.proc = child;
+
+      const rl = readline.createInterface({ input: child.stdout });
+      rl.on('line', (line) => {
+        if (!line || !line.startsWith('{')) return;
+        let msg;
+        try { msg = JSON.parse(line); } catch (_) { return; }
+
+        if (msg.event === 'listening') {
+          this.listening = true;
+          this.port = msg.port || this.port;
+          this.emit('listening', { port: this.port, host: this.host, engine: 'rust' });
+          if (!settled) { settled = true; resolve({ port: this.port, host: this.host }); }
+        } else if (msg.event === 'publisher_connect') {
+          this.activeStreams.set(msg.streamPath, {
+            path: msg.streamPath,
+            publisherIp: msg.publisherIp || 'unknown',
+            durationSec: 0,
+            subscriberCount: 0,
+            bytesRelayed: 0
+          });
+          this.emit('publisher_connect', { streamPath: msg.streamPath, publisherIp: msg.publisherIp });
+        } else if (msg.event === 'publisher_disconnect') {
+          this.activeStreams.delete(msg.streamPath);
+          this.emit('publisher_disconnect', { streamPath: msg.streamPath, publisherIp: msg.publisherIp });
+        } else if (msg.event === 'publisher_collision') {
+          this.emit('publisher_collision', msg);
+        } else if (msg.event === 'subscriber_connect') {
+          const rec = this.activeStreams.get(msg.streamPath);
+          if (rec) rec.subscriberCount = msg.subscriberCount || rec.subscriberCount;
+          this.emit('subscriber_connect', msg);
+        } else if (msg.event === 'subscriber_disconnect') {
+          const rec = this.activeStreams.get(msg.streamPath);
+          if (rec) rec.subscriberCount = msg.subscriberCount || 0;
+          this.emit('subscriber_disconnect', msg);
+        } else if (msg.event === 'stats' && Array.isArray(msg.activeStreams)) {
+          this.activeStreams.clear();
+          for (const st of msg.activeStreams) {
+            this.activeStreams.set(st.path, st);
+          }
+        } else if (msg.event === 'error') {
+          const err = new Error(msg.message || 'Rust RTMP error');
+          if (!settled) { settled = true; reject(err); }
+          else this.emit('error', err);
+        }
+      });
+
+      child.on('error', (err) => {
+        this.listening = false;
+        this.proc = null;
+        if (!settled) { settled = true; reject(err); }
+        else this.emit('error', err);
+      });
+
+      child.on('exit', () => {
+        this.listening = false;
+        this.proc = null;
+        this.activeStreams.clear();
+      });
+    });
+  }
+
+  stop() {
+    if (!this.proc) return Promise.resolve();
+    return new Promise((resolve) => {
+      const child = this.proc;
+      this.proc = null;
+      this.listening = false;
+      this.activeStreams.clear();
+      const timer = setTimeout(() => {
+        try { if (child.exitCode === null && !child.killed) child.kill(); } catch (_) {}
+        resolve();
+      }, 600);
+      if (typeof timer.unref === 'function') timer.unref();
+      child.once('exit', () => { clearTimeout(timer); resolve(); });
+      try {
+        if (child.stdin && !child.stdin.destroyed) {
+          child.stdin.write('quit\n');
+          child.stdin.end();
+        }
+      } catch (_) {}
+    });
+  }
+
+  getStatus() {
+    return {
+      listening: this.listening,
+      port: this.port,
+      host: this.host,
+      engine: 'rust',
+      activeStreams: Array.from(this.activeStreams.values()),
+      totalSessions: this.activeStreams.size
+    };
+  }
+}
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const WORKER_SCRIPT = path.join(__dirname, 'video_worker.py');
@@ -73,11 +213,15 @@ class VideoService {
     this.fpsCalculated = 30;
     this.fpsInterval = null;
 
-    // Embedded RTMP Ingest Server (TCP port 1935)
+    // Embedded RTMP Ingest Server (TCP port 1935) — prefer native Rust binary when compiled
     this.rtmpPort = options.rtmpPort || 1935;
     this.autoSwitchRtmp = options.autoSwitchRtmp !== false;
     this.previousSourceBeforeRtmp = 'test';
-    this.rtmpServer = new RTMPServer({ port: this.rtmpPort, host: '0.0.0.0' });
+    const rustRtmpBin = options.forceNodeRtmp ? null : resolveRustRtmpBinary();
+    this.rtmpServer = rustRtmpBin
+      ? new RustRTMPServer({ port: this.rtmpPort, host: '0.0.0.0', binPath: rustRtmpBin })
+      : new RTMPServer({ port: this.rtmpPort, host: '0.0.0.0' });
+    this.rtmpEngine = rustRtmpBin ? 'rust' : 'node';
 
     this.rtmpServer.on('publisher_connect', (info) => {
       this.previousSourceBeforeRtmp = this.status.source;
@@ -234,6 +378,7 @@ class VideoService {
 
     return {
       ...serverStatus,
+      engine: serverStatus.engine || this.rtmpEngine || 'node',
       firewall: firewallStatus,
       lanUrls,
       primaryUrl: lanUrls[0]
@@ -739,4 +884,4 @@ class VideoService {
   }
 }
 
-module.exports = { VideoService, FALLBACK_JPEG };
+module.exports = { VideoService, FALLBACK_JPEG, RustRTMPServer, resolveRustRtmpBinary };

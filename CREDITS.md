@@ -20,9 +20,9 @@ Aalaapi Sky is built upon open-source software, open geographic and aeronautical
 
 The following third-party software libraries and components are utilized in Aalaapi Sky:
 
-### Rust Companion & Android JNI Crates (`rust/aalaapi-remote-id`, `rust/aalaapi-adsb`, `rust/aalaapi-rf-jni`)
-* **Projects**: [nusb](https://github.com/kevinmehall/nusb) (MIT / Apache-2.0), [jni-rs](https://github.com/jni-rs/jni-rs) (MIT / Apache-2.0), [windows-rs](https://github.com/microsoft/windows-rs) (MIT / Apache-2.0), [btleplug](https://github.com/deviceplug/btleplug) (MIT / Apache-2.0 / BSD-3-Clause), [serde & serde_json](https://serde.rs/) (MIT / Apache-2.0), [hex](https://github.com/KokaKiwi/rust-hex) (MIT / Apache-2.0), and [tokio](https://tokio.rs/) (MIT)
-* **Usage**: Native Rust BLE & Wi-Fi Remote ID scanner (`aalaapi-remote-id`), pure-Rust 1090 MHz RTL-SDR ADS-B demodulator & Mode-S daemon (`aalaapi-adsb`), and shared Android JNI library (`libaalaapi_rf.so`).
+### Rust Companion & Android JNI Crates (`rust/aalaapi-remote-id`, `rust/aalaapi-adsb`, `rust/aalaapi-rtmp`, `rust/aalaapi-rf-jni`)
+* **Projects**: [nusb](https://github.com/kevinmehall/nusb) (MIT / Apache-2.0), [jni-rs](https://github.com/jni-rs/jni-rs) (MIT / Apache-2.0), [bytes](https://github.com/tokio-rs/bytes) (MIT), [windows-rs](https://github.com/microsoft/windows-rs) (MIT / Apache-2.0), [btleplug](https://github.com/deviceplug/btleplug) (MIT / Apache-2.0 / BSD-3-Clause), [serde & serde_json](https://serde.rs/) (MIT / Apache-2.0), [hex](https://github.com/KokaKiwi/rust-hex) (MIT / Apache-2.0), and [tokio](https://tokio.rs/) (MIT)
+* **Usage**: Native Rust BLE & Wi-Fi Remote ID scanner (`aalaapi-remote-id`), pure-Rust 1090 MHz RTL-SDR ADS-B demodulator & Mode-S daemon (`aalaapi-adsb`), zero-copy RTMP 1.0 ingest & relay server (`aalaapi-rtmp`), and shared Android JNI library (`libaalaapi_rf.so`).
 
 ### gsplat & Spark 3D Gaussian Splatting Ecosystem (Optional Local Splat Service Integration)
 * **Projects**: [gsplat](https://github.com/nerfstudio-project/gsplat) (Apache-2.0) & [@sparkjsdev/spark](https://github.com/sparkjsdev/spark) (MIT)

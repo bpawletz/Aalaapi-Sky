@@ -408,11 +408,14 @@ function renderFrame(state, options = {}) {
     ? `${ANSI.green}connected (${dev.rc2.missionsCount || 0} missions)${ANSI.reset}`
     : `${ANSI.yellow}disconnected${ANSI.reset}`;
   const rtmpDev = dev.rtmp || {};
+  const rtmpEngineTag = rtmpDev.engine === 'rust'
+    ? ` ${ANSI.cyan}[Rust]${ANSI.reset}`
+    : (rtmpDev.engine === 'node' ? ` ${ANSI.gray}[Node]${ANSI.reset}` : '');
   let rtmpStatusStr;
   if (rtmpDev.activeStreams && rtmpDev.activeStreams.length > 0) {
-    rtmpStatusStr = `${ANSI.green}streaming (${rtmpDev.activeStreams[0].publisherIp})${ANSI.reset}`;
+    rtmpStatusStr = `${ANSI.green}streaming (${rtmpDev.activeStreams[0].publisherIp})${ANSI.reset}${rtmpEngineTag}`;
   } else if (rtmpDev.listening) {
-    rtmpStatusStr = `${ANSI.cyan}ready :${rtmpDev.port || 1935}${ANSI.reset}`;
+    rtmpStatusStr = `${ANSI.cyan}ready :${rtmpDev.port || 1935}${ANSI.reset}${rtmpEngineTag}`;
   } else {
     rtmpStatusStr = `${ANSI.gray}ready :1935${ANSI.reset}`;
   }

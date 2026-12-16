@@ -1,3 +1,21 @@
+## [1.295.0] - 2026-12-16
+
+Added a native zero-copy Rust RTMP 1.0 ingest & relay server (`rust/aalaapi-rtmp`) as a drop-in upgrade for `VideoService`, isolating high-bitrate DJI RC 2 live streams from Node's event loop with zero GC jitter and displaying a live `[Rust]` badge on the `RTMP:` row in Bridge `top`.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Native Zero-Copy Rust RTMP 1.0 Ingest & Relay Server (Closes #389)**:
+  - Added `rust/aalaapi-rtmp` (`npm run rtmp:build`), a standalone 536 KB native binary handling RTMP 1.0 handshakes, AMF0 commands, variable chunk framing (up to 64 KB), DJI path normalization (`live/stream`), AVC/AAC/`onMetaData` sequence header caching, publisher collision rejection, and zero-copy `bytes::Bytes` multi-subscriber fan-out.
+  - Automatically used by `VideoService` when compiled, falling back seamlessly to Node's `RTMPServer` when absent or when `--legacy-rtmp` (`AALAAPI_LEGACY_RTMP=1`) is passed.
+  - Added a cyan `[Rust]` (or gray `[Node]`) engine badge on the `DEVICES` → `RTMP:` row in Bridge `top`, completing the all-Rust RF & Media triad (`RTMP`, `ADS-B`, and `Remote ID`).
+
+#### Under the Hood & Technical Details
+- **Rust Crate (`rust/aalaapi-rtmp/`)**:
+  - `src/amf0.rs`, `src/chunk.rs`, `src/hub.rs`, `src/session.rs`, `src/main.rs`: Pure `std::net` + `bytes::Bytes` zero-copy RTMP server with JSON stdout control events and graceful stdin `quit` shutdown.
+- **Bridge Integration & Tests (`tools/companion/video_service.js`, `tools/companion/top_dashboard.js`, `tools/companion/rtmp_rust.test.js`, `tools/companion/top_dashboard.test.js`)**:
+  - Added `RustRTMPServer` EventEmitter adapter, `resolveRustRtmpBinary()`, live TCP publish/subscribe E2E test, and `top` dashboard `[Rust]` RTMP assertions.
+
 ## [1.294.0] - 2026-12-16
 
 Shared the native Rust Remote ID decoder and 1090 MHz ADS-B IQ demodulator + Mode-S decoder with both Android apps (`Aalaapi Sky` and `Aalaapi Comms`) via a single compiled JNI library (`libaalaapi_rf.so`) built automatically in GitHub Actions for `arm64-v8a` and `armeabi-v7a`.
