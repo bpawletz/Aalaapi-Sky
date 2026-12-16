@@ -267,4 +267,42 @@ describe('RealityScan Client (Issue #377)', () => {
     assert.equal(capturedBody.preset, 'draft-glb');
     assert.ok(Array.isArray(capturedBody.commands) && capturedBody.commands.includes('-calculatePreviewModel'));
   });
+
+  it('auto-detects versioned RealityScan_2.2 folders across custom drives and Epic Launcher manifests', () => {
+    const fakeDriveRoot = path.join(tmpRoot, 'Epic Games');
+    const v20 = path.join(fakeDriveRoot, 'RealityScan_2.0');
+    const v22 = path.join(fakeDriveRoot, 'RealityScan_2.2');
+    fs.mkdirSync(v20, { recursive: true });
+    fs.mkdirSync(v22, { recursive: true });
+    fs.writeFileSync(path.join(v20, 'RealityScan.exe'), 'old');
+    fs.writeFileSync(path.join(v22, 'RealityScan.exe'), 'new');
+
+    const detFolder = rsClient.detectRealityScanExecutable('', [], {
+      manifestsDir: '',
+      scanRoots: [fakeDriveRoot]
+    });
+    assert.equal(detFolder.found, true);
+    assert.equal(detFolder.executablePath, path.join(v22, 'RealityScan.exe'));
+
+    const manifestsDir = path.join(tmpRoot, 'Manifests');
+    const customDir = path.join(tmpRoot, 'CustomRS');
+    fs.mkdirSync(manifestsDir, { recursive: true });
+    fs.mkdirSync(customDir, { recursive: true });
+    fs.writeFileSync(path.join(customDir, 'RealityScan.exe'), 'manifest_bin');
+    fs.writeFileSync(
+      path.join(manifestsDir, 'rs.item'),
+      JSON.stringify({
+        DisplayName: 'RealityScan',
+        InstallLocation: customDir,
+        LaunchExecutable: 'RealityScan.exe'
+      })
+    );
+
+    const detManifest = rsClient.detectRealityScanExecutable('', [], {
+      manifestsDir,
+      scanRoots: []
+    });
+    assert.equal(detManifest.found, true);
+    assert.equal(detManifest.executablePath, path.join(customDir, 'RealityScan.exe'));
+  });
 });

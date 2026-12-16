@@ -13612,6 +13612,9 @@ const FlightDiagnostics = {
       }
 
       const srv = data?.server || {};
+      if (exeEl && srv.online && srv.transport === 'local' && srv.executablePath) {
+        exeEl.value = srv.executablePath;
+      }
       if (badge) {
         if (srv.online) {
           badge.textContent = srv.transport === 'remote'

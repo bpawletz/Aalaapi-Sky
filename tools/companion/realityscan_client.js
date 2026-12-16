@@ -131,15 +131,80 @@ function quoteCmdArg(p) {
 }
 
 /**
+ * Scan Epic Games Launcher .item manifests and common multi-drive Epic Games / Capturing Reality
+ * folders (e.g., C:\Program Files\Epic Games\RealityScan_2.2\RealityScan.exe or
+ * D:\Epic Games\RealityScan_2.2\RealityScan.exe) to auto-discover RealityScan Desktop.
+ */
+function discoverRealityScanCandidates(options = {}) {
+  const found = [];
+  const manifestsDir = options.manifestsDir !== undefined
+    ? options.manifestsDir
+    : (process.platform === 'win32' ? 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests' : '');
+
+  // 1. Epic Games Launcher .item JSON manifests (exact InstallLocation regardless of drive/version)
+  if (manifestsDir && fs.existsSync(manifestsDir)) {
+    try {
+      const files = fs.readdirSync(manifestsDir).filter(f => f.toLowerCase().endsWith('.item'));
+      for (const f of files) {
+        try {
+          const item = JSON.parse(fs.readFileSync(path.join(manifestsDir, f), 'utf8'));
+          const display = String(item?.DisplayName || item?.AppName || '').toLowerCase();
+          const installLoc = String(item?.InstallLocation || '').trim();
+          const launchExe = String(item?.LaunchExecutable || '').trim();
+          if (installLoc && (display.includes('realityscan') || display.includes('realitycapture') || installLoc.toLowerCase().includes('realityscan'))) {
+            if (launchExe) found.push(path.join(installLoc, launchExe));
+            found.push(path.join(installLoc, 'RealityScan.exe'));
+            found.push(path.join(installLoc, 'RealityCapture.exe'));
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  // 2. Scan common Windows drives & Epic Games / Capturing Reality directories for versioned subfolders (e.g. RealityScan_2.2)
+  const scanRoots = Array.isArray(options.scanRoots)
+    ? options.scanRoots
+    : (process.platform === 'win32'
+      ? ['C:', 'D:', 'E:', 'F:', 'G:'].flatMap(drv => [
+          `${drv}\\Program Files\\Epic Games`,
+          `${drv}\\Epic Games`,
+          `${drv}\\Program Files\\Capturing Reality`,
+          `${drv}\\Capturing Reality`
+        ])
+      : ['/opt', '/usr/local/bin']);
+
+  for (const root of scanRoots) {
+    try {
+      if (!root || !fs.existsSync(root)) continue;
+      const entries = fs.readdirSync(root, { withFileTypes: true })
+        .filter(d => d.isDirectory() && /^(realityscan|realitycapture)/i.test(d.name))
+        .map(d => d.name)
+        // Sort descending so newer versioned folders (e.g. RealityScan_2.2) are preferred over older ones
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: 'base' }));
+      for (const dirName of entries) {
+        found.push(path.join(root, dirName, 'RealityScan.exe'));
+        found.push(path.join(root, dirName, 'RealityCapture.exe'));
+        found.push(path.join(root, dirName, 'RealityScan'));
+      }
+    } catch (_) {}
+  }
+
+  return found;
+}
+
+/**
  * Auto-detect an installed RealityScan Desktop (or legacy RealityCapture) executable.
  */
-function detectRealityScanExecutable(customPath = '', extraCandidates = []) {
+function detectRealityScanExecutable(customPath = '', extraCandidates = [], discoverOpts = {}) {
   const candidates = [];
   const trimmedCustom = String(customPath || '').trim();
   if (trimmedCustom) candidates.push(trimmedCustom);
   if (process.env.REALITYSCAN_EXE_PATH) candidates.push(String(process.env.REALITYSCAN_EXE_PATH).trim());
   for (const c of extraCandidates) {
     if (c) candidates.push(String(c).trim());
+  }
+  for (const c of discoverRealityScanCandidates(discoverOpts)) {
+    candidates.push(c);
   }
   for (const c of DEFAULT_EXE_CANDIDATES) {
     candidates.push(c);
@@ -1170,6 +1235,7 @@ module.exports = {
   REALITYSCAN_TRANSPORTS,
   REALITYSCAN_EXEC_MODES,
   REALITYSCAN_PRESETS,
+  discoverRealityScanCandidates,
   detectRealityScanExecutable,
   getRealityScanConfig,
   getClientSafeRealityScanConfig,

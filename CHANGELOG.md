@@ -1,3 +1,13 @@
+## [1.287.1] - 2026-12-15
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **RealityScan Multi-Drive & Versioned Install Auto-Detection**: Automatically discovers `RealityScan.exe` installed on secondary drives (e.g., `D:\Epic Games\RealityScan_2.2\RealityScan.exe`) via Epic Games Launcher `.item` manifests and multi-drive versioned folder scanning, and auto-populates the detected path in the Flight Diagnostics RealityScan panel on probe.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js` & `src/3d/DigitalTwin.js`**: Added `discoverRealityScanCandidates()` scanning `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item` and `C:`–`G:` `\Epic Games` / `\Program Files\Epic Games` / `\Capturing Reality` versioned directories (sorted newest-first), updated `probeRealityScanServer()` to reflect the auto-detected path in `#diag-realityscan-exe-input`, and added regression tests in `tools/companion/realityscan_client.test.js`.
+
 ## [1.287.0] - 2026-12-15
 
 Added standalone **Epic Games RealityScan Desktop** (formerly *RealityCapture*) photogrammetry integration in Flight Diagnostics supporting both **Interactive GUI Handoff** and **Headless Auto-Build** over **Local CLI** (zero-copy `.rscmd`) and **Remote Command Plugin (REST)**, with full `.rsproj`, `.GLB`, Orthomosaic, and DSM deliverable support.
