@@ -1,3 +1,22 @@
+## [1.292.0] - 2026-12-16
+
+Introduced a native Rust Remote ID scanner and ASTM F3411-19/22 OpenDroneID binary decoder (`rust/aalaapi-remote-id`) as a drop-in upgrade for the Companion Bridge's BLE and Wi-Fi RF scanners, complete with a live `[Rust]` engine indicator in the Bridge `top` dashboard and automatic fallback to legacy C# scanners.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Native Rust Remote ID Scanner & Decoder (Closes #382)**:
+  - Added a standalone native Rust binary (`rust/aalaapi-remote-id`) supporting BLE Remote ID (`ble`), Wi-Fi Remote ID / DJI beacons (`wifi`), and CLI hex payload decoding (`decode` + `--json`).
+  - The Companion Bridge automatically uses `aalaapi-remote-id` when compiled (`npm run remoteid:build`) and falls back seamlessly to the legacy C# scanners (`BleScanner.exe` / `WifiScanner.exe`) when absent or when `--legacy-scanners` is passed.
+  - Added a cyan `[Rust]` (or gray `[C#]`) engine badge directly on the `RF SCANNERS` row of the Bridge `top` terminal dashboard and exposed `engine` and `rustBinaryAvailable` in `/api/scanners/status`.
+
+#### Under the Hood & Technical Details
+- **Rust Crate (`rust/aalaapi-remote-id/`)**:
+  - `src/odid.rs`: Pure, safe ASTM F3411-19 / F3411-22 OpenDroneID binary decoder (Basic ID, Location/Vector, Auth, Self-ID, System, Operator ID, Message Pack `0xF`, and DJI `0x0888`) with unit tests matching `remote_id_decoder.js`.
+  - `src/ble.rs` & `src/wifi.rs`: Native Windows WinRT `BluetoothLEAdvertisementWatcher` + `wlanapi` bindings (`windows` crate) and cross-platform `btleplug` BLE scanning on macOS/Linux.
+- **Bridge Integration & Tests (`tools/companion/server.js`, `tools/companion/top_dashboard.js`, `tools/companion/remote_id_rust.test.js`, `tools/companion/top_dashboard.test.js`)**:
+  - Added `resolveRustRemoteIdBinary()`, `bleScannerEngine` / `wifiScannerEngine` tracking, cross-language JS↔Rust parity tests, and `top` dashboard `[Rust]` badge assertions.
+
 ## [1.291.0] - 2026-12-16
 
 Added aircraft-type-aware **Departing Fixed-Wing Alert Suppression** (`>90°` off-boresight) with live heading-change maneuver detection and fixed predictive-cone half-angle spillover past 90°, eliminating trailing false alerts once jets and propeller planes pass your airspace while keeping helicopters, drones, gliders, balloons, and turning aircraft actively monitored.

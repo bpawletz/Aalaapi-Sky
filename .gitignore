@@ -29,6 +29,9 @@ dummy.kml
 tools/companion/bin/
 *.exe
 
+# Rust build artifacts
+rust/**/target/
+
 # Generated JS bundle (index.html is the committed artifact)
 dist/
 

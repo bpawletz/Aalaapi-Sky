@@ -443,17 +443,24 @@ function renderFrame(state, options = {}) {
   const sc = state.scanners || {};
   const bleInfo = sc.ble || { active: false, mode: 'passive', packets: 0 };
   const wifiInfo = sc.wifi || { active: false, mode: 'passive', intervalMs: 15000, packets: 0 };
+  const formatEngineTag = (engine) => {
+    if (engine === 'rust') return ` ${ANSI.cyan}[Rust]${ANSI.reset}`;
+    if (engine === 'csharp') return ` ${ANSI.gray}[C#]${ANSI.reset}`;
+    return '';
+  };
   const bleModeLabel = bleInfo.mode === 'active'
     ? `Active${bleInfo.extended ? '+Ext' : ''}!`
     : 'Passive';
+  const bleColor = bleInfo.mode === 'active' ? ANSI.yellow : ANSI.green;
   const bleStr = bleInfo.active
-    ? `${bleInfo.mode === 'active' ? ANSI.yellow : ANSI.green}ON (${bleModeLabel}, ${bleInfo.packets || 0} pkts)${ANSI.reset}`
+    ? `${bleColor}ON (${bleModeLabel}, ${bleInfo.packets || 0} pkts)${ANSI.reset}${formatEngineTag(bleInfo.engine)}`
     : (bleInfo.pending ? `${ANSI.cyan}STAGGERED${ANSI.reset}` : `${ANSI.gray}OFF${ANSI.reset}`);
 
   const wifiSec = Math.round((wifiInfo.intervalMs || 15000) / 1000);
   const wifiModeLabel = wifiInfo.mode === 'active' ? `Active! ${wifiSec}s` : `Passive ${wifiSec}s`;
+  const wifiColor = wifiInfo.mode === 'active' ? ANSI.yellow : ANSI.green;
   const wifiStr = wifiInfo.active
-    ? `${wifiInfo.mode === 'active' ? ANSI.yellow : ANSI.green}ON (${wifiModeLabel}, ${wifiInfo.packets || 0} pkts)${ANSI.reset}`
+    ? `${wifiColor}ON (${wifiModeLabel}, ${wifiInfo.packets || 0} pkts)${ANSI.reset}${formatEngineTag(wifiInfo.engine)}`
     : (wifiInfo.pending ? `${ANSI.cyan}STAGGERED${ANSI.reset}` : `${ANSI.gray}OFF${ANSI.reset}`);
 
   const badges = [];

@@ -301,4 +301,18 @@ test('Top Dashboard - RF Scanners row, badges, footer hints & help screen contro
   assert.ok(helpOut.includes('Toggle Passive/Active RF mode'));
   assert.ok(helpOut.includes('/api/scanners/status'));
   assert.ok(helpOut.includes('/api/scanners/control'));
+
+  // Rust Remote ID engine indicator renders [Rust] in RF SCANNERS row
+  const rustOut = renderFrame({
+    ...baseState,
+    scanners: {
+      safeMode: false,
+      guardLabel: null,
+      ble: { active: true, pending: false, engine: 'rust', mode: 'passive', extended: false, packets: 7 },
+      wifi: { active: true, pending: false, engine: 'rust', mode: 'passive', intervalMs: 15000, packets: 3 }
+    }
+  }, { cols: 120, rows: 26 });
+  assert.ok(rustOut.includes('[Rust]'), 'Expected [Rust] indicator in RF SCANNERS row');
+  assert.ok(rustOut.includes('ON (Passive, 7 pkts)'));
+  assert.ok(rustOut.includes('ON (Passive 15s, 3 pkts)'));
 });

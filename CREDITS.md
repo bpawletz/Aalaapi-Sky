@@ -20,6 +20,10 @@ Aalaapi Sky is built upon open-source software, open geographic and aeronautical
 
 The following third-party software libraries and components are utilized in Aalaapi Sky:
 
+### Rust Remote ID Scanner Crates (`rust/aalaapi-remote-id`)
+* **Projects**: [windows-rs](https://github.com/microsoft/windows-rs) (MIT / Apache-2.0), [btleplug](https://github.com/deviceplug/btleplug) (MIT / Apache-2.0 / BSD-3-Clause), [serde & serde_json](https://serde.rs/) (MIT / Apache-2.0), [hex](https://github.com/KokaKiwi/rust-hex) (MIT / Apache-2.0), and [tokio](https://tokio.rs/) (MIT)
+* **Usage**: Native Rust BLE & Wi-Fi Remote ID scanner and ASTM F3411-19/22 OpenDroneID binary decoder (`aalaapi-remote-id`) integrated with the Aalaapi Sky Companion Bridge.
+
 ### gsplat & Spark 3D Gaussian Splatting Ecosystem (Optional Local Splat Service Integration)
 * **Projects**: [gsplat](https://github.com/nerfstudio-project/gsplat) (Apache-2.0) & [@sparkjsdev/spark](https://github.com/sparkjsdev/spark) (MIT)
 * **Usage**: External local 3D Gaussian Splatting (3DGS) training pipeline (`Aalaapi-Sky Splat Service`) and iframe-embedded WebGL splat viewer integrated via the Companion Bridge.

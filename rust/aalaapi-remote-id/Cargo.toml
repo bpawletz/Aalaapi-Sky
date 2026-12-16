@@ -1,0 +1,31 @@
+[package]
+name = "aalaapi-remote-id"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Native Rust BLE & Wi-Fi Remote ID scanner and ASTM F3411-19/22 OpenDroneID decoder for Aalaapi Sky Companion Bridge"
+
+[dependencies]
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Devices_Bluetooth_Advertisement",
+    "Foundation",
+    "Foundation_Collections",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_WiFi",
+] }
+
+[target.'cfg(not(windows))'.dependencies]
+btleplug = "0.11"
+futures = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "io-util"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

@@ -1393,14 +1393,36 @@ function getSseClientsCount() {
 let bleScannerProc = null;
 let bleScannerActive = false;
 let bleScannerPending = false;
+let bleScannerEngine = null; // 'rust' | 'csharp' | null
 let bleStaggerTimer = null;
 let totalBlePackets = 0;
 
 let wifiScannerProc = null;
 let wifiScannerActive = false;
 let wifiScannerPending = false;
+let wifiScannerEngine = null; // 'rust' | 'csharp' | null
 let wifiStaggerTimer = null;
 let totalWifiPackets = 0;
+
+function resolveRustRemoteIdBinary() {
+  if (process.argv.includes('--legacy-scanners') || process.env.AALAAPI_LEGACY_SCANNERS === '1') {
+    return null;
+  }
+  const binName = process.platform === 'win32' ? 'aalaapi-remote-id.exe' : 'aalaapi-remote-id';
+  const candidates = [
+    process.env.AALAAPI_REMOTE_ID_BIN || null,
+    path.resolve(__dirname, '../../rust/aalaapi-remote-id/target/release', binName),
+    path.resolve(__dirname, '../../rust/aalaapi-remote-id/target/debug', binName),
+    path.join(__dirname, binName),
+    path.join(__dirname, 'bin', binName)
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch (_) {}
+  }
+  return null;
+}
 
 const STARTUP_BREADCRUMB_LOG = path.resolve(__dirname, '../../scratch/bridge_startup.log');
 
@@ -1468,15 +1490,18 @@ let scannerConfig = resolveScannerConfig();
 let wirelessAdapterGuard = { detected: false, adapters: [], guardLabel: null };
 
 function getScannerStatus() {
+  const rustBin = resolveRustRemoteIdBinary();
   return {
     safeMode: !!scannerConfig.safeMode,
     guardLabel: wirelessAdapterGuard.guardLabel || null,
     sensitiveAdapters: wirelessAdapterGuard.adapters || [],
+    rustBinaryAvailable: !!rustBin,
     ble: {
-      supported: companionDriver.supportsNativeBleScanner(),
+      supported: companionDriver.supportsNativeBleScanner() || !!rustBin,
       enabled: !!scannerConfig.enableBle,
       active: !!bleScannerActive,
       pending: !!bleScannerPending,
+      engine: bleScannerActive ? bleScannerEngine : (rustBin ? 'rust' : 'csharp'),
       mode: scannerConfig.bleMode,
       extended: !!scannerConfig.bleExtended,
       packets: totalBlePackets
@@ -1486,6 +1511,7 @@ function getScannerStatus() {
       enabled: !!scannerConfig.enableWifi,
       active: !!wifiScannerActive,
       pending: !!wifiScannerPending,
+      engine: wifiScannerActive ? wifiScannerEngine : (rustBin ? 'rust' : 'csharp'),
       mode: scannerConfig.wifiMode,
       intervalMs: scannerConfig.wifiIntervalMs,
       packets: totalWifiPackets
@@ -1533,43 +1559,52 @@ const companionDriver = getCompanionDriver();
 const IS_WINDOWS = companionDriver.isWindows;
 
 function startBleScanner() {
-  if (!companionDriver.supportsNativeBleScanner()) {
-    logDetail('BLE Scanner', `Live Bluetooth sniffing is Windows-only; skipped on ${companionDriver.platform}`);
+  const rustBin = resolveRustRemoteIdBinary();
+  if (!rustBin && !companionDriver.supportsNativeBleScanner()) {
+    logDetail('BLE Scanner', `Live Bluetooth sniffing requires Windows or compiled Rust aalaapi-remote-id; skipped on ${companionDriver.platform}`);
     return;
   }
-  const exePath = path.join(__dirname, 'BleScanner.exe');
-  const csPath = path.join(__dirname, 'ble_scanner.cs');
-  const needsCompile = !fs.existsSync(exePath) || (fs.existsSync(csPath) && fs.statSync(csPath).mtimeMs > fs.statSync(exePath).mtimeMs);
 
-  if (needsCompile) {
-    try {
-      const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
-      if (fs.existsSync(cscPath) && fs.existsSync(csPath)) {
-        // Stop any running scanner first to allow overwrite
-        try { execSync('taskkill /F /IM BleScanner.exe', { stdio: 'ignore' }); } catch (e) {}
-        const args = [
-          '/noconfig', '/target:exe', `/out:${exePath}`,
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Core.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.WindowsRuntime.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.InteropServices.WindowsRuntime.dll',
-          '/r:C:\\Windows\\System32\\WinMetadata\\Windows.Foundation.winmd',
-          '/r:C:\\Windows\\System32\\WinMetadata\\Windows.Devices.winmd',
-          '/r:C:\\Windows\\System32\\WinMetadata\\Windows.Storage.winmd',
-          csPath
-        ];
-        execFileSync(cscPath, args, { stdio: 'ignore' });
+  let spawnExe = rustBin;
+  let spawnPrefixArgs = rustBin ? ['ble'] : [];
+  let chosenEngine = rustBin ? 'rust' : 'csharp';
+
+  if (!spawnExe) {
+    const exePath = path.join(__dirname, 'BleScanner.exe');
+    const csPath = path.join(__dirname, 'ble_scanner.cs');
+    const needsCompile = !fs.existsSync(exePath) || (fs.existsSync(csPath) && fs.statSync(csPath).mtimeMs > fs.statSync(exePath).mtimeMs);
+
+    if (needsCompile) {
+      try {
+        const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+        if (fs.existsSync(cscPath) && fs.existsSync(csPath)) {
+          // Stop any running scanner first to allow overwrite
+          try { execSync('taskkill /F /IM BleScanner.exe', { stdio: 'ignore' }); } catch (e) {}
+          const args = [
+            '/noconfig', '/target:exe', `/out:${exePath}`,
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Core.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.WindowsRuntime.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.InteropServices.WindowsRuntime.dll',
+            '/r:C:\\Windows\\System32\\WinMetadata\\Windows.Foundation.winmd',
+            '/r:C:\\Windows\\System32\\WinMetadata\\Windows.Devices.winmd',
+            '/r:C:\\Windows\\System32\\WinMetadata\\Windows.Storage.winmd',
+            csPath
+          ];
+          execFileSync(cscPath, args, { stdio: 'ignore' });
+        }
+      } catch (e) {
+        logError('[BLE SCANNER]', `Auto-compilation error: ${e.message}`);
       }
-    } catch (e) {
-      logError('[BLE SCANNER]', `Auto-compilation error: ${e.message}`);
     }
-  }
 
-  if (!fs.existsSync(exePath)) {
-    logWarn('[BLE SCANNER]', 'BleScanner.exe not found. Live BLE sniffing unavailable.');
-    return;
+    if (!fs.existsSync(exePath)) {
+      logWarn('[BLE SCANNER]', 'BleScanner.exe not found. Live BLE sniffing unavailable.');
+      return;
+    }
+    spawnExe = exePath;
   }
 
   try {
@@ -1577,13 +1612,18 @@ function startBleScanner() {
       stopBleScanner();
     }
     const bleArgs = [
+      ...spawnPrefixArgs,
       scannerConfig.bleMode === 'active' ? '--active' : '--passive',
       scannerConfig.bleExtended ? '--extended' : '--no-extended'
     ];
-    logStartupBreadcrumb('BLE_SCANNER_SPAWN', `args=${bleArgs.join(' ')}`);
+    logStartupBreadcrumb('BLE_SCANNER_SPAWN', `engine=${chosenEngine} args=${bleArgs.join(' ')}`);
     bleScannerPending = false;
-    bleScannerProc = spawn(exePath, bleArgs, { stdio: ['pipe', 'pipe', 'ignore'] });
+    bleScannerEngine = chosenEngine;
+    bleScannerProc = spawn(spawnExe, bleArgs, { stdio: ['pipe', 'pipe', 'ignore'] });
     bleScannerActive = true;
+    if (chosenEngine === 'rust') {
+      logDetail('BLE Scanner', `Started native Rust Remote ID BLE engine (${scannerConfig.bleMode})`);
+    }
 
     const rl = readline.createInterface({ input: bleScannerProc.stdout });
     rl.on('line', (line) => {
@@ -1646,32 +1686,41 @@ function startWifiScanner() {
     logDetail('Wi-Fi Scanner', `Native Wi-Fi packet capture is Windows-only; skipped on ${companionDriver.platform}`);
     return;
   }
-  const exePath = path.join(__dirname, 'WifiScanner.exe');
-  const csPath = path.join(__dirname, 'wifi_scanner.cs');
-  const needsCompile = !fs.existsSync(exePath) || (fs.existsSync(csPath) && fs.statSync(csPath).mtimeMs > fs.statSync(exePath).mtimeMs);
 
-  if (needsCompile) {
-    try {
-      const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
-      if (fs.existsSync(cscPath) && fs.existsSync(csPath)) {
-        try { execSync('taskkill /F /IM WifiScanner.exe', { stdio: 'ignore' }); } catch (e) {}
-        const args = [
-          '/noconfig', '/target:exe', `/out:${exePath}`,
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll',
-          '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Core.dll',
-          csPath
-        ];
-        execFileSync(cscPath, args, { stdio: 'ignore' });
+  const rustBin = resolveRustRemoteIdBinary();
+  let spawnExe = rustBin;
+  let spawnPrefixArgs = rustBin ? ['wifi'] : [];
+  let chosenEngine = rustBin ? 'rust' : 'csharp';
+
+  if (!spawnExe) {
+    const exePath = path.join(__dirname, 'WifiScanner.exe');
+    const csPath = path.join(__dirname, 'wifi_scanner.cs');
+    const needsCompile = !fs.existsSync(exePath) || (fs.existsSync(csPath) && fs.statSync(csPath).mtimeMs > fs.statSync(exePath).mtimeMs);
+
+    if (needsCompile) {
+      try {
+        const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+        if (fs.existsSync(cscPath) && fs.existsSync(csPath)) {
+          try { execSync('taskkill /F /IM WifiScanner.exe', { stdio: 'ignore' }); } catch (e) {}
+          const args = [
+            '/noconfig', '/target:exe', `/out:${exePath}`,
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\mscorlib.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.dll',
+            '/r:C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Core.dll',
+            csPath
+          ];
+          execFileSync(cscPath, args, { stdio: 'ignore' });
+        }
+      } catch (e) {
+        logError('[WIFI SCANNER]', `Auto-compilation error: ${e.message}`);
       }
-    } catch (e) {
-      logError('[WIFI SCANNER]', `Auto-compilation error: ${e.message}`);
     }
-  }
 
-  if (!fs.existsSync(exePath)) {
-    logWarn('[WIFI SCANNER]', 'WifiScanner.exe not found. Live 2.4/5.8GHz Wi-Fi sniffing unavailable.');
-    return;
+    if (!fs.existsSync(exePath)) {
+      logWarn('[WIFI SCANNER]', 'WifiScanner.exe not found. Live 2.4/5.8GHz Wi-Fi sniffing unavailable.');
+      return;
+    }
+    spawnExe = exePath;
   }
 
   try {
@@ -1679,13 +1728,18 @@ function startWifiScanner() {
       stopWifiScanner();
     }
     const wifiArgs = [
+      ...spawnPrefixArgs,
       scannerConfig.wifiMode === 'active' ? '--active-scan' : '--passive',
       `--interval=${scannerConfig.wifiIntervalMs}`
     ];
-    logStartupBreadcrumb('WIFI_SCANNER_SPAWN', `args=${wifiArgs.join(' ')}`);
+    logStartupBreadcrumb('WIFI_SCANNER_SPAWN', `engine=${chosenEngine} args=${wifiArgs.join(' ')}`);
     wifiScannerPending = false;
-    wifiScannerProc = spawn(exePath, wifiArgs, { stdio: ['pipe', 'pipe', 'ignore'] });
+    wifiScannerEngine = chosenEngine;
+    wifiScannerProc = spawn(spawnExe, wifiArgs, { stdio: ['pipe', 'pipe', 'ignore'] });
     wifiScannerActive = true;
+    if (chosenEngine === 'rust') {
+      logDetail('Wi-Fi Scanner', `Started native Rust Remote ID Wi-Fi engine (${scannerConfig.wifiMode})`);
+    }
 
     const rl = readline.createInterface({ input: wifiScannerProc.stdout });
     rl.on('line', (line) => {
