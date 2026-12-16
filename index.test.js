@@ -49010,6 +49010,42 @@ describe('Cloud GPU Quick-Connect Profiles & Cost Guard (v1.286.0, Issue #363)',
     assert.ok(serverSrc.includes("pathname === '/api/process/gpu-profiles/activate'"), 'server.js must expose /api/process/gpu-profiles/activate');
     assert.ok(serverSrc.includes("pathname === '/api/process/gpu-profiles/shutdown-pod'"), 'server.js must expose /api/process/gpu-profiles/shutdown-pod');
   });
+
+  test('Flight Diagnostics UI contains RealityScan Desktop panel, controls, SSE listeners, server routes, and Epic Games trademark notices (Issue #377)', () => {
+    const htmlText = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const dom = new JSDOM(htmlText.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const doc = dom.window.document;
+
+    assert.ok(doc.getElementById('diag-btn-realityscan-panel'), '#diag-btn-realityscan-panel must exist');
+    assert.ok(doc.getElementById('diag-realityscan-panel'), '#diag-realityscan-panel must exist');
+    assert.ok(doc.getElementById('diag-realityscan-transport-select'), '#diag-realityscan-transport-select must exist');
+    assert.ok(doc.getElementById('diag-realityscan-mode-select'), '#diag-realityscan-mode-select must exist');
+    assert.ok(doc.getElementById('diag-realityscan-preset-select'), '#diag-realityscan-preset-select must exist');
+    assert.ok(doc.getElementById('diag-btn-realityscan-submit'), '#diag-btn-realityscan-submit must exist');
+    assert.ok(doc.getElementById('diag-btn-realityscan-load-glb'), '#diag-btn-realityscan-load-glb must exist');
+    assert.ok(doc.getElementById('diag-btn-realityscan-import-ortho'), '#diag-btn-realityscan-import-ortho must exist');
+    assert.ok(doc.getElementById('diag-btn-realityscan-import-dsm'), '#diag-btn-realityscan-import-dsm must exist');
+    assert.ok(doc.getElementById('diag-link-realityscan-rsproj'), '#diag-link-realityscan-rsproj must exist');
+
+    const trademarksEl = doc.getElementById('about-trademarks-section');
+    assert.ok(trademarksEl && trademarksEl.textContent.includes('Epic Games, Inc.'), '#about-trademarks-section must attribute Epic Games, Inc.');
+    assert.ok(trademarksEl && trademarksEl.textContent.includes('RealityScan'), '#about-trademarks-section must reference RealityScan');
+
+    const creditsText = fs.readFileSync(path.join(__dirname, 'CREDITS.md'), 'utf8');
+    assert.ok(creditsText.includes('Epic Games, Inc.') && creditsText.includes('RealityScan'), 'CREDITS.md must attribute Epic Games, Inc. / RealityScan');
+
+    const apiSrc = fs.readFileSync(path.join(__dirname, 'src/bridge/ApiClient.js'), 'utf8');
+    assert.ok(apiSrc.includes("addEventListener('realityscan-progress'"), 'ApiClient must listen for realityscan-progress SSE');
+    assert.ok(apiSrc.includes("addEventListener('realityscan-log'"), 'ApiClient must listen for realityscan-log SSE');
+    assert.ok(apiSrc.includes("addEventListener('realityscan-complete'"), 'ApiClient must listen for realityscan-complete SSE');
+
+    const serverSrc = fs.readFileSync(path.join(__dirname, 'tools/companion/server.js'), 'utf8');
+    assert.ok(serverSrc.includes("pathname === '/api/process/realityscan/info'"), 'server.js must expose /api/process/realityscan/info');
+    assert.ok(serverSrc.includes("pathname === '/api/process/realityscan/config'"), 'server.js must expose /api/process/realityscan/config');
+    assert.ok(serverSrc.includes("pathname === '/api/process/realityscan/task'"), 'server.js must expose /api/process/realityscan/task');
+    assert.ok(serverSrc.includes("pathname === '/api/process/realityscan/cancel'"), 'server.js must expose /api/process/realityscan/cancel');
+    assert.ok(serverSrc.includes("pathname.startsWith('/api/process/realityscan/asset/')"), 'server.js must expose /api/process/realityscan/asset/');
+  });
 });
 });
 

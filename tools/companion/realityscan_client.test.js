@@ -1,0 +1,270 @@
+/**
+ * tools/companion/realityscan_client.test.js
+ * Unit tests for Epic Games RealityScan Desktop Integration Client (Issue #377)
+ */
+
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { EventEmitter } = require('node:events');
+
+const rsClient = require('./realityscan_client.js');
+
+function makeTempDir(prefix = 'aalaapi-rs-test-') {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+describe('RealityScan Client (Issue #377)', () => {
+  let tmpRoot;
+
+  beforeEach(() => {
+    tmpRoot = makeTempDir();
+  });
+
+  afterEach(() => {
+    try {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    } catch (_) {}
+  });
+
+  it('persists config safely and masks remote tokens for browser clients', () => {
+    const scratchCfg = path.join(tmpRoot, 'scratch_cfg.json');
+    const userCfg = path.join(tmpRoot, 'user_cfg.json');
+    const opts = { scratchConfigPath: scratchCfg, userConfigPath: userCfg, ignoreEnv: true, skipUserConfig: true };
+
+    const saved = rsClient.saveRealityScanConfig({
+      transport: 'remote',
+      executionMode: 'headless',
+      preset: 'high-detail-glb',
+      executablePath: '/opt/RealityScan/RealityScan',
+      remoteUrl: '192.168.1.50:8080/',
+      remoteToken: 'rs_secret_token_999',
+      excludeQuarantined: true,
+      includeGcpList: true
+    }, opts);
+
+    assert.equal(saved.transport, 'remote');
+    assert.equal(saved.executionMode, 'headless');
+    assert.equal(saved.preset, 'high-detail-glb');
+    assert.equal(saved.remoteUrl, 'http://192.168.1.50:8080');
+    assert.equal(saved.hasRemoteToken, true);
+    assert.equal(saved.maskedRemoteToken, 'rs_...999');
+    assert.equal('remoteToken' in saved, false, 'Raw remote token must never be returned in client-safe config');
+
+    const cleared = rsClient.saveRealityScanConfig({ clearRemoteToken: true }, opts);
+    assert.equal(cleared.hasRemoteToken, false);
+    assert.equal(cleared.maskedRemoteToken, '');
+  });
+
+  it('filters out quarantined photos when resolving clean mission photos', () => {
+    const archivesDir = path.join(tmpRoot, 'archives');
+    const missionUuid = 'mission_test_001';
+    const rawDir = path.join(archivesDir, missionUuid, 'raw');
+    fs.mkdirSync(rawDir, { recursive: true });
+
+    const p1 = path.join(rawDir, 'DJI_0001.JPG');
+    const p2 = path.join(rawDir, 'DJI_0002.JPG');
+    const p3 = path.join(rawDir, 'DJI_0003.JPG');
+    fs.writeFileSync(p1, 'jpeg1');
+    fs.writeFileSync(p2, 'jpeg2');
+    fs.writeFileSync(p3, 'jpeg3');
+
+    fs.writeFileSync(
+      path.join(archivesDir, missionUuid, 'inspection_manifest.json'),
+      JSON.stringify({
+        photos: [
+          { filename: 'DJI_0001.JPG', quarantined: false, includedIn3d: true },
+          { filename: 'DJI_0002.JPG', quarantined: true, includedIn3d: false },
+          { filename: 'DJI_0003.JPG', quarantined: false, includedIn3d: true }
+        ]
+      })
+    );
+
+    const resClean = rsClient.resolveCleanMissionPhotos(missionUuid, {
+      archivesRootDir: archivesDir,
+      excludeQuarantined: true
+    });
+    assert.equal(resClean.photos.length, 2);
+    assert.equal(resClean.quarantinedSkipped, 1);
+    assert.deepEqual(resClean.photos.map(p => p.filename), ['DJI_0001.JPG', 'DJI_0003.JPG']);
+
+    const resAll = rsClient.resolveCleanMissionPhotos(missionUuid, {
+      archivesRootDir: archivesDir,
+      excludeQuarantined: false
+    });
+    assert.equal(resAll.photos.length, 3);
+    assert.equal(resAll.quarantinedSkipped, 0);
+  });
+
+  it('converts OpenDroneMap gcp_list.txt into RealityScan CSV and XML settings', () => {
+    const sampleGcp = [
+      'EPSG:4326',
+      '-88.995000 41.321500 185.20 1200.5 850.2 DJI_0001.JPG GCP_01',
+      '-88.995000 41.321500 185.20 1240.0 870.1 DJI_0002.JPG GCP_01',
+      '-88.994200 41.321900 186.10 2100.3 910.4 DJI_0002.JPG GCP_02'
+    ].join('\n');
+
+    const converted = rsClient.convertOdmGcpListToRealityScan(sampleGcp);
+    assert.ok(converted);
+    assert.equal(converted.gcpCount, 2);
+    assert.equal(converted.observationCount, 3);
+    assert.ok(converted.csvContent.includes('Name,Lon,Lat,Alt'));
+    assert.ok(converted.csvContent.includes('GCP_01,-88.99500000,41.32150000,185.200'));
+    assert.ok(converted.settingsXml.includes('EPSG:4326'));
+  });
+
+  it('builds .rscmd command lists for interactive open-only and headless normal-glb-ortho presets', () => {
+    const photos = [{ filePath: '/tmp/DJI_0001.JPG' }, { filePath: '/tmp/DJI_0002.JPG' }];
+
+    const interactiveCmds = rsClient.buildRealityScanCommandList({
+      preset: 'open-only',
+      executionMode: 'interactive',
+      photos,
+      projectFilePath: '/tmp/project.rsproj'
+    });
+    assert.ok(interactiveCmds.includes('-newScene'));
+    assert.ok(interactiveCmds.some(c => c.includes('-add "/tmp/DJI_0001.JPG"')));
+    assert.ok(interactiveCmds.some(c => c.includes('-save "/tmp/project.rsproj"')));
+    assert.equal(interactiveCmds.includes('-align'), false);
+    assert.equal(interactiveCmds.includes('-quit'), false, 'Interactive GUI handoff must not quit');
+
+    const headlessCmds = rsClient.buildRealityScanCommandList({
+      preset: 'normal-glb-ortho',
+      executionMode: 'headless',
+      photos,
+      gcpCsvPath: '/tmp/gcps.csv',
+      gcpXmlPath: '/tmp/gcps.xml',
+      projectFilePath: '/tmp/project.rsproj',
+      glbOutputPath: '/tmp/model.glb',
+      glbExportXmlPath: '/tmp/export_glb.xml',
+      orthoOutputPath: '/tmp/orthophoto.tif',
+      orthoExportXmlPath: '/tmp/export_ortho.xml',
+      dsmOutputPath: '/tmp/dsm.tif',
+      dsmExportXmlPath: '/tmp/export_dsm.xml'
+    });
+    assert.ok(headlessCmds.some(c => c.startsWith('-importGroundControlPoints')));
+    assert.ok(headlessCmds.includes('-align'));
+    assert.ok(headlessCmds.includes('-calculateNormalModel'));
+    assert.ok(headlessCmds.includes('-calculateTexture'));
+    assert.ok(headlessCmds.some(c => c.startsWith('-exportModel "AalaapiModel"')));
+    assert.ok(headlessCmds.includes('-calculateOrthoProjection'));
+    assert.ok(headlessCmds.some(c => c.includes('orthophoto.tif')));
+    assert.ok(headlessCmds.some(c => c.includes('dsm.tif')));
+    assert.equal(headlessCmds[headlessCmds.length - 1], '-quit');
+  });
+
+  it('parses RealityScan stdout progress lines cleanly', () => {
+    const p1 = rsClient.parseRealityScanProgressLine('Aligning images... 35%');
+    assert.equal(p1.progress, 35);
+    assert.equal(p1.stage, 'Aligning camera poses...');
+
+    const p2 = rsClient.parseRealityScanProgressLine('Exporting model 100 %');
+    assert.equal(p2.progress, 100);
+    assert.equal(p2.stage, 'Exporting deliverables...');
+  });
+
+  it('executes a mocked headless local CLI run and indexes .rsproj, .glb, ortho, and dsm deliverables', async () => {
+    const archivesDir = path.join(tmpRoot, 'archives');
+    const missionUuid = 'mission_headless_01';
+    const rawDir = path.join(archivesDir, missionUuid, 'raw');
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.writeFileSync(path.join(rawDir, 'DJI_0001.JPG'), 'imgdata');
+
+    const progressEvents = [];
+    const logEvents = [];
+
+    const fakeSpawn = (exe, args, opts) => {
+      assert.ok(args.includes('-headless'));
+      assert.ok(args.includes('-exec'));
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.pid = 4242;
+      child.kill = () => {};
+
+      setImmediate(() => {
+        child.stdout.emit('data', Buffer.from('Aligning images 40%\nReconstructing mesh 75%\n'));
+        // Simulate exported deliverables inside runDir (opts.cwd)
+        fs.writeFileSync(path.join(opts.cwd, 'project.rsproj'), 'RSPROJ');
+        fs.writeFileSync(path.join(opts.cwd, 'model.glb'), 'glTF');
+        fs.writeFileSync(path.join(opts.cwd, 'orthophoto.tif'), 'II*\x00');
+        fs.writeFileSync(path.join(opts.cwd, 'dsm.tif'), 'II*\x00');
+        child.emit('close', 0);
+      });
+      return child;
+    };
+
+    const result = await rsClient.submitRealityScanTask(
+      {
+        missionUuid,
+        missionName: 'Test Survey',
+        archivesRootDir: archivesDir,
+        hostBase: 'http://127.0.0.1:8765',
+        transport: 'local',
+        executionMode: 'headless',
+        preset: 'normal-glb-ortho'
+      },
+      (p) => progressEvents.push(p),
+      (l) => logEvents.push(l),
+      { spawnFn: fakeSpawn }
+    );
+
+    assert.equal(result.success, true);
+    assert.equal(result.mode, 'headless');
+    assert.ok(result.deliverables.project?.exists);
+    assert.ok(result.deliverables.texturedModelGlb?.exists);
+    assert.ok(result.deliverables.orthophoto?.exists);
+    assert.ok(result.deliverables.dsm?.exists);
+    assert.ok(result.deliverables.commandScript?.exists);
+    assert.ok(progressEvents.some(p => p.progress === 40));
+    assert.ok(progressEvents.some(p => p.progress === 100));
+    assert.ok(logEvents.length > 0);
+
+    const runs = rsClient.listMissionRealityScanRuns(missionUuid, archivesDir, { hostBase: 'http://127.0.0.1:8765' });
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].deliverables.texturedModelGlb.filename, 'model.glb');
+  });
+
+  it('dispatches command batches to a mocked Remote Command Plugin REST endpoint', async () => {
+    const archivesDir = path.join(tmpRoot, 'archives');
+    const missionUuid = 'mission_remote_01';
+    const rawDir = path.join(archivesDir, missionUuid, 'raw');
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.writeFileSync(path.join(rawDir, 'DJI_0001.JPG'), 'imgdata');
+
+    let capturedUrl = null;
+    let capturedBody = null;
+    let capturedHeaders = null;
+
+    const fakeHttp = async (url, opts) => {
+      capturedUrl = url;
+      capturedBody = opts.body;
+      capturedHeaders = opts.headers;
+      return { statusCode: 200, ok: true, json: { accepted: true, remoteJobId: 'rem_123' } };
+    };
+
+    const res = await rsClient.submitRealityScanTask(
+      {
+        missionUuid,
+        archivesRootDir: archivesDir,
+        transport: 'remote',
+        remoteUrl: 'http://10.0.0.25:8080',
+        remoteToken: 'tok_abc',
+        executionMode: 'headless',
+        preset: 'draft-glb'
+      },
+      null,
+      null,
+      { httpJsonRequest: fakeHttp }
+    );
+
+    assert.equal(res.success, true);
+    assert.equal(res.mode, 'remote');
+    assert.equal(capturedUrl, 'http://10.0.0.25:8080/node/command');
+    assert.equal(capturedHeaders.Authorization, 'Bearer tok_abc');
+    assert.equal(capturedBody.preset, 'draft-glb');
+    assert.ok(Array.isArray(capturedBody.commands) && capturedBody.commands.includes('-calculatePreviewModel'));
+  });
+});

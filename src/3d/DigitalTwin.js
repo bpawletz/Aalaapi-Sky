@@ -2113,6 +2113,70 @@ const FlightDiagnostics = {
     if (splatViewerCloseBtn && typeof splatViewerCloseBtn.addEventListener === 'function') {
       splatViewerCloseBtn.addEventListener('click', () => this.closeSplatViewerModal());
     }
+
+    // Epic Games RealityScan Desktop UI bindings (Issue #377)
+    const diagBtnRealityScanPanel = document.getElementById('diag-btn-realityscan-panel');
+    if (diagBtnRealityScanPanel && typeof diagBtnRealityScanPanel.addEventListener === 'function') {
+      diagBtnRealityScanPanel.addEventListener('click', () => this.toggleRealityScanPanel());
+    }
+    const diagRealityScanDismissBtn = document.getElementById('diag-realityscan-dismiss-btn');
+    if (diagRealityScanDismissBtn && typeof diagRealityScanDismissBtn.addEventListener === 'function') {
+      diagRealityScanDismissBtn.addEventListener('click', () => this.toggleRealityScanPanel(false));
+    }
+    const diagRealityScanHelpBtn = document.getElementById('diag-btn-realityscan-help');
+    if (diagRealityScanHelpBtn && typeof diagRealityScanHelpBtn.addEventListener === 'function') {
+      diagRealityScanHelpBtn.addEventListener('click', () => this.toggleRealityScanHelper());
+    }
+    const diagRealityScanLogBtn = document.getElementById('diag-btn-realityscan-log');
+    if (diagRealityScanLogBtn && typeof diagRealityScanLogBtn.addEventListener === 'function') {
+      diagRealityScanLogBtn.addEventListener('click', () => this.toggleRealityScanLogDrawer());
+    }
+    const diagRealityScanLogClearBtn = document.getElementById('diag-btn-realityscan-log-clear');
+    if (diagRealityScanLogClearBtn && typeof diagRealityScanLogClearBtn.addEventListener === 'function') {
+      diagRealityScanLogClearBtn.addEventListener('click', () => {
+        this._realityScanLogLines = [];
+        const pre = document.getElementById('diag-realityscan-log-pre');
+        if (pre) pre.textContent = 'Log cleared.';
+      });
+    }
+    const diagRealityScanTransportSelect = document.getElementById('diag-realityscan-transport-select');
+    if (diagRealityScanTransportSelect && typeof diagRealityScanTransportSelect.addEventListener === 'function') {
+      diagRealityScanTransportSelect.addEventListener('change', () => this.onRealityScanTransportChange());
+    }
+    const diagRealityScanProbeBtn = document.getElementById('diag-btn-realityscan-probe');
+    if (diagRealityScanProbeBtn && typeof diagRealityScanProbeBtn.addEventListener === 'function') {
+      diagRealityScanProbeBtn.addEventListener('click', () => this.probeRealityScanServer());
+    }
+    const diagRealityScanSaveCfgBtn = document.getElementById('diag-btn-realityscan-save-cfg');
+    if (diagRealityScanSaveCfgBtn && typeof diagRealityScanSaveCfgBtn.addEventListener === 'function') {
+      diagRealityScanSaveCfgBtn.addEventListener('click', () => this.saveRealityScanServerConfig());
+    }
+    const diagRealityScanSubmitBtn = document.getElementById('diag-btn-realityscan-submit');
+    if (diagRealityScanSubmitBtn && typeof diagRealityScanSubmitBtn.addEventListener === 'function') {
+      diagRealityScanSubmitBtn.addEventListener('click', () => this.submitRealityScanJob());
+    }
+    const diagRealityScanCancelBtn = document.getElementById('diag-btn-realityscan-cancel');
+    if (diagRealityScanCancelBtn && typeof diagRealityScanCancelBtn.addEventListener === 'function') {
+      diagRealityScanCancelBtn.addEventListener('click', () => this.cancelActiveRealityScanJob());
+    }
+    const diagRealityScanRunSelect = document.getElementById('diag-realityscan-run-select');
+    if (diagRealityScanRunSelect && typeof diagRealityScanRunSelect.addEventListener === 'function') {
+      diagRealityScanRunSelect.addEventListener('change', (e) => {
+        if (e.target && e.target.value) this.selectRealityScanRun(e.target.value);
+      });
+    }
+    const diagRealityScanLoadGlbBtn = document.getElementById('diag-btn-realityscan-load-glb');
+    if (diagRealityScanLoadGlbBtn && typeof diagRealityScanLoadGlbBtn.addEventListener === 'function') {
+      diagRealityScanLoadGlbBtn.addEventListener('click', () => this.loadRealityScanGlbInto3d());
+    }
+    const diagRealityScanImportOrthoBtn = document.getElementById('diag-btn-realityscan-import-ortho');
+    if (diagRealityScanImportOrthoBtn && typeof diagRealityScanImportOrthoBtn.addEventListener === 'function') {
+      diagRealityScanImportOrthoBtn.addEventListener('click', () => this.importRealityScanOrthoToMap());
+    }
+    const diagRealityScanImportDsmBtn = document.getElementById('diag-btn-realityscan-import-dsm');
+    if (diagRealityScanImportDsmBtn && typeof diagRealityScanImportDsmBtn.addEventListener === 'function') {
+      diagRealityScanImportDsmBtn.addEventListener('click', () => this.importRealityScanDsmToTerrain());
+    }
     const splatViewerResetBtn = document.getElementById('splat-viewer-btn-reset');
     if (splatViewerResetBtn && typeof splatViewerResetBtn.addEventListener === 'function') {
       splatViewerResetBtn.addEventListener('click', () => {
@@ -13459,6 +13523,397 @@ const FlightDiagnostics = {
       pre.textContent = this._splatLogLines.join('\n');
       pre.scrollTop = pre.scrollHeight;
     }
+  },
+
+  // --- Epic Games RealityScan Desktop Integration (Issue #377) ---
+  _realityScanLogLines: [],
+  _realityScanRuns: [],
+  lastRealityScanResult: null,
+
+  toggleRealityScanPanel(forceState) {
+    const panel = document.getElementById('diag-realityscan-panel');
+    if (!panel) return;
+    const shouldShow = typeof forceState === 'boolean' ? forceState : panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !shouldShow);
+    if (shouldShow) {
+      this.onRealityScanTransportChange();
+      this.probeRealityScanServer({ silent: true });
+      this.refreshRealityScanRuns();
+    }
+  },
+
+  toggleRealityScanHelper(forceState) {
+    const drawer = document.getElementById('diag-realityscan-helper-drawer');
+    if (!drawer) return;
+    const shouldShow = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !shouldShow);
+  },
+
+  toggleRealityScanLogDrawer(forceState) {
+    const drawer = document.getElementById('diag-realityscan-log-drawer');
+    if (!drawer) return;
+    const shouldShow = typeof forceState === 'boolean' ? forceState : drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !shouldShow);
+  },
+
+  onRealityScanTransportChange() {
+    const sel = document.getElementById('diag-realityscan-transport-select');
+    const isRemote = sel && sel.value === 'remote';
+    const exeWrap = document.getElementById('diag-realityscan-exe-wrap');
+    const urlWrap = document.getElementById('diag-realityscan-remote-url-wrap');
+    const tokWrap = document.getElementById('diag-realityscan-remote-token-wrap');
+    if (exeWrap) exeWrap.classList.toggle('hidden', isRemote);
+    if (urlWrap) urlWrap.classList.toggle('hidden', !isRemote);
+    if (tokWrap) tokWrap.classList.toggle('hidden', !isRemote);
+  },
+
+  async probeRealityScanServer(opts = {}) {
+    const badge = document.getElementById('diag-realityscan-status-badge');
+    const tokBadge = document.getElementById('diag-realityscan-token-badge');
+    const transportEl = document.getElementById('diag-realityscan-transport-select');
+    const exeEl = document.getElementById('diag-realityscan-exe-input');
+    const remoteUrlEl = document.getElementById('diag-realityscan-remote-url-input');
+    const modeEl = document.getElementById('diag-realityscan-mode-select');
+    const presetEl = document.getElementById('diag-realityscan-preset-select');
+    const exqEl = document.getElementById('diag-realityscan-exclude-quarantined');
+    const gcpEl = document.getElementById('diag-realityscan-include-gcp');
+    const autoGlbEl = document.getElementById('diag-realityscan-auto-glb');
+    const autoOrthoEl = document.getElementById('diag-realityscan-auto-ortho');
+
+    if (badge) {
+      badge.textContent = '⏳ Probing...';
+      badge.style.color = '#fbbf24';
+    }
+
+    try {
+      const apiBase = this._getNodeOdmApiBase();
+      const params = new URLSearchParams();
+      if (!opts.silent && transportEl && transportEl.value) params.set('transport', transportEl.value);
+      if (!opts.silent && exeEl && exeEl.value.trim()) params.set('executablePath', exeEl.value.trim());
+      if (!opts.silent && remoteUrlEl && remoteUrlEl.value.trim()) params.set('remoteUrl', remoteUrlEl.value.trim());
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`${apiBase}/api/process/realityscan/info${qs}`);
+      const data = await res.json();
+
+      if (data && data.config && opts.silent) {
+        if (transportEl && data.config.transport) transportEl.value = data.config.transport;
+        if (exeEl && data.config.executablePath) exeEl.value = data.config.executablePath;
+        if (remoteUrlEl && data.config.remoteUrl) remoteUrlEl.value = data.config.remoteUrl;
+        if (modeEl && data.config.executionMode) modeEl.value = data.config.executionMode;
+        if (presetEl && data.config.preset) presetEl.value = data.config.preset;
+        if (exqEl) exqEl.checked = data.config.excludeQuarantined !== false;
+        if (gcpEl) gcpEl.checked = data.config.includeGcpList !== false;
+        if (autoGlbEl) autoGlbEl.checked = data.config.autoImportGlb !== false;
+        if (autoOrthoEl) autoOrthoEl.checked = data.config.autoImportOrtho !== false;
+        this.onRealityScanTransportChange();
+      }
+      if (tokBadge) {
+        tokBadge.style.display = data?.config?.hasRemoteToken ? 'inline-flex' : 'none';
+      }
+
+      const srv = data?.server || {};
+      if (badge) {
+        if (srv.online) {
+          badge.textContent = srv.transport === 'remote'
+            ? `🟢 Remote Ready${srv.version ? ` (${srv.version})` : ''}`
+            : `🟢 ${srv.flavor || 'RealityScan'} Ready`;
+          badge.style.color = '#34d399';
+          badge.style.borderColor = 'rgba(16, 185, 129, 0.45)';
+        } else {
+          badge.textContent = srv.transport === 'remote' ? '🔴 Remote Offline' : '🟡 Not Installed / Path Needed';
+          badge.style.color = srv.transport === 'remote' ? '#f87171' : '#fbbf24';
+          badge.style.borderColor = srv.transport === 'remote' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(251, 191, 36, 0.45)';
+        }
+      }
+      if (!opts.silent && typeof showToast === 'function') {
+        showToast(srv.message || (srv.online ? 'RealityScan ready!' : 'RealityScan not detected.'), srv.online ? 'success' : 'warning');
+      }
+      return data;
+    } catch (err) {
+      if (badge) {
+        badge.textContent = '🔴 Bridge Offline';
+        badge.style.color = '#f87171';
+      }
+      if (!opts.silent && typeof showToast === 'function') {
+        showToast(`RealityScan probe failed: ${err.message}`, 'error');
+      }
+      return null;
+    }
+  },
+
+  async saveRealityScanServerConfig() {
+    try {
+      const apiBase = this._getNodeOdmApiBase();
+      const payload = {
+        transport: document.getElementById('diag-realityscan-transport-select')?.value || 'local',
+        executablePath: document.getElementById('diag-realityscan-exe-input')?.value?.trim() || '',
+        remoteUrl: document.getElementById('diag-realityscan-remote-url-input')?.value?.trim() || '',
+        executionMode: document.getElementById('diag-realityscan-mode-select')?.value || 'interactive',
+        preset: document.getElementById('diag-realityscan-preset-select')?.value || 'normal-glb-ortho',
+        excludeQuarantined: Boolean(document.getElementById('diag-realityscan-exclude-quarantined')?.checked),
+        includeGcpList: Boolean(document.getElementById('diag-realityscan-include-gcp')?.checked),
+        autoImportGlb: Boolean(document.getElementById('diag-realityscan-auto-glb')?.checked),
+        autoImportOrtho: Boolean(document.getElementById('diag-realityscan-auto-ortho')?.checked)
+      };
+      const tokInput = document.getElementById('diag-realityscan-remote-token-input');
+      if (tokInput && tokInput.value.trim()) {
+        payload.remoteToken = tokInput.value.trim();
+      }
+      const res = await fetch(`${apiBase}/api/process/realityscan/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (tokInput) tokInput.value = '';
+      if (data && data.success) {
+        if (typeof showToast === 'function') showToast('💾 RealityScan settings saved on Companion Host.', 'success');
+        await this.probeRealityScanServer({ silent: true });
+      }
+      return data;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(`Failed to save RealityScan config: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async submitRealityScanJob() {
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || 'mission_active';
+    const missionName = this.activeInspectionManifest?.flightName || this.activeInspectionManifest?.name || missionUuid;
+    const photos = this.activeInspectionManifest?.photos || this.flightPhotos || [];
+    const transport = document.getElementById('diag-realityscan-transport-select')?.value || 'local';
+    const executionMode = document.getElementById('diag-realityscan-mode-select')?.value || 'interactive';
+    const preset = document.getElementById('diag-realityscan-preset-select')?.value || 'normal-glb-ortho';
+    const executablePath = document.getElementById('diag-realityscan-exe-input')?.value?.trim() || undefined;
+    const remoteUrl = document.getElementById('diag-realityscan-remote-url-input')?.value?.trim() || undefined;
+    const excludeQuarantined = document.getElementById('diag-realityscan-exclude-quarantined')?.checked !== false;
+    const includeGcpList = document.getElementById('diag-realityscan-include-gcp')?.checked !== false;
+
+    this._realityScanLogLines = [];
+    this.onRealityScanProgress({
+      status: 'running',
+      progress: 5,
+      stage: executionMode === 'interactive'
+        ? 'Preparing clean photo .rscmd & launching RealityScan GUI...'
+        : 'Queuing RealityScan headless build...'
+    });
+
+    try {
+      const apiBase = this._getNodeOdmApiBase();
+      const res = await fetch(`${apiBase}/api/process/realityscan/task`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          missionUuid,
+          missionName,
+          photos,
+          transport,
+          executionMode,
+          preset,
+          executablePath,
+          remoteUrl,
+          excludeQuarantined,
+          includeGcpList,
+          async: executionMode === 'headless'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      if (data.queued) {
+        this.onRealityScanProgress({
+          status: 'queued',
+          progress: 5,
+          stage: `Queued on GPU lane '${data.lane}' (position ${data.position})...`
+        });
+        if (typeof showToast === 'function') showToast('🔷 RealityScan headless job queued on GPU lane.', 'info');
+      } else {
+        this.onRealityScanComplete(data);
+        if (typeof showToast === 'function') {
+          showToast(
+            data.launched
+              ? '🔷 RealityScan Desktop GUI launched with clean mission photos!'
+              : '🔷 RealityScan job completed!',
+            'success'
+          );
+        }
+      }
+      return data;
+    } catch (err) {
+      this.onRealityScanProgress({ status: 'failed', progress: 0, stage: `❌ ${err.message}` });
+      if (typeof showToast === 'function') showToast(`RealityScan failed: ${err.message}`, 'error');
+      return null;
+    }
+  },
+
+  async cancelActiveRealityScanJob() {
+    try {
+      const apiBase = this._getNodeOdmApiBase();
+      await fetch(`${apiBase}/api/process/realityscan/cancel`, { method: 'POST' });
+      this.onRealityScanProgress({ status: 'canceled', progress: 0, stage: 'RealityScan job canceled' });
+    } catch (_) {}
+  },
+
+  async refreshRealityScanRuns() {
+    const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid;
+    if (!missionUuid) return [];
+    try {
+      const apiBase = this._getNodeOdmApiBase();
+      const res = await fetch(`${apiBase}/api/process/realityscan/task?missionUuid=${encodeURIComponent(missionUuid)}`);
+      const data = await res.json();
+      if (data && data.success) {
+        this._realityScanRuns = Array.isArray(data.runs) ? data.runs : [];
+        if (data.manifest) {
+          this.renderRealityScanOutputs(data.manifest, this._realityScanRuns);
+        }
+        return this._realityScanRuns;
+      }
+    } catch (_) {}
+    return [];
+  },
+
+  selectRealityScanRun(runId) {
+    const found = (this._realityScanRuns || []).find(r => r.runId === runId);
+    if (found) this.renderRealityScanOutputs(found, this._realityScanRuns);
+  },
+
+  renderRealityScanOutputs(manifest, runs = []) {
+    if (!manifest) return;
+    this.lastRealityScanResult = manifest;
+    const outRow = document.getElementById('diag-realityscan-outputs-row');
+    const summaryEl = document.getElementById('diag-realityscan-outputs-summary');
+    const runSel = document.getElementById('diag-realityscan-run-select');
+    const d = manifest.deliverables || {};
+
+    if (outRow) outRow.classList.remove('hidden');
+    if (summaryEl) {
+      const modeTag = manifest.executionMode === 'interactive' ? 'GUI Handoff' : 'Headless';
+      summaryEl.textContent = `✅ RealityScan (${modeTag}) · ${manifest.photoCount || 0} photos${manifest.gcpCount ? ` · ${manifest.gcpCount} GCPs` : ''}`;
+    }
+
+    if (runSel) {
+      if (Array.isArray(runs) && runs.length > 1) {
+        runSel.innerHTML = runs.map(r => `<option value="${r.runId}" ${r.runId === manifest.runId ? 'selected' : ''}>${r.runId} (${r.preset || 'run'})</option>`).join('');
+        runSel.classList.remove('hidden');
+      } else {
+        runSel.classList.add('hidden');
+      }
+    }
+
+    const setLink = (id, asset) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (asset && asset.url) {
+        el.href = asset.url;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    };
+    setLink('diag-link-realityscan-rsproj', d.project);
+    setLink('diag-link-realityscan-glb', d.texturedModelGlb);
+    setLink('diag-link-realityscan-ortho', d.orthophoto);
+    setLink('diag-link-realityscan-dsm', d.dsm);
+    setLink('diag-link-realityscan-rscmd', d.commandScript);
+
+    const glbBtn = document.getElementById('diag-btn-realityscan-load-glb');
+    const orthoBtn = document.getElementById('diag-btn-realityscan-import-ortho');
+    const dsmBtn = document.getElementById('diag-btn-realityscan-import-dsm');
+    if (glbBtn) glbBtn.classList.toggle('hidden', !d.texturedModelGlb?.url);
+    if (orthoBtn) orthoBtn.classList.toggle('hidden', !d.orthophoto?.url);
+    if (dsmBtn) dsmBtn.classList.toggle('hidden', !d.dsm?.url);
+  },
+
+  onRealityScanProgress(data) {
+    if (!data) return;
+    const wrap = document.getElementById('diag-realityscan-progress-wrap');
+    const stageEl = document.getElementById('diag-realityscan-stage-text');
+    const pctEl = document.getElementById('diag-realityscan-progress-text');
+    const barEl = document.getElementById('diag-realityscan-progress-bar');
+    const submitBtn = document.getElementById('diag-btn-realityscan-submit');
+    const cancelBtn = document.getElementById('diag-btn-realityscan-cancel');
+
+    const isTerminal = data.status === 'completed' || data.status === 'launched' || data.status === 'failed' || data.status === 'canceled';
+    const pct = Number.isFinite(Number(data.progress)) ? Math.max(0, Math.min(100, Number(data.progress))) : 0;
+
+    if (wrap) wrap.classList.remove('hidden');
+    if (stageEl) stageEl.textContent = data.stage || `Status: ${data.status || 'running'}`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (barEl) barEl.style.width = `${pct}%`;
+    if (submitBtn) submitBtn.disabled = !isTerminal;
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', isTerminal);
+  },
+
+  onRealityScanLog(data) {
+    if (!data || !data.message) return;
+    if (!Array.isArray(this._realityScanLogLines)) this._realityScanLogLines = [];
+    this._realityScanLogLines.push(String(data.message));
+    if (this._realityScanLogLines.length > 200) {
+      this._realityScanLogLines = this._realityScanLogLines.slice(-200);
+    }
+    const pre = document.getElementById('diag-realityscan-log-pre');
+    if (pre) {
+      pre.textContent = this._realityScanLogLines.join('\n');
+      pre.scrollTop = pre.scrollHeight;
+    }
+  },
+
+  onRealityScanComplete(data) {
+    if (!data || !data.manifest) return;
+    this.onRealityScanProgress({
+      status: data.manifest.status || 'completed',
+      progress: 100,
+      stage: data.manifest.stage || 'RealityScan complete'
+    });
+    this.renderRealityScanOutputs(data.manifest, this._realityScanRuns);
+    this.refreshRealityScanRuns();
+
+    const d = data.manifest.deliverables || {};
+    const autoGlb = document.getElementById('diag-realityscan-auto-glb')?.checked !== false;
+    const autoOrtho = document.getElementById('diag-realityscan-auto-ortho')?.checked !== false;
+    if (autoGlb && d.texturedModelGlb?.url) {
+      this.loadRealityScanGlbInto3d(d.texturedModelGlb.url);
+    }
+    if (autoOrtho && d.orthophoto?.url) {
+      this.importRealityScanOrthoToMap(data.manifest, { fitBounds: false, closeModal: false });
+    }
+  },
+
+  async loadRealityScanGlbInto3d(urlOverride = null) {
+    const glbUrl = urlOverride || this.lastRealityScanResult?.deliverables?.texturedModelGlb?.url;
+    if (!glbUrl) {
+      if (typeof showToast === 'function') showToast('No RealityScan .GLB model available for this run.', 'warning');
+      return null;
+    }
+    return this.loadNodeOdmGlbInto3dViewer(glbUrl);
+  },
+
+  importRealityScanOrthoToMap(manifestOverride = null, options = { fitBounds: true, closeModal: true }) {
+    const m = manifestOverride || this.lastRealityScanResult;
+    const orthoUrl = m?.deliverables?.orthophoto?.url;
+    if (!orthoUrl) {
+      if (typeof showToast === 'function') showToast('No RealityScan orthophoto.tif available for this run.', 'warning');
+      return null;
+    }
+    return this.importNodeOdmOrthomosaicToMap({
+      missionUuid: m.missionUuid,
+      url: orthoUrl,
+      assets: { orthophoto: { url: orthoUrl } }
+    }, options);
+  },
+
+  async importRealityScanDsmToTerrain(manifestOverride = null) {
+    const m = manifestOverride || this.lastRealityScanResult;
+    const dsmUrl = m?.deliverables?.dsm?.url;
+    if (!dsmUrl) {
+      if (typeof showToast === 'function') showToast('No RealityScan dsm.tif available for this run.', 'warning');
+      return null;
+    }
+    return this.importNodeOdmDemToTerrainEngine({ assets: { dsm: { url: dsmUrl } } }, 'dsm');
   },
 
   onSplatComplete(data) {

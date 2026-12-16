@@ -3630,6 +3630,33 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('realityscan-progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRealityScanProgress === 'function') {
+          FlightDiagnostics.onRealityScanProgress(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('realityscan-log', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRealityScanLog === 'function') {
+          FlightDiagnostics.onRealityScanLog(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('realityscan-complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRealityScanComplete === 'function') {
+          FlightDiagnostics.onRealityScanComplete(data);
+        }
+      } catch (_) {}
+    });
+
     companionStatusEventSource.addEventListener('gpu-queue-update', (e) => {
       try {
         const data = JSON.parse(e.data);

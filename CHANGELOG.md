@@ -1,3 +1,23 @@
+## [1.287.0] - 2026-12-15
+
+Added standalone **Epic Games RealityScan Desktop** (formerly *RealityCapture*) photogrammetry integration in Flight Diagnostics supporting both **Interactive GUI Handoff** and **Headless Auto-Build** over **Local CLI** (zero-copy `.rscmd`) and **Remote Command Plugin (REST)**, with full `.rsproj`, `.GLB`, Orthomosaic, and DSM deliverable support.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **RealityScan Desktop Integration (Closes #377)**:
+  - Added the standalone **🔷 RealityScan** toolbar button (`#diag-btn-realityscan-panel`) and collapsible panel (`#diag-realityscan-panel`) in Flight Diagnostics right beside NodeODM and 3DGS Splat.
+  - Added dual execution modes: **Interactive GUI Handoff** (generates a clean `job.rscmd` excluding triage-quarantined photos, converts detected GCPs, saves `.rsproj`, and launches RealityScan Desktop GUI) and **Headless Auto-Build** (`-headless` queued on `gpu_queue.js` with live SSE progress/logs).
+  - Added dual transport support: **Local CLI** (`RealityScan.exe` / legacy `RealityCapture.exe` auto-detection, zero photo re-upload) and **Remote Command Plugin (REST)** with host-isolated auth tokens.
+  - Added 5 processing presets (`open-only`, `align-only`, `draft-glb`, `normal-glb-ortho`, `high-detail-glb`) and one-click deliverable actions to load exported `model.glb` into the 3D Digital Twin, project `orthophoto.tif` onto the 2D Map, load `dsm.tif` into the DEM Terrain Engine, or download `.rsproj` / `.rscmd`.
+
+#### Under the Hood & Technical Details
+- **RealityScan Companion Client & REST/SSE API (`tools/companion/realityscan_client.js`, `tools/companion/server.js`, `src/bridge/ApiClient.js`, `src/3d/DigitalTwin.js`)**:
+  - Created `tools/companion/realityscan_client.js` handling executable auto-detection, host-isolated config persistence, Triage Gate quarantine filtering, OpenDroneMap `gcp_list.txt` → RealityScan CSV/XML conversion, `.rscmd` command list generation, export parameter XML templates, local process spawning, remote REST dispatch, and path-safe asset streaming.
+  - Exposed `GET /api/process/realityscan/info`, `POST /api/process/realityscan/config`, `GET/POST /api/process/realityscan/task`, `POST /api/process/realityscan/cancel`, and `GET /api/process/realityscan/asset/:missionUuid/:runId/:filename` in `server.js` with zero-polling `realityscan-progress`, `realityscan-log`, and `realityscan-complete` SSE broadcasts.
+  - Added Epic Games, Inc. / RealityScan™ trademark attribution and non-affiliation disclaimer in `CREDITS.md`, `README.md`, and `#about-trademarks-section`.
+  - Added unit tests in `tools/companion/realityscan_client.test.js`, `index.test.js`, and Playwright E2E UI tests in `index.e2e.test.js`.
+
 ## [1.286.0] - 2026-12-14
 
 Added Cloud GPU Quick-Connect compute profiles (**Local WSL2 GPU**, **Vast.ai**, **RunPod**, and custom remote endpoints) with host-isolated credentials, RunPod Pod ID URL auto-fill, Cost Guard automatic pod shutdown after local deliverable caching, and companion GHCR workflows + pod templates in `bpawletz/aalaapi-processing`.

@@ -427,7 +427,11 @@ The product names, registered trademarks, service marks, and trade names referen
 13. **CARTO**:
     * **Trademarks**: **CARTO®** is a registered trademark of **CARTO**.
 
-14. **3D Photogrammetry, NeRF & Gaussian Splatting Ecosystem**:
+14. **Epic Games, Inc. (RealityScan™ / RealityCapture™)**:
+    * **Trademarks**: **Epic Games®**, **RealityScan™**, and **RealityCapture™** are trademarks or registered trademarks of **Epic Games, Inc.**
+    * **Legal Disclaimer**: Aalaapi Sky is an independent third-party flight planning and photogrammetry workflow tool and is **NOT** affiliated with, authorized by, sponsored by, or endorsed by Epic Games, Inc. No Epic Games binaries or proprietary SDKs are bundled or redistributed; local CLI and Remote Command Plugin integrations invoke user-installed software solely for interoperability.
+
+15. **3D Photogrammetry, NeRF & Gaussian Splatting Ecosystem**:
     * **Trademarks & Open-Source Projects**: **COLMAP**, **GLOMAP**, **Nerfstudio**, **gsplat**, **Brush**, **SuperSplat**, **OpenDroneMap™ / WebODM™**, **QGIS**, **Meshroom (AliceVision)**, **OpenMVG**, **OpenMVS**, **CloudCompare**, **MeshLab**, **Hugin**, **Pannellum**, **Marzipano**, **FFmpeg**, **Darktable**, **Kdenlive**, **Blender**, **Shotcut**, **GIMP**, and **ImageMagick** are trademarks, service marks, or project names of their respective owners and communities. Mention of these projects is made solely for descriptive photogrammetry manifest export, flight-pattern compatibility mapping, camera pose alignment, and reconstruction interoperability.
 
 15. **IRL Field Test Verification & Non-Guarantee Disclaimer**:

@@ -94,6 +94,7 @@ const triageEngine = require('./triage_engine.js');
 const fiducialEngine = require('./fiducial_engine.js');
 const nodeodmClient = require('./nodeodm_client.js');
 const splatClient = require('./splat_client.js');
+const realityscanClient = require('./realityscan_client.js');
 const { createGpuQueue } = require('./gpu_queue.js');
 const { createPipelineOrchestrator } = require('./pipeline_orchestrator.js');
 const cloudGpuProfiles = require('./cloud_gpu_profiles.js');
@@ -965,6 +966,71 @@ function broadcastSplatComplete(splatResult) {
     for (const client of pool) {
       try {
         client.res.write(`event: splat-complete\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastRealityScanProgress(prog) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'realityscan-progress',
+    timestamp: new Date().toISOString(),
+    ...prog
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: realityscan-progress\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastRealityScanLog(logEntry) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'realityscan-log',
+    timestamp: new Date().toISOString(),
+    ...logEntry
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: realityscan-log\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastRealityScanComplete(rsResult) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.progress++;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'realityscan-complete',
+    timestamp: new Date().toISOString(),
+    ...rsResult
+  });
+  for (const pool of [sseMediaProgressClients, sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: realityscan-complete\ndata: ${payloadStr}\n\n`);
       } catch (_) {
         try { client.res.end(); } catch (e) {}
         pool.delete(client);
@@ -7561,6 +7627,212 @@ const handleHttpRequest = async (req, res) => {
       const missionUuid = url.searchParams.get('missionUuid') || undefined;
       splatClient.proxySplatAsset(taskId, filename, res, {
         missionUuid,
+        archivesRootDir: ARCHIVE_DIR
+      });
+      return;
+    }
+
+    // Epic Games RealityScan Desktop Integration (Local CLI + Remote Command REST, Issue #377)
+    if (pathname === '/api/process/realityscan/info' && req.method === 'GET') {
+      (async () => {
+        try {
+          const transport = url.searchParams.get('transport') || undefined;
+          const executablePath = url.searchParams.get('executablePath') || undefined;
+          const remoteUrl = url.searchParams.get('remoteUrl') || undefined;
+          const safeCfg = realityscanClient.getClientSafeRealityScanConfig();
+          const probe = await realityscanClient.probeRealityScan({ transport, executablePath, remoteUrl });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({
+            success: true,
+            config: safeCfg,
+            server: probe,
+            activeJob: realityscanClient.getActiveRealityScanJob(),
+            transports: realityscanClient.REALITYSCAN_TRANSPORTS,
+            executionModes: realityscanClient.REALITYSCAN_EXEC_MODES,
+            presets: realityscanClient.REALITYSCAN_PRESETS
+          }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname === '/api/process/realityscan/config' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const safeCfg = realityscanClient.saveRealityScanConfig(payload);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify({ success: true, config: safeCfg }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/realityscan/task' && req.method === 'POST') {
+      if (typeof req.setTimeout === 'function') req.setTimeout(0);
+      if (typeof res.setTimeout === 'function') res.setTimeout(0);
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+          const taskPayload = {
+            ...payload,
+            archivesRootDir: ARCHIVE_DIR,
+            hostBase
+          };
+          const cfg = realityscanClient.getRealityScanConfig();
+          const execMode = payload.executionMode || cfg.executionMode || 'interactive';
+          const transport = payload.transport || cfg.transport || 'local';
+
+          // Headless builds are enqueued on gpuQueue so they never contend with NodeODM or 3DGS Splat VRAM
+          if (payload.async === true && execMode === 'headless') {
+            const targetUrl = transport === 'remote'
+              ? (payload.remoteUrl || cfg.remoteUrl)
+              : 'http://127.0.0.1:0';
+            const label = String(payload.missionName || payload.flightName || payload.missionUuid || 'RealityScan').trim();
+            const enq = gpuQueue.enqueue(
+              {
+                type: 'realityscan',
+                targetUrl,
+                missionUuid: payload.missionUuid || '',
+                label: `RealityScan — ${label}`,
+                preset: payload.preset || cfg.preset || 'normal-glb-ortho'
+              },
+              async (entry) => {
+                try {
+                  const result = await realityscanClient.submitRealityScanTask(
+                    taskPayload,
+                    (prog) => {
+                      gpuQueue.updateProgress(entry.queueId, {
+                        progress: prog?.progress,
+                        stage: prog?.stage,
+                        taskId: prog?.runId
+                      });
+                      broadcastRealityScanProgress({ ...prog, queueId: entry.queueId });
+                    },
+                    (logEntry) => broadcastRealityScanLog(logEntry)
+                  );
+                  if (result && result.success) {
+                    broadcastRealityScanComplete(result);
+                  }
+                  return result;
+                } catch (err) {
+                  broadcastRealityScanProgress({
+                    status: 'failed',
+                    queueId: entry.queueId,
+                    progress: 0,
+                    stage: `❌ ${err.message}`
+                  });
+                  throw err;
+                }
+              },
+              async () => {
+                await realityscanClient.cancelRealityScanTask();
+              }
+            );
+            res.writeHead(202, {
+              'Content-Type': 'application/json',
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Allow-Private-Network': 'true'
+            });
+            res.end(JSON.stringify({
+              success: true,
+              queued: true,
+              queueId: enq.queueId,
+              position: enq.position,
+              lane: enq.lane
+            }));
+            return;
+          }
+
+          const result = await realityscanClient.submitRealityScanTask(
+            taskPayload,
+            (prog) => broadcastRealityScanProgress(prog),
+            (logEntry) => broadcastRealityScanLog(logEntry)
+          );
+          if (result && result.success) {
+            broadcastRealityScanComplete(result);
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/process/realityscan/task' && req.method === 'GET') {
+      const missionUuid = url.searchParams.get('missionUuid') || url.searchParams.get('uuid');
+      const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
+      const manifest = missionUuid ? realityscanClient.getMissionRealityScanManifest(missionUuid, ARCHIVE_DIR, { hostBase }) : null;
+      const runs = missionUuid ? realityscanClient.listMissionRealityScanRuns(missionUuid, ARCHIVE_DIR, { hostBase }) : [];
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Private-Network': 'true'
+      });
+      res.end(JSON.stringify({
+        success: true,
+        found: Boolean(manifest),
+        manifest,
+        runs,
+        activeJob: realityscanClient.getActiveRealityScanJob()
+      }));
+      return;
+    }
+
+    if (pathname === '/api/process/realityscan/cancel' && req.method === 'POST') {
+      (async () => {
+        try {
+          const cancelRes = await realityscanClient.cancelRealityScanTask();
+          broadcastRealityScanProgress({
+            status: 'canceled',
+            stage: 'RealityScan job canceled'
+          });
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Private-Network': 'true'
+          });
+          res.end(JSON.stringify(cancelRes));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      })();
+      return;
+    }
+
+    if (pathname.startsWith('/api/process/realityscan/asset/') && req.method === 'GET') {
+      const parts = pathname.slice('/api/process/realityscan/asset/'.length).split('/');
+      const missionUuid = decodeURIComponent(parts[0] || '');
+      const runId = decodeURIComponent(parts[1] || '');
+      const filename = decodeURIComponent(parts.slice(2).join('/') || '');
+      realityscanClient.serveRealityScanAsset(missionUuid, runId, filename, res, {
         archivesRootDir: ARCHIVE_DIR
       });
       return;

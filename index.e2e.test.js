@@ -16231,5 +16231,70 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    it('RealityScan Desktop panel toggles, switches Local CLI / Remote Command REST fields, and renders deliverables cleanly (Issue #377)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+
+      try {
+        const res = await page.evaluate(() => {
+          if (typeof FlightDiagnostics === 'undefined') return { error: 'FlightDiagnostics missing' };
+          const panel = document.getElementById('diag-realityscan-panel');
+          const transportSel = document.getElementById('diag-realityscan-transport-select');
+          const exeWrap = document.getElementById('diag-realityscan-exe-wrap');
+          const urlWrap = document.getElementById('diag-realityscan-remote-url-wrap');
+          const tokWrap = document.getElementById('diag-realityscan-remote-token-wrap');
+          if (!panel || !transportSel) return { error: 'RealityScan panel elements missing' };
+
+          FlightDiagnostics.toggleRealityScanPanel(true);
+          const panelVisible = !panel.classList.contains('hidden');
+
+          transportSel.value = 'remote';
+          FlightDiagnostics.onRealityScanTransportChange();
+          const remoteFieldsShown = exeWrap.classList.contains('hidden') && !urlWrap.classList.contains('hidden') && !tokWrap.classList.contains('hidden');
+
+          transportSel.value = 'local';
+          FlightDiagnostics.onRealityScanTransportChange();
+          const localFieldsShown = !exeWrap.classList.contains('hidden') && urlWrap.classList.contains('hidden');
+
+          FlightDiagnostics.renderRealityScanOutputs({
+            runId: 'rs_e2e_01',
+            missionUuid: 'mission_e2e',
+            executionMode: 'headless',
+            preset: 'normal-glb-ortho',
+            photoCount: 42,
+            gcpCount: 4,
+            deliverables: {
+              project: { url: '/api/process/realityscan/asset/mission_e2e/rs_e2e_01/project.rsproj' },
+              texturedModelGlb: { url: '/api/process/realityscan/asset/mission_e2e/rs_e2e_01/model.glb' },
+              orthophoto: { url: '/api/process/realityscan/asset/mission_e2e/rs_e2e_01/orthophoto.tif' },
+              dsm: { url: '/api/process/realityscan/asset/mission_e2e/rs_e2e_01/dsm.tif' },
+              commandScript: { url: '/api/process/realityscan/asset/mission_e2e/rs_e2e_01/job.rscmd' }
+            }
+          });
+
+          const glbVisible = !document.getElementById('diag-btn-realityscan-load-glb').classList.contains('hidden');
+          const orthoVisible = !document.getElementById('diag-btn-realityscan-import-ortho').classList.contains('hidden');
+          const dsmVisible = !document.getElementById('diag-btn-realityscan-import-dsm').classList.contains('hidden');
+          const rsprojVisible = !document.getElementById('diag-link-realityscan-rsproj').classList.contains('hidden');
+
+          FlightDiagnostics.toggleRealityScanPanel(false);
+          return { panelVisible, remoteFieldsShown, localFieldsShown, glbVisible, orthoVisible, dsmVisible, rsprojVisible };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.error, undefined, res.error);
+        assert.strictEqual(res.panelVisible, true);
+        assert.strictEqual(res.remoteFieldsShown, true);
+        assert.strictEqual(res.localFieldsShown, true);
+        assert.strictEqual(res.glbVisible, true);
+        assert.strictEqual(res.orthoVisible, true);
+        assert.strictEqual(res.dsmVisible, true);
+        assert.strictEqual(res.rsprojVisible, true);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });
