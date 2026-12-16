@@ -1,3 +1,18 @@
+## [1.292.2] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Bridge Terminal Dashboard `TOP ENDPOINTS` Column Alignment (Closes #384)**:
+  - Fixed misaligned columns in the Aalaapi Sky Bridge `top` dashboard where 6–7 character HTTP methods (`DELETE`, `OPTIONS`) shifted paths and metric columns right relative to `GET`/`POST` rows, and where `REQ/s`, `AVG ms`, and `ERR` values drifted from their headers.
+  - Long endpoint paths now dynamically scale to terminal width and truncate cleanly with an ellipsis (`…`) without breaking column alignment.
+
+#### Under the Hood & Technical Details
+- **Bridge Dashboard Renderer (`tools/companion/top_dashboard.js`)**:
+  - Replaced hardcoded `epHeader` spacing and `ep.method.padEnd(5)` with shared column-width constants (`METHOD_W = 7`, `REQS_W = 6`, `RPS_W = 6`, `AVG_W = 6`, `ERR_W = 4`) and dynamic `pathWidth = Math.max(16, Math.min(36, cols - 40))`.
+- **Tests (`tools/companion/top_dashboard.test.js`)**:
+  - Added regression test verifying exact starting-column and right-edge alignment of `TOP ENDPOINTS` across mixed HTTP methods (`GET`, `OPTIONS`, `DELETE`, `PATCH`, `POST`), truncated paths, and 80/120-column terminals.
+
 ## [1.292.1] - 2026-12-16
 
 ### 🐛 Fixed

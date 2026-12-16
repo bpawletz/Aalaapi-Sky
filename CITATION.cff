@@ -2,7 +2,7 @@ cff-version: 1.2.0
 type: software
 title: "Aalaapi Sky"
 message: "If you use Aalaapi Sky in your research, photogrammetry, 3D mapping, or drone operations, please cite it using the metadata from this file."
-version: "1.292.1"
+version: "1.292.2"
 date-released: "2026-12-16"
 license: AGPL-3.0-only
 repository-code: "https://github.com/bpawletz/Aalaapi-Sky"

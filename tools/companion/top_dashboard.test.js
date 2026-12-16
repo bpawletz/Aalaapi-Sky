@@ -316,3 +316,69 @@ test('Top Dashboard - RF Scanners row, badges, footer hints & help screen contro
   assert.ok(rustOut.includes('ON (Passive, 7 pkts)'));
   assert.ok(rustOut.includes('ON (Passive 15s, 3 pkts)'));
 });
+
+test('Top Dashboard - TOP ENDPOINTS columns stay aligned across HTTP methods, long paths, and terminal widths (Issue #384)', (t) => {
+  // eslint-disable-next-line no-control-regex
+  const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+
+  const endpoints = [
+    { key: 'GET /api/airspace/status', method: 'GET', path: '/api/airspace/status', count: 8, reqPerSec: 0.0, avgMs: 9, errors: 0 },
+    { key: 'OPTIONS /api/airspace/bounds', method: 'OPTIONS', path: '/api/airspace/bounds', count: 4, reqPerSec: 0.0, avgMs: 1, errors: 0 },
+    { key: 'DELETE /api/missions/:id', method: 'DELETE', path: '/api/missions/:id', count: 12, reqPerSec: 1.4, avgMs: 25, errors: 2 },
+    { key: 'PATCH /api/status', method: 'PATCH', path: '/api/status', count: 1, reqPerSec: 0.0, avgMs: 118, errors: 0 },
+    { key: 'POST /api/very/long/endpoint/path/that/exceeds/thirty-six/characters', method: 'POST', path: '/api/very/long/endpoint/path/that/exceeds/thirty-six/characters', count: 1024, reqPerSec: 12.5, avgMs: 42, errors: 1 }
+  ];
+
+  const state = {
+    version: '1.292.2',
+    port: 8765,
+    startTime: Date.now() - 33000,
+    mode: 'top',
+    logBuffer: [],
+    process: { cpuPercent: 0.1, rssMb: 79, heapUsedMb: 15, heapTotalMb: 17, loopLagMs: 32, childProcs: 1 },
+    metrics: { totalRequests: 1049, reqPerSec: 13.9, status2xx: 1046, status3xx: 0, status4xx: 3, status5xx: 0, avgMs: 35, topEndpoints: endpoints },
+    devices: { rc2: { connected: false }, adsb: { connected: false }, remoteId: { activeCount: 0 }, rtmp: { listening: true, port: 1935 } },
+    tileCache: { totalFiles: 0, sizeMb: 0, maxMb: 2048, hitRatePercent: 0, evictions: 0, bypassCount: 0 },
+    clients: { sseTotal: 0, sseStatus: 0, sseUnified: 0, sseAirspace: 0, mcpCount: 0 }
+  };
+
+  for (const cols of [80, 120]) {
+    const rawLines = renderFrame(state, { cols, rows: 26 }).split('\n').map(stripAnsi);
+    const headerIdx = rawLines.findIndex((l) => l.includes('TOP ENDPOINTS'));
+    assert.ok(headerIdx >= 0, `TOP ENDPOINTS header should exist at cols=${cols}`);
+
+    const header = rawLines[headerIdx];
+    const reqsEnd = header.indexOf('REQS') + 'REQS'.length;
+    const rpsEnd = header.indexOf('REQ/s') + 'REQ/s'.length;
+    const avgEnd = header.indexOf('AVG ms') + 'AVG ms'.length;
+    const errEnd = header.indexOf('ERR') + 'ERR'.length;
+
+    const rows = rawLines.slice(headerIdx + 1, headerIdx + 1 + endpoints.length);
+    const pathStartCols = new Set();
+
+    rows.forEach((row, idx) => {
+      const ep = endpoints[idx];
+      // Every path starts at the exact same column regardless of method length (GET vs OPTIONS vs DELETE)
+      const pathIdx = row.indexOf('/api/');
+      assert.equal(pathIdx, 9, `Path should start at column 9 for ${ep.method} (cols=${cols}), got ${pathIdx}: "${row}"`);
+      pathStartCols.add(pathIdx);
+
+      // Total visible length of every row must match the header's right edge (ERR column)
+      assert.equal(row.length, errEnd, `Row right edge should align with ERR header for ${ep.method} (cols=${cols}): "${row}"`);
+
+      // Verify right-edge alignment of each numeric column directly under its header
+      const reqsSlice = row.slice(reqsEnd - 6, reqsEnd).trim();
+      const rpsSlice = row.slice(rpsEnd - 6, rpsEnd).trim();
+      const avgSlice = row.slice(avgEnd - 6, avgEnd).trim();
+      const errSlice = row.slice(errEnd - 4, errEnd).trim();
+
+      assert.equal(reqsSlice, String(ep.count), `REQS misaligned for ${ep.method} (cols=${cols})`);
+      assert.equal(rpsSlice, ep.reqPerSec.toFixed(1), `REQ/s misaligned for ${ep.method} (cols=${cols})`);
+      assert.equal(avgSlice, String(ep.avgMs), `AVG ms misaligned for ${ep.method} (cols=${cols})`);
+      assert.equal(errSlice, String(ep.errors), `ERR misaligned for ${ep.method} (cols=${cols})`);
+    });
+
+    assert.equal(pathStartCols.size, 1, `All paths must share one starting column at cols=${cols}`);
+    assert.ok(rows[4].includes('…'), `Long path should be truncated with ellipsis at cols=${cols}`);
+  }
+});

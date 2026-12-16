@@ -490,7 +490,19 @@ function renderFrame(state, options = {}) {
   lines.push(ANSI.gray + '─'.repeat(cols) + ANSI.reset);
 
   // Line 12: Top Endpoints Table Header
-  const epHeader = `${ANSI.bold}TOP ENDPOINTS${' '.repeat(16)}  REQS   REQ/s  AVG ms  ERR${ANSI.reset}`;
+  const METHOD_W = 7; // Accommodates GET, POST, PATCH, DELETE, OPTIONS
+  const REQS_W = 6;
+  const RPS_W = 6;
+  const AVG_W = 6;
+  const ERR_W = 4;
+  // Non-path width: lead(1) + METHOD_W(7) + space(1) + gap(2) + REQS(6) + gap(2) + RPS(6) + gap(2) + AVG(6) + gap(2) + ERR(4) + margin(1) = 40
+  const pathWidth = Math.max(16, Math.min(36, cols - 40));
+  const epLabelWidth = METHOD_W + 1 + pathWidth;
+
+  const epHeader =
+    `${ANSI.bold}${'TOP ENDPOINTS'.padEnd(epLabelWidth)}  ` +
+    `${'REQS'.padStart(REQS_W)}  ${'REQ/s'.padStart(RPS_W)}  ` +
+    `${'AVG ms'.padStart(AVG_W)}  ${'ERR'.padStart(ERR_W)}${ANSI.reset}`;
   lines.push(` ${epHeader}`);
 
   // Lines 13-20: Top 8 Endpoints
@@ -498,14 +510,20 @@ function renderFrame(state, options = {}) {
   for (let i = 0; i < 8; i++) {
     if (i < topEp.length) {
       const ep = topEp[i];
-      const methodCol = ep.method.padEnd(5);
-      const pathCol = ep.path.padEnd(23).slice(0, 23);
-      const reqsCol = String(ep.count).padStart(5);
-      const rpsCol = String(ep.reqPerSec.toFixed(1)).padStart(6);
-      const avgCol = String(ep.avgMs).padStart(7);
-      const errCol = String(ep.errors).padStart(4);
-      const errColor = ep.errors > 0 ? ANSI.red : ANSI.gray;
-      lines.push(` ${ANSI.cyan}${methodCol}${ANSI.reset} ${pathCol} ${reqsCol} ${rpsCol} ${avgCol} ${errColor}${errCol}${ANSI.reset}`);
+      const methodCol = String(ep.method || '').padEnd(METHOD_W).slice(0, METHOD_W);
+      const rawPath = String(ep.path || '');
+      const pathCol = rawPath.length > pathWidth
+        ? rawPath.slice(0, pathWidth - 1) + '…'
+        : rawPath.padEnd(pathWidth);
+      const reqsCol = String(ep.count ?? 0).padStart(REQS_W);
+      const rpsCol = Number(ep.reqPerSec || 0).toFixed(1).padStart(RPS_W);
+      const avgCol = String(ep.avgMs ?? 0).padStart(AVG_W);
+      const errCol = String(ep.errors ?? 0).padStart(ERR_W);
+      const errColor = (ep.errors || 0) > 0 ? ANSI.red : ANSI.gray;
+      lines.push(
+        ` ${ANSI.cyan}${methodCol}${ANSI.reset} ${pathCol}  ` +
+        `${reqsCol}  ${rpsCol}  ${avgCol}  ${errColor}${errCol}${ANSI.reset}`
+      );
     } else {
       lines.push(` ${ANSI.gray}•${ANSI.reset}`);
     }
