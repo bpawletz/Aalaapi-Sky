@@ -315,6 +315,17 @@ test('Top Dashboard - RF Scanners row, badges, footer hints & help screen contro
   assert.ok(rustOut.includes('[Rust]'), 'Expected [Rust] indicator in RF SCANNERS row');
   assert.ok(rustOut.includes('ON (Passive, 7 pkts)'));
   assert.ok(rustOut.includes('ON (Passive 15s, 3 pkts)'));
+
+  // Rust ADS-B engine indicator renders [Rust] on DEVICES row
+  const rustAdsbOut = renderFrame({
+    ...baseState,
+    devices: {
+      ...baseState.devices,
+      adsb: { connected: true, tcpPort: 30003, aircraftCount: 12, engine: 'rust' }
+    }
+  }, { cols: 120, rows: 26 });
+  assert.ok(rustAdsbOut.includes('connected (12 aircraft)'), 'Expected ADS-B connected count');
+  assert.ok(rustAdsbOut.includes('[Rust]'), 'Expected [Rust] indicator on ADS-B DEVICES row');
 });
 
 test('Top Dashboard - TOP ENDPOINTS columns stay aligned across HTTP methods, long paths, and terminal widths (Issue #384)', (t) => {

@@ -1,3 +1,24 @@
+## [1.293.0] - 2026-12-16
+
+Added a pure-Rust 1090 MHz RTL-SDR ADS-B receiver, IQ demodulator, Mode-S decoder, and SBS-1/AVR TCP daemon (`rust/aalaapi-adsb`) that eliminates the external `dump1090` dependency for local RTL-SDR USB dongles (R820T, R820T2, and R828D), with automatic startup and a live `[Rust]` indicator in the Bridge `top` dashboard.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Native Rust ADS-B Receiver Eliminating External `dump1090` (Closes #387)**:
+  - Added `rust/aalaapi-adsb` (`npm run adsb:build`), a standalone pure-Rust binary that talks directly to RTL-SDR USB dongles (RTL2832U + R820T/R820T2/R828D) via `nusb` (WinUSB on Windows, IOKit on macOS, usbfs on Linux) with zero C/DLL dependencies.
+  - Automatically starts on port `30003` (SBS-1) and `30002` (AVR) whenever a local RTL-SDR dongle is detected and `adsbHost` is local, falling back seamlessly to external/LAN `dump1090` or `readsb` otherwise (`--external-dump1090` override supported).
+  - Also supports `rtl-tcp` remote streams, offline `iq-file` replay, `decode` CLI, and `probe` USB inspection.
+  - Added a cyan `[Rust]` (or gray `[dump1090]`) engine badge on the `DEVICES` → `ADS-B:` row of the Bridge `top` dashboard.
+
+#### Under the Hood & Technical Details
+- **Rust Crate (`rust/aalaapi-adsb/`)**:
+  - `src/modes.rs`: Mode-S CRC-24 + 1-bit error correction, DF17/DF18 Extended Squitter (callsign, category, global/local CPR lat/lon, altitude, velocity), DF4/DF5/DF11/DF20/DF21, aircraft state tracker, and SBS-1 CSV formatter.
+  - `src/demod.rs`: 65,536-entry 16-bit IQ magnitude LUT, 8 µs Mode-S preamble detector, and 56/112-bit PPM Manchester slicer with synthetic 2.0 MSPS IQ unit tests.
+  - `src/rtlsdr.rs` & `src/net.rs`: Pure-Rust `nusb` RTL2832U + R820T/R820T2/R828D driver and multi-client SBS-1/AVR TCP broadcaster.
+- **Bridge Integration & Tests (`tools/companion/server.js`, `tools/companion/top_dashboard.js`, `tools/companion/adsb_rust.test.js`, `tools/companion/top_dashboard.test.js`)**:
+  - Added `resolveRustAdsbBinary()`, `startRustAdsbDaemon()`, `stopRustAdsbDaemon()`, cross-language JS↔Rust SBS-1 parity tests, and `top` dashboard `[Rust]` ADS-B assertions.
+
 ## [1.292.4] - 2026-12-16
 
 ### 🐛 Fixed

@@ -1406,6 +1406,88 @@ let wifiScannerEngine = null; // 'rust' | 'csharp' | null
 let wifiStaggerTimer = null;
 let totalWifiPackets = 0;
 
+let rustAdsbProc = null;
+let rustAdsbActive = false;
+let rustAdsbTuner = null;
+
+function resolveRustAdsbBinary() {
+  if (process.argv.includes('--external-dump1090') || process.env.AALAAPI_EXTERNAL_DUMP1090 === '1') {
+    return null;
+  }
+  const binName = process.platform === 'win32' ? 'aalaapi-adsb.exe' : 'aalaapi-adsb';
+  const candidates = [
+    process.env.AALAAPI_ADSB_BIN || null,
+    path.resolve(__dirname, '../../rust/aalaapi-adsb/target/release', binName),
+    path.resolve(__dirname, '../../rust/aalaapi-adsb/target/debug', binName),
+    path.join(__dirname, binName),
+    path.join(__dirname, 'bin', binName)
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch (_) {}
+  }
+  return null;
+}
+
+function startRustAdsbDaemon() {
+  const rustBin = resolveRustAdsbBinary();
+  if (!rustBin) return false;
+  const cfg = getAdsbConfig();
+  const isLocal = cfg.adsbHost === '127.0.0.1' || cfg.adsbHost === 'localhost' || cfg.adsbHost === '::1';
+  if (!isLocal) return false;
+
+  try {
+    const hw = companionDriver.checkRtlSdrHardware();
+    if (!hw || !hw.connected) {
+      return false;
+    }
+  } catch (_) {
+    return false;
+  }
+
+  try {
+    if (rustAdsbProc) stopRustAdsbDaemon();
+    const sbsPort = cfg.adsbPort || 30003;
+    const args = ['rtlsdr', `--sbs-port=${sbsPort}`, '--avr-port=30002'];
+    logStartupBreadcrumb('RUST_ADSB_SPAWN', `args=${args.join(' ')}`);
+    rustAdsbProc = spawn(rustBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    rustAdsbActive = true;
+    const rl = readline.createInterface({ input: rustAdsbProc.stdout });
+    rl.on('line', (line) => {
+      if (line && line.startsWith('[ADSB_DAEMON_STARTED]')) {
+        const m = line.match(/tuner=(\S+)/);
+        if (m) rustAdsbTuner = m[1];
+        logSuccess('[ADS-B RUST]', `Native Rust RTL-SDR ADS-B daemon active (tuner=${rustAdsbTuner || 'R82xx'}, SBS :${sbsPort})`);
+        if (dashboardInstance) dashboardInstance.draw();
+      }
+    });
+    rustAdsbProc.on('exit', () => {
+      rustAdsbActive = false;
+      rustAdsbProc = null;
+      if (dashboardInstance) dashboardInstance.draw();
+    });
+    rustAdsbProc.on('error', (err) => {
+      rustAdsbActive = false;
+      logWarn('[ADS-B RUST]', `Rust ADS-B daemon error: ${err.message} (falling back to dump1090 TCP)`);
+    });
+    return true;
+  } catch (err) {
+    rustAdsbActive = false;
+    logWarn('[ADS-B RUST]', `Failed to start Rust ADS-B daemon: ${err.message}`);
+    return false;
+  }
+}
+
+function stopRustAdsbDaemon() {
+  if (rustAdsbProc) {
+    const proc = rustAdsbProc;
+    rustAdsbProc = null;
+    rustAdsbActive = false;
+    gracefulStopChild(proc, 500);
+  }
+}
+
 function resolveRustRemoteIdBinary() {
   if (process.argv.includes('--legacy-scanners') || process.env.AALAAPI_LEGACY_SCANNERS === '1') {
     return null;
@@ -1893,6 +1975,7 @@ function toggleRfScanProfile(targetProfile = null) {
 function stopScanners() {
   stopBleScanner();
   stopWifiScanner();
+  stopRustAdsbDaemon();
   if (adsbTracker) {
     try { adsbTracker.destroy(); } catch (e) {}
   }
@@ -11268,7 +11351,17 @@ function startDashboard() {
     startTime: bridgeStartTime,
     metrics: bridgeMetrics,
     getRc2Status: () => cachedRc2Status || { connected: false },
-    getAdsbStatus: () => (typeof adsbTracker !== 'undefined' && adsbTracker.getStatus) ? adsbTracker.getStatus() : { connected: false, tcpPort: 30003, activeAircraftCount: 0 },
+    getAdsbStatus: () => {
+      const base = (typeof adsbTracker !== 'undefined' && adsbTracker.getStatus)
+        ? adsbTracker.getStatus()
+        : { connected: false, tcpPort: 30003, activeAircraftCount: 0 };
+      return {
+        ...base,
+        engine: rustAdsbActive ? 'rust' : (base.connected ? 'dump1090' : null),
+        rustBinaryAvailable: !!resolveRustAdsbBinary(),
+        tuner: rustAdsbTuner || null
+      };
+    },
     getRemoteIdStatus: () => ({ activeCount: (typeof airspaceTracker !== 'undefined' && airspaceTracker.getActiveDrones) ? airspaceTracker.getActiveDrones().length : 0 }),
     getRtmpStatus: () => (typeof videoService !== 'undefined' && videoService.getRtmpStatus) ? videoService.getRtmpStatus() : null,
     getScannerStatus: () => getScannerStatus(),
@@ -11443,6 +11536,7 @@ if (require.main === module) {
     }
 
     function scheduleStaggeredRfScanners() {
+      startRustAdsbDaemon();
       if (scannerConfig.enableBle && companionDriver.supportsNativeBleScanner()) {
         bleScannerPending = true;
         bleStaggerTimer = setTimeout(() => {

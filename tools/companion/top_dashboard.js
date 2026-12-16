@@ -416,9 +416,12 @@ function renderFrame(state, options = {}) {
   } else {
     rtmpStatusStr = `${ANSI.gray}ready :1935${ANSI.reset}`;
   }
+  const adsbEngineTag = dev.adsb.engine === 'rust'
+    ? ` ${ANSI.cyan}[Rust]${ANSI.reset}`
+    : (dev.adsb.engine === 'dump1090' ? ` ${ANSI.gray}[dump1090]${ANSI.reset}` : '');
   const adsbStatusStr = dev.adsb.connected
-    ? `${ANSI.green}connected (${dev.adsb.aircraftCount || 0} aircraft)${ANSI.reset}`
-    : `${ANSI.yellow}waiting :${dev.adsb.tcpPort || 30003}${ANSI.reset}`;
+    ? `${ANSI.green}connected (${dev.adsb.aircraftCount || 0} aircraft)${ANSI.reset}${adsbEngineTag}`
+    : `${ANSI.yellow}waiting :${dev.adsb.tcpPort || 30003}${ANSI.reset}${adsbEngineTag}`;
   const ridStatusStr = `${dev.remoteId.activeCount || 0} drones`;
 
   const devLine = `${ANSI.bold}DEVICES${ANSI.reset}   RC 2: ${rc2StatusStr}   RTMP: ${rtmpStatusStr}   ADS-B: ${adsbStatusStr}   Remote ID: ${ridStatusStr}`;
@@ -633,7 +636,8 @@ class Dashboard {
         adsb: {
           connected: !!adsbStats.connected,
           tcpPort: adsbStats.tcpPort || 30003,
-          aircraftCount: adsbStats.activeAircraftCount || 0
+          aircraftCount: adsbStats.activeAircraftCount || 0,
+          engine: adsbStats.engine || null
         },
         remoteId: {
           activeCount: ridStats.activeCount || 0
