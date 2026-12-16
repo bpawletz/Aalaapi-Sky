@@ -1,3 +1,15 @@
+## [1.293.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Rust ADS-B Auto-Start Detection & Local Dongle Priority (#387)**:
+  - Fixed `startRustAdsbDaemon()` checking `hw.connected` instead of `hw.detected` + `hw.driverStatus === 'ready'`, added a clear Zadig/WinUSB warning when Windows reports Problem Code 28, and allowed a ready local RTL-SDR dongle to automatically take priority over an unlocked LAN `adsbHost`.
+
+#### Under the Hood & Technical Details
+- **Companion Server & Tests (`tools/companion/server.js`, `tools/companion/adsb_rust.test.js`)**:
+  - Extracted and exported `shouldStartRustAdsb()` with regression tests covering `ready`, `needs_zadig`, and `adsbLocked` remote host cases.
+
 ## [1.293.0] - 2026-12-16
 
 Added a pure-Rust 1090 MHz RTL-SDR ADS-B receiver, IQ demodulator, Mode-S decoder, and SBS-1/AVR TCP daemon (`rust/aalaapi-adsb`) that eliminates the external `dump1090` dependency for local RTL-SDR USB dongles (R820T, R820T2, and R828D), with automatic startup and a live `[Rust]` indicator in the Bridge `top` dashboard.

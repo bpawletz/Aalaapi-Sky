@@ -1430,19 +1430,35 @@ function resolveRustAdsbBinary() {
   return null;
 }
 
+function shouldStartRustAdsb(hw, cfg, rustBin) {
+  if (!rustBin || !hw || !hw.detected) return { start: false, reason: 'no_hardware_or_binary' };
+  if (hw.driverStatus && hw.driverStatus !== 'ready' && hw.driverStatus !== 'ok') {
+    return { start: false, reason: hw.driverStatus };
+  }
+  if (cfg && cfg.adsbLocked) {
+    const isLocal = cfg.adsbHost === '127.0.0.1' || cfg.adsbHost === 'localhost' || cfg.adsbHost === '::1';
+    if (!isLocal) return { start: false, reason: 'locked_remote' };
+  }
+  return { start: true, reason: 'ready' };
+}
+
 function startRustAdsbDaemon() {
   const rustBin = resolveRustAdsbBinary();
   if (!rustBin) return false;
   const cfg = getAdsbConfig();
-  const isLocal = cfg.adsbHost === '127.0.0.1' || cfg.adsbHost === 'localhost' || cfg.adsbHost === '::1';
-  if (!isLocal) return false;
 
+  let hw = null;
   try {
-    const hw = companionDriver.checkRtlSdrHardware();
-    if (!hw || !hw.connected) {
-      return false;
-    }
+    hw = companionDriver.checkRtlSdrHardware();
   } catch (_) {
+    return false;
+  }
+
+  const decision = shouldStartRustAdsb(hw, cfg, rustBin);
+  if (!decision.start) {
+    if (decision.reason === 'needs_zadig') {
+      logWarn('[ADS-B RUST]', 'RTL-SDR USB dongle detected, but WinUSB driver is missing (Problem Code 28). Run Zadig to install WinUSB on Interface 0 for native Rust ADS-B.');
+    }
     return false;
   }
 
@@ -1453,6 +1469,13 @@ function startRustAdsbDaemon() {
     logStartupBreadcrumb('RUST_ADSB_SPAWN', `args=${args.join(' ')}`);
     rustAdsbProc = spawn(rustBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     rustAdsbActive = true;
+
+    // Point local tracker at the native Rust daemon when a local dongle is plugged in
+    const isLocal = cfg.adsbHost === '127.0.0.1' || cfg.adsbHost === 'localhost' || cfg.adsbHost === '::1';
+    if (!isLocal && adsbTracker && typeof adsbTracker.updateServerConfig === 'function') {
+      adsbTracker.updateServerConfig({ tcpHost: '127.0.0.1', tcpPort: sbsPort });
+    }
+
     const rl = readline.createInterface({ input: rustAdsbProc.stdout });
     rl.on('line', (line) => {
       if (line && line.startsWith('[ADSB_DAEMON_STARTED]')) {
@@ -11591,6 +11614,7 @@ if (require.main === module) {
 
 module.exports = {
   server,
+  shouldStartRustAdsb,
   PS_MTP_HELPERS,
   setCorsHeaders,
   checkRc2Status,

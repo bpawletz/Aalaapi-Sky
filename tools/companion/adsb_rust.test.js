@@ -84,3 +84,22 @@ test('Rust aalaapi-adsb decode produces valid JSON and SBS-1 consumed by AdsbAir
   assert.equal(ac3.speed, 159);
   assert.equal(ac3.track, 183);
 });
+
+test('shouldStartRustAdsb checks hw.detected + driverStatus=ready and prioritizes local dongle unless locked', () => {
+  const { shouldStartRustAdsb } = require('./server.js');
+  // Ready local dongle overrides unlocked LAN host
+  assert.deepEqual(
+    shouldStartRustAdsb({ detected: true, driverStatus: 'ready' }, { adsbHost: 'Z83.local', adsbLocked: false }, 'aalaapi-adsb.exe'),
+    { start: true, reason: 'ready' }
+  );
+  // Missing WinUSB driver reports needs_zadig cleanly
+  assert.deepEqual(
+    shouldStartRustAdsb({ detected: true, driverStatus: 'needs_zadig' }, { adsbHost: '127.0.0.1', adsbLocked: false }, 'aalaapi-adsb.exe'),
+    { start: false, reason: 'needs_zadig' }
+  );
+  // Locked remote host does not get overridden
+  assert.deepEqual(
+    shouldStartRustAdsb({ detected: true, driverStatus: 'ready' }, { adsbHost: 'Z83.local', adsbLocked: true }, 'aalaapi-adsb.exe'),
+    { start: false, reason: 'locked_remote' }
+  );
+});
