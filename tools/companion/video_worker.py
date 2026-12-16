@@ -20,10 +20,17 @@ import math
 import threading
 
 try:
-    import cv2
     import numpy as np
+    HAS_NUMPY = True
+except ImportError:
+    np = None
+    HAS_NUMPY = False
+
+try:
+    import cv2
     OPENCV_AVAILABLE = True
 except ImportError:
+    cv2 = None
     OPENCV_AVAILABLE = False
 
 

@@ -21,10 +21,17 @@ import argparse
 import base64
 
 try:
-    import cv2
     import numpy as np
+    HAS_NUMPY = True
+except ImportError:
+    np = None
+    HAS_NUMPY = False
+
+try:
+    import cv2
     HAS_OPENCV = True
 except ImportError:
+    cv2 = None
     HAS_OPENCV = False
 
 def parse_dewarp_data(dewarp_str, img_w=None, img_h=None, ocx=None, ocy=None, dewarp_flag=None):

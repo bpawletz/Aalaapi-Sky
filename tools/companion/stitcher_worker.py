@@ -22,10 +22,17 @@ import argparse
 import base64
 
 try:
-    import cv2
     import numpy as np
+    HAS_NUMPY = True
+except ImportError:
+    np = None
+    HAS_NUMPY = False
+
+try:
+    import cv2
     HAS_OPENCV = True
 except ImportError:
+    cv2 = None
     HAS_OPENCV = False
 
 def parse_args():

@@ -1,3 +1,13 @@
+## [1.298.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Under the Hood & Technical Details
+- **Python Companion Workers (`tools/companion/wireframe_extractor.py`, `stitcher_worker.py`, `video_worker.py`, #395)**:
+  - Decoupled `import numpy as np` from `try: import cv2` blocks so pure-NumPy geometry and triangulation functions never raise `NameError: name 'np' is not defined` in environments without OpenCV.
+- **CI Test Suite (`.github/workflows/ci-tests.yml`, `tools/companion/wireframe_epipolar.test.js`, #395)**:
+  - Added `opencv-python-headless` to CI Python dependencies so OpenCV companion tests execute cleanly on Ubuntu runners, and added graceful `HAS_OPENCV` skip guards when OpenCV is absent.
+
 ## [1.298.0] - 2026-12-16
 
 Introduced the dedicated **House Front & Overhangs (Holiday Lights / Eaves)** 3-pass residential flight pattern (`house-front-overhang`) with positive upward soffit capture, protruding-garage cross-yaw offsetting headings, and constant-clearance corner wrap-around wings.

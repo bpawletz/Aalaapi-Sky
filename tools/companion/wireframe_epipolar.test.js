@@ -69,6 +69,7 @@ print(json.dumps({
     const proc = spawnSync(PYTHON_BIN, ['-c', pyCode], { encoding: 'utf8', timeout: 30000 });
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
+    if (out.skipped) return;
 
     if (out.skipped) {
       return; // Graceful skip if OpenCV is not installed in host Python
@@ -189,6 +190,7 @@ print(json.dumps({
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
     if (out.skipped) return;
+    if (out.skipped) return;
 
     assert.strictEqual(out.count, 6, `Expected 6 valid triangulated splats (1 outlier rejected), got ${out.count}`);
     assert.strictEqual(out.dedupedCount, 6, 'Expected voxel deduplication to merge near-identical splat');
@@ -263,6 +265,7 @@ print(json.dumps({
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
     if (out.skipped) return;
+    if (out.skipped) return;
 
     assert.ok(out.relVisCount >= 18, `Expected >=18/20 splats with visual-relative triangulation despite GPS jitter, got ${out.relVisCount} (raw GPS only got ${out.rawGpsCount})`);
     assert.ok(out.relVisCount > out.rawGpsCount, `Visual-relative triangulation (${out.relVisCount}) must dramatically outperform raw jittered GPS (${out.rawGpsCount})`);
@@ -274,6 +277,10 @@ import sys, os, json, struct, tempfile
 sys.path.insert(0, ${JSON.stringify(COMPANION_DIR)})
 import wireframe_extractor as we
 import numpy as np
+
+if not we.HAS_OPENCV:
+    print(json.dumps({"skipped": True, "reason": "opencv_unavailable"}))
+    sys.exit(0)
 
 pts = []
 cols = []
@@ -345,6 +352,7 @@ finally:
     const proc = spawnSync(PYTHON_BIN, ['-c', pyCode], { encoding: 'utf8', timeout: 30000 });
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
+    if (out.skipped) return;
 
     assert.strictEqual(out.success, true, 'Expected PLY wireframe extraction to succeed');
     assert.strictEqual(out.source, 'rough_3d_ply');
@@ -363,6 +371,10 @@ import sys, json
 sys.path.insert(0, ${JSON.stringify(COMPANION_DIR)})
 import wireframe_extractor as we
 import numpy as np
+
+if not we.HAS_OPENCV:
+    print(json.dumps({"skipped": True, "reason": "opencv_unavailable"}))
+    sys.exit(0)
 
 # Two drone cameras at 31m AGL looking down
 posA = np.array([-8.0, 31.0, 10.0], dtype=np.float64)
@@ -383,6 +395,7 @@ print(json.dumps({"rejected": (p1 is None and p2 is None)}))
     const proc = spawnSync(PYTHON_BIN, ['-c', pyCode], { encoding: 'utf8', timeout: 30000 });
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
+    if (out.skipped) return;
     assert.strictEqual(out.rejected, true, 'Unrelated Hough segments must be rejected instead of producing a mid-air viewing-plane ghost line');
   });
 
@@ -392,6 +405,10 @@ import sys, os, json, struct, tempfile, math
 sys.path.insert(0, ${JSON.stringify(COMPANION_DIR)})
 import wireframe_extractor as we
 import numpy as np
+
+if not we.HAS_OPENCV:
+    print(json.dumps({"skipped": True, "reason": "opencv_unavailable"}))
+    sys.exit(0)
 
 rng = np.random.default_rng(123)
 pts, cols = [], []
@@ -453,6 +470,7 @@ finally:
     const proc = spawnSync(PYTHON_BIN, ['-c', pyCode], { encoding: 'utf8', timeout: 30000 });
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
+    if (out.skipped) return;
 
     assert.strictEqual(out.focalBuildings, 1, `focalOnly=True must isolate exactly 1 focal building, got ${out.focalBuildings}`);
     assert.ok(out.focalLines >= 12 && out.focalLines <= 24, `Expected crisp regularized wireframe (12-24 lines), got ${out.focalLines}`);
@@ -521,6 +539,7 @@ finally:
     const proc = spawnSync(PYTHON_BIN, ['-c', pyCode], { encoding: 'utf8', timeout: 30000 });
     assert.strictEqual(proc.status, 0, `Python failed: ${proc.stderr}`);
     const out = JSON.parse(proc.stdout.trim());
+    if (out.skipped) return;
 
     assert.strictEqual(out.source, 'opencv_mvs_splat', `Expected splatOnly to bypass rough_3d_ply and report opencv_mvs_splat, got ${out.source}`);
     assert.strictEqual(out.linesCount, 0, 'splatOnly should not return rough_3d_ply wireframe lines');
