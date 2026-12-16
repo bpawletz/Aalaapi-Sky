@@ -49022,6 +49022,8 @@ describe('Cloud GPU Quick-Connect Profiles & Cost Guard (v1.286.0, Issue #363)',
     assert.ok(doc.getElementById('diag-realityscan-mode-select'), '#diag-realityscan-mode-select must exist');
     assert.ok(doc.getElementById('diag-realityscan-preset-select'), '#diag-realityscan-preset-select must exist');
     assert.ok(doc.getElementById('diag-btn-realityscan-submit'), '#diag-btn-realityscan-submit must exist');
+    assert.ok(doc.getElementById('diag-btn-realityscan-resume'), '#diag-btn-realityscan-resume must exist');
+    assert.ok(doc.getElementById('diag-realityscan-resume-badge'), '#diag-realityscan-resume-badge must exist');
     assert.ok(doc.getElementById('diag-btn-realityscan-load-glb'), '#diag-btn-realityscan-load-glb must exist');
     assert.ok(doc.getElementById('diag-btn-realityscan-import-ortho'), '#diag-btn-realityscan-import-ortho must exist');
     assert.ok(doc.getElementById('diag-btn-realityscan-import-dsm'), '#diag-btn-realityscan-import-dsm must exist');

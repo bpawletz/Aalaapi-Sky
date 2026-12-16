@@ -302,4 +302,95 @@ describe('RealityScan Client (Issue #377)', () => {
     assert.equal(detManifest.found, true);
     assert.equal(detManifest.executablePath, path.join(customDir, 'RealityScan.exe'));
   });
+
+  it('resumes an existing .rsproj for zero-recompute export and adds only newly imported delta photos (Issue #378)', async () => {
+    const archivesDir = path.join(tmpRoot, 'archives');
+    const missionUuid = 'mission_resume_01';
+    const rawDir = path.join(archivesDir, missionUuid, 'raw');
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.writeFileSync(path.join(rawDir, 'DJI_0001.JPG'), 'img1');
+    fs.writeFileSync(path.join(rawDir, 'DJI_0002.JPG'), 'img2');
+
+    // 1. Fresh run creates project.rsproj with 2 photos
+    const fakeSpawn = (exe, args, opts) => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.pid = 7777;
+      child.kill = () => {};
+      setImmediate(() => {
+        fs.writeFileSync(path.join(opts.cwd, 'project.rsproj'), 'RSPROJ_SAVED');
+        fs.writeFileSync(path.join(opts.cwd, 'model.glb'), 'glTF');
+        child.emit('close', 0);
+      });
+      return child;
+    };
+
+    const first = await rsClient.submitRealityScanTask(
+      {
+        missionUuid,
+        archivesRootDir: archivesDir,
+        transport: 'local',
+        executionMode: 'headless',
+        preset: 'normal-glb-ortho'
+      },
+      null,
+      null,
+      { spawnFn: fakeSpawn }
+    );
+    assert.equal(first.success, true);
+    assert.equal(first.manifest.resumeAction, 'fresh');
+
+    const resumable = rsClient.findLatestResumableProject(missionUuid, archivesDir);
+    assert.ok(resumable);
+    assert.equal(resumable.runId, first.manifest.runId);
+    assert.deepEqual(resumable.photoFilenames, ['DJI_0001.JPG', 'DJI_0002.JPG']);
+
+    // 2. Resume with NO new photos -> export-only (-load, NO -newScene, NO -add, NO -align)
+    const resumeExport = await rsClient.submitRealityScanTask(
+      {
+        missionUuid,
+        archivesRootDir: archivesDir,
+        transport: 'local',
+        executionMode: 'headless',
+        preset: 'normal-glb-ortho',
+        resumeMode: 'resume'
+      },
+      null,
+      null,
+      { spawnFn: fakeSpawn }
+    );
+    assert.equal(resumeExport.manifest.resumeAction, 'export-only');
+    assert.equal(resumeExport.manifest.runId, first.manifest.runId);
+    const exportScript = fs.readFileSync(resumeExport.manifest.rscmdPath, 'utf8');
+    assert.ok(exportScript.includes('-load "'), 'Resume export must use -load');
+    assert.equal(exportScript.includes('-newScene'), false, 'Resume export must not emit -newScene');
+    assert.equal(exportScript.includes('-add '), false, 'Resume export with 0 new photos must not emit -add');
+    assert.equal(exportScript.includes('-align'), false, 'Resume export with 0 new photos must not re-align');
+    assert.ok(exportScript.includes('-exportModel "AalaapiModel"'));
+
+    // 3. Add a 3rd photo -> Resume automatically switches to delta-add and ONLY adds DJI_0003.JPG
+    fs.writeFileSync(path.join(rawDir, 'DJI_0003.JPG'), 'img3');
+    const resumeDelta = await rsClient.submitRealityScanTask(
+      {
+        missionUuid,
+        archivesRootDir: archivesDir,
+        transport: 'local',
+        executionMode: 'headless',
+        preset: 'normal-glb-ortho',
+        resumeMode: 'resume'
+      },
+      null,
+      null,
+      { spawnFn: fakeSpawn }
+    );
+    assert.equal(resumeDelta.manifest.resumeAction, 'delta-add');
+    assert.equal(resumeDelta.manifest.deltaPhotoCount, 1);
+    const deltaScript = fs.readFileSync(resumeDelta.manifest.rscmdPath, 'utf8');
+    assert.ok(deltaScript.includes('-load "'), 'Delta resume must use -load');
+    assert.equal(deltaScript.includes('DJI_0001.JPG'), false, 'Delta resume must NOT re-add DJI_0001.JPG');
+    assert.equal(deltaScript.includes('DJI_0002.JPG'), false, 'Delta resume must NOT re-add DJI_0002.JPG');
+    assert.ok(deltaScript.includes('DJI_0003.JPG'), 'Delta resume must -add newly imported DJI_0003.JPG');
+    assert.ok(deltaScript.includes('-align'), 'Delta resume must re-align after adding delta photos');
+  });
 });

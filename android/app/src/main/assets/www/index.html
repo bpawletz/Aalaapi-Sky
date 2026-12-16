@@ -9663,7 +9663,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.287.3</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.288.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14787,10 +14787,10 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.5); border-radius: 8px; padding: 12px;">
             <strong style="color: #60a5fa; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🔷</span>
-              RealityScan Desktop Integration — Local CLI &amp; Remote Command REST (v1.287.0)
+              RealityScan Desktop Integration + Smart .rsproj Resume &amp; Delta Photos (v1.288.0)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
-              Send clean, triage-filtered mission photos and detected GCPs directly from Flight Diagnostics to Epic Games RealityScan Desktop (formerly RealityCapture) via Interactive GUI Handoff or Headless Auto-Build, over zero-copy Local CLI or Remote Command REST, with full <code>.rsproj</code>, <code>.GLB</code>, Orthomosaic, and DSM deliverable import.
+              Send clean, triage-filtered mission photos and detected GCPs directly from Flight Diagnostics to Epic Games RealityScan Desktop via Interactive GUI Handoff or Headless Auto-Build, over zero-copy Local CLI or Remote Command REST, with smart <strong>♻️ Resume / Export <code>.rsproj</code></strong> (zero-recompute re-export &amp; incremental delta photo additions) and full <code>.rsproj</code>, <code>.GLB</code>, Orthomosaic, and DSM deliverable import.
             </p>
           </div>
           <div style="background: rgba(14, 165, 233, 0.13); border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 8px; padding: 12px;">
@@ -17962,7 +17962,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.287.3</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.288.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18172,6 +18172,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.288.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>RealityScan Smart Resume, Zero-Recompute Export &amp; Delta Photos (Closes #378):</strong> Added separate <strong>♻️ Resume / Export <code>.rsproj</code></strong> button and status badge in Flight Diagnostics to load saved <code>project.rsproj</code> files via <code>-load</code> for instant re-export or incremental <code>-add</code> of newly imported photos without re-aligning existing imagery.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.287.3):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -24894,6 +24900,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <strong style="font-size: 0.78rem; color: #60a5fa;">🔷 RealityScan Desktop Photogrammetry (Local CLI &amp; Remote Command REST)</strong>
               <span id="diag-realityscan-status-badge" class="badge" style="font-size: 0.66rem; padding: 2px 7px; border-radius: 999px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35);">⚪ Not Probed</span>
+              <span id="diag-realityscan-resume-badge" class="badge hidden" style="font-size: 0.64rem; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.42);" title="A saved RealityScan project.rsproj already exists for this mission — use Resume / Export to skip re-alignment and meshing">📁 Saved .rsproj Ready</span>
               <span id="diag-realityscan-token-badge" class="badge" style="display: none; font-size: 0.64rem; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🔒 Remote Token Saved (Host Only)</span>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
@@ -24976,6 +24983,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
               </label>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <button id="diag-btn-realityscan-resume" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 12px; font-size: 0.72rem; font-weight: 700; color: #a7f3d0; border-color: rgba(16, 185, 129, 0.6); background: rgba(16, 185, 129, 0.2);" title="Load the mission's existing saved project.rsproj (-load) to export .GLB/Ortho without recomputing, or add only newly imported delta photos">♻️ Resume / Export .rsproj</button>
               <button id="diag-btn-realityscan-submit" type="button" class="btn-secondary" style="width: auto; padding: 4px 12px; font-size: 0.72rem; font-weight: 700; color: #dbeafe; border-color: rgba(59, 130, 246, 0.6); background: rgba(59, 130, 246, 0.24);">🚀 Send to RealityScan</button>
               <button id="diag-btn-realityscan-cancel" type="button" class="btn-secondary hidden" style="width: auto; padding: 4px 10px; font-size: 0.72rem; color: #f87171; border-color: rgba(239, 68, 68, 0.45);">✕ Cancel</button>
             </div>
@@ -101590,7 +101598,11 @@ const FlightDiagnostics = {
     }
     const diagRealityScanSubmitBtn = document.getElementById('diag-btn-realityscan-submit');
     if (diagRealityScanSubmitBtn && typeof diagRealityScanSubmitBtn.addEventListener === 'function') {
-      diagRealityScanSubmitBtn.addEventListener('click', () => this.submitRealityScanJob());
+      diagRealityScanSubmitBtn.addEventListener('click', () => this.submitRealityScanJob({ resumeMode: 'fresh' }));
+    }
+    const diagRealityScanResumeBtn = document.getElementById('diag-btn-realityscan-resume');
+    if (diagRealityScanResumeBtn && typeof diagRealityScanResumeBtn.addEventListener === 'function') {
+      diagRealityScanResumeBtn.addEventListener('click', () => this.submitRealityScanJob({ resumeMode: 'resume' }));
     }
     const diagRealityScanCancelBtn = document.getElementById('diag-btn-realityscan-cancel');
     if (diagRealityScanCancelBtn && typeof diagRealityScanCancelBtn.addEventListener === 'function') {
@@ -113117,7 +113129,9 @@ const FlightDiagnostics = {
     }
   },
 
-  async submitRealityScanJob() {
+  async submitRealityScanJob(options = {}) {
+    const resumeMode = options.resumeMode || 'fresh';
+    const isResume = resumeMode !== 'fresh';
     const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
       || this.activeInspectionManifest?.missionUuid
       || 'mission_active';
@@ -113130,14 +113144,17 @@ const FlightDiagnostics = {
     const remoteUrl = document.getElementById('diag-realityscan-remote-url-input')?.value?.trim() || undefined;
     const excludeQuarantined = document.getElementById('diag-realityscan-exclude-quarantined')?.checked !== false;
     const includeGcpList = document.getElementById('diag-realityscan-include-gcp')?.checked !== false;
+    const resumeRunId = isResume ? (options.resumeRunId || this._realityScanResumableProject?.runId || undefined) : undefined;
 
     this._realityScanLogLines = [];
     this.onRealityScanProgress({
       status: 'running',
       progress: 5,
-      stage: executionMode === 'interactive'
-        ? 'Preparing clean photo .rscmd & launching RealityScan GUI...'
-        : 'Queuing RealityScan headless build...'
+      stage: isResume
+        ? 'Resuming saved RealityScan .rsproj (checking for delta photos)...'
+        : (executionMode === 'interactive'
+          ? 'Preparing clean photo .rscmd & launching RealityScan GUI...'
+          : 'Queuing RealityScan headless build...')
     });
 
     try {
@@ -113156,6 +113173,8 @@ const FlightDiagnostics = {
           remoteUrl,
           excludeQuarantined,
           includeGcpList,
+          resumeMode,
+          resumeRunId,
           async: executionMode === 'headless'
         })
       });
@@ -113197,16 +113216,50 @@ const FlightDiagnostics = {
     } catch (_) {}
   },
 
+  updateRealityScanResumeBadge(resumable) {
+    this._realityScanResumableProject = resumable || null;
+    const badge = document.getElementById('diag-realityscan-resume-badge');
+    const btn = document.getElementById('diag-btn-realityscan-resume');
+    if (!resumable) {
+      if (badge) badge.classList.add('hidden');
+      if (btn) btn.classList.add('hidden');
+      return;
+    }
+    const cleanPhotos = (this.activeInspectionManifest?.photos || this.flightPhotos || [])
+      .filter(p => p && p.includedIn3d !== false && !p.quarantined);
+    let deltaCount = 0;
+    if (Array.isArray(resumable.photoFilenames) && resumable.photoFilenames.length > 0 && cleanPhotos.length > 0) {
+      const prevSet = new Set(resumable.photoFilenames.map(n => String(n).toLowerCase()));
+      deltaCount = cleanPhotos.filter(p => !prevSet.has(String(p.filename || p.fileName || '').toLowerCase())).length;
+    }
+    if (badge) {
+      badge.textContent = deltaCount > 0
+        ? `📁 Saved .rsproj (${resumable.photoCount || 0} photos · +${deltaCount} new)`
+        : `📁 Saved .rsproj Ready (${resumable.photoCount || 0} photos)`;
+      badge.classList.remove('hidden');
+    }
+    if (btn) {
+      btn.textContent = deltaCount > 0
+        ? `♻️ Resume + Add ${deltaCount} New`
+        : '♻️ Resume / Export .rsproj';
+      btn.classList.remove('hidden');
+    }
+  },
+
   async refreshRealityScanRuns() {
     const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
       || this.activeInspectionManifest?.missionUuid;
-    if (!missionUuid) return [];
+    if (!missionUuid) {
+      this.updateRealityScanResumeBadge(null);
+      return [];
+    }
     try {
       const apiBase = this._getNodeOdmApiBase();
       const res = await fetch(`${apiBase}/api/process/realityscan/task?missionUuid=${encodeURIComponent(missionUuid)}`);
       const data = await res.json();
       if (data && data.success) {
         this._realityScanRuns = Array.isArray(data.runs) ? data.runs : [];
+        this.updateRealityScanResumeBadge(data.resumableProject || null);
         if (data.manifest) {
           this.renderRealityScanOutputs(data.manifest, this._realityScanRuns);
         }

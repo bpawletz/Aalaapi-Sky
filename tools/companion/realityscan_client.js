@@ -667,18 +667,89 @@ function buildOrthoExportXml(type = 'ortho') {
   ].join('\n');
 }
 
+function computePhotoSetHash(photos = []) {
+  const names = (Array.isArray(photos) ? photos : [])
+    .map(p => String(typeof p === 'string' ? p : (p?.filename || path.basename(p?.filePath || ''))).trim().toLowerCase())
+    .filter(Boolean)
+    .sort();
+  return crypto.createHash('sha256').update(names.join('\n')).digest('hex').slice(0, 16);
+}
+
 /**
- * Build the RealityScan `.rscmd` command list for the selected execution mode and preset.
+ * Build the RealityScan `.rscmd` command list for fresh builds OR resuming an existing `.rsproj`.
+ * Supports:
+ *   - Fresh build (default): -newScene → -add photos → -align → mesh/texture → -save → export
+ *   - resumeAction='open-existing': -load "<existing.rsproj>" (opens saved scene in GUI)
+ *   - resumeAction='export-only': -load "<existing.rsproj>" → export .GLB / Ortho (zero re-alignment/meshing)
+ *   - resumeAction='delta-add': -load "<existing.rsproj>" → -add only delta photos → -align → mesh/texture → -save → export
  */
 function buildRealityScanCommandList(opts = {}) {
   const presetKey = REALITYSCAN_PRESETS[opts.preset] ? opts.preset : 'normal-glb-ortho';
   const preset = REALITYSCAN_PRESETS[presetKey];
   const executionMode = REALITYSCAN_EXEC_MODES[opts.executionMode] ? opts.executionMode : 'interactive';
   const photos = Array.isArray(opts.photos) ? opts.photos : [];
+  const resumeProjectPath = opts.resumeProjectPath ? String(opts.resumeProjectPath).trim() : '';
+  const resumeAction = resumeProjectPath ? String(opts.resumeAction || 'export-only').trim() : 'fresh';
   const cmds = [];
 
   if (opts.progressFile) {
     cmds.push(`-writeProgress ${quoteCmdArg(opts.progressFile)}`);
+  }
+
+  if (resumeProjectPath) {
+    cmds.push(`-load ${quoteCmdArg(resumeProjectPath)}`);
+
+    if (resumeAction === 'open-existing') {
+      return cmds;
+    }
+
+    if (resumeAction === 'delta-add') {
+      const deltaPhotos = Array.isArray(opts.deltaPhotos) ? opts.deltaPhotos : photos;
+      for (const ph of deltaPhotos) {
+        if (ph && ph.filePath) {
+          cmds.push(`-add ${quoteCmdArg(ph.filePath)}`);
+        }
+      }
+      if (opts.gcpCsvPath && opts.gcpXmlPath) {
+        cmds.push(`-importGroundControlPoints ${quoteCmdArg(opts.gcpCsvPath)} ${quoteCmdArg(opts.gcpXmlPath)}`);
+      }
+      cmds.push('-align');
+      cmds.push('-selectMaximalComponent');
+      cmds.push('-setReconstructionRegionAuto');
+
+      if (preset.modelDetail === 'preview') {
+        cmds.push('-calculatePreviewModel');
+      } else if (preset.modelDetail === 'normal') {
+        cmds.push('-calculateNormalModel');
+      } else if (preset.modelDetail === 'high') {
+        cmds.push('-calculateHighModel');
+      }
+      if (preset.texture && preset.modelDetail) {
+        cmds.push('-renameSelectedModel "AalaapiModel"');
+        cmds.push('-calculateTexture');
+      }
+      cmds.push(`-save ${quoteCmdArg(opts.projectFilePath || resumeProjectPath)}`);
+    }
+
+    // Export deliverables from the loaded / updated project
+    if (preset.exportGlb && opts.glbOutputPath) {
+      const glbXmlArg = opts.glbExportXmlPath ? ` ${quoteCmdArg(opts.glbExportXmlPath)}` : '';
+      cmds.push(`-exportModel "AalaapiModel" ${quoteCmdArg(opts.glbOutputPath)}${glbXmlArg}`);
+    }
+    if ((preset.exportOrtho || preset.exportDsm) && opts.orthoOutputPath) {
+      cmds.push('-calculateOrthoProjection');
+      if (preset.exportOrtho) {
+        const orthoXmlArg = opts.orthoExportXmlPath ? ` ${quoteCmdArg(opts.orthoExportXmlPath)}` : '';
+        cmds.push(`-exportOrthoProjection ${quoteCmdArg(opts.orthoOutputPath)}${orthoXmlArg}`);
+      }
+      if (preset.exportDsm && opts.dsmOutputPath && opts.dsmExportXmlPath) {
+        cmds.push(`-exportOrthoProjection ${quoteCmdArg(opts.dsmOutputPath)} ${quoteCmdArg(opts.dsmExportXmlPath)}`);
+      }
+    }
+    if (executionMode === 'headless') {
+      cmds.push('-quit');
+    }
+    return cmds;
   }
 
   cmds.push('-newScene');
@@ -863,8 +934,12 @@ function listMissionRealityScanRuns(missionUuid, archivesRootDir = DEFAULT_ARCHI
         presetLabel: REALITYSCAN_PRESETS[meta.preset]?.label || meta.preset || 'RealityScan',
         status: meta.status || 'completed',
         photoCount: Number(meta.photoCount || 0),
+        photoFilenames: Array.isArray(meta.photoFilenames) ? meta.photoFilenames : [],
+        photoSetHash: meta.photoSetHash || null,
         quarantinedSkipped: Number(meta.quarantinedSkipped || 0),
         gcpCount: Number(meta.gcpCount || 0),
+        resumeAction: meta.resumeAction || 'fresh',
+        deltaPhotoCount: Number(meta.deltaPhotoCount || 0),
         startedAt: meta.startedAt || null,
         finishedAt: meta.finishedAt || null,
         runDir,
@@ -875,6 +950,33 @@ function listMissionRealityScanRuns(missionUuid, archivesRootDir = DEFAULT_ARCHI
 
   runs.sort((a, b) => String(b.startedAt || b.runId).localeCompare(String(a.startedAt || a.runId)));
   return runs;
+}
+
+/**
+ * Find the newest saved RealityScan `project.rsproj` for a mission so subsequent runs
+ * can resume / re-export without re-running alignment or meshing.
+ */
+function findLatestResumableProject(missionUuid, archivesRootDir = DEFAULT_ARCHIVES_DIR, options = {}) {
+  const runs = listMissionRealityScanRuns(missionUuid, archivesRootDir, options);
+  const targetRunId = options.runId ? String(options.runId).trim() : null;
+  const candidate = targetRunId
+    ? runs.find(r => r.runId === targetRunId && r.deliverables?.project?.exists)
+    : runs.find(r => r.deliverables?.project?.exists);
+  if (!candidate) return null;
+  return {
+    runId: candidate.runId,
+    runDir: candidate.runDir,
+    projectPath: candidate.deliverables.project.filePath,
+    projectUrl: candidate.deliverables.project.url,
+    photoCount: candidate.photoCount,
+    photoFilenames: candidate.photoFilenames || [],
+    photoSetHash: candidate.photoSetHash || null,
+    preset: candidate.preset,
+    hasGlb: Boolean(candidate.deliverables?.texturedModelGlb?.exists),
+    hasOrtho: Boolean(candidate.deliverables?.orthophoto?.exists),
+    hasDsm: Boolean(candidate.deliverables?.dsm?.exists),
+    deliverables: candidate.deliverables
+  };
 }
 
 function getMissionRealityScanManifest(missionUuid, archivesRootDir = DEFAULT_ARCHIVES_DIR, options = {}) {
@@ -951,15 +1053,56 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     throw new Error('No clean mission photos found on disk for RealityScan. Import photos first.');
   }
 
-  const runId = `rs_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
-  const runDir = path.join(archivesRootDir, missionUuid, 'realityscan', runId);
+  const resumeMode = String(payload.resumeMode || 'fresh').trim().toLowerCase();
+  const isResumeRequested = resumeMode === 'resume' || resumeMode === 'export-only' || resumeMode === 'open-existing' || resumeMode === 'delta-add';
+
+  let resumable = null;
+  let resumeAction = 'fresh';
+  let deltaPhotos = [];
+
+  if (isResumeRequested) {
+    resumable = findLatestResumableProject(missionUuid, archivesRootDir, {
+      hostBase,
+      runId: payload.resumeRunId
+    });
+    if (!resumable) {
+      throw new Error('No saved RealityScan project.rsproj found to resume for this mission. Run a fresh build first.');
+    }
+
+    if (resumable.photoFilenames && resumable.photoFilenames.length > 0) {
+      const prevSet = new Set(resumable.photoFilenames.map(n => String(n).toLowerCase()));
+      deltaPhotos = resolved.photos.filter(p => !prevSet.has(String(p.filename || '').toLowerCase()));
+    } else if (resolved.photos.length > resumable.photoCount && resumable.photoCount > 0) {
+      // Legacy run without photoFilenames: only treat overflow tail as delta
+      deltaPhotos = resolved.photos.slice(resumable.photoCount);
+    }
+
+    if (resumeMode === 'open-existing') {
+      resumeAction = 'open-existing';
+    } else if (resumeMode === 'export-only') {
+      resumeAction = 'export-only';
+    } else if (resumeMode === 'delta-add' || deltaPhotos.length > 0) {
+      resumeAction = deltaPhotos.length > 0 ? 'delta-add' : 'export-only';
+    } else if (presetKey === 'open-only' || (executionMode === 'interactive' && !REALITYSCAN_PRESETS[presetKey].exportGlb && !REALITYSCAN_PRESETS[presetKey].exportOrtho)) {
+      resumeAction = 'open-existing';
+    } else {
+      resumeAction = 'export-only';
+    }
+  }
+
+  const runId = resumable
+    ? resumable.runId
+    : `rs_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
+  const runDir = resumable
+    ? resumable.runDir
+    : path.join(archivesRootDir, missionUuid, 'realityscan', runId);
   fs.mkdirSync(runDir, { recursive: true });
 
   // Prepare optional GCPs
   let gcpCsvPath = null;
   let gcpXmlPath = null;
   let gcpCount = 0;
-  if (includeGcpList) {
+  if (includeGcpList && (resumeAction === 'fresh' || resumeAction === 'delta-add')) {
     let rawGcp = typeof payload.gcpListTxt === 'string' ? payload.gcpListTxt : '';
     if (!rawGcp) {
       const cachedGcp = path.join(resolved.missionDir, 'gcp_list.txt');
@@ -982,7 +1125,7 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
   const orthoExportXmlPath = (payload.orthoExportXmlPath && fs.existsSync(payload.orthoExportXmlPath)) ? payload.orthoExportXmlPath : null;
   const dsmExportXmlPath = (payload.dsmExportXmlPath && fs.existsSync(payload.dsmExportXmlPath)) ? payload.dsmExportXmlPath : null;
 
-  const projectFilePath = path.join(runDir, 'project.rsproj');
+  const projectFilePath = resumable ? resumable.projectPath : path.join(runDir, 'project.rsproj');
   const glbOutputPath = path.join(runDir, 'model.glb');
   const orthoOutputPath = path.join(runDir, 'orthophoto.tif');
   const dsmOutputPath = path.join(runDir, 'dsm.tif');
@@ -993,6 +1136,9 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     preset: presetKey,
     executionMode,
     photos: resolved.photos,
+    deltaPhotos,
+    resumeProjectPath: resumable ? resumable.projectPath : null,
+    resumeAction,
     gcpCsvPath,
     gcpXmlPath,
     projectFilePath,
@@ -1006,7 +1152,17 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
   });
   fs.writeFileSync(rscmdPath, commands.join('\n') + '\n', 'utf8');
 
+  const photoFilenames = resolved.photos.map(p => p.filename);
+  const photoSetHash = computePhotoSetHash(photoFilenames);
   const startedAt = new Date().toISOString();
+  const stageText = resumeAction === 'export-only'
+    ? `Resuming saved .rsproj (${runId}) for zero-recompute export...`
+    : resumeAction === 'open-existing'
+      ? `Opening saved .rsproj (${runId}) in RealityScan GUI...`
+      : resumeAction === 'delta-add'
+        ? `Resuming saved .rsproj (${runId}) with +${deltaPhotos.length} new delta photo(s)...`
+        : `Prepared ${resolved.photos.length} clean photos (${resolved.quarantinedSkipped} quarantined skipped)`;
+
   const jobMeta = {
     runId,
     missionUuid,
@@ -1015,10 +1171,15 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     executionMode,
     preset: presetKey,
     presetLabel: REALITYSCAN_PRESETS[presetKey].label,
+    resumeAction,
+    resumed: Boolean(resumable),
+    deltaPhotoCount: deltaPhotos.length,
     status: 'running',
     progress: 5,
-    stage: `Prepared ${resolved.photos.length} clean photos (${resolved.quarantinedSkipped} quarantined skipped)`,
+    stage: stageText,
     photoCount: resolved.photos.length,
+    photoFilenames,
+    photoSetHash,
     quarantinedSkipped: resolved.quarantinedSkipped,
     gcpCount,
     runDir,
@@ -1246,11 +1407,13 @@ module.exports = {
   convertOdmGcpListToRealityScan,
   buildGlbExportXml,
   buildOrthoExportXml,
+  computePhotoSetHash,
   buildRealityScanCommandList,
   parseRealityScanProgressLine,
   buildDeliverableUrls,
   serveRealityScanAsset,
   listMissionRealityScanRuns,
+  findLatestResumableProject,
   getMissionRealityScanManifest,
   getActiveRealityScanJob,
   cancelRealityScanTask,

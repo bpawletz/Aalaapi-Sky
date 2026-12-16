@@ -2153,7 +2153,11 @@ const FlightDiagnostics = {
     }
     const diagRealityScanSubmitBtn = document.getElementById('diag-btn-realityscan-submit');
     if (diagRealityScanSubmitBtn && typeof diagRealityScanSubmitBtn.addEventListener === 'function') {
-      diagRealityScanSubmitBtn.addEventListener('click', () => this.submitRealityScanJob());
+      diagRealityScanSubmitBtn.addEventListener('click', () => this.submitRealityScanJob({ resumeMode: 'fresh' }));
+    }
+    const diagRealityScanResumeBtn = document.getElementById('diag-btn-realityscan-resume');
+    if (diagRealityScanResumeBtn && typeof diagRealityScanResumeBtn.addEventListener === 'function') {
+      diagRealityScanResumeBtn.addEventListener('click', () => this.submitRealityScanJob({ resumeMode: 'resume' }));
     }
     const diagRealityScanCancelBtn = document.getElementById('diag-btn-realityscan-cancel');
     if (diagRealityScanCancelBtn && typeof diagRealityScanCancelBtn.addEventListener === 'function') {
@@ -13680,7 +13684,9 @@ const FlightDiagnostics = {
     }
   },
 
-  async submitRealityScanJob() {
+  async submitRealityScanJob(options = {}) {
+    const resumeMode = options.resumeMode || 'fresh';
+    const isResume = resumeMode !== 'fresh';
     const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
       || this.activeInspectionManifest?.missionUuid
       || 'mission_active';
@@ -13693,14 +13699,17 @@ const FlightDiagnostics = {
     const remoteUrl = document.getElementById('diag-realityscan-remote-url-input')?.value?.trim() || undefined;
     const excludeQuarantined = document.getElementById('diag-realityscan-exclude-quarantined')?.checked !== false;
     const includeGcpList = document.getElementById('diag-realityscan-include-gcp')?.checked !== false;
+    const resumeRunId = isResume ? (options.resumeRunId || this._realityScanResumableProject?.runId || undefined) : undefined;
 
     this._realityScanLogLines = [];
     this.onRealityScanProgress({
       status: 'running',
       progress: 5,
-      stage: executionMode === 'interactive'
-        ? 'Preparing clean photo .rscmd & launching RealityScan GUI...'
-        : 'Queuing RealityScan headless build...'
+      stage: isResume
+        ? 'Resuming saved RealityScan .rsproj (checking for delta photos)...'
+        : (executionMode === 'interactive'
+          ? 'Preparing clean photo .rscmd & launching RealityScan GUI...'
+          : 'Queuing RealityScan headless build...')
     });
 
     try {
@@ -13719,6 +13728,8 @@ const FlightDiagnostics = {
           remoteUrl,
           excludeQuarantined,
           includeGcpList,
+          resumeMode,
+          resumeRunId,
           async: executionMode === 'headless'
         })
       });
@@ -13760,16 +13771,50 @@ const FlightDiagnostics = {
     } catch (_) {}
   },
 
+  updateRealityScanResumeBadge(resumable) {
+    this._realityScanResumableProject = resumable || null;
+    const badge = document.getElementById('diag-realityscan-resume-badge');
+    const btn = document.getElementById('diag-btn-realityscan-resume');
+    if (!resumable) {
+      if (badge) badge.classList.add('hidden');
+      if (btn) btn.classList.add('hidden');
+      return;
+    }
+    const cleanPhotos = (this.activeInspectionManifest?.photos || this.flightPhotos || [])
+      .filter(p => p && p.includedIn3d !== false && !p.quarantined);
+    let deltaCount = 0;
+    if (Array.isArray(resumable.photoFilenames) && resumable.photoFilenames.length > 0 && cleanPhotos.length > 0) {
+      const prevSet = new Set(resumable.photoFilenames.map(n => String(n).toLowerCase()));
+      deltaCount = cleanPhotos.filter(p => !prevSet.has(String(p.filename || p.fileName || '').toLowerCase())).length;
+    }
+    if (badge) {
+      badge.textContent = deltaCount > 0
+        ? `📁 Saved .rsproj (${resumable.photoCount || 0} photos · +${deltaCount} new)`
+        : `📁 Saved .rsproj Ready (${resumable.photoCount || 0} photos)`;
+      badge.classList.remove('hidden');
+    }
+    if (btn) {
+      btn.textContent = deltaCount > 0
+        ? `♻️ Resume + Add ${deltaCount} New`
+        : '♻️ Resume / Export .rsproj';
+      btn.classList.remove('hidden');
+    }
+  },
+
   async refreshRealityScanRuns() {
     const missionUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
       || this.activeInspectionManifest?.missionUuid;
-    if (!missionUuid) return [];
+    if (!missionUuid) {
+      this.updateRealityScanResumeBadge(null);
+      return [];
+    }
     try {
       const apiBase = this._getNodeOdmApiBase();
       const res = await fetch(`${apiBase}/api/process/realityscan/task?missionUuid=${encodeURIComponent(missionUuid)}`);
       const data = await res.json();
       if (data && data.success) {
         this._realityScanRuns = Array.isArray(data.runs) ? data.runs : [];
+        this.updateRealityScanResumeBadge(data.resumableProject || null);
         if (data.manifest) {
           this.renderRealityScanOutputs(data.manifest, this._realityScanRuns);
         }

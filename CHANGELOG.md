@@ -1,3 +1,21 @@
+## [1.288.0] - 2026-12-16
+
+Added smart RealityScan Desktop **`.rsproj` Resume, Zero-Recompute Re-Export, and Incremental Delta Photo** support so pilots can re-export `.GLB` / Orthomosaic deliverables or add newly imported photos in seconds without re-running full alignment and meshing from scratch.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **RealityScan Smart Resume, Zero-Recompute Export & Delta Photos (Closes #378)**:
+  - Added a dedicated **♻️ Resume / Export `.rsproj`** button (`#diag-btn-realityscan-resume`) and **📁 Saved `.rsproj` Ready** status badge (`#diag-realityscan-resume-badge`) in the Flight Diagnostics RealityScan panel whenever a mission already has a saved `project.rsproj`.
+  - **Zero-Recompute Export:** Clicking Resume when no new photos were added emits `-load "<existing.rsproj>"` and exports `.GLB` / `orthophoto.tif` directly (or opens the saved project in RealityScan GUI) without re-importing photos or re-running alignment/meshing.
+  - **Incremental Delta Photos:** When additional photos are imported or un-quarantined later for the same mission, Resume automatically detects the delta (`+N new`), emits `-load "<existing.rsproj>"`, and `-add`s **only** the newly added photos before re-aligning and saving.
+
+#### Under the Hood & Technical Details
+- **RealityScan Client & API (`tools/companion/realityscan_client.js`, `tools/companion/server.js`, `src/3d/DigitalTwin.js`)**:
+  - Added `computePhotoSetHash()`, `findLatestResumableProject()`, and `resumeProjectPath` / `resumeAction` (`export-only`, `open-existing`, `delta-add`) support in `buildRealityScanCommandList()` and `submitRealityScanTask()`.
+  - Persisted `photoFilenames`, `photoSetHash`, `resumeAction`, and `deltaPhotoCount` in `realityscan_manifest.json` and exposed `resumableProject` in `GET /api/process/realityscan/task`.
+  - Added unit tests for `export-only`, `open-existing`, and `delta-add` resume workflows in `tools/companion/realityscan_client.test.js` and DOM assertions in `index.test.js`.
+
 ## [1.287.3] - 2026-12-16
 
 ### 🐛 Fixed

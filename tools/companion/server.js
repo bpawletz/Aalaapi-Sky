@@ -7790,6 +7790,7 @@ const handleHttpRequest = async (req, res) => {
       const hostBase = `${req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host || `127.0.0.1:${PORT}`}`;
       const manifest = missionUuid ? realityscanClient.getMissionRealityScanManifest(missionUuid, ARCHIVE_DIR, { hostBase }) : null;
       const runs = missionUuid ? realityscanClient.listMissionRealityScanRuns(missionUuid, ARCHIVE_DIR, { hostBase }) : [];
+      const resumableProject = missionUuid ? realityscanClient.findLatestResumableProject(missionUuid, ARCHIVE_DIR, { hostBase }) : null;
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*',
@@ -7800,6 +7801,7 @@ const handleHttpRequest = async (req, res) => {
         found: Boolean(manifest),
         manifest,
         runs,
+        resumableProject,
         activeJob: realityscanClient.getActiveRealityScanJob()
       }));
       return;
