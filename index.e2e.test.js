@@ -17105,4 +17105,56 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('TTS 500 ft Buffer ETA & Interactive Sequence Editor E2E Suite (v1.297.0 - Issue #394)', () => {
+    test('E2E: #adsb-tts-buffer-eta-toggle defaults on and #adsb-tts-seq-list reorders and toggles spoken fields live', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(() => {
+          const mgr = window.AdsbAirspaceManager;
+          mgr.toggleDrawer(true);
+          const settingsTab = document.getElementById('adsb-tab-btn-settings');
+          if (settingsTab) settingsTab.click();
+          const details = document.getElementById('adsb-tts-customization-details');
+          if (details) details.open = true;
+
+          // Reset to clean defaults
+          const resetBtn = document.getElementById('adsb-tts-reset-btn');
+          if (resetBtn) resetBtn.click();
+
+          const toggle = document.getElementById('adsb-tts-buffer-eta-toggle');
+          const defaultChecked = Boolean(toggle && toggle.checked);
+          const chipCount = document.querySelectorAll('#adsb-tts-seq-list .adsb-tts-seq-chip').length;
+
+          // Move 'distance' (index 1) earlier to index 0 via UI button
+          const moveEarlierBtn = document.querySelector('#adsb-tts-seq-list .adsb-tts-seq-chip[data-seq-key="distance"] .adsb-tts-seq-move[data-delta="-1"]');
+          if (moveEarlierBtn) moveEarlierBtn.click();
+          const breachValAfterMove = (document.getElementById('adsb-tts-breach-input') || {}).value || '';
+
+          // Toggle off buffer ETA via checkbox
+          if (toggle) {
+            toggle.checked = false;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          const breachValAfterDisable = (document.getElementById('adsb-tts-breach-input') || {}).value || '';
+
+          // Reset back to default
+          if (resetBtn) resetBtn.click();
+          mgr.toggleDrawer(false);
+          return { defaultChecked, chipCount, breachValAfterMove, breachValAfterDisable };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.defaultChecked, true, '#adsb-tts-buffer-eta-toggle must default to checked');
+        assert.strictEqual(res.chipCount, 6, 'Sequence editor must render 6 spoken field chips');
+        assert.ok(res.breachValAfterMove.startsWith('Traffic alert! {distance}, {callsign}'), `Expected {distance} moved before {callsign}, got: "${res.breachValAfterMove}"`);
+        assert.ok(!res.breachValAfterDisable.includes('{buffer_eta}'), `Expected {buffer_eta} removed when toggled off, got: "${res.breachValAfterDisable}"`);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

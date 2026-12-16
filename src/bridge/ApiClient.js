@@ -11746,6 +11746,21 @@ const AdsbAirspaceManager = {
 
   ttsPreset: 'standard', // 'standard' | 'concise' | 'direction_first' | 'custom'
 
+  ttsIncludeBufferEta: true,
+
+  ttsBufferFeet: 500,
+
+  DEFAULT_TTS_SEQUENCE: [
+    { key: 'callsign', token: '{callsign}', label: 'Callsign', enabled: true },
+    { key: 'distance', token: '{distance}', label: 'Distance', enabled: true },
+    { key: 'direction', token: '{direction}', label: 'Direction', enabled: true },
+    { key: 'altitude', token: '{altitude}', label: 'Altitude', enabled: true },
+    { key: 'buffer_eta', token: '{buffer_eta}', label: '500ft Buffer ETA', enabled: true },
+    { key: 'eta', token: '{eta}', label: 'Perimeter ETA', enabled: false }
+  ],
+
+  ttsSequence: null,
+
   ttsBreachTemplate: 'Traffic alert! {callsign}, {distance} {direction}, {altitude}.',
 
   ttsApproachingTemplate: 'Traffic approaching! {callsign}, {distance} {direction}, perimeter ETA {eta}.',
@@ -11790,6 +11805,220 @@ const AdsbAirspaceManager = {
     return this.CARDINAL_SPOKEN_MAP[clean] || cardinalCode.trim();
   },
 
+  getTtsSequence() {
+    if (!Array.isArray(this.ttsSequence) || this.ttsSequence.length === 0) {
+      this.ttsSequence = this.DEFAULT_TTS_SEQUENCE.map(item => ({ ...item }));
+    }
+    return this.ttsSequence;
+  },
+
+  buildTemplateFromSequence(stage = 'breached') {
+    const seq = this.getTtsSequence().filter(item => item && item.enabled);
+    const prefix = stage === 'approaching' ? 'Traffic approaching!' : 'Traffic alert!';
+    if (seq.length === 0) return `${prefix} {callsign}.`;
+    const parts = seq.map(item => (item.key === 'eta' ? `perimeter ETA ${item.token}` : item.token));
+    return `${prefix} ${parts.join(', ')}.`;
+  },
+
+  applyTtsSequenceToTemplates() {
+    this.ttsBreachTemplate = this.buildTemplateFromSequence('breached');
+    this.ttsApproachingTemplate = this.buildTemplateFromSequence('approaching');
+    this.ttsPreset = 'custom';
+    const seq = this.getTtsSequence();
+    const bufItem = seq.find(i => i.key === 'buffer_eta');
+    if (bufItem) this.ttsIncludeBufferEta = Boolean(bufItem.enabled);
+    this.saveSettings();
+    this.updateControlsUI();
+  },
+
+  moveTtsSequenceItem(index, delta) {
+    const seq = this.getTtsSequence();
+    const target = index + delta;
+    if (index < 0 || index >= seq.length || target < 0 || target >= seq.length) return;
+    const [moved] = seq.splice(index, 1);
+    seq.splice(target, 0, moved);
+    this.applyTtsSequenceToTemplates();
+  },
+
+  toggleTtsSequenceItem(key, enabled) {
+    const seq = this.getTtsSequence();
+    const item = seq.find(i => i.key === key);
+    if (!item) return;
+    item.enabled = Boolean(enabled);
+    this.applyTtsSequenceToTemplates();
+  },
+
+  renderTtsSequenceEditor() {
+    if (typeof document === 'undefined') return;
+    const container = document.getElementById('adsb-tts-seq-list');
+    if (!container) return;
+    const seq = this.getTtsSequence();
+    container.innerHTML = seq.map((item, idx) => `
+      <div class="adsb-tts-seq-chip" data-seq-key="${item.key}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 5px; font-size: 0.63rem; background: ${item.enabled ? 'rgba(56, 189, 248, 0.16)' : 'rgba(255,255,255,0.04)'}; border: 1px solid ${item.enabled ? 'rgba(56, 189, 248, 0.45)' : 'rgba(255,255,255,0.12)'}; color: ${item.enabled ? '#e2e8f0' : '#64748b'};">
+        <input type="checkbox" class="adsb-tts-seq-toggle" data-seq-key="${item.key}" ${item.enabled ? 'checked' : ''} style="margin: 0; cursor: pointer; accent-color: #38bdf8;">
+        <span style="font-weight: 600; user-select: none;">${item.label}</span>
+        <button type="button" class="adsb-tts-seq-move" data-seq-idx="${idx}" data-delta="-1" ${idx === 0 ? 'disabled' : ''} title="Move earlier" style="background: none; border: none; color: inherit; cursor: ${idx === 0 ? 'default' : 'pointer'}; padding: 0 2px; font-size: 0.72rem; opacity: ${idx === 0 ? '0.3' : '0.85'};">&lsaquo;</button>
+        <button type="button" class="adsb-tts-seq-move" data-seq-idx="${idx}" data-delta="1" ${idx === seq.length - 1 ? 'disabled' : ''} title="Move later" style="background: none; border: none; color: inherit; cursor: ${idx === seq.length - 1 ? 'default' : 'pointer'}; padding: 0 2px; font-size: 0.72rem; opacity: ${idx === seq.length - 1 ? '0.3' : '0.85'};">&rsaquo;</button>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('.adsb-tts-seq-toggle').forEach(cb => {
+      cb.addEventListener('change', (e) => {
+        this.toggleTtsSequenceItem(e.target.getAttribute('data-seq-key'), !!e.target.checked);
+      });
+    });
+    container.querySelectorAll('.adsb-tts-seq-move').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-seq-idx'), 10);
+        const delta = parseInt(btn.getAttribute('data-delta'), 10);
+        if (!isNaN(idx) && !isNaN(delta)) this.moveTtsSequenceItem(idx, delta);
+      });
+    });
+  },
+
+  /**
+   * Computes minimum interception time (in seconds) for an aircraft to violate a horizontal safety
+   * buffer (default 500 ft / 152.4 m), including real-world aircraft-class roll-in and Dubins
+   * turning-arc time (Issue #394).
+   * Returns null if speed or distance is unavailable.
+   */
+  computeBufferViolationEta(aircraft, bufferFeetOverride) {
+    if (!aircraft) return null;
+    const bufferFt = (typeof bufferFeetOverride === 'number' && bufferFeetOverride >= 0)
+      ? bufferFeetOverride
+      : (typeof this.ttsBufferFeet === 'number' && this.ttsBufferFeet >= 0 ? this.ttsBufferFeet : 500);
+    const rBuf = bufferFt * 0.3048;
+
+    let d = null;
+    if (typeof aircraft.distanceMeters === 'number' && !isNaN(aircraft.distanceMeters)) {
+      d = aircraft.distanceMeters;
+    } else if (typeof aircraft.distanceMiles === 'number' && !isNaN(aircraft.distanceMiles)) {
+      d = aircraft.distanceMiles * 1609.344;
+    } else if (aircraft.latitude != null && aircraft.longitude != null && typeof this.getAlertOrigin === 'function') {
+      const origin = this.getAlertOrigin();
+      const toRad = Math.PI / 180;
+      const dLat = (origin.lat - aircraft.latitude) * toRad;
+      const dLon = (origin.lon - aircraft.longitude) * toRad;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(aircraft.latitude * toRad) * Math.cos(origin.lat * toRad) * Math.sin(dLon / 2) ** 2;
+      d = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+    if (d === null || isNaN(d)) return null;
+
+    const classifiedObj = typeof this.classifyAircraft === 'function' ? this.classifyAircraft(aircraft) : null;
+    const aircraftClass = typeof classifiedObj === 'string'
+      ? classifiedObj
+      : (classifiedObj && classifiedObj.type ? classifiedObj.type : 'aircraft');
+
+    if (d <= rBuf) {
+      return {
+        bufferEtaSeconds: 0,
+        turnTimeSeconds: 0,
+        straightTimeSeconds: 0,
+        turnRadiusMeters: 0,
+        offBoresightDeg: 0,
+        aircraftClass,
+        isInsideBuffer: true,
+        bufferFeet: bufferFt
+      };
+    }
+
+    const speedKts = typeof aircraft.speed === 'number' && !isNaN(aircraft.speed) ? aircraft.speed : 0;
+    if (speedKts <= 0) return null;
+    const v = speedKts * 0.51444444;
+
+    let offBoresight = 0;
+    if (typeof aircraft.offBoresightDeg === 'number' && !isNaN(aircraft.offBoresightDeg)) {
+      offBoresight = Math.abs(aircraft.offBoresightDeg);
+    } else if (typeof aircraft.track === 'number' && !isNaN(aircraft.track) && aircraft.latitude != null && aircraft.longitude != null && typeof this.getAlertOrigin === 'function') {
+      const origin = this.getAlertOrigin();
+      const toRad = Math.PI / 180;
+      const y = Math.sin((origin.lon - aircraft.longitude) * toRad) * Math.cos(origin.lat * toRad);
+      const x = Math.cos(aircraft.latitude * toRad) * Math.sin(origin.lat * toRad) - Math.sin(aircraft.latitude * toRad) * Math.cos(origin.lat * toRad) * Math.cos((origin.lon - aircraft.longitude) * toRad);
+      const bearingToHome = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+      offBoresight = Math.abs(this.shortestAngularDifference(aircraft.track, bearingToHome));
+    }
+
+    if (aircraftClass === 'balloon') {
+      if (offBoresight >= 90) return null;
+      const closing = v * Math.cos(offBoresight * (Math.PI / 180));
+      if (closing <= 0.5) return null;
+      const sec = Math.max(1, Math.round((d - rBuf) / closing));
+      return { bufferEtaSeconds: sec, turnTimeSeconds: 0, straightTimeSeconds: sec, turnRadiusMeters: 0, offBoresightDeg: Math.round(offBoresight), aircraftClass, isInsideBuffer: false, bufferFeet: bufferFt };
+    }
+
+    const g = 9.80665;
+    let omegaDeg = 4.5;
+    let rollSec = 2.0;
+    if (aircraftClass === 'jet') {
+      omegaDeg = Math.min(3.0, (g * Math.tan(25 * Math.PI / 180) / v) * (180 / Math.PI));
+      rollSec = 2.5;
+    } else if (aircraftClass === 'helicopter') {
+      omegaDeg = 12.0;
+      rollSec = 0.5;
+    } else if (aircraftClass === 'glider') {
+      omegaDeg = Math.min(6.0, (g * Math.tan(30 * Math.PI / 180) / v) * (180 / Math.PI));
+      rollSec = 1.5;
+    } else if (aircraftClass === 'drone') {
+      omegaDeg = 45.0;
+      rollSec = 0;
+    } else {
+      omegaDeg = Math.min(4.5, (g * Math.tan(30 * Math.PI / 180) / v) * (180 / Math.PI));
+      rollSec = 2.0;
+    }
+
+    const omegaRad = Math.max(0.005, omegaDeg * (Math.PI / 180));
+    const R = v / omegaRad;
+    const tRoll = offBoresight > 10 ? rollSec : 0;
+
+    let turnTimeSeconds = 0;
+    let straightTimeSeconds = 0;
+
+    if (offBoresight <= 2) {
+      straightTimeSeconds = Math.max(0, d - rBuf) / v;
+    } else {
+      const psi = offBoresight * (Math.PI / 180);
+      const tx = d * Math.sin(psi);
+      const ty = d * Math.cos(psi);
+      const Dc = Math.hypot(tx - R, ty);
+      if (Dc >= R) {
+        const lStraight = Math.sqrt(Math.max(0, (Dc * Dc) - (R * R)));
+        const lEff = Math.max(0, lStraight - rBuf);
+        let phiTarget = Math.atan2(ty, R - tx);
+        if (phiTarget < 0) phiTarget += 2 * Math.PI;
+        const phiTan = Math.acos(Math.min(1, R / Dc));
+        let alpha = phiTarget - phiTan;
+        if (alpha < 0) alpha += 2 * Math.PI;
+        turnTimeSeconds = tRoll + (R * alpha) / v;
+        straightTimeSeconds = lEff / v;
+      } else {
+        turnTimeSeconds = tRoll + (offBoresight / omegaDeg);
+        straightTimeSeconds = Math.max(0, d - rBuf) / v;
+      }
+    }
+
+    const totalSec = Math.max(1, Math.round(turnTimeSeconds + straightTimeSeconds));
+    return {
+      bufferEtaSeconds: totalSec,
+      turnTimeSeconds: Math.round(turnTimeSeconds),
+      straightTimeSeconds: Math.round(straightTimeSeconds),
+      turnRadiusMeters: Math.round(R),
+      offBoresightDeg: Math.round(offBoresight),
+      aircraftClass,
+      isInsideBuffer: false,
+      bufferFeet: bufferFt
+    };
+  },
+
+  formatDurationSpoken(seconds) {
+    if (typeof seconds !== 'number' || isNaN(seconds) || seconds < 0) return 'soon';
+    const s = Math.round(seconds);
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    if (mins > 0 && rem > 0) return `${mins} minute${mins > 1 ? 's' : ''} ${rem} second${rem > 1 ? 's' : ''}`;
+    if (mins > 0) return `${mins} minute${mins > 1 ? 's' : ''}`;
+    return `${rem} second${rem !== 1 ? 's' : ''}`;
+  },
+
   formatVoiceAdvisoryText(aircraft, alertStage = 'breached') {
     const isMetric = typeof isMetricMode === 'function' ? isMetricMode() : false;
     const rawCallsign = (aircraft && aircraft.callsign ? aircraft.callsign : 'Traffic').replace(/[^A-Za-z0-9]/g, ' ').trim();
@@ -11821,16 +12050,34 @@ const AdsbAirspaceManager = {
       etaText = etaMin > 0 ? `${etaMin} minute${etaMin > 1 ? 's' : ''} ${etaSec} seconds` : `${etaSec} seconds`;
     }
 
+    const bufferEval = this.computeBufferViolationEta(aircraft);
+    let bufferEtaText = '';
+    if (bufferEval) {
+      const bufLabel = isMetric
+        ? `${Math.round(bufferEval.bufferFeet * 0.3048)} meter buffer`
+        : `${bufferEval.bufferFeet} foot buffer`;
+      bufferEtaText = bufferEval.isInsideBuffer
+        ? `inside ${bufLabel}`
+        : `${bufLabel} in ${this.formatDurationSpoken(bufferEval.bufferEtaSeconds)}`;
+    }
+
     const template = (alertStage === 'approaching')
       ? (this.ttsApproachingTemplate || (this.TTS_PRESETS && this.TTS_PRESETS.standard ? this.TTS_PRESETS.standard.approaching : 'Traffic approaching! {callsign}, {distance} {direction}, perimeter ETA {eta}.'))
       : (this.ttsBreachTemplate || (this.TTS_PRESETS && this.TTS_PRESETS.standard ? this.TTS_PRESETS.standard.breach : 'Traffic alert! {callsign}, {distance} {direction}, {altitude}.'));
 
-    let text = template
+    const hasExplicitBufferToken = /\{buffer_eta\}/i.test(template);
+    let workingTemplate = template;
+    if (this.ttsIncludeBufferEta && !hasExplicitBufferToken && bufferEtaText) {
+      workingTemplate = workingTemplate.replace(/\.?\s*$/, ', {buffer_eta}.');
+    }
+
+    let text = workingTemplate
       .replace(/\{callsign\}/gi, callsign)
       .replace(/\{distance\}/gi, distText)
       .replace(/\{direction\}/gi, spokenDirection)
       .replace(/\{cardinal\}/gi, spokenDirection)
       .replace(/\{altitude\}/gi, altText)
+      .replace(/\{buffer_eta\}/gi, bufferEtaText)
       .replace(/\{eta\}/gi, etaText)
       .replace(/\{stage\}/gi, alertStage);
 
@@ -13274,6 +13521,15 @@ const AdsbAirspaceManager = {
 
         const savedTtsApproaching = localStorage.getItem('aalaapi_adsb_tts_approaching_template');
         if (savedTtsApproaching) this.ttsApproachingTemplate = savedTtsApproaching;
+        const savedTtsBufferEta = localStorage.getItem('aalaapi_adsb_tts_buffer_eta');
+        if (savedTtsBufferEta !== null) this.ttsIncludeBufferEta = savedTtsBufferEta !== 'false';
+        const savedTtsSeq = localStorage.getItem('aalaapi_adsb_tts_sequence');
+        if (savedTtsSeq) {
+          try {
+            const parsed = JSON.parse(savedTtsSeq);
+            if (Array.isArray(parsed) && parsed.length > 0) this.ttsSequence = parsed;
+          } catch (_) {}
+        }
 
 
 
@@ -13555,6 +13811,10 @@ const AdsbAirspaceManager = {
         localStorage.setItem('aalaapi_adsb_tts_preset', this.ttsPreset || 'standard');
         localStorage.setItem('aalaapi_adsb_tts_breach_template', this.ttsBreachTemplate || (this.TTS_PRESETS && this.TTS_PRESETS.standard ? this.TTS_PRESETS.standard.breach : 'Traffic alert! {callsign}, {distance} {direction}, {altitude}.'));
         localStorage.setItem('aalaapi_adsb_tts_approaching_template', this.ttsApproachingTemplate || (this.TTS_PRESETS && this.TTS_PRESETS.standard ? this.TTS_PRESETS.standard.approaching : 'Traffic approaching! {callsign}, {distance} {direction}, perimeter ETA {eta}.'));
+        localStorage.setItem('aalaapi_adsb_tts_buffer_eta', String(this.ttsIncludeBufferEta !== false));
+        if (Array.isArray(this.ttsSequence)) {
+          localStorage.setItem('aalaapi_adsb_tts_sequence', JSON.stringify(this.ttsSequence));
+        }
 
 
 
@@ -20391,6 +20651,10 @@ const AdsbAirspaceManager = {
     const ttsPresetSelect = document.getElementById('adsb-tts-preset-select');
     if (ttsPresetSelect) ttsPresetSelect.value = this.ttsPreset || 'standard';
 
+    const ttsBufferEtaToggle = document.getElementById('adsb-tts-buffer-eta-toggle');
+    if (ttsBufferEtaToggle) ttsBufferEtaToggle.checked = this.ttsIncludeBufferEta !== false;
+    this.renderTtsSequenceEditor();
+
     const ttsBreachInput = document.getElementById('adsb-tts-breach-input');
     if (ttsBreachInput && (typeof document === 'undefined' || document.activeElement !== ttsBreachInput)) {
       ttsBreachInput.value = this.ttsBreachTemplate || (this.TTS_PRESETS && this.TTS_PRESETS.standard ? this.TTS_PRESETS.standard.breach : 'Traffic alert! {callsign}, {distance} {direction}, {altitude}.');
@@ -22729,11 +22993,27 @@ const AdsbAirspaceManager = {
 
     // TTS Speech Customization Controls
     const ttsPresetSelect = document.getElementById('adsb-tts-preset-select');
+    const ttsBufferEtaToggle = document.getElementById('adsb-tts-buffer-eta-toggle');
     const ttsBreachInput = document.getElementById('adsb-tts-breach-input');
     const ttsApproachingInput = document.getElementById('adsb-tts-approaching-input');
     const ttsPreviewBtn = document.getElementById('adsb-tts-preview-btn');
     const ttsResetBtn = document.getElementById('adsb-tts-reset-btn');
     let lastFocusedTtsInput = ttsBreachInput;
+
+    if (ttsBufferEtaToggle) {
+      ttsBufferEtaToggle.addEventListener('change', (e) => {
+        this.ttsIncludeBufferEta = !!e.target.checked;
+        const seq = this.getTtsSequence();
+        const bufItem = seq.find(i => i.key === 'buffer_eta');
+        if (bufItem) bufItem.enabled = this.ttsIncludeBufferEta;
+        if (this.ttsPreset === 'custom') {
+          this.ttsBreachTemplate = this.buildTemplateFromSequence('breached');
+          this.ttsApproachingTemplate = this.buildTemplateFromSequence('approaching');
+        }
+        this.saveSettings();
+        this.updateControlsUI();
+      });
+    }
 
     if (ttsBreachInput) {
       ttsBreachInput.addEventListener('focus', () => { lastFocusedTtsInput = ttsBreachInput; });
@@ -22805,9 +23085,13 @@ const AdsbAirspaceManager = {
         setTimeout(() => {
           this.playVoiceAdvisory({
             callsign: 'UAL452',
+            aircraftType: 'B738',
+            category: 'A3',
             distanceMiles: 1.5,
             distanceMeters: 2414,
             altitude: 1850,
+            speed: 220,
+            offBoresightDeg: 45,
             bearingCardinal: 'ESE',
             etaSeconds: 45
           }, 'breached');
@@ -22818,11 +23102,15 @@ const AdsbAirspaceManager = {
     if (ttsResetBtn) {
       ttsResetBtn.addEventListener('click', () => {
         this.ttsPreset = 'standard';
+        this.ttsIncludeBufferEta = true;
+        this.ttsSequence = this.DEFAULT_TTS_SEQUENCE.map(item => ({ ...item }));
         this.ttsBreachTemplate = this.TTS_PRESETS.standard.breach;
         this.ttsApproachingTemplate = this.TTS_PRESETS.standard.approaching;
         if (ttsPresetSelect) ttsPresetSelect.value = 'standard';
+        if (ttsBufferEtaToggle) ttsBufferEtaToggle.checked = true;
         if (ttsBreachInput) ttsBreachInput.value = this.ttsBreachTemplate;
         if (ttsApproachingInput) ttsApproachingInput.value = this.ttsApproachingTemplate;
+        this.renderTtsSequenceEditor();
         this.saveSettings();
         if (typeof showToast === 'function') {
           showToast('🗣️ Voice alert templates reset to default', 'info');

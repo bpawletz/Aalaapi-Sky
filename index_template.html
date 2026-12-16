@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.296.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.297.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -4574,6 +4574,23 @@
                     </select>
                   </div>
 
+                  <!-- 500 ft Buffer Violation ETA (incl. IRL Turn Time) Toggle (Issue #394) -->
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: 5px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22);">
+                    <label for="adsb-tts-buffer-eta-toggle" style="color: var(--text-main); font-size: 0.68rem; font-weight: 600; cursor: pointer; line-height: 1.3;">
+                      <span>⏱️ 500 ft Buffer ETA (incl. Turn Time)</span>
+                      <span style="display: block; font-size: 0.60rem; color: var(--text-muted); font-weight: 400;">Adds Dubins turn-arc time to reach 500 ft buffer</span>
+                    </label>
+                    <input type="checkbox" id="adsb-tts-buffer-eta-toggle" checked style="accent-color: #38bdf8; cursor: pointer; flex-shrink: 0;">
+                  </div>
+
+                  <!-- Interactive Spoken Sequence Editor (Issue #394) -->
+                  <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                      <span style="color: var(--text-muted); font-size: 0.68rem; font-weight: 600;">Spoken Sequence Order (toggle &amp; reorder):</span>
+                    </div>
+                    <div id="adsb-tts-seq-list" style="display: flex; flex-wrap: wrap; gap: 4px;"></div>
+                  </div>
+
                   <!-- Breach Alert Template -->
                   <div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
@@ -4597,6 +4614,7 @@
                     <span class="badge-tag adsb-tts-token" data-token="{direction}" style="cursor: pointer; padding: 1px 4px; margin: 1px; font-size: 0.62rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8;" title="Click to insert: Spoken direction (e.g. East South East)">{direction}</span>
                     <span class="badge-tag adsb-tts-token" data-token="{distance}" style="cursor: pointer; padding: 1px 4px; margin: 1px; font-size: 0.62rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8;" title="Click to insert: Distance (e.g. 1.5 miles)">{distance}</span>
                     <span class="badge-tag adsb-tts-token" data-token="{altitude}" style="cursor: pointer; padding: 1px 4px; margin: 1px; font-size: 0.62rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8;" title="Click to insert: Altitude (e.g. 1850 feet)">{altitude}</span>
+                    <span class="badge-tag adsb-tts-token" data-token="{buffer_eta}" style="cursor: pointer; padding: 1px 4px; margin: 1px; font-size: 0.62rem; background: rgba(16, 185, 129, 0.18); color: #34d399;" title="Click to insert: 500 ft buffer violation ETA including real-world turn time">{buffer_eta}</span>
                     <span class="badge-tag adsb-tts-token" data-token="{eta}" style="cursor: pointer; padding: 1px 4px; margin: 1px; font-size: 0.62rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8;" title="Click to insert: Perimeter ETA (e.g. 45 seconds)">{eta}</span>
                   </div>
 
@@ -5236,6 +5254,15 @@
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🗣️</span>
+              TTS 500 ft Buffer ETA (with IRL Turn Time) &amp; Sequence Editor (v1.297.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              ADS-B voice advisories now default to announcing the minimum time for traffic to violate a 500 ft safety buffer — factoring in real-world aircraft roll-in and bank-limited Dubins turn arcs — plus a visual in-app TTS Spoken Sequence Editor to toggle and reorder spoken fields live.
+            </p>
+          </div>
           <div style="background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #7dd3fc; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>📡</span>
@@ -8441,7 +8468,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.296.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.297.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8651,6 +8678,12 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.297.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>TTS 500 ft Buffer Violation ETA (incl. IRL Turn Time) &amp; In-App Sequence Editor (Closes #394):</strong> Added default-on 500 ft buffer violation ETA incorporating aircraft-class roll-in and Dubins turning-arc physics (<code>{buffer_eta}</code>) plus an interactive <strong>Spoken Sequence Order</strong> editor to toggle and reorder spoken fields live.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.296.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">

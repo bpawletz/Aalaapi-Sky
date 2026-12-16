@@ -49782,6 +49782,109 @@ describe('ADS-B Active Feed Source Clarity & One-Click Switcher (v1.296.0 - Issu
     }
   });
 });
+
+describe('TTS 500 ft Buffer Violation ETA (incl. IRL Turn Time) & In-App Sequence Editor (v1.297.0 - Issue #394)', () => {
+  test('Version consistency: v1.297.0 across all version files', () => {
+    assertVersionConsistency('1.297.0');
+  });
+
+  test('computeBufferViolationEta factors in Dubins turn arc + roll-in by aircraft class and handles inside-buffer', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+
+    // 1. Direct inbound prop (110 kt = 56.59 m/s, 1.5 mi = 2414 m, 0° off-boresight) -> (2414 - 152.4) / 56.59 ≈ 40s
+    const directProp = AdsbAirspaceManager.computeBufferViolationEta({
+      aircraftType: 'C172',
+      category: 'A1',
+      distanceMeters: 2414,
+      speed: 110,
+      offBoresightDeg: 0
+    });
+    assert.ok(directProp);
+    assert.strictEqual(directProp.turnTimeSeconds, 0);
+    assert.ok(directProp.bufferEtaSeconds >= 38 && directProp.bufferEtaSeconds <= 42, `Expected ~40s, got ${directProp.bufferEtaSeconds}s`);
+
+    // 2. Perpendicular jet (240 kt, 2.0 mi = 3219 m, 90° off-boresight) -> much longer than raw 25s straight-line
+    const perpJet = AdsbAirspaceManager.computeBufferViolationEta({
+      aircraftType: 'B738',
+      category: 'A3',
+      distanceMeters: 3219,
+      speed: 240,
+      offBoresightDeg: 90
+    });
+    assert.ok(perpJet);
+    assert.ok(perpJet.turnTimeSeconds >= 35, `Jet 90° turn should take >=35s, got ${perpJet.turnTimeSeconds}s`);
+    assert.ok(perpJet.bufferEtaSeconds > 40, `Jet 90° buffer ETA should exceed raw straight time, got ${perpJet.bufferEtaSeconds}s`);
+
+    // 3. Perpendicular helicopter (100 kt, 1.0 mi = 1609 m, 90° off-boresight) -> faster turn than fixed-wing jet
+    const perpHeli = AdsbAirspaceManager.computeBufferViolationEta({
+      aircraftType: 'B407',
+      category: 'A7',
+      distanceMeters: 1609,
+      speed: 100,
+      offBoresightDeg: 90
+    });
+    assert.ok(perpHeli);
+    assert.ok(perpHeli.turnTimeSeconds < 15, `Helicopter 90° turn should be agile (<15s), got ${perpHeli.turnTimeSeconds}s`);
+
+    // 4. Already inside 500 ft buffer (100 m <= 152.4 m) -> 0s, isInsideBuffer: true
+    const inside = AdsbAirspaceManager.computeBufferViolationEta({
+      aircraftType: 'B407',
+      category: 'A7',
+      distanceMeters: 100,
+      speed: 80,
+      offBoresightDeg: 0
+    });
+    assert.strictEqual(inside.isInsideBuffer, true);
+    assert.strictEqual(inside.bufferEtaSeconds, 0);
+  });
+
+  test('formatVoiceAdvisoryText includes 500 ft buffer ETA by default, respects toggle off, and supports sequence reordering', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevInc = AdsbAirspaceManager.ttsIncludeBufferEta;
+    const prevSeq = AdsbAirspaceManager.ttsSequence;
+    const prevPreset = AdsbAirspaceManager.ttsPreset;
+    const prevBreach = AdsbAirspaceManager.ttsBreachTemplate;
+    const prevAppr = AdsbAirspaceManager.ttsApproachingTemplate;
+    try {
+      AdsbAirspaceManager.ttsIncludeBufferEta = true;
+      AdsbAirspaceManager.ttsPreset = 'standard';
+      AdsbAirspaceManager.ttsBreachTemplate = AdsbAirspaceManager.TTS_PRESETS.standard.breach;
+
+      const ac = {
+        callsign: 'N4836G',
+        aircraftType: 'C172',
+        category: 'A1',
+        distanceMiles: 1.5,
+        distanceMeters: 2414,
+        altitude: 2200,
+        speed: 110,
+        offBoresightDeg: 0,
+        bearingCardinal: 'N'
+      };
+
+      const spokenDefault = AdsbAirspaceManager.formatVoiceAdvisoryText(ac, 'breached');
+      assert.ok(spokenDefault.includes('500 foot buffer in 40 seconds'), `Expected 500 foot buffer ETA in "${spokenDefault}"`);
+
+      // Toggle off -> omits 500 foot buffer ETA
+      AdsbAirspaceManager.ttsIncludeBufferEta = false;
+      const spokenOff = AdsbAirspaceManager.formatVoiceAdvisoryText(ac, 'breached');
+      assert.ok(!spokenOff.includes('500 foot buffer'), `Expected no buffer ETA when toggled off, got "${spokenOff}"`);
+
+      // Reorder sequence: move buffer_eta (index 4) to index 0 (first spoken field)
+      AdsbAirspaceManager.ttsSequence = AdsbAirspaceManager.DEFAULT_TTS_SEQUENCE.map(i => ({ ...i }));
+      AdsbAirspaceManager.moveTtsSequenceItem(4, -4);
+      assert.strictEqual(AdsbAirspaceManager.ttsSequence[0].key, 'buffer_eta');
+      const spokenReordered = AdsbAirspaceManager.formatVoiceAdvisoryText(ac, 'breached');
+      assert.ok(spokenReordered.startsWith('Traffic alert! 500 foot buffer in 40 seconds, N4836G'), `Got "${spokenReordered}"`);
+    } finally {
+      AdsbAirspaceManager.ttsIncludeBufferEta = prevInc;
+      AdsbAirspaceManager.ttsSequence = prevSeq;
+      AdsbAirspaceManager.ttsPreset = prevPreset;
+      AdsbAirspaceManager.ttsBreachTemplate = prevBreach;
+      AdsbAirspaceManager.ttsApproachingTemplate = prevAppr;
+    }
+  });
+});
 });
 
 

@@ -1,3 +1,24 @@
+## [1.297.0] - 2026-12-16
+
+Added a default-on **500 ft Buffer Violation ETA (including real-world aircraft turn time)** to ADS-B Voice Advisories (TTS) and an interactive in-app **TTS Spoken Sequence Editor** allowing pilots to toggle and reorder spoken fields live.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **TTS 500 ft Buffer Violation ETA with Real-World Turn-Time Physics (Closes #394)**:
+  - Voice alerts now default to announcing the minimum time for an aircraft to violate a 500 ft (`152.4 m`) horizontal safety buffer around your anchor (e.g., `"500 foot buffer in 40 seconds"` or `"inside 500 foot buffer"`).
+  - Accounts for real-world aircraft roll-in time and bank-angle-limited Dubins turning arcs by aircraft class (`jet` 25° bank / 3°/s, `prop` 30° bank / 4.5°/s, `helicopter` 12°/s, `glider` 6°/s, `drone` 45°/s, `balloon` closing drift).
+  - Controlled via the default-on **⏱️ 500 ft Buffer ETA (incl. Turn Time)** toggle (`#adsb-tts-buffer-eta-toggle`) and available as a clickable `{buffer_eta}` token chip.
+- **Interactive In-App TTS Spoken Sequence Editor (Closes #394)**:
+  - Added an interactive **Spoken Sequence Order** chip builder (`#adsb-tts-seq-list`) inside Voice Alert Speech Customization allowing pilots to toggle individual spoken fields (`Callsign`, `Distance`, `Direction`, `Altitude`, `500ft Buffer ETA`, `Perimeter ETA`) on/off and reorder them with `‹` / `›` buttons, live-synced with the Breach/Approaching phrase templates and `localStorage`.
+
+#### Under the Hood & Technical Details
+- **Client TTS Engine (`src/bridge/ApiClient.js`, `index_template.html`)**:
+  - Added `computeBufferViolationEta()`, `formatDurationSpoken()`, `getTtsSequence()`, `buildTemplateFromSequence()`, `moveTtsSequenceItem()`, `toggleTtsSequenceItem()`, and `renderTtsSequenceEditor()` on `AdsbAirspaceManager`.
+  - Persisted `aalaapi_adsb_tts_buffer_eta` and `aalaapi_adsb_tts_sequence` in `localStorage` and enriched **Preview Speech** with realistic jet speed & off-boresight geometry.
+- **Tests (`index.test.js`, `index.e2e.test.js`)**:
+  - Added unit tests for Dubins turn-arc physics across prop, jet, helicopter, and inside-buffer scenarios, plus unit and Playwright E2E tests for sequence reordering and toggling.
+
 ## [1.296.0] - 2026-12-16
 
 Added an **Active ADS-B Feed Source** indicator and one-click **Local USB / Remote LAN / Scan LAN** switcher directly inside Receiver Diagnostics, clarifying when a remote receiver is active while local USB hardware is in standby and auto-starting the native Rust ADS-B daemon when switching to local USB.
