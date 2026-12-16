@@ -638,7 +638,23 @@
       }
 
       if (launchBtn) {
+        if (!this._isAndroidHost()) {
+          launchBtn.innerHTML = '<span>⚙️</span> SDR / Feed Settings';
+          launchBtn.title = 'Aalaapi Comms is the Android OTG SDR app. Configure local/remote dump1090 or LAN SDR feeds here.';
+        }
         launchBtn.addEventListener('click', () => {
+          if (!this._isAndroidHost()) {
+            const settingsTab = document.getElementById('adsb-tab-btn-settings');
+            if (settingsTab && typeof settingsTab.click === 'function') {
+              settingsTab.click();
+            } else if (typeof AdsbAirspaceManager !== 'undefined' && typeof AdsbAirspaceManager.switchTab === 'function') {
+              AdsbAirspaceManager.switchTab('settings');
+            }
+            if (typeof showToast === 'function') {
+              showToast('⚙️ Aalaapi Comms is Android-only — configure your desktop dump1090 / RTL-SDR feed in ADS-B Settings', 'info');
+            }
+            return;
+          }
           this.launchCommsApp();
         });
       }
@@ -661,7 +677,20 @@
       }
     },
 
+    _isAndroidHost() {
+      if (typeof window !== 'undefined' && window.AalaapiAndroid) return true;
+      if (typeof Platform !== 'undefined' && typeof Platform.isNativeAndroid === 'function' && Platform.isNativeAndroid()) return true;
+      if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '')) return true;
+      return false;
+    },
+
     launchCommsApp() {
+      if (!this._isAndroidHost()) {
+        if (typeof showToast === 'function') {
+          showToast('ℹ️ Aalaapi Comms is the Android OTG SDR app. On desktop, configure your RTL-SDR or dump1090 feed in ADS-B Settings.', 'info');
+        }
+        return false;
+      }
       let launched = false;
       if (typeof window !== 'undefined' && window.AalaapiAndroid && typeof window.AalaapiAndroid.launchCommsApp === 'function') {
         try {
@@ -675,6 +704,7 @@
           showToast('💡 Launch Aalaapi Comms from your Android app drawer', 'info');
         }
       }
+      return launched;
     },
 
     ingestAcarsMessage(payload) {

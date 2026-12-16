@@ -16994,12 +16994,30 @@ const AdsbAirspaceManager = {
 
 
 
+    const commsEndpointLabel = document.getElementById('comms-daemon-endpoint-label');
+    const isAndroidHost = (typeof AndroidNativeBridge !== 'undefined' && typeof AndroidNativeBridge._isAndroidHost === 'function')
+      ? AndroidNativeBridge._isAndroidHost()
+      : Boolean(typeof window !== 'undefined' && window.AalaapiAndroid);
+    if (commsEndpointLabel) {
+      if (isAndroidHost) {
+        commsEndpointLabel.textContent = 'Daemon: 127.0.0.1:30003/8080';
+      } else {
+        const displayHost = (this.serverHost || '127.0.0.1').split(':')[0] || '127.0.0.1';
+        const displayPort = targetPort || 30003;
+        commsEndpointLabel.textContent = `Feed: ${displayHost}:${displayPort}`;
+      }
+    }
+
     const commsBadge = document.getElementById('comms-status-badge');
     if (commsBadge) {
-      if (isAndroidConnected || (st && st.connected && (targetPort === 30003 || targetPort === 8080))) {
+      if (isAndroidConnected || (st && st.connected && (targetPort === 8080 || targetPort === 18080))) {
         commsBadge.textContent = 'Daemon Active';
         commsBadge.style.color = '#10b981';
         commsBadge.style.background = 'rgba(16, 185, 129, 0.2)';
+      } else if (!isAndroidHost) {
+        commsBadge.textContent = 'Android App / LAN';
+        commsBadge.style.color = '#94a3b8';
+        commsBadge.style.background = 'rgba(148, 163, 184, 0.16)';
       } else {
         commsBadge.textContent = 'Daemon Standby';
         commsBadge.style.color = '#38bdf8';
@@ -17016,6 +17034,9 @@ const AdsbAirspaceManager = {
             .then(res => res.json())
             .then(data => {
               if (data && typeof data === 'object') {
+                commsBadge.textContent = 'Daemon Active';
+                commsBadge.style.color = '#10b981';
+                commsBadge.style.background = 'rgba(16, 185, 129, 0.2)';
                 AndroidNativeBridge.updateRfSignalMetrics(data);
               }
             })

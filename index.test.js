@@ -49614,6 +49614,45 @@ describe('SBS-1 GA Propeller Departing Suppression Parity & Client Safeguard (v1
     }
   });
 });
+
+describe('Platform-Aware Aalaapi Comms SDR Link & Desktop Launcher (v1.295.2 - Issue #391)', () => {
+  test('Version consistency: v1.295.2 across all version files', () => {
+    assertVersionConsistency('1.295.2');
+  });
+
+  test('AndroidNativeBridge.launchCommsApp() never shows Android app drawer toast on desktop', () => {
+    const { AndroidNativeBridge } = require('./src/bridge/AndroidNativeBridge.js');
+    const prevToast = global.showToast;
+    const prevWin = global.window;
+    const prevNav = global.navigator;
+    const toasts = [];
+    try {
+      global.showToast = (msg, type) => toasts.push({ msg, type });
+      global.window = {};
+      Object.defineProperty(global, 'navigator', {
+        configurable: true,
+        value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0' }
+      });
+
+      const launched = AndroidNativeBridge.launchCommsApp();
+      assert.strictEqual(launched, false);
+      assert.strictEqual(toasts.length, 1);
+      assert.ok(!toasts[0].msg.includes('Android app drawer'), `Desktop toast must not mention Android app drawer: ${toasts[0].msg}`);
+      assert.ok(toasts[0].msg.includes('ADS-B Settings'), 'Desktop toast should direct user to ADS-B Settings');
+
+      // On Android host without installed app, fallback still shows Android app drawer guidance
+      toasts.length = 0;
+      global.window = { AalaapiAndroid: { launchCommsApp: () => false } };
+      AndroidNativeBridge.launchCommsApp();
+      assert.strictEqual(toasts.length, 1);
+      assert.ok(toasts[0].msg.includes('Android app drawer'));
+    } finally {
+      if (prevToast === undefined) delete global.showToast; else global.showToast = prevToast;
+      if (prevWin === undefined) delete global.window; else global.window = prevWin;
+      Object.defineProperty(global, 'navigator', { configurable: true, value: prevNav });
+    }
+  });
+});
 });
 
 

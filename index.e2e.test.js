@@ -16919,4 +16919,53 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('Platform-Aware Aalaapi Comms SDR Link E2E Suite (v1.295.2 - Issue #391)', () => {
+    test('E2E: On desktop Chromium, #comms-launch-btn displays SDR / Feed Settings and opens ADS-B Settings without Android app drawer toast', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(() => {
+          const mgr = window.AdsbAirspaceManager;
+          mgr.toggleDrawer(true);
+          const launchBtn = document.getElementById('comms-launch-btn');
+          const btnText = launchBtn ? launchBtn.textContent.trim() : '';
+
+          // Ensure we start on Operations tab
+          const opsTab = document.getElementById('adsb-tab-btn-ops');
+          if (opsTab) opsTab.click();
+
+          // Click the desktop button
+          if (launchBtn) launchBtn.click();
+          const settingsPane = document.getElementById('adsb-pane-settings');
+          const settingsVisible = Boolean(settingsPane && !settingsPane.classList.contains('hidden'));
+
+          // Check no toast mentions "Android app drawer"
+          const toastText = (document.body.innerText || '');
+          const hasAndroidDrawerText = toastText.includes('Android app drawer');
+
+          // Verify diagnostics badge on plain 30003 feed shows Android App / LAN and real host
+          mgr.serverHost = 'Z83.local';
+          mgr.serverPort = 30003;
+          mgr.updateDiagnosticsUI({ connected: true, tcpHost: 'Z83.local', tcpPort: 30003, driverType: 'dump1090-tcp' });
+          const badgeText = (document.getElementById('comms-status-badge') || {}).textContent || '';
+          const endpointText = (document.getElementById('comms-daemon-endpoint-label') || {}).textContent || '';
+
+          mgr.toggleDrawer(false);
+          return { btnText, settingsVisible, hasAndroidDrawerText, badgeText, endpointText };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.ok(res.btnText.includes('SDR / Feed Settings'), `Expected desktop button label, got: "${res.btnText}"`);
+        assert.strictEqual(res.settingsVisible, true, 'Clicking desktop SDR / Feed Settings button must open ADS-B Settings tab');
+        assert.strictEqual(res.hasAndroidDrawerText, false, 'Desktop UI must never show "Android app drawer" toast');
+        assert.strictEqual(res.badgeText, 'Android App / LAN');
+        assert.strictEqual(res.endpointText, 'Feed: Z83.local:30003');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

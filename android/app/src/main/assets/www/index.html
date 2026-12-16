@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.295.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.295.2</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14532,7 +14532,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
               <!-- Launch Comms App Button -->
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-                <span style="font-size: 0.66rem; color: var(--text-muted);">Daemon: 127.0.0.1:30003/8080</span>
+                <span id="comms-daemon-endpoint-label" style="font-size: 0.66rem; color: var(--text-muted);">Daemon: 127.0.0.1:30003/8080</span>
                 <button type="button" id="comms-launch-btn" class="btn-sm" style="font-size: 0.68rem; padding: 3px 8px; background: rgba(56, 189, 248, 0.15); border: 1px solid #38bdf8; color: #38bdf8; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                   <span>🚀</span> Launch Aalaapi Comms
                 </button>
@@ -18010,7 +18010,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.295.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.295.2</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18220,6 +18220,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.295.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Platform-Aware Aalaapi Comms SDR Link on Windows/Desktop (Closes #391):</strong> Replaced the Android-only launcher button/toast on desktop with <strong>⚙️ SDR / Feed Settings</strong>, displayed the real configured feed host/port, and fixed the false-positive <code>Daemon Active</code> badge on plain <code>dump1090:30003</code> feeds.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.295.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -84972,12 +84978,30 @@ const AdsbAirspaceManager = {
 
 
 
+    const commsEndpointLabel = document.getElementById('comms-daemon-endpoint-label');
+    const isAndroidHost = (typeof AndroidNativeBridge !== 'undefined' && typeof AndroidNativeBridge._isAndroidHost === 'function')
+      ? AndroidNativeBridge._isAndroidHost()
+      : Boolean(typeof window !== 'undefined' && window.AalaapiAndroid);
+    if (commsEndpointLabel) {
+      if (isAndroidHost) {
+        commsEndpointLabel.textContent = 'Daemon: 127.0.0.1:30003/8080';
+      } else {
+        const displayHost = (this.serverHost || '127.0.0.1').split(':')[0] || '127.0.0.1';
+        const displayPort = targetPort || 30003;
+        commsEndpointLabel.textContent = `Feed: ${displayHost}:${displayPort}`;
+      }
+    }
+
     const commsBadge = document.getElementById('comms-status-badge');
     if (commsBadge) {
-      if (isAndroidConnected || (st && st.connected && (targetPort === 30003 || targetPort === 8080))) {
+      if (isAndroidConnected || (st && st.connected && (targetPort === 8080 || targetPort === 18080))) {
         commsBadge.textContent = 'Daemon Active';
         commsBadge.style.color = '#10b981';
         commsBadge.style.background = 'rgba(16, 185, 129, 0.2)';
+      } else if (!isAndroidHost) {
+        commsBadge.textContent = 'Android App / LAN';
+        commsBadge.style.color = '#94a3b8';
+        commsBadge.style.background = 'rgba(148, 163, 184, 0.16)';
       } else {
         commsBadge.textContent = 'Daemon Standby';
         commsBadge.style.color = '#38bdf8';
@@ -84994,6 +85018,9 @@ const AdsbAirspaceManager = {
             .then(res => res.json())
             .then(data => {
               if (data && typeof data === 'object') {
+                commsBadge.textContent = 'Daemon Active';
+                commsBadge.style.color = '#10b981';
+                commsBadge.style.background = 'rgba(16, 185, 129, 0.2)';
                 AndroidNativeBridge.updateRfSignalMetrics(data);
               }
             })
@@ -97632,7 +97659,23 @@ if (typeof module !== 'undefined' && module.exports) {
       }
 
       if (launchBtn) {
+        if (!this._isAndroidHost()) {
+          launchBtn.innerHTML = '<span>⚙️</span> SDR / Feed Settings';
+          launchBtn.title = 'Aalaapi Comms is the Android OTG SDR app. Configure local/remote dump1090 or LAN SDR feeds here.';
+        }
         launchBtn.addEventListener('click', () => {
+          if (!this._isAndroidHost()) {
+            const settingsTab = document.getElementById('adsb-tab-btn-settings');
+            if (settingsTab && typeof settingsTab.click === 'function') {
+              settingsTab.click();
+            } else if (typeof AdsbAirspaceManager !== 'undefined' && typeof AdsbAirspaceManager.switchTab === 'function') {
+              AdsbAirspaceManager.switchTab('settings');
+            }
+            if (typeof showToast === 'function') {
+              showToast('⚙️ Aalaapi Comms is Android-only — configure your desktop dump1090 / RTL-SDR feed in ADS-B Settings', 'info');
+            }
+            return;
+          }
           this.launchCommsApp();
         });
       }
@@ -97655,7 +97698,20 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     },
 
+    _isAndroidHost() {
+      if (typeof window !== 'undefined' && window.AalaapiAndroid) return true;
+      if (typeof Platform !== 'undefined' && typeof Platform.isNativeAndroid === 'function' && Platform.isNativeAndroid()) return true;
+      if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '')) return true;
+      return false;
+    },
+
     launchCommsApp() {
+      if (!this._isAndroidHost()) {
+        if (typeof showToast === 'function') {
+          showToast('ℹ️ Aalaapi Comms is the Android OTG SDR app. On desktop, configure your RTL-SDR or dump1090 feed in ADS-B Settings.', 'info');
+        }
+        return false;
+      }
       let launched = false;
       if (typeof window !== 'undefined' && window.AalaapiAndroid && typeof window.AalaapiAndroid.launchCommsApp === 'function') {
         try {
@@ -97669,6 +97725,7 @@ if (typeof module !== 'undefined' && module.exports) {
           showToast('💡 Launch Aalaapi Comms from your Android app drawer', 'info');
         }
       }
+      return launched;
     },
 
     ingestAcarsMessage(payload) {

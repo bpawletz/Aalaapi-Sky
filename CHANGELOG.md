@@ -1,3 +1,20 @@
+## [1.295.2] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Platform-Aware Aalaapi Comms SDR Link & Desktop Launcher (Closes #391)**:
+  - Fixed clicking **Launch Aalaapi Comms** on Windows/Desktop browsers showing an Android-only *"Launch Aalaapi Comms from your Android app drawer"* toast.
+  - On non-Android desktop browsers, `#comms-launch-btn` now displays **⚙️ SDR / Feed Settings** and opens the ADS-B Settings tab to configure local/remote `dump1090` or RTL-SDR feeds.
+  - Updated `#comms-daemon-endpoint-label` to show the real configured feed host/port (e.g., `Feed: Z83.local:30003`) instead of hardcoded `127.0.0.1:30003/8080`, and prevented plain `dump1090:30003` feeds from triggering a false-positive `Daemon Active` badge (shows `Android App / LAN` unless an actual Aalaapi Comms `:8080` daemon responds).
+
+#### Under the Hood & Technical Details
+- **Platform Detection (`src/bridge/AndroidNativeBridge.js`, `src/bridge/ApiClient.js`, `index_template.html`)**:
+  - Added `AndroidNativeBridge._isAndroidHost()` gating in `bindCommsUi()` and `launchCommsApp()`.
+  - Added `#comms-daemon-endpoint-label` dynamic formatting and `:8080`/status-verified `Daemon Active` promotion in `AdsbAirspaceManager.updateDiagnosticsUI()`.
+- **Tests (`index.test.js`, `index.e2e.test.js`)**:
+  - Added unit and Playwright E2E tests verifying desktop Chromium shows `SDR / Feed Settings`, switches to ADS-B Settings without mentioning the Android app drawer, and renders `Android App / LAN` + live host/port for plain `dump1090:30003` feeds.
+
 ## [1.295.1] - 2026-12-16
 
 ### 🐛 Fixed
