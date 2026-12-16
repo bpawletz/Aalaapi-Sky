@@ -5513,7 +5513,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
     });
 
     assert.strictEqual(fiducialState.hasPatternCard, true, '.pattern-card[data-value="fiducial-markers"] must exist');
-    assert.strictEqual(fiducialState.badgeText, 'SURVEY', 'Pattern badge text must be SURVEY');
+    assert.strictEqual(fiducialState.badgeText, 'GCP', 'Pattern badge text must be GCP');
     assert.strictEqual(fiducialState.gridTypeValue, 'fiducial-markers', 'Grid type should switch to fiducial-markers');
     assert.strictEqual(fiducialState.layerCardHasHidden, false, '#layer-card-fiducial must not contain hidden class');
     assert.strictEqual(fiducialState.layerCardVisible, true, '#layer-card-fiducial should be fully visible and rendered');
@@ -5981,7 +5981,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       if (typeof updateGrid === 'function') updateGrid();
       const layerCardModesRestoredPhotoSphere = layerCardModes ? layerCardModes.style.display : null;
 
-      const waypoints = (typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : null) || [];
+      const waypoints = ((typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : null) || []).filter(wp => !wp.isPreCaptureSetup);
       const wpCount = waypoints.length;
       const isAllPhotoSphere = waypoints.length > 0 && waypoints.every(wp => wp.isPhotoSpherePoint);
       const pitches = [...new Set(waypoints.map(wp => wp.pitch))].sort((a, b) => b - a);
@@ -6033,21 +6033,22 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         return { success: false, error: '360 Pano selective ring controls missing' };
       }
 
-      // Initial state: full sphere 37 shots
+      // Initial state: full sphere 37 shots (excluding optional pre-capture setup waypoint)
+      const countShots = () => ((typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : []) || []).filter(wp => !wp.isPreCaptureSetup).length;
       const initialBadge = badge.textContent;
-      const initialWpCount = (typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : []).length;
+      const initialWpCount = countShots();
 
       // Click Horizon Pano preset (Row 1 only -> 12 shots)
       btnPano.click();
       const panoBadge = badge.textContent;
-      const panoWpCount = (typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : []).length;
+      const panoWpCount = countShots();
       const panoR1Checked = r1.checked;
       const panoR2Checked = r2.checked;
 
       // Click Wide Oblique preset (Rows 1 & 2 -> 24 shots)
       btnOblique.click();
       const obliqueBadge = badge.textContent;
-      const obliqueWpCount = (typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : []).length;
+      const obliqueWpCount = countShots();
       const obliqueR1Checked = r1.checked;
       const obliqueR2Checked = r2.checked;
       const obliqueR3Checked = r3.checked;
@@ -6055,7 +6056,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       // Click Full Sphere preset -> 37 shots
       btnFull.click();
       const fullBadge = badge.textContent;
-      const fullWpCount = (typeof getCurrentWaypoints === 'function' ? getCurrentWaypoints() : []).length;
+      const fullWpCount = countShots();
 
       // Check legend title
       const legendHeader = document.querySelector('.map-legend .legend-header h4');
@@ -11740,7 +11741,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(await badge.isVisible(), true, '#active-layer-irl-badge must be visible in Section 2');
 
       const badgeText = await badge.textContent();
-      assert.ok(badgeText.includes('IRL'), 'Badge text must include IRL');
+      assert.ok(badgeText.includes('IRL') || badgeText.includes('Re-Test') || badgeText.includes('/6'), `Badge text must display IRL status or 6-phase ratio, got: ${badgeText}`);
 
       // Check that gauge elements exist in #diag-irl-modal
       const gaugeContainer = page.locator('#diag-irl-gauge-container');
@@ -13922,6 +13923,13 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
     test('Pre-flight 3D Wireframe Readiness badge, one-click optimizer, and unflown diagnostics button label', async () => {
       await page.evaluate(() => {
         if (typeof resetToCleanDefaults === 'function') resetToCleanDefaults();
+        if (typeof FlightDiagnostics !== 'undefined') {
+          FlightDiagnostics.flightPhotos = [];
+          FlightDiagnostics.plannedWaypoints = [];
+        }
+        if (typeof activeInspectionManifest !== 'undefined' && activeInspectionManifest) {
+          activeInspectionManifest.photos = [];
+        }
       });
 
       // Ensure a single grid is centered and force shallow gimbal pitch (-10 deg > -20 deg MVS minimum) on the active layer
@@ -15574,7 +15582,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       });
 
       assert.strictEqual(result.error, undefined, 'Must run without errors');
-      assert.ok(result.toggleCount >= 12, `Expected at least 12 toggle controls, found ${result.toggleCount}`);
+      assert.ok(result.toggleCount >= 11, `Expected at least 11 toggle controls, found ${result.toggleCount}`);
       assert.deepStrictEqual(result.mismatchesInitial, [], `Every toggle pill and dot must be strictly synchronized (mismatches: ${result.mismatchesInitial.join(', ')})`);
       assert.strictEqual(result.resetHasIndicator, false, 'Reset button must not have a status indicator dot');
       assert.strictEqual(result.clearFpHasIndicator, false, 'Clear Footprints button must not have a status indicator dot');
@@ -16294,7 +16302,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
 
-    it('RealityScan Desktop panel toggles, switches Local CLI / Remote Command REST fields, and renders deliverables cleanly (Issue #377)', async () => {
+    test('RealityScan Desktop panel toggles, switches Local CLI / Remote Command REST fields, and renders deliverables cleanly (Issue #377)', async () => {
       const pageErrors = [];
       const onPageError = (err) => pageErrors.push(err.message);
       page.on('pageerror', onPageError);
@@ -16466,7 +16474,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
 
-    it('Live RTMP -> RealityScan Node (RSNode) drawer toggles, pairs, updates SSE counters, and forwards 3D cloud payload (#380)', async () => {
+    test('Live RTMP -> RealityScan Node (RSNode) drawer toggles, pairs, updates SSE counters, and forwards 3D cloud payload (#380)', async () => {
       const pageErrors = [];
       const onPageError = (err) => pageErrors.push(err.message || String(err));
       page.on('pageerror', onPageError);

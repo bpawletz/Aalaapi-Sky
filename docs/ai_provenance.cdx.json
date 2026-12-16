@@ -4,13 +4,13 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-14T15:00:23Z",
+    "timestamp": "2026-12-16T23:21:03Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "aalaapi-provenance-bom",
-          "version": "1.284.0"
+          "version": "1.297.1"
         },
         {
           "type": "application",
@@ -29,9 +29,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/aalaapi-sky@1.284.0",
+      "bom-ref": "pkg:generic/aalaapi-sky@1.297.1",
       "name": "aalaapi-sky",
-      "version": "1.284.0",
+      "version": "1.297.1",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
       "licenses": [
         {
@@ -54,7 +54,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3d6ac2a679b12b35788c150c3fb59cf16bd384b71c812cc162abb07c531e14b2"
+          "content": "41523d7993aaa6174122096ef43ed360c49cda02c51986b229fbacbf9a7f5261"
         }
       ],
       "properties": [
@@ -194,7 +194,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e48d98e390eafcc49280e682c57c53aaee71265a8fe0ab48ea57526c22d78e25"
+          "content": "491bdfceda8845de755748ddd480f54f594143744fc8ca9477b7c1157eecf25d"
         }
       ],
       "properties": [
@@ -230,6 +230,41 @@
         {
           "alg": "SHA-256",
           "content": "f3ff174fc06c4f94e43aadec20db10599a7982b2fd1db07773c16a07f8b49a83"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "name": "android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0d1e9544337b090534fb8794689c93f5b713138292286f5eef691d640edbfe56"
         }
       ],
       "properties": [
@@ -335,6 +370,41 @@
         {
           "alg": "SHA-256",
           "content": "35cc84a026a0b5689faa875eddd93eebe4b95d57774c3baa4760132c4867ef25"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "documentation"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "name": "docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c29dd4cfc8d7517b88b00292bcd1c0175ab498fe08f4dc612f550bd08fbb02d8"
         }
       ],
       "properties": [
@@ -474,7 +544,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5cd5e0098ab38db20b98648b11a34e73214181feeab950e65c0adf102c224fba"
+          "content": "68502c9d34aa3432bd6711a740608808210a62f1db1257a345bed8fed3b354db"
         }
       ],
       "properties": [
@@ -579,7 +649,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b0a9c4e9c400754dfe05961a5404139c0efe2eec98b8fd0ac2135a9a01e7758c"
+          "content": "cd18b47b9ce2cfc6874417a365b06d80c6e7e01365f317cc208ba2ea0a56d4b5"
         }
       ],
       "properties": [
@@ -614,7 +684,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9e4ec69e80cb884ba155b417dc359ca7c123512f0f915e7044b8c43fa0e92783"
+          "content": "1887da9f8e19ab8371928d189997b17305ba1e0510f3c1bbf177341a8e4b71e8"
         }
       ],
       "properties": [
@@ -649,7 +719,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "04d837943bd0a221626583363790aa9c829b5ab9564c5ea330b9a61eab05b1e7"
+          "content": "a5d89161f7b1531a37412cb87c0088218df159ac1cf4c4964c7fbce393c8ef7d"
         }
       ],
       "properties": [
@@ -684,7 +754,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9df2104ea00e102cc1b373a39f931934caee8af92a41c85422b1c2dfb9a6947a"
+          "content": "536ff764566e831a577e1ae087d876513219b5bf9d1f966d95286c1de9d95f60"
         }
       ],
       "properties": [
@@ -719,7 +789,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "0c2b41b97a643091e3b36fed4cee544a76479e1e28495956848ec2cd202e5783"
+          "content": "8cf9cf3f068fa406b954ac00161e5757f3a4752b37805b8faba3cc18fd479e0a"
         }
       ],
       "properties": [
@@ -789,7 +859,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e51915b3310801c72add17808f32c2f20e6dc970ec727f98fcb3c6aadd83ce90"
+          "content": "0c3f132678d35b77e31c666c1f9481641254886a2c1bf88b737d4c6255b3ed59"
         }
       ],
       "properties": [
@@ -999,7 +1069,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "227425aa8a233b81fa7941d1c8e1346229688177087f8983ae5a77942d2e27c3"
+          "content": "76cd41b51e3377839daa568c0a9f4160f0b66e532f5e64a5c577472f56d28c42"
         }
       ],
       "properties": [
@@ -1034,7 +1104,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "75d058695cec40982ed954a115556d787dc0d414acf4f0db104807699af07944"
+          "content": "d53fb1703012589c16150f4d6b6aa2cf3aaee9db61de9635c4b716d80a11b81b"
         }
       ],
       "properties": [
@@ -1174,7 +1244,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "208a618c16d7de1626349ccb929486ca827994bf60222d0c4bc2e0267ddd9d71"
+          "content": "3396c5f24b3662fd9ccdaf49193977b4098b6ad2f786396a28ef07d75edd6464"
         }
       ],
       "properties": [
@@ -1314,7 +1384,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "34edb542014c67975a1d4e005ed13558350c738a6343c7c79f5fa7e38f0b2f9d"
+          "content": "215e7c51ecc19b8e3fa62680fe1468988706a0047362d27caac15b4237531c2b"
         }
       ],
       "properties": [
@@ -1874,7 +1944,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c4715a1dbda56b57fc98ea5cf4c0edab64bfff45031a1eb2861fc2d4d8206803"
+          "content": "2a96fdfd4220d8706568aefa59785eb79442bc30bc890508fa0872822f77239a"
         }
       ],
       "properties": [
@@ -1944,7 +2014,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7dbac892c45fa9f2b4f3d4f2870436d17b2956cf7bc06f903c5f4d2c580498fd"
+          "content": "515ed0edf3c5840595f942d7c0b61d69e12a2bc044b36b011ec87adf60b6e114"
         }
       ],
       "properties": [
@@ -2224,7 +2294,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3141e5a075a084649f01cd12ac6e6322b0b5a8432759cf05b3a4fbcc9971865e"
+          "content": "b9df83b31c7447e8818898cfd09859a613bc3f142a7a19a341f4a8b10af01430"
         }
       ],
       "properties": [
@@ -3053,6 +3123,41 @@
     },
     {
       "type": "file",
+      "bom-ref": "file:tools/companion/adsb_rust.test.js",
+      "name": "tools/companion/adsb_rust.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b4f83e88256eebcc13ff25131f0d5e5385d38640040946fe46b016dcdf140853"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "bom-ref": "file:tools/companion/adsb_tracker.js",
       "name": "tools/companion/adsb_tracker.js",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
@@ -3064,7 +3169,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "313335b8e45020006e8720666e41548d516f4011c327b598ab79cf5433fba9ad"
+          "content": "c3a3ae2b1cddd4481516b5cd410e9d8342b90b068f90dabfb604f7689fd2167c"
         }
       ],
       "properties": [
@@ -3099,7 +3204,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "226d98611baf0de341a09e3018f5c8890fdae2cf9b7f97c8a375fee4abd2ecf0"
+          "content": "ff9ea694531dbd408897e43cc0ab1f8a0befed8d2ed20482973b450d8308a375"
         }
       ],
       "properties": [
@@ -3450,6 +3555,76 @@
         {
           "alg": "SHA-256",
           "content": "7a125b9e082d54e4d6f04436c85f59bd9e7b1d93150eb3a588553ca9aec3f49c"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/cloud_gpu_profiles.js",
+      "name": "tools/companion/cloud_gpu_profiles.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1420617ffdd2a5e23ce07d2764352648d86985936998b0d4e02ae9435524c363"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/cloud_gpu_profiles.test.js",
+      "name": "tools/companion/cloud_gpu_profiles.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "44cef8b03743dee96d1fdddea4f12a4b9e96fe79fe77e9bade915260a78cafa6"
         }
       ],
       "properties": [
@@ -4418,8 +4593,8 @@
     },
     {
       "type": "file",
-      "bom-ref": "file:tools/companion/remote_id_decoder.js",
-      "name": "tools/companion/remote_id_decoder.js",
+      "bom-ref": "file:tools/companion/pipeline_orchestrator.js",
+      "name": "tools/companion/pipeline_orchestrator.js",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
       "licenses": [
         {
@@ -4429,7 +4604,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ac233f116f12fe3348bedb7541760cab1c911e31599a3666c77d8883a71c1f0f"
+          "content": "3edf1542575d73e5e25237393ee8b0c4f20da96665e4d0a0eb4a911ed1600b21"
         }
       ],
       "properties": [
@@ -4448,6 +4623,286 @@
         {
           "name": "aalaapi:purpose",
           "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/pipeline_orchestrator.test.js",
+      "name": "tools/companion/pipeline_orchestrator.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a85c29dd449a821cb2865ab4bf9e2bc661f31f4befb183317a36162b8c0ec021"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/realityscan_client.js",
+      "name": "tools/companion/realityscan_client.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3b78ac525f6c9e3025ed4e4116d0519f621b32b9ef68d435cecabee447dccfc1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/realityscan_client.test.js",
+      "name": "tools/companion/realityscan_client.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "845653b65f194ef1d7a516dd5551a8aac7864021c842d93f46cfd6b7b8d8e0d0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/realityscan_live_bridge.js",
+      "name": "tools/companion/realityscan_live_bridge.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1cbb9f71ebff6d4960194fd274f6debe6e220c98c7a1a7c2ccec8f73b468c056"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/realityscan_live_bridge.test.js",
+      "name": "tools/companion/realityscan_live_bridge.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd11ca0b94108250726b2ac6dd76ed7cf2acba86d030164c07741275898423be"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/remote_id_decoder.js",
+      "name": "tools/companion/remote_id_decoder.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "106a6d60357e599b5ed9028390e477f3b2981c80f013d714433ec22f3b387531"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/remote_id_rust.test.js",
+      "name": "tools/companion/remote_id_rust.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9059b2a3d25c559a2d343536673e5cdb664beac06fa0662cd9a187e2814f1868"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/companion/rtmp_rust.test.js",
+      "name": "tools/companion/rtmp_rust.test.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "16ff08fe8f7f5daa7a9c72596cf5f5a335ef459184222450bca0c390143be61d"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "test"
         }
       ]
     },
@@ -4709,7 +5164,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c6ee96f73297be7e9827db1f224e48792a0d632448b134789e450e54666ee936"
+          "content": "4c9c6314f387d2c6284b41a27e41b04b8f40154c030a1c51de4ee5d126701b5f"
         }
       ],
       "properties": [
@@ -4814,7 +5269,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4ed08a0a28400fe02f99c8bf9413c5e2a9baae290f8026abc38f32dbd1fba29b"
+          "content": "e66d804aa4d7bb54fcad01c9082b7dfe60882dabbe5007e2018f5826faaf9b57"
         }
       ],
       "properties": [
@@ -4849,7 +5304,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9c8de5e7ba403a2e1a81e32d83c3ac119639ea63f2eb16ecc441b4318c2a3580"
+          "content": "49df77c6d7fb13d9c8d2f82a81fc41200f764758a79d2b5ec6282cb4f850645e"
         }
       ],
       "properties": [
@@ -5129,7 +5584,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b982814f74364adeb908c6aef6a4c4cee39eb656969d4475e20c261f7aab4db6"
+          "content": "55efd2b6621f32537e515d2416d9b8f102750ee9a093506e7c45474e279e491d"
         }
       ],
       "properties": [
@@ -5164,7 +5619,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ace568295d299758cce5a918f54605924ac39a97375913faa4dacebe967a5070"
+          "content": "2ede79199e2e936e7d614828f9811538f8a51b99ce725e39ccb2a5f24e42e15a"
         }
       ],
       "properties": [
@@ -5269,7 +5724,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "db8379627fa3ab2f1a24c9dd25be980483e25c2acacb4fa62970f990d52ff223"
+          "content": "3141574c118c18d1905aafe5f9d1f5eb2ddcc0914a09d709644e280b67560d59"
         }
       ],
       "properties": [
@@ -6519,7 +6974,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/aalaapi-sky@1.284.0",
+      "ref": "pkg:generic/aalaapi-sky@1.297.1",
       "dependsOn": [
         "file:android/app/build.gradle.kts",
         "file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",
@@ -6527,9 +6982,11 @@
         "file:android/app/src/main/java/com/aalaapi/sky/AndroidMtpBridge.kt",
         "file:android/app/src/main/java/com/aalaapi/sky/AndroidRemoteIdScanner.kt",
         "file:android/app/src/main/java/com/aalaapi/sky/MainActivity.kt",
+        "file:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
         "file:android/build.gradle.kts",
         "file:android/settings.gradle.kts",
         "file:docs/ANDROID_APP_AND_FIELD_OPERATIONS_GUIDE.md",
+        "file:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
         "file:docs/FLIGHT_PLAN_DECISION_TREE_AND_SETTINGS_GUIDE.md",
         "file:docs/GOOGLE_AI_STUDIO_INTEGRATION_GUIDE.md",
         "file:docs/NODE_RED_INTEGRATION_GUIDE.md",
@@ -6607,6 +7064,7 @@
         "file:tools/build/module_graph.test.js",
         "file:tools/build/worktree_manager.js",
         "file:tools/build/worktree_manager.test.js",
+        "file:tools/companion/adsb_rust.test.js",
         "file:tools/companion/adsb_tracker.js",
         "file:tools/companion/adsb_tracker.test.js",
         "file:tools/companion/ai_mesh_engine.js",
@@ -6619,6 +7077,8 @@
         "file:tools/companion/buffer.test.js",
         "file:tools/companion/checklist_db.js",
         "file:tools/companion/checklist_db.test.js",
+        "file:tools/companion/cloud_gpu_profiles.js",
+        "file:tools/companion/cloud_gpu_profiles.test.js",
         "file:tools/companion/cloud_workspace.test.js",
         "file:tools/companion/connection_pool.js",
         "file:tools/companion/connection_pool.test.js",
@@ -6646,7 +7106,15 @@
         "file:tools/companion/mdns_service.test.js",
         "file:tools/companion/nodeodm_client.js",
         "file:tools/companion/nodeodm_client.test.js",
+        "file:tools/companion/pipeline_orchestrator.js",
+        "file:tools/companion/pipeline_orchestrator.test.js",
+        "file:tools/companion/realityscan_client.js",
+        "file:tools/companion/realityscan_client.test.js",
+        "file:tools/companion/realityscan_live_bridge.js",
+        "file:tools/companion/realityscan_live_bridge.test.js",
         "file:tools/companion/remote_id_decoder.js",
+        "file:tools/companion/remote_id_rust.test.js",
+        "file:tools/companion/rtmp_rust.test.js",
         "file:tools/companion/rtmp_server.js",
         "file:tools/companion/rtmp_server.test.js",
         "file:tools/companion/server_auth.test.js",

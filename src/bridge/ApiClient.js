@@ -14526,7 +14526,7 @@ const AdsbAirspaceManager = {
 
 
 
-  onOriginMoved() {
+  onOriginMoved(options = {}) {
 
     const origin = this.getAlertOrigin();
 
@@ -14660,7 +14660,7 @@ const AdsbAirspaceManager = {
 
     // Debounced stream re-subscription if coordinates moved > 25 meters or alert boundaries changed (Issue #383)
 
-    if ((this.streamConnected || this.eventSource) && this.streamLat !== null && this.streamLon !== null) {
+    if (!options.skipStreamReconnect && (this.streamConnected || this.eventSource) && this.streamLat !== null && this.streamLon !== null) {
 
       const distDelta = Math.hypot(homeLat - this.streamLat, homeLon - this.streamLon);
       const currentCriteriaKey = this.getStreamCriteriaKey(homeLat, homeLon);
@@ -14708,9 +14708,13 @@ const AdsbAirspaceManager = {
   onAlertBoundariesChanged() {
     this.saveSettings();
     this.updateControlsUI();
-    this.onOriginMoved();
+    this.onOriginMoved({ skipStreamReconnect: true });
     if (this.showCones) this.updateMapMarkers();
 
+    if (this._reanchorDebounceTimer) {
+      clearTimeout(this._reanchorDebounceTimer);
+      this._reanchorDebounceTimer = null;
+    }
     if (this._boundarySyncTimer) clearTimeout(this._boundarySyncTimer);
     this._boundarySyncTimer = setTimeout(() => {
       this._boundarySyncTimer = null;

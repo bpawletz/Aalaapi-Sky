@@ -17,12 +17,16 @@ if ($CommitMsg -eq "--quick" -or $CommitMsg -eq "-quick") {
 }
 
 if ($Quick) {
-    Write-Host 'Quick Mode: Building bundle and verifying module graph...' -ForegroundColor Cyan
+    Write-Host 'Quick Mode: Building bundle, syncing provenance, and verifying module graph...' -ForegroundColor Cyan
     python scratch/build.py
+    npm run provenance:sync
     node tools/build/check_modules.js
 } elseif ($Full) {
     Write-Host 'Full Mode: Building single-file bundle...' -ForegroundColor Cyan
     python scratch/build.py
+
+    Write-Host 'Syncing AI Provenance BOMs...' -ForegroundColor Cyan
+    npm run provenance:sync
 
     Write-Host 'Verifying static AST module graph...' -ForegroundColor Cyan
     node tools/build/check_modules.js
@@ -38,6 +42,9 @@ if ($Quick) {
 } else {
     Write-Host 'Building single-file bundle...' -ForegroundColor Cyan
     python scratch/build.py
+
+    Write-Host 'Syncing AI Provenance BOMs...' -ForegroundColor Cyan
+    npm run provenance:sync
 
     Write-Host 'Verifying static AST module graph...' -ForegroundColor Cyan
     node tools/build/check_modules.js

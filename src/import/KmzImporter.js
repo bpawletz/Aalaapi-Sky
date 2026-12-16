@@ -2370,26 +2370,11 @@ function createWaypointEditorDOM(wp, idx, marker, popupMarker, customWaypointsLi
 
       // Save custom edits and mark as modified (preserving orig baseline for Reset)
       if (!isNaN(latVal) && !isNaN(lonVal)) {
-        if (centerMarker && (wp.origLat === undefined || wp.origLat === null)) {
-          const centerLatLng = centerMarker.getLatLng();
-          const gridWidth = parseFloat(document.getElementById('grid-width')?.value || 100);
-          const gridHeight = parseFloat(document.getElementById('grid-height')?.value || 100);
-          const rotationDeg = parseFloat(document.getElementById('grid-rotation')?.value || 0);
-          const gridType = document.getElementById('grid-type')?.value || 'single';
-          const captureMode = document.getElementById('capture-mode')?.value || 'hover';
-          const altitude = parseFloat(document.getElementById('altitude')?.value || 50);
-          const overlapFront = parseFloat(document.getElementById('overlap-front')?.value || 70);
-          const overlapSide = parseFloat(document.getElementById('overlap-side')?.value || 70);
-          const spacings = getSpacings(overlapFront, overlapSide, altitude);
-          const gridData = generateGridCoordinates(gridWidth, gridHeight, rotationDeg, gridType, captureMode, spacings.sLine, spacings.sPhoto);
-          if (gridData && gridData.waypoints && gridData.waypoints[idx]) {
-            const pt = gridData.waypoints[idx];
-            const geo = localToGeodetic(pt.x, pt.y, centerLatLng.lat, centerLatLng.lng, rotationDeg);
-            wp.origLat = geo.lat;
-            wp.origLon = geo.lon;
-            wp.origX = pt.x;
-            wp.origY = pt.y;
-          }
+        if (wp.origLat === undefined || wp.origLat === null) {
+          wp.origLat = (wp._baseLat !== undefined && wp._baseLat !== null) ? wp._baseLat : originalLat;
+          wp.origLon = (wp._baseLon !== undefined && wp._baseLon !== null) ? wp._baseLon : originalLon;
+          wp.origX = originalX;
+          wp.origY = originalY;
         }
 
         wp.lat = latVal;

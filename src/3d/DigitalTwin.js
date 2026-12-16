@@ -14464,6 +14464,129 @@ const FlightDiagnostics = {
     }
     const loaded = await this.loadSplatOverlayInto3dViewer();
     return Boolean(loaded);
+  },
+
+  clearRealityScanLiveCloud() {
+    if (this.rsLiveCloudGroup && this.scene) {
+      this.rsLiveCloudGroup.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+        if (obj.material && typeof obj.material.dispose === 'function') obj.material.dispose();
+      });
+      this.scene.remove(this.rsLiveCloudGroup);
+    }
+    this.rsLiveCloudGroup = null;
+    this.rsLiveCloudData = null;
+    this._threeDirty = true;
+  },
+
+  /**
+   * Phase 2 (#380): Render live sparse 3D point cloud & aligned camera poses streamed
+   * from RealityScan Node (RSNode) over SSE into the 3D Digital Twin viewport.
+   */
+  onRealityScanLiveCloud(cloudPayload) {
+    if (!cloudPayload || !Array.isArray(cloudPayload.positions)) return;
+    this.rsLiveCloudData = cloudPayload;
+
+    if (typeof videoCastClient !== 'undefined' && typeof videoCastClient.onRealityScanLiveStatus === 'function') {
+      videoCastClient.onRealityScanLiveStatus({
+        cloudSummary: {
+          pointCount: Number(cloudPayload.totalPoints || Math.floor(cloudPayload.positions.length / 3)),
+          renderedPoints: Math.floor(cloudPayload.positions.length / 3),
+          cameraCount: Array.isArray(cloudPayload.cameras) ? cloudPayload.cameras.length : 0,
+          updatedAt: cloudPayload.updatedAt || new Date().toISOString()
+        }
+      });
+    }
+
+    if (typeof THREE === 'undefined' || !this.scene) return;
+
+    this.clearRealityScanLiveCloud();
+    const positions = cloudPayload.positions;
+    const colors = Array.isArray(cloudPayload.colors) ? cloudPayload.colors : [];
+    const cameras = Array.isArray(cloudPayload.cameras) ? cloudPayload.cameras : [];
+    const ptCount = Math.floor(positions.length / 3);
+    if (ptCount === 0 && cameras.length === 0) return;
+
+    const group = new THREE.Group();
+    group.name = 'RealityScan_Live_Cloud';
+
+    // Compute centroid & bounding radius so arbitrary local RSNode coordinates frame cleanly at scene origin
+    let cx = 0; let cy = 0; let cz = 0;
+    if (ptCount > 0) {
+      for (let i = 0; i < ptCount; i++) {
+        cx += positions[i * 3];
+        cy += positions[i * 3 + 1];
+        cz += positions[i * 3 + 2];
+      }
+      cx /= ptCount;
+      cy /= ptCount;
+      cz /= ptCount;
+    }
+
+    let maxRadius = 1;
+    for (let i = 0; i < ptCount; i++) {
+      const dx = positions[i * 3] - cx;
+      const dy = positions[i * 3 + 1] - cy;
+      const dz = positions[i * 3 + 2] - cz;
+      const r = Math.hypot(dx, dy, dz);
+      if (r > maxRadius) maxRadius = r;
+    }
+    const targetSpan = 40;
+    const scale = maxRadius > 0.001 ? Math.min(20, Math.max(0.25, targetSpan / maxRadius)) : 1;
+
+    if (ptCount > 0) {
+      const posArr = new Float32Array(ptCount * 3);
+      const colArr = new Float32Array(ptCount * 3);
+      for (let i = 0; i < ptCount; i++) {
+        // RealityScan is Z-up; Three.js scene is Y-up (map x -> x, z -> y, -y -> z)
+        posArr[i * 3] = (positions[i * 3] - cx) * scale;
+        posArr[i * 3 + 1] = ((positions[i * 3 + 2] - cz) * scale) + 12;
+        posArr[i * 3 + 2] = -(positions[i * 3 + 1] - cy) * scale;
+
+        colArr[i * 3] = (colors[i * 3] !== undefined ? colors[i * 3] : 56) / 255;
+        colArr[i * 3 + 1] = (colors[i * 3 + 1] !== undefined ? colors[i * 3 + 1] : 189) / 255;
+        colArr[i * 3 + 2] = (colors[i * 3 + 2] !== undefined ? colors[i * 3 + 2] : 248) / 255;
+      }
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      const mat = new THREE.PointsMaterial({
+        size: 0.65,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        sizeAttenuation: true
+      });
+      const pts = new THREE.Points(geom, mat);
+      pts.name = 'RealityScan_Live_Sparse_Points';
+      group.add(pts);
+    }
+
+    if (cameras.length > 0) {
+      const camPosArr = new Float32Array(cameras.length * 3);
+      for (let i = 0; i < cameras.length; i++) {
+        const c = cameras[i];
+        camPosArr[i * 3] = ((Number(c.x) || 0) - cx) * scale;
+        camPosArr[i * 3 + 1] = (((Number(c.z) || 0) - cz) * scale) + 12;
+        camPosArr[i * 3 + 2] = -((Number(c.y) || 0) - cy) * scale;
+      }
+      const camGeom = new THREE.BufferGeometry();
+      camGeom.setAttribute('position', new THREE.BufferAttribute(camPosArr, 3));
+      const camMat = new THREE.PointsMaterial({
+        size: 1.8,
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.95,
+        sizeAttenuation: true
+      });
+      const camPts = new THREE.Points(camGeom, camMat);
+      camPts.name = 'RealityScan_Live_Cameras';
+      group.add(camPts);
+    }
+
+    this.scene.add(group);
+    this.rsLiveCloudGroup = group;
+    this._threeDirty = true;
   }
 };
 
@@ -15095,129 +15218,6 @@ const KMZInspector = {
     } else {
       if (typeof prompt === 'function') prompt('Copy AI Diagnostic Prompt:', promptText);
     }
-  },
-
-  clearRealityScanLiveCloud() {
-    if (this.rsLiveCloudGroup && this.scene) {
-      this.rsLiveCloudGroup.traverse((obj) => {
-        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
-        if (obj.material && typeof obj.material.dispose === 'function') obj.material.dispose();
-      });
-      this.scene.remove(this.rsLiveCloudGroup);
-    }
-    this.rsLiveCloudGroup = null;
-    this.rsLiveCloudData = null;
-    this._threeDirty = true;
-  },
-
-  /**
-   * Phase 2 (#380): Render live sparse 3D point cloud & aligned camera poses streamed
-   * from RealityScan Node (RSNode) over SSE into the 3D Digital Twin viewport.
-   */
-  onRealityScanLiveCloud(cloudPayload) {
-    if (!cloudPayload || !Array.isArray(cloudPayload.positions)) return;
-    this.rsLiveCloudData = cloudPayload;
-
-    if (typeof videoCastClient !== 'undefined' && typeof videoCastClient.onRealityScanLiveStatus === 'function') {
-      videoCastClient.onRealityScanLiveStatus({
-        cloudSummary: {
-          pointCount: Number(cloudPayload.totalPoints || Math.floor(cloudPayload.positions.length / 3)),
-          renderedPoints: Math.floor(cloudPayload.positions.length / 3),
-          cameraCount: Array.isArray(cloudPayload.cameras) ? cloudPayload.cameras.length : 0,
-          updatedAt: cloudPayload.updatedAt || new Date().toISOString()
-        }
-      });
-    }
-
-    if (typeof THREE === 'undefined' || !this.scene) return;
-
-    this.clearRealityScanLiveCloud();
-    const positions = cloudPayload.positions;
-    const colors = Array.isArray(cloudPayload.colors) ? cloudPayload.colors : [];
-    const cameras = Array.isArray(cloudPayload.cameras) ? cloudPayload.cameras : [];
-    const ptCount = Math.floor(positions.length / 3);
-    if (ptCount === 0 && cameras.length === 0) return;
-
-    const group = new THREE.Group();
-    group.name = 'RealityScan_Live_Cloud';
-
-    // Compute centroid & bounding radius so arbitrary local RSNode coordinates frame cleanly at scene origin
-    let cx = 0; let cy = 0; let cz = 0;
-    if (ptCount > 0) {
-      for (let i = 0; i < ptCount; i++) {
-        cx += positions[i * 3];
-        cy += positions[i * 3 + 1];
-        cz += positions[i * 3 + 2];
-      }
-      cx /= ptCount;
-      cy /= ptCount;
-      cz /= ptCount;
-    }
-
-    let maxRadius = 1;
-    for (let i = 0; i < ptCount; i++) {
-      const dx = positions[i * 3] - cx;
-      const dy = positions[i * 3 + 1] - cy;
-      const dz = positions[i * 3 + 2] - cz;
-      const r = Math.hypot(dx, dy, dz);
-      if (r > maxRadius) maxRadius = r;
-    }
-    const targetSpan = 40;
-    const scale = maxRadius > 0.001 ? Math.min(20, Math.max(0.25, targetSpan / maxRadius)) : 1;
-
-    if (ptCount > 0) {
-      const posArr = new Float32Array(ptCount * 3);
-      const colArr = new Float32Array(ptCount * 3);
-      for (let i = 0; i < ptCount; i++) {
-        // RealityScan is Z-up; Three.js scene is Y-up (map x -> x, z -> y, -y -> z)
-        posArr[i * 3] = (positions[i * 3] - cx) * scale;
-        posArr[i * 3 + 1] = ((positions[i * 3 + 2] - cz) * scale) + 12;
-        posArr[i * 3 + 2] = -(positions[i * 3 + 1] - cy) * scale;
-
-        colArr[i * 3] = (colors[i * 3] !== undefined ? colors[i * 3] : 56) / 255;
-        colArr[i * 3 + 1] = (colors[i * 3 + 1] !== undefined ? colors[i * 3 + 1] : 189) / 255;
-        colArr[i * 3 + 2] = (colors[i * 3 + 2] !== undefined ? colors[i * 3 + 2] : 248) / 255;
-      }
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-      geom.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-      const mat = new THREE.PointsMaterial({
-        size: 0.65,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.92,
-        sizeAttenuation: true
-      });
-      const pts = new THREE.Points(geom, mat);
-      pts.name = 'RealityScan_Live_Sparse_Points';
-      group.add(pts);
-    }
-
-    if (cameras.length > 0) {
-      const camPosArr = new Float32Array(cameras.length * 3);
-      for (let i = 0; i < cameras.length; i++) {
-        const c = cameras[i];
-        camPosArr[i * 3] = ((Number(c.x) || 0) - cx) * scale;
-        camPosArr[i * 3 + 1] = (((Number(c.z) || 0) - cz) * scale) + 12;
-        camPosArr[i * 3 + 2] = -((Number(c.y) || 0) - cy) * scale;
-      }
-      const camGeom = new THREE.BufferGeometry();
-      camGeom.setAttribute('position', new THREE.BufferAttribute(camPosArr, 3));
-      const camMat = new THREE.PointsMaterial({
-        size: 1.8,
-        color: 0x34d399,
-        transparent: true,
-        opacity: 0.95,
-        sizeAttenuation: true
-      });
-      const camPts = new THREE.Points(camGeom, camMat);
-      camPts.name = 'RealityScan_Live_Cameras';
-      group.add(camPts);
-    }
-
-    this.scene.add(group);
-    this.rsLiveCloudGroup = group;
-    this._threeDirty = true;
   },
 
   async auditExternalKMZ(file) {

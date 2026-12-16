@@ -3,23 +3,23 @@
   "@graph": [
     {
       "type": "SpdxDocument",
-      "spdxId": "urn:aalaapi-sky:spdx-doc:aalaapi-sky@1.284.0",
+      "spdxId": "urn:aalaapi-sky:spdx-doc:aalaapi-sky@1.297.1",
       "creationInfo": "_:ci_doc",
-      "name": "aalaapi-sky-1.284.0-ai-provenance",
+      "name": "aalaapi-sky-1.297.1-ai-provenance",
       "profileConformance": [
         "core",
         "software",
         "simpleLicensing"
       ],
       "rootElement": [
-        "urn:aalaapi-sky:package:aalaapi-sky@1.284.0"
+        "urn:aalaapi-sky:package:aalaapi-sky@1.297.1"
       ]
     },
     {
       "type": "CreationInfo",
       "@id": "_:ci_doc",
       "specVersion": "3.0.1",
-      "created": "2026-12-14T15:00:23Z",
+      "created": "2026-12-16T23:21:03Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -49,7 +49,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_ai-coding-agent",
       "specVersion": "3.0.1",
-      "created": "2026-12-14T15:00:23Z",
+      "created": "2026-12-16T23:21:03Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -67,7 +67,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_antigravity",
       "specVersion": "3.0.1",
-      "created": "2026-12-14T15:00:23Z",
+      "created": "2026-12-16T23:21:03Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -83,10 +83,10 @@
     },
     {
       "type": "software_Package",
-      "spdxId": "urn:aalaapi-sky:package:aalaapi-sky@1.284.0",
+      "spdxId": "urn:aalaapi-sky:package:aalaapi-sky@1.297.1",
       "creationInfo": "_:ci_doc",
       "name": "aalaapi-sky",
-      "software_packageVersion": "1.284.0",
+      "software_packageVersion": "1.297.1",
       "software_primaryPurpose": "application",
       "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors"
     },
@@ -95,7 +95,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-declared-license",
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.284.0",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.297.1",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -105,7 +105,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-concluded-license",
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasConcludedLicense",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.284.0",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.297.1",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -121,7 +121,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "3d6ac2a679b12b35788c150c3fb59cf16bd384b71c812cc162abb07c531e14b2"
+          "hashValue": "41523d7993aaa6174122096ef43ed360c49cda02c51986b229fbacbf9a7f5261"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -257,7 +257,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "e48d98e390eafcc49280e682c57c53aaee71265a8fe0ab48ea57526c22d78e25"
+          "hashValue": "491bdfceda8845de755748ddd480f54f594143744fc8ca9477b7c1157eecf25d"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -310,6 +310,40 @@
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
       "from": "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/MainActivity.kt",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "software_primaryPurpose": "source",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "0d1e9544337b090534fb8794689c93f5b713138292286f5eef691d640edbfe56"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -412,6 +446,40 @@
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
       "from": "urn:aalaapi-sky:file:docs/ANDROID_APP_AND_FIELD_OPERATIONS_GUIDE.md",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "software_primaryPurpose": "documentation",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "c29dd4cfc8d7517b88b00292bcd1c0175ab498fe08f4dc612f550bd08fbb02d8"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -529,7 +597,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "5cd5e0098ab38db20b98648b11a34e73214181feeab950e65c0adf102c224fba"
+          "hashValue": "68502c9d34aa3432bd6711a740608808210a62f1db1257a345bed8fed3b354db"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -631,7 +699,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "b0a9c4e9c400754dfe05961a5404139c0efe2eec98b8fd0ac2135a9a01e7758c"
+          "hashValue": "cd18b47b9ce2cfc6874417a365b06d80c6e7e01365f317cc208ba2ea0a56d4b5"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -665,7 +733,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "9e4ec69e80cb884ba155b417dc359ca7c123512f0f915e7044b8c43fa0e92783"
+          "hashValue": "1887da9f8e19ab8371928d189997b17305ba1e0510f3c1bbf177341a8e4b71e8"
         }
       ],
       "comment": "AI-Origin: ai-generated; AI-Tool: Antigravity; Source: git-trailer"
@@ -699,7 +767,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "04d837943bd0a221626583363790aa9c829b5ab9564c5ea330b9a61eab05b1e7"
+          "hashValue": "a5d89161f7b1531a37412cb87c0088218df159ac1cf4c4964c7fbce393c8ef7d"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -733,7 +801,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "9df2104ea00e102cc1b373a39f931934caee8af92a41c85422b1c2dfb9a6947a"
+          "hashValue": "536ff764566e831a577e1ae087d876513219b5bf9d1f966d95286c1de9d95f60"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -767,7 +835,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "0c2b41b97a643091e3b36fed4cee544a76479e1e28495956848ec2cd202e5783"
+          "hashValue": "8cf9cf3f068fa406b954ac00161e5757f3a4752b37805b8faba3cc18fd479e0a"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -835,7 +903,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "e51915b3310801c72add17808f32c2f20e6dc970ec727f98fcb3c6aadd83ce90"
+          "hashValue": "0c3f132678d35b77e31c666c1f9481641254886a2c1bf88b737d4c6255b3ed59"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1039,7 +1107,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "227425aa8a233b81fa7941d1c8e1346229688177087f8983ae5a77942d2e27c3"
+          "hashValue": "76cd41b51e3377839daa568c0a9f4160f0b66e532f5e64a5c577472f56d28c42"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1073,7 +1141,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "75d058695cec40982ed954a115556d787dc0d414acf4f0db104807699af07944"
+          "hashValue": "d53fb1703012589c16150f4d6b6aa2cf3aaee9db61de9635c4b716d80a11b81b"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1209,7 +1277,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "208a618c16d7de1626349ccb929486ca827994bf60222d0c4bc2e0267ddd9d71"
+          "hashValue": "3396c5f24b3662fd9ccdaf49193977b4098b6ad2f786396a28ef07d75edd6464"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1345,7 +1413,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "34edb542014c67975a1d4e005ed13558350c738a6343c7c79f5fa7e38f0b2f9d"
+          "hashValue": "215e7c51ecc19b8e3fa62680fe1468988706a0047362d27caac15b4237531c2b"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1889,7 +1957,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "c4715a1dbda56b57fc98ea5cf4c0edab64bfff45031a1eb2861fc2d4d8206803"
+          "hashValue": "2a96fdfd4220d8706568aefa59785eb79442bc30bc890508fa0872822f77239a"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1957,7 +2025,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "7dbac892c45fa9f2b4f3d4f2870436d17b2956cf7bc06f903c5f4d2c580498fd"
+          "hashValue": "515ed0edf3c5840595f942d7c0b61d69e12a2bc044b36b011ec87adf60b6e114"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -2229,7 +2297,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "3141e5a075a084649f01cd12ac6e6322b0b5a8432759cf05b3a4fbcc9971865e"
+          "hashValue": "b9df83b31c7447e8818898cfd09859a613bc3f142a7a19a341f4a8b10af01430"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -3036,6 +3104,40 @@
     },
     {
       "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/adsb_rust.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/adsb_rust.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "b4f83e88256eebcc13ff25131f0d5e5385d38640040946fe46b016dcdf140853"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/adsb_rust.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/adsb_rust.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/adsb_rust.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/adsb_rust.test.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
       "spdxId": "urn:aalaapi-sky:file:tools/companion/adsb_tracker.js",
       "creationInfo": "_:ci_tool_ai-coding-agent",
       "name": "tools/companion/adsb_tracker.js",
@@ -3045,7 +3147,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "313335b8e45020006e8720666e41548d516f4011c327b598ab79cf5433fba9ad"
+          "hashValue": "c3a3ae2b1cddd4481516b5cd410e9d8342b90b068f90dabfb604f7689fd2167c"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -3079,7 +3181,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "226d98611baf0de341a09e3018f5c8890fdae2cf9b7f97c8a375fee4abd2ecf0"
+          "hashValue": "ff9ea694531dbd408897e43cc0ab1f8a0befed8d2ed20482973b450d8308a375"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -3438,6 +3540,74 @@
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
       "from": "urn:aalaapi-sky:file:tools/companion/checklist_db.test.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/cloud_gpu_profiles.js",
+      "software_primaryPurpose": "source",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "1420617ffdd2a5e23ce07d2764352648d86985936998b0d4e02ae9435524c363"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/cloud_gpu_profiles.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/cloud_gpu_profiles.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/cloud_gpu_profiles.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "44cef8b03743dee96d1fdddea4f12a4b9e96fe79fe77e9bade915260a78cafa6"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/cloud_gpu_profiles.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/cloud_gpu_profiles.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.test.js",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -4362,6 +4532,210 @@
     },
     {
       "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/pipeline_orchestrator.js",
+      "software_primaryPurpose": "source",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "3edf1542575d73e5e25237393ee8b0c4f20da96665e4d0a0eb4a911ed1600b21"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/pipeline_orchestrator.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/pipeline_orchestrator.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/pipeline_orchestrator.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "a85c29dd449a821cb2865ab4bf9e2bc661f31f4befb183317a36162b8c0ec021"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/pipeline_orchestrator.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/pipeline_orchestrator.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.test.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/realityscan_client.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/realityscan_client.js",
+      "software_primaryPurpose": "source",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "3b78ac525f6c9e3025ed4e4116d0519f621b32b9ef68d435cecabee447dccfc1"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/realityscan_client.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/realityscan_client.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/realityscan_client.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/realityscan_client.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/realityscan_client.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/realityscan_client.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "845653b65f194ef1d7a516dd5551a8aac7864021c842d93f46cfd6b7b8d8e0d0"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/realityscan_client.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/realityscan_client.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/realityscan_client.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/realityscan_client.test.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/realityscan_live_bridge.js",
+      "software_primaryPurpose": "source",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "1cbb9f71ebff6d4960194fd274f6debe6e220c98c7a1a7c2ccec8f73b468c056"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/realityscan_live_bridge.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/realityscan_live_bridge.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/realityscan_live_bridge.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "fd11ca0b94108250726b2ac6dd76ed7cf2acba86d030164c07741275898423be"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/realityscan_live_bridge.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/realityscan_live_bridge.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.test.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
       "spdxId": "urn:aalaapi-sky:file:tools/companion/remote_id_decoder.js",
       "creationInfo": "_:ci_tool_ai-coding-agent",
       "name": "tools/companion/remote_id_decoder.js",
@@ -4371,7 +4745,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "ac233f116f12fe3348bedb7541760cab1c911e31599a3666c77d8883a71c1f0f"
+          "hashValue": "106a6d60357e599b5ed9028390e477f3b2981c80f013d714433ec22f3b387531"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -4390,6 +4764,74 @@
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
       "from": "urn:aalaapi-sky:file:tools/companion/remote_id_decoder.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/remote_id_rust.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/remote_id_rust.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "9059b2a3d25c559a2d343536673e5cdb664beac06fa0662cd9a187e2814f1868"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/remote_id_rust.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/remote_id_rust.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/remote_id_rust.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/remote_id_rust.test.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:tools/companion/rtmp_rust.test.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "tools/companion/rtmp_rust.test.js",
+      "software_primaryPurpose": "test",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "16ff08fe8f7f5daa7a9c72596cf5f5a335ef459184222450bca0c390143be61d"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:tools/companion/rtmp_rust.test.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:tools/companion/rtmp_rust.test.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:tools/companion/rtmp_rust.test.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:tools/companion/rtmp_rust.test.js",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -4643,7 +5085,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "c6ee96f73297be7e9827db1f224e48792a0d632448b134789e450e54666ee936"
+          "hashValue": "4c9c6314f387d2c6284b41a27e41b04b8f40154c030a1c51de4ee5d126701b5f"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -4745,7 +5187,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "4ed08a0a28400fe02f99c8bf9413c5e2a9baae290f8026abc38f32dbd1fba29b"
+          "hashValue": "e66d804aa4d7bb54fcad01c9082b7dfe60882dabbe5007e2018f5826faaf9b57"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -4779,7 +5221,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "9c8de5e7ba403a2e1a81e32d83c3ac119639ea63f2eb16ecc441b4318c2a3580"
+          "hashValue": "49df77c6d7fb13d9c8d2f82a81fc41200f764758a79d2b5ec6282cb4f850645e"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -5051,7 +5493,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "b982814f74364adeb908c6aef6a4c4cee39eb656969d4475e20c261f7aab4db6"
+          "hashValue": "55efd2b6621f32537e515d2416d9b8f102750ee9a093506e7c45474e279e491d"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -5085,7 +5527,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "ace568295d299758cce5a918f54605924ac39a97375913faa4dacebe967a5070"
+          "hashValue": "2ede79199e2e936e7d614828f9811538f8a51b99ce725e39ccb2a5f24e42e15a"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -5187,7 +5629,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "db8379627fa3ab2f1a24c9dd25be980483e25c2acacb4fa62970f990d52ff223"
+          "hashValue": "3141574c118c18d1905aafe5f9d1f5eb2ddcc0914a09d709644e280b67560d59"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -6405,7 +6847,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-contains",
       "creationInfo": "_:ci_doc",
       "relationshipType": "contains",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.284.0",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.297.1",
       "to": [
         "urn:aalaapi-sky:file:android/app/build.gradle.kts",
         "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",
@@ -6413,9 +6855,11 @@
         "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/AndroidMtpBridge.kt",
         "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/AndroidRemoteIdScanner.kt",
         "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/MainActivity.kt",
+        "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/RustRfBridge.kt",
         "urn:aalaapi-sky:file:android/build.gradle.kts",
         "urn:aalaapi-sky:file:android/settings.gradle.kts",
         "urn:aalaapi-sky:file:docs/ANDROID_APP_AND_FIELD_OPERATIONS_GUIDE.md",
+        "urn:aalaapi-sky:file:docs/CLOUD_GPU_VASTAI_RUNPOD_GUIDE.md",
         "urn:aalaapi-sky:file:docs/FLIGHT_PLAN_DECISION_TREE_AND_SETTINGS_GUIDE.md",
         "urn:aalaapi-sky:file:docs/GOOGLE_AI_STUDIO_INTEGRATION_GUIDE.md",
         "urn:aalaapi-sky:file:docs/NODE_RED_INTEGRATION_GUIDE.md",
@@ -6493,6 +6937,7 @@
         "urn:aalaapi-sky:file:tools/build/module_graph.test.js",
         "urn:aalaapi-sky:file:tools/build/worktree_manager.js",
         "urn:aalaapi-sky:file:tools/build/worktree_manager.test.js",
+        "urn:aalaapi-sky:file:tools/companion/adsb_rust.test.js",
         "urn:aalaapi-sky:file:tools/companion/adsb_tracker.js",
         "urn:aalaapi-sky:file:tools/companion/adsb_tracker.test.js",
         "urn:aalaapi-sky:file:tools/companion/ai_mesh_engine.js",
@@ -6505,6 +6950,8 @@
         "urn:aalaapi-sky:file:tools/companion/buffer.test.js",
         "urn:aalaapi-sky:file:tools/companion/checklist_db.js",
         "urn:aalaapi-sky:file:tools/companion/checklist_db.test.js",
+        "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.js",
+        "urn:aalaapi-sky:file:tools/companion/cloud_gpu_profiles.test.js",
         "urn:aalaapi-sky:file:tools/companion/cloud_workspace.test.js",
         "urn:aalaapi-sky:file:tools/companion/connection_pool.js",
         "urn:aalaapi-sky:file:tools/companion/connection_pool.test.js",
@@ -6532,7 +6979,15 @@
         "urn:aalaapi-sky:file:tools/companion/mdns_service.test.js",
         "urn:aalaapi-sky:file:tools/companion/nodeodm_client.js",
         "urn:aalaapi-sky:file:tools/companion/nodeodm_client.test.js",
+        "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.js",
+        "urn:aalaapi-sky:file:tools/companion/pipeline_orchestrator.test.js",
+        "urn:aalaapi-sky:file:tools/companion/realityscan_client.js",
+        "urn:aalaapi-sky:file:tools/companion/realityscan_client.test.js",
+        "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.js",
+        "urn:aalaapi-sky:file:tools/companion/realityscan_live_bridge.test.js",
         "urn:aalaapi-sky:file:tools/companion/remote_id_decoder.js",
+        "urn:aalaapi-sky:file:tools/companion/remote_id_rust.test.js",
+        "urn:aalaapi-sky:file:tools/companion/rtmp_rust.test.js",
         "urn:aalaapi-sky:file:tools/companion/rtmp_server.js",
         "urn:aalaapi-sky:file:tools/companion/rtmp_server.test.js",
         "urn:aalaapi-sky:file:tools/companion/server_auth.test.js",

@@ -38,6 +38,7 @@ function getPatternDisplayName(pattern) {
     'hyperlapse': 'Hyperlapse Time-Lapse',
     'light-art': '🎨 Light Art (Sky Painting)',
     'vertical-facade': '🏢 Vertical Facade Grid',
+    'house-front-overhang': '🏠 House Front & Overhangs',
     'continuous-helix': '🌀 Continuous Helix / Spiral',
     'star-pass': '⭐ Star Pass (Cross-Hatch)',
     'corridor': '🛣️ Multi-Pass Corridor',
@@ -105,7 +106,7 @@ function createDefaultLayer(id, name, colorIndex = 0, pattern = 'double', center
     gridRotation: 0,
     frontOverlap: 80,
     sideOverlap: 75,
-    gimbalPitch: (pattern === 'vertical-facade') ? 0 : -60,
+    gimbalPitch: (pattern === 'vertical-facade' || pattern === 'house-front-overhang') ? 0 : -60,
     altitude: 50,
     speed: 4,
     headingMode: 'inherit',
@@ -236,6 +237,24 @@ function createDefaultLayer(id, name, colorIndex = 0, pattern = 'double', center
     cinematicEndAlt: 40,
     cinematicPoiAlt: 2,
     cinematicEccentricity: 0.5,
+    houseWidth: 18,
+    houseEaveAlt: 6,
+    housePeakAlt: 9,
+    houseStandoff: 8,
+    housePassOrder: 'top-down',
+    houseIncludeRooflinePass: true,
+    houseRooflineAlt: 12,
+    houseRooflinePitch: -30,
+    houseIncludeFacadePass: true,
+    houseFacadePitch: 0,
+    houseIncludeOverhangPass: true,
+    houseOverhangAlt: 2.5,
+    houseOverhangPitch: 25,
+    houseOverhangExtraStandoff: 2,
+    houseCornerWrap: true,
+    houseWrapAngle: 35,
+    houseCrossYawMode: 'cross-yaw',
+    houseCrossYawAngle: 25,
     freeformWaypoints: [],
     freeformPhotos: [],
     roadWaypoints: [],
@@ -282,6 +301,13 @@ function createDefaultLayer(id, name, colorIndex = 0, pattern = 'double', center
   } else if (pattern === 'polygon-grid') {
     layer.gimbalPitch = -90;
     layer.headingMode = 'followWayline';
+  } else if (pattern === 'house-front-overhang') {
+    layer.speed = 2.0;
+    layer.captureMode = 'stopAndShoot';
+    layer.pathMode = 'straight';
+    layer.frontOverlap = 80;
+    layer.sideOverlap = 75;
+    layer.gimbalPitch = 0;
   }
 
   return layer;
@@ -2834,12 +2860,14 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
       targetDist = Math.max(1, towerRad + guyBuf);
     } else if (gridType === 'vertical-facade') {
       targetDist = layer ? (layer.facadeStandoff !== undefined ? Math.max(1, layer.facadeStandoff) : 15) : 15;
+    } else if (gridType === 'house-front-overhang') {
+      targetDist = layer ? (layer.houseStandoff !== undefined ? Math.max(3, layer.houseStandoff) : 8) : 8;
     }
 
     const wFoot = 2.0 * targetDist * Math.tan((hfov / 2.0) * Math.PI / 180.0);
     const lFoot = 2.0 * targetDist * Math.tan((vfov / 2.0) * Math.PI / 180.0);
-    sLine = (gridType === 'tower' || gridType === 'vertical-facade') ? lFoot * (1.0 - overlapFront) : wFoot * (1.0 - overlapSide);
-    sPhoto = (gridType === 'tower' || gridType === 'vertical-facade') ? wFoot * (1.0 - overlapSide) : lFoot * (1.0 - overlapFront);
+    sLine = (gridType === 'tower' || gridType === 'vertical-facade' || gridType === 'house-front-overhang') ? lFoot * (1.0 - overlapFront) : wFoot * (1.0 - overlapSide);
+    sPhoto = (gridType === 'tower' || gridType === 'vertical-facade' || gridType === 'house-front-overhang') ? wFoot * (1.0 - overlapSide) : lFoot * (1.0 - overlapFront);
 
     actualRotation = (gridType === 'orbit' || gridType === 'multi-orbit' || gridType === 'tower' || gridType === 'photo-sphere' || gridType === 'continuous-helix' || gridType === 'corridor' || gridType === 'dome-shell' || gridType === 'sar-search' || gridType === 'cinematic-reveal') ? 0 : rotation;
 
@@ -2866,6 +2894,8 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
       }
     } else if (gridType === 'vertical-facade') {
       gridData = generateVerticalFacadeCoordinates(layer, sLine, sPhoto, altitude, defaultGimbalPitch);
+    } else if (gridType === 'house-front-overhang') {
+      gridData = generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, altitude, defaultGimbalPitch);
     } else if (gridType === 'continuous-helix') {
       gridData = generateHelixCoordinates(layer, sPhoto, altitude, defaultGimbalPitch);
     } else if (gridType === 'star-pass') {
@@ -2977,9 +3007,13 @@ function generateLayerWaypoints(layer, globalCenterLat, globalCenterLon) {
         spokeIndex: pt.spokeIndex !== undefined ? pt.spokeIndex : null,
         isLightArtPoint: pt.isLightArtPoint || (gridType === 'light-art'),
         isCorridor: pt.isCorridor || (gridType === 'corridor'),
+        isHouseFrontOverhang: pt.isHouseFrontOverhang || (gridType === 'house-front-overhang'),
+        passRole: pt.passRole || null,
+        yawSweep: pt.yawSweep || null,
+        isCornerWrap: Boolean(pt.isCornerWrap),
         passIndex: pt.passIndex !== undefined ? pt.passIndex : null,
         isTransition: pt.isTransition || false,
-        gridType: pt.gridType || (gridType === 'corridor' ? 'corridor' : (gridType === 'star-pass' ? 'star-pass' : (gridType === 'target-splat' ? 'target-splat' : (gridType === 'photo-sphere' ? 'photo-sphere' : (gridType === 'light-art' ? 'light-art' : undefined))))),
+        gridType: pt.gridType || (gridType === 'house-front-overhang' ? 'house-front-overhang' : (gridType === 'corridor' ? 'corridor' : (gridType === 'star-pass' ? 'star-pass' : (gridType === 'target-splat' ? 'target-splat' : (gridType === 'photo-sphere' ? 'photo-sphere' : (gridType === 'light-art' ? 'light-art' : undefined)))))),
         origLat: geo.lat,
         origLon: geo.lon,
         origX: pt.x,
@@ -3321,8 +3355,12 @@ function ensurePreCaptureGimbalSetupWaypoint(waypoints, flightLayersList, active
 
   // Determine 1.5m horizontal setback bearing pointing AWAY from facade / target structure
   let setbackBearingDeg = 180;
-  const isVerticalFacade = (pattern === 'vertical-facade' || wp0.isVerticalFacade);
-  if (isVerticalFacade && wpLayer && wpLayer.facadeHeadingMode === 'flightPath') {
+  const isVerticalFacade = (pattern === 'vertical-facade' || wp0.isVerticalFacade || pattern === 'house-front-overhang' || wp0.isHouseFrontOverhang);
+  if ((pattern === 'house-front-overhang' || wp0.isHouseFrontOverhang) && wpLayer) {
+    // Always step back perpendicular AWAY from the house front (South in local frame, rotated by gridRotation)
+    const rot = (wpLayer.gridRotation !== undefined && !isNaN(Number(wpLayer.gridRotation))) ? Number(wpLayer.gridRotation) : 0;
+    setbackBearingDeg = (((180 - rot) % 360) + 360) % 360;
+  } else if (isVerticalFacade && wpLayer && wpLayer.facadeHeadingMode === 'flightPath') {
     const rot = (wpLayer.gridRotation !== undefined && !isNaN(Number(wpLayer.gridRotation))) ? Number(wpLayer.gridRotation) : 0;
     setbackBearingDeg = (((180 - rot) % 360) + 360) % 360;
   } else if (wp0.heading !== undefined && wp0.heading !== null && !isNaN(Number(wp0.heading))) {
@@ -3364,7 +3402,11 @@ function ensurePreCaptureGimbalSetupWaypoint(waypoints, flightLayersList, active
   const setupWp = {
     lat: setupLat,
     lon: setupLon,
+    origLat: setupLat,
+    origLon: setupLon,
     alt: setupAlt,
+    origAlt: setupAlt,
+    isModified: false,
     pitch: effectivePitch,
     heading: wp0.heading,
     headingMode: wp0.headingMode,

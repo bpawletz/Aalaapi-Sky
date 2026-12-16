@@ -48,13 +48,19 @@ jobs:
           '
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libdjilog.so
 
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
       - name: Build Native Rust RF JNI Libraries (libaalaapi_rf.so)
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk --locked || true
           NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           export ANDROID_NDK_HOME="$NDK_HOME"
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o android/app/src/main/jniLibs build --release --manifest-path rust/aalaapi-rf-jni/Cargo.toml
+          test -n "$ANDROID_NDK_HOME" || { echo "ANDROID_NDK_HOME is not set"; exit 1; }
+          (
+            cd rust/aalaapi-rf-jni
+            cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../android/app/src/main/jniLibs build --release
+          )
           mkdir -p android/comms/src/main/jniLibs/arm64-v8a android/comms/src/main/jniLibs/armeabi-v7a
           cp android/app/src/main/jniLibs/arm64-v8a/libaalaapi_rf.so android/comms/src/main/jniLibs/arm64-v8a/
           cp android/app/src/main/jniLibs/armeabi-v7a/libaalaapi_rf.so android/comms/src/main/jniLibs/armeabi-v7a/
@@ -102,7 +108,7 @@ jobs:
 
       - name: Upload Aalaapi Comms Debug APK Artifact
         uses: actions/upload-artifact@v4
-        if: always()
+        if: success()
         with:
           name: AalaapiComms-debug-apk
           path: android/comms/build/outputs/apk/debug/*-debug.apk

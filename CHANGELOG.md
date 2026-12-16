@@ -1,3 +1,23 @@
+## [1.297.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Waypoint Editor Save & Revert Reliability (Closes #395)**:
+  - Fixed a `ReferenceError: getSpacings is not defined` crash when saving edits to waypoints without an explicit `origLat` baseline (such as the pre-capture setup waypoint).
+  - Initialized `origLat`, `origLon`, `origAlt`, and `isModified: false` on pre-capture setup waypoints so waypoint Revert consistently restores the clean unmodified baseline.
+- **ADS-B Alert Boundary Slider Reconnect Deduplication (Closes #395)**:
+  - Fixed dragging ADS-B alert boundary sliders scheduling two redundant debounced SSE reconnects (`_reanchorDebounceTimer` + `_boundarySyncTimer`) instead of one.
+
+#### Under the Hood & Technical Details
+- **Android APK Workflow (`.github/workflows/android-build.yml`, Closes #395)**:
+  - Replaced `cargo install cargo-ndk --locked || true` with `taiki-e/install-action@cargo-ndk` and executed `cargo ndk` inside `rust/aalaapi-rf-jni` so `cargo metadata` locates `Cargo.toml` cleanly and builds `libaalaapi_rf.so` for `arm64-v8a` and `armeabi-v7a`.
+  - Changed `Upload Aalaapi Comms Debug APK Artifact` condition from `if: always()` to `if: success()`.
+- **CI Provenance & Push Automation (`push.ps1`, `push.sh`, `docs/ai_provenance*.json`, Closes #395)**:
+  - Synchronized SPDX 3.0.1 and CycloneDX 1.6 AI Provenance BOMs (`npm run provenance:sync`) and added automatic `npm run provenance:sync` to `push.ps1` and `push.sh`.
+- **Unit & Playwright E2E Test Suites (`index.test.js`, `index.e2e.test.js`, Closes #395)**:
+  - Fixed `ReferenceError: it is not defined` in two `node:test` E2E suites, aligned obsolete removed wireframe fallback / IRL status / DOM mock / Photo Sphere setup-waypoint assertions, and added regression tests for workflow and source fixes.
+
 ## [1.297.0] - 2026-12-16
 
 Added a default-on **500 ft Buffer Violation ETA (including real-world aircraft turn time)** to ADS-B Voice Advisories (TTS) and an interactive in-app **TTS Spoken Sequence Editor** allowing pilots to toggle and reorder spoken fields live.
