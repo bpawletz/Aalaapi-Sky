@@ -49049,6 +49049,107 @@ describe('Cloud GPU Quick-Connect Profiles & Cost Guard (v1.286.0, Issue #363)',
     assert.ok(serverSrc.includes("pathname.startsWith('/api/process/realityscan/asset/')"), 'server.js must expose /api/process/realityscan/asset/');
   });
 });
+
+describe('Issue #379: Chrome Password Manager Save & Autofill for Pilot Login (v1.289.0)', () => {
+  test('Version consistency: v1.289.0 across package.json, CHANGELOG.md, index_template.html, and index.html', () => {
+    assertVersionConsistency('1.289.0');
+  });
+
+  test('verifies hardened login/signup HTML form semantics, password toggles, and file:// hint', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/gi, ''));
+    const doc = dom.window.document;
+
+    const signinForm = doc.getElementById('companion-signin-form');
+    assert.ok(signinForm, '#companion-signin-form must exist');
+    assert.strictEqual((signinForm.getAttribute('method') || '').toLowerCase(), 'post');
+    assert.strictEqual(signinForm.getAttribute('action'), '/api/auth/login');
+
+    const signinUser = doc.getElementById('companion-signin-username');
+    const signinPass = doc.getElementById('companion-signin-password');
+    assert.strictEqual(signinUser.getAttribute('enterkeyhint'), 'next');
+    assert.strictEqual(signinPass.getAttribute('enterkeyhint'), 'done');
+
+    const signinToggle = doc.getElementById('auth-signin-toggle-password-btn');
+    assert.ok(signinToggle, '#auth-signin-toggle-password-btn must exist');
+    assert.strictEqual(signinToggle.getAttribute('aria-pressed'), 'false');
+
+    const fileHint = doc.getElementById('auth-file-protocol-hint');
+    assert.ok(fileHint, '#auth-file-protocol-hint must exist');
+    assert.ok(fileHint.classList.contains('hidden'), '#auth-file-protocol-hint is hidden by default');
+
+    const firebaseApiKey = doc.getElementById('cloud-firebase-api-key');
+    assert.ok(firebaseApiKey, '#cloud-firebase-api-key must exist');
+    assert.strictEqual(firebaseApiKey.getAttribute('autocomplete'), 'off', 'Sibling API key password input must have autocomplete="off"');
+
+    const signupForm = doc.getElementById('companion-signup-form');
+    assert.ok(signupForm, '#companion-signup-form must exist');
+    assert.strictEqual((signupForm.getAttribute('method') || '').toLowerCase(), 'post');
+    assert.strictEqual(signupForm.getAttribute('action'), '/api/auth/register');
+
+    const signupName = doc.getElementById('companion-signup-name');
+    assert.strictEqual(signupName.getAttribute('autocomplete'), 'name');
+
+    const signupToggle = doc.getElementById('auth-signup-toggle-password-btn');
+    assert.ok(signupToggle, '#auth-signup-toggle-password-btn must exist');
+    assert.strictEqual(signupToggle.getAttribute('aria-pressed'), 'false');
+  });
+
+  test('CompanionAuth.savePasswordCredential stores PasswordCredential and logout calls preventSilentAccess', async () => {
+    const CompanionAuth = require('./src/bridge/CompanionAuth.js');
+    assert.strictEqual(typeof CompanionAuth.savePasswordCredential, 'function');
+    assert.strictEqual(typeof CompanionAuth.resetPasswordFields, 'function');
+
+    const prevWindow = global.window;
+    const prevNavigator = global.navigator;
+    const prevLocalStorage = global.localStorage;
+    const storedCreds = [];
+    let preventSilentCalled = 0;
+
+    try {
+      class MockPasswordCredential {
+        constructor(init) {
+          this.id = init.id;
+          this.password = init.password;
+          this.name = init.name;
+          this.type = 'password';
+        }
+      }
+
+      global.window = { PasswordCredential: MockPasswordCredential };
+      Object.defineProperty(global, 'navigator', {
+        configurable: true,
+        value: {
+          credentials: {
+            store: async (cred) => { storedCreds.push(cred); return cred; },
+            preventSilentAccess: async () => { preventSilentCalled += 1; }
+          }
+        }
+      });
+      global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+      const ok = await CompanionAuth.savePasswordCredential('sky_pilot_01', 'SuperSecret123!', 'Capt. Sky');
+      assert.strictEqual(ok, true, 'savePasswordCredential should return true when PasswordCredential is supported');
+      assert.strictEqual(storedCreds.length, 1);
+      assert.strictEqual(storedCreds[0].id, 'sky_pilot_01');
+      assert.strictEqual(storedCreds[0].password, 'SuperSecret123!');
+      assert.strictEqual(storedCreds[0].name, 'Capt. Sky');
+
+      // Graceful no-op when PasswordCredential is unavailable
+      delete global.window.PasswordCredential;
+      const unsupported = await CompanionAuth.savePasswordCredential('sky_pilot_01', 'SuperSecret123!');
+      assert.strictEqual(unsupported, false, 'savePasswordCredential should return false when PasswordCredential is unavailable');
+
+      // Logout calls preventSilentAccess
+      CompanionAuth.logout(false);
+      assert.strictEqual(preventSilentCalled, 1, 'logout() should call navigator.credentials.preventSilentAccess()');
+    } finally {
+      if (prevWindow === undefined) delete global.window; else global.window = prevWindow;
+      Object.defineProperty(global, 'navigator', { configurable: true, value: prevNavigator });
+      if (prevLocalStorage === undefined) delete global.localStorage; else global.localStorage = prevLocalStorage;
+    }
+  });
+});
 });
 
 

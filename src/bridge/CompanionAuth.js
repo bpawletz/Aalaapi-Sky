@@ -278,6 +278,27 @@ const CompanionAuth = {
     return null;
   },
 
+  async savePasswordCredential(username, password, displayName = '') {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+    if (!username || !password) return false;
+    if (typeof window.PasswordCredential !== 'function' || !navigator.credentials || typeof navigator.credentials.store !== 'function') {
+      return false;
+    }
+    try {
+      const cred = new window.PasswordCredential({
+        id: String(username).trim(),
+        password: String(password),
+        name: String(displayName || username).trim()
+      });
+      await navigator.credentials.store(cred);
+      return true;
+    } catch (err) {
+      // Non-fatal: e.g. insecure origin, user dismissed, or browser policy
+      console.debug('[CompanionAuth] PasswordCredential.store skipped:', err?.message || err);
+      return false;
+    }
+  },
+
   async loginWithPassword(username, password) {
     this.clearAuthError();
     try {
@@ -292,6 +313,7 @@ const CompanionAuth = {
       }
 
       this.setSession(data.token, data.user);
+      await this.savePasswordCredential(username, password, data.user?.displayName || data.user?.username);
       this.showToast(`Welcome back, ${data.user.displayName || data.user.username}!`);
       this.closeModal();
       return data;
@@ -316,6 +338,7 @@ const CompanionAuth = {
       }
 
       this.setSession(data.token, data.user);
+      await this.savePasswordCredential(payload?.username, payload?.password, data.user?.displayName || payload?.displayName);
       this.showToast(`Pilot profile created for ${data.user.displayName}!`);
       this.closeModal();
       return data;
@@ -655,6 +678,12 @@ const CompanionAuth = {
       localStorage.removeItem(AUTH_PILOT_KEY);
     } catch (_) {}
 
+    if (typeof navigator !== 'undefined' && navigator.credentials && typeof navigator.credentials.preventSilentAccess === 'function') {
+      try {
+        Promise.resolve(navigator.credentials.preventSilentAccess()).catch(() => {});
+      } catch (_) {}
+    }
+
     this.updateTopbarUI();
     if (typeof reconnectAllCompanionStreams === 'function') {
       try { reconnectAllCompanionStreams(); } catch (_) {}
@@ -826,6 +855,23 @@ const CompanionAuth = {
         await this.registerLocalPilot({ displayName, username, password, faaCertNumber, email });
       });
     }
+
+    // Show/Hide password toggles (Sign In & Sign Up)
+    const bindPasswordToggle = (btnId, inputId) => {
+      const btn = document.getElementById(btnId);
+      const input = document.getElementById(inputId);
+      if (!btn || !input) return;
+      btn.addEventListener('click', () => {
+        const showing = input.type === 'text';
+        input.type = showing ? 'password' : 'text';
+        btn.setAttribute('aria-pressed', String(!showing));
+        btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+        btn.title = showing ? 'Show password' : 'Hide password';
+        btn.textContent = showing ? '👁️' : '🙈';
+      });
+    };
+    bindPasswordToggle('auth-signin-toggle-password-btn', 'companion-signin-password');
+    bindPasswordToggle('auth-signup-toggle-password-btn', 'companion-signup-password');
 
     // Explicit Passkey Button
     const passkeyBtn = document.getElementById('auth-passkey-login-btn');
@@ -1419,6 +1465,13 @@ const CompanionAuth = {
       this.initConditionalAutofill();
     }
 
+    // Show Chrome file:// password-manager tip only when opened from local file://
+    const fileHint = document.getElementById('auth-file-protocol-hint');
+    if (fileHint) {
+      const isFileProtocol = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
+      fileHint.classList.toggle('hidden', !isFileProtocol);
+    }
+
     this.updateGoogleSsoUI();
     const configPanel = document.getElementById('auth-google-config-panel') || document.getElementById('auth-cloud-sync-panel');
     if (configPanel) configPanel.classList.add('hidden');
@@ -1427,9 +1480,33 @@ const CompanionAuth = {
     modal.classList.remove('hidden');
   },
 
+  resetPasswordFields() {
+    if (typeof document === 'undefined') return;
+    [
+      ['companion-signin-password', 'auth-signin-toggle-password-btn'],
+      ['companion-signup-password', 'auth-signup-toggle-password-btn']
+    ].forEach(([inputId, btnId]) => {
+      const input = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      if (input) {
+        input.type = 'password';
+        input.value = '';
+      }
+      if (btn) {
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', 'false');
+          btn.setAttribute('aria-label', 'Show password');
+        }
+        btn.title = 'Show password';
+        btn.textContent = '👁️';
+      }
+    });
+  },
+
   closeModal() {
     const modal = document.getElementById('companion-auth-modal');
     if (modal) modal.classList.add('hidden');
+    this.resetPasswordFields();
     if (this.conditionalAbortController) {
       this.conditionalAbortController.abort();
       this.conditionalAbortController = null;

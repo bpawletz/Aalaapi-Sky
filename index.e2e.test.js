@@ -16297,4 +16297,111 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('Issue #379: Chrome Password Manager Save & Autofill for Pilot Login (v1.289.0)', () => {
+    test('toggles password visibility, stores PasswordCredential on login, and calls preventSilentAccess on logout', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        await page.waitForFunction(() => typeof CompanionAuth !== 'undefined', { timeout: 20000 });
+        const res = await page.evaluate(async () => {
+          const origFetch = window.fetch;
+          const origPasswordCredential = window.PasswordCredential;
+          const origCreds = navigator.credentials;
+          const stored = [];
+          let preventSilentCount = 0;
+
+          try {
+            window.PasswordCredential = class MockPC {
+              constructor(init) {
+                this.id = init.id;
+                this.password = init.password;
+                this.name = init.name;
+              }
+            };
+            Object.defineProperty(navigator, 'credentials', {
+              configurable: true,
+              value: {
+                store: async (cred) => { stored.push(cred); return cred; },
+                preventSilentAccess: async () => { preventSilentCount += 1; }
+              }
+            });
+            window.fetch = async (url, init) => {
+              const u = String(url || '');
+              if (u.includes('/api/auth/login')) {
+                return {
+                  ok: true,
+                  status: 200,
+                  json: async () => ({
+                    success: true,
+                    token: 'e2e_mock_token_379',
+                    user: { id: 'u1', username: 'pilot_e2e', displayName: 'Capt. E2E' }
+                  })
+                };
+              }
+              return origFetch.call(window, url, init);
+            };
+
+            CompanionAuth.logout(false);
+            preventSilentCount = 0;
+            CompanionAuth.openModal();
+
+            const modalOpen = !document.getElementById('companion-auth-modal').classList.contains('hidden');
+            const passInput = document.getElementById('companion-signin-password');
+            const toggleBtn = document.getElementById('auth-signin-toggle-password-btn');
+            const userInput = document.getElementById('companion-signin-username');
+
+            toggleBtn.click();
+            const typeAfterShow = passInput.type;
+            const pressedAfterShow = toggleBtn.getAttribute('aria-pressed');
+
+            userInput.value = 'pilot_e2e';
+            passInput.value = 'FlightPlan#2026';
+
+            await CompanionAuth.loginWithPassword(userInput.value, passInput.value);
+
+            const modalClosed = document.getElementById('companion-auth-modal').classList.contains('hidden');
+            const passTypeAfterClose = passInput.type;
+            const passValAfterClose = passInput.value;
+
+            CompanionAuth.logout(false);
+
+            return {
+              modalOpen,
+              typeAfterShow,
+              pressedAfterShow,
+              storedCount: stored.length,
+              storedId: stored[0]?.id,
+              storedPass: stored[0]?.password,
+              storedName: stored[0]?.name,
+              modalClosed,
+              passTypeAfterClose,
+              passValAfterClose,
+              preventSilentCount
+            };
+          } finally {
+            window.fetch = origFetch;
+            window.PasswordCredential = origPasswordCredential;
+            Object.defineProperty(navigator, 'credentials', { configurable: true, value: origCreds });
+          }
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.modalOpen, true);
+        assert.strictEqual(res.typeAfterShow, 'text');
+        assert.strictEqual(res.pressedAfterShow, 'true');
+        assert.strictEqual(res.storedCount, 1);
+        assert.strictEqual(res.storedId, 'pilot_e2e');
+        assert.strictEqual(res.storedPass, 'FlightPlan#2026');
+        assert.strictEqual(res.storedName, 'Capt. E2E');
+        assert.strictEqual(res.modalClosed, true);
+        assert.strictEqual(res.passTypeAfterClose, 'password');
+        assert.strictEqual(res.passValAfterClose, '');
+        assert.strictEqual(res.preventSilentCount, 1);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

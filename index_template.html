@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.288.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.289.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -8389,7 +8389,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.288.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.289.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8599,6 +8599,12 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.289.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Chrome Password Manager Save &amp; Autofill for Pilot Login (Closes #379):</strong> Integrated the Credential Management API (<code>PasswordCredential</code> + <code>navigator.credentials.store()</code>) on pilot sign-in and registration, hardened login/signup HTML form semantics, added Show/Hide password toggles, and added a <code>file://</code> protocol tip banner.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.288.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -16642,19 +16648,27 @@
           </div>
 
           <!-- Standard Password Form -->
-          <form id="companion-signin-form" autocomplete="on">
+          <form id="companion-signin-form" method="post" action="/api/auth/login" autocomplete="on">
             <div style="margin-bottom: 12px;">
               <label for="companion-signin-username" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600;">Username or Email</label>
-              <input id="companion-signin-username" name="username" type="text" autocomplete="username webauthn" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="pilot_callsign" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <input id="companion-signin-username" name="username" type="text" autocomplete="username webauthn" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" required placeholder="pilot_callsign" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
             </div>
             <div style="margin-bottom: 16px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                 <label for="companion-signin-password" style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">Password</label>
               </div>
-              <input id="companion-signin-password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••••••" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <div style="position: relative; display: flex; align-items: center;">
+                <input id="companion-signin-password" name="password" type="password" autocomplete="current-password" enterkeyhint="done" required placeholder="••••••••••••" style="width: 100%; box-sizing: border-box; padding: 8px 40px 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+                <button id="auth-signin-toggle-password-btn" type="button" class="auth-password-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show password" style="position: absolute; right: 6px; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px 6px; font-size: 0.82rem; line-height: 1; border-radius: 4px;">👁️</button>
+              </div>
             </div>
             <button id="auth-signin-submit-btn" type="submit" class="btn-primary" style="width: 100%; padding: 9px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px;">Sign In</button>
           </form>
+
+          <!-- File-protocol Password Manager Hint (shown only on file://) -->
+          <div id="auth-file-protocol-hint" class="hidden" role="note" style="margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.7rem; line-height: 1.4;">
+            <strong>Chrome Password Manager Tip:</strong> Chrome does not save passwords on local <code>file://</code> pages. Open Aalaapi Sky via the Companion Bridge (<code>http://localhost:8765</code>) or an <code>https://</code> URL to save and autofill pilot logins.
+          </div>
 
           <!-- Toggle View to Signup -->
           <div style="margin-top: 16px; text-align: center; font-size: 0.75rem; color: var(--text-muted);">
@@ -16683,7 +16697,7 @@
                 </div>
                 <div>
                   <label for="cloud-firebase-api-key" style="display: block; font-size: 0.68rem; color: var(--text-muted); margin-bottom: 3px;">Web API Key</label>
-                  <input id="cloud-firebase-api-key" type="password" placeholder="AIzaSy..." style="width: 100%; box-sizing: border-box; padding: 6px 8px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.75rem;" />
+                  <input id="cloud-firebase-api-key" type="password" autocomplete="off" placeholder="AIzaSy..." style="width: 100%; box-sizing: border-box; padding: 6px 8px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.75rem;" />
                 </div>
               </div>
               <div>
@@ -16710,26 +16724,29 @@
             <p style="margin: 0; font-size: 0.72rem; color: var(--text-muted);">Stored securely on your Companion Bridge instance</p>
           </div>
 
-          <form id="companion-signup-form" autocomplete="on">
+          <form id="companion-signup-form" method="post" action="/api/auth/register" autocomplete="on">
             <div style="margin-bottom: 10px;">
               <label for="companion-signup-name" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600;">Pilot / Operator Full Name</label>
-              <input id="companion-signup-name" name="name" type="text" required placeholder="e.g. Capt. Jane Doe" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <input id="companion-signup-name" name="name" type="text" autocomplete="name" enterkeyhint="next" required placeholder="e.g. Capt. Jane Doe" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
             </div>
             <div style="margin-bottom: 10px;">
               <label for="companion-signup-username" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600;">Username / Callsign</label>
-              <input id="companion-signup-username" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="sky_pilot_01" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <input id="companion-signup-username" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" required placeholder="sky_pilot_01" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
             </div>
             <div style="margin-bottom: 10px;">
               <label for="companion-signup-password" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600;">Password (Min 8 chars)</label>
-              <input id="companion-signup-password" name="new-password" type="password" autocomplete="new-password" required minlength="8" placeholder="••••••••••••" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <div style="position: relative; display: flex; align-items: center;">
+                <input id="companion-signup-password" name="new-password" type="password" autocomplete="new-password" enterkeyhint="next" required minlength="8" placeholder="••••••••••••" style="width: 100%; box-sizing: border-box; padding: 8px 40px 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+                <button id="auth-signup-toggle-password-btn" type="button" class="auth-password-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show password" style="position: absolute; right: 6px; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px 6px; font-size: 0.82rem; line-height: 1; border-radius: 4px;">👁️</button>
+              </div>
             </div>
             <div style="margin-bottom: 10px;">
               <label for="companion-signup-cert" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600;">FAA Part 107 Remote Pilot Cert # (Optional)</label>
-              <input id="companion-signup-cert" name="cert" type="text" placeholder="e.g. 4819201" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <input id="companion-signup-cert" name="cert" type="text" enterkeyhint="next" placeholder="e.g. 4819201" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
             </div>
             <div style="margin-bottom: 16px;">
               <label for="companion-signup-email" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; font-weight: 600;">Email Address (Optional)</label>
-              <input id="companion-signup-email" name="email" type="email" autocomplete="email" placeholder="pilot@example.com" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
+              <input id="companion-signup-email" name="email" type="email" autocomplete="email" enterkeyhint="done" placeholder="pilot@example.com" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-size: 0.85rem;" />
             </div>
             <button id="auth-signup-submit-btn" type="submit" class="btn-primary" style="width: 100%; padding: 9px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px;">Register Pilot Profile</button>
           </form>

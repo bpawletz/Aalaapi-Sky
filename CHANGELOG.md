@@ -1,3 +1,23 @@
+## [1.289.0] - 2026-12-16
+
+Enabled Chrome Password Manager save and autofill support for Pilot Login and Registration via the Credential Management API (`PasswordCredential`) and hardened HTML form semantics.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Chrome Password Manager Save & Autofill for Pilot Login (Closes #379)**:
+  - Chrome and Chromium-based browsers now natively prompt **"Save password?" / "Update password?"** upon successful pilot sign-in or new account registration when opened over `http://localhost`, `http://127.0.0.1`, or `https://`.
+  - Added accessible **Show/Hide password** toggle buttons on both the Sign In and Sign Up password fields, which automatically reset to hidden and clear values when the modal closes.
+  - Added a contextual tip banner (`#auth-file-protocol-hint`) shown only when opened from a local `file://` URL explaining that Chrome Password Manager requires `http://localhost` or `https://`.
+
+#### Under the Hood & Technical Details
+- **Credential Management API (`src/bridge/CompanionAuth.js`)**:
+  - Added `CompanionAuth.savePasswordCredential(username, password, displayName)` invoking `navigator.credentials.store(new window.PasswordCredential({ id, password, name }))` inside `loginWithPassword()` and `registerLocalPilot()`, with graceful no-op fallback on unsupported browsers or insecure origins.
+  - Called `navigator.credentials.preventSilentAccess()` inside `logout()` to prevent unwanted auto-sign-in loops after explicit sign-out.
+  - Added `resetPasswordFields()` on modal close and bound Show/Hide toggles (`#auth-signin-toggle-password-btn`, `#auth-signup-toggle-password-btn`).
+- **Form Semantics (`index_template.html`)**:
+  - Added `method="post"` and `action` attributes to `#companion-signin-form` and `#companion-signup-form`, `enterkeyhint` attributes, `autocomplete="name"` on `#companion-signup-name`, and `autocomplete="off"` on `#cloud-firebase-api-key` to prevent password-manager heuristic interference.
+
 ## [1.288.1] - 2026-12-16
 
 ### 🐛 Fixed
