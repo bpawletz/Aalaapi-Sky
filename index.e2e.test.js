@@ -16403,5 +16403,120 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    it('Live RTMP -> RealityScan Node (RSNode) drawer toggles, pairs, updates SSE counters, and forwards 3D cloud payload (#380)', async () => {
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        const res = await page.evaluate(async () => {
+          const origFetch = window.fetch;
+          const calls = [];
+          window.fetch = async (url, opts = {}) => {
+            const u = String(url || '');
+            if (u.includes('/api/video/realityscan-live/')) {
+              calls.push({ url: u, method: opts.method || 'GET', body: opts.body || null });
+              if (u.endsWith('/pair')) {
+                return new Response(JSON.stringify({
+                  success: true,
+                  paired: true,
+                  status: {
+                    paired: true,
+                    streaming: false,
+                    nodeUrl: 'http://127.0.0.1:8000',
+                    framesSent: 0,
+                    framesSkippedDup: 0,
+                    alignCount: 0,
+                    cvOverlayWarning: false,
+                    lastError: null
+                  }
+                }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+              }
+              return new Response(JSON.stringify({
+                success: true,
+                status: {
+                  paired: false,
+                  streaming: false,
+                  framesSent: 0,
+                  framesSkippedDup: 0,
+                  alignCount: 0
+                }
+              }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            }
+            return origFetch(url, opts);
+          };
+
+          try {
+            const rsBtn = document.getElementById('video-cast-rs-live-btn');
+            const drawer = document.getElementById('video-cast-rs-live-drawer');
+            const pairInput = document.getElementById('video-cast-rs-pair-input');
+            const pairBtn = document.getElementById('video-cast-rs-pair-btn');
+            const toggleBtn = document.getElementById('video-cast-rs-toggle-btn');
+            const badge = document.getElementById('video-cast-rs-status-badge');
+            const counters = document.getElementById('video-cast-rs-counters');
+
+            const hiddenBefore = drawer.classList.contains('hidden');
+            rsBtn.click();
+            const hiddenAfter = drawer.classList.contains('hidden');
+
+            pairInput.value = 'http://127.0.0.1:8000/static/secondscreen/secondscreen.html?authToken=11111111-2222-3333-4444-555555555555';
+            pairBtn.click();
+            await new Promise(r => setTimeout(r, 80));
+
+            const badgeAfterPair = badge.textContent.trim();
+            const startEnabledAfterPair = !toggleBtn.disabled;
+            const inputClearedAfterPair = pairInput.value === '';
+
+            // Simulate SSE status & 3D cloud arrival
+            window.videoCastClient.onRealityScanLiveStatus({
+              paired: true,
+              streaming: true,
+              framesSent: 15,
+              framesSkippedDup: 2,
+              alignCount: 1,
+              cvOverlayWarning: true
+            });
+            window.FlightDiagnostics.onRealityScanLiveCloud({
+              positions: [0, 0, 0, 1, 2, 3],
+              colors: [255, 0, 0, 0, 255, 0],
+              totalPoints: 2500,
+              cameras: [{ x: 0, y: 0, z: 10 }],
+              updatedAt: '2026-12-16T15:30:00.000Z'
+            });
+
+            return {
+              hiddenBefore,
+              hiddenAfter,
+              pairCalled: calls.some(c => c.url.endsWith('/pair')),
+              badgeAfterPair,
+              startEnabledAfterPair,
+              inputClearedAfterPair,
+              badgeStreaming: badge.textContent.trim(),
+              countersText: counters.textContent.trim(),
+              cvWarnVisible: !document.getElementById('video-cast-rs-cv-warn').classList.contains('hidden'),
+              cloudStored: Boolean(window.FlightDiagnostics.rsLiveCloudData && window.FlightDiagnostics.rsLiveCloudData.totalPoints === 2500)
+            };
+          } finally {
+            window.fetch = origFetch;
+          }
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.hiddenBefore, true);
+        assert.strictEqual(res.hiddenAfter, false);
+        assert.strictEqual(res.pairCalled, true);
+        assert.strictEqual(res.badgeAfterPair, 'Paired (:8000)');
+        assert.strictEqual(res.startEnabledAfterPair, true);
+        assert.strictEqual(res.inputClearedAfterPair, true);
+        assert.strictEqual(res.badgeStreaming, 'Streaming Live');
+        assert.ok(res.countersText.includes('Sent: 15'), `Expected Sent: 15 in "${res.countersText}"`);
+        assert.ok(res.countersText.includes('2,500 pts / 1 cams'), `Expected 2,500 pts / 1 cams in "${res.countersText}"`);
+        assert.strictEqual(res.cvWarnVisible, true);
+        assert.strictEqual(res.cloudStored, true);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
   });
 });

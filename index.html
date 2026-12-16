@@ -9663,7 +9663,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.289.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.290.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14784,6 +14784,15 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(59, 130, 246, 0.16); border: 1px solid rgba(96, 165, 250, 0.55); border-radius: 8px; padding: 12px;">
+            <strong style="color: #93c5fd; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🔷</span>
+              Live RTMP → RealityScan Node (RSNode :8000) &amp; 3D Cloud Feedback (v1.290.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Stream live DJI RC 2 RTMP keyframes directly into Epic Games RealityScan Desktop's "Pair Your Device" service (<code>RSNode.exe</code>) from the Video Cast HUD with one-paste Pair URL support, one-click local <code>RSNode.exe</code> launch, duplicate-frame gating, automatic incremental alignment, and live sparse 3D point cloud &amp; camera pose feedback streamed over SSE into Aalaapi Sky's 3D Digital Twin.
+            </p>
+          </div>
           <div style="background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.5); border-radius: 8px; padding: 12px;">
             <strong style="color: #60a5fa; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🔷</span>
@@ -17962,7 +17971,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.289.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.290.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18172,6 +18181,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.290.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Live RTMP &rarr; RealityScan Node (RSNode :8000) Bridge &amp; Live 3D Cloud Feedback (Closes #380):</strong> Stream live DJI RC 2 RTMP keyframes into Epic Games RealityScan Desktop's Pair Device service (<code>RSNode.exe</code>) directly from the Video Cast HUD with Pair URL parsing, 1-click local <code>RSNode.exe</code> launch, duplicate-frame gating, auto-align, and SSE live 3D sparse point cloud &amp; camera pose rendering in the 3D Digital Twin.</li>
+                </ul>
+              </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.289.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -25956,6 +25971,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <button id="video-cast-clahe-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem;" title="Toggle OpenCV LAB CLAHE shadow/haze contrast enhancement">☀️ CLAHE Dehaze</button>
           <button id="video-cast-sar-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem;" title="Toggle LAB chrominance outlier highlighting for Search &amp; Rescue">🎯 SAR Anomaly</button>
           <button id="video-cast-track-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem;" title="Click to arm POI tracking, then click target on video feed to lock">🔒 POI Track</button>
+          <button id="video-cast-rs-live-btn" type="button" class="btn-secondary" aria-pressed="false" style="flex: 1; padding: 4px 8px; font-size: 0.70rem; border-color: rgba(96, 165, 250, 0.45); color: #93c5fd;" title="Stream live RTMP keyframes to Epic Games RealityScan Desktop (RSNode port 8000)">🔷 RS Live</button>
         </div>
 
         <!-- Custom URL container (toggled when 'custom' is selected) -->
@@ -25981,6 +25997,71 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           </div>
           <div id="video-cast-rtmp-tip" style="font-size: 0.65rem; color: var(--text-muted); line-height: 1.3;">
             In DJI Fly: Settings &rarr; Transmission &rarr; Live Streaming &rarr; RTMP.
+          </div>
+        </div>
+
+        <!-- Live RTMP -> RealityScan Node (RSNode :8000) Real-Time Scanning Bridge (Issue #380) -->
+        <div id="video-cast-rs-live-drawer" class="hidden" style="margin-top: 6px; padding: 8px; border-radius: 6px; border: 1px solid rgba(96, 165, 250, 0.35); background: rgba(15, 23, 42, 0.72); display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <strong style="font-size: 0.72rem; color: #93c5fd; display: flex; align-items: center; gap: 4px;">
+              <span>🔷</span>
+              <span>Live RTMP &rarr; RealityScan Node</span>
+            </strong>
+            <span id="video-cast-rs-status-badge" class="badge" style="font-size: 0.62rem; background: rgba(148, 163, 184, 0.2); color: #cbd5e1;">Disconnected</span>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 4px;">
+            <input id="video-cast-rs-pair-input" type="password" autocomplete="off" placeholder="Paste RealityScan Pair Device URL or authToken..." style="flex: 1; font-size: 0.68rem; padding: 4px 6px; border-radius: 4px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.35); color: var(--text-main);">
+            <button id="video-cast-rs-pair-btn" type="button" class="btn-primary" style="padding: 4px 8px; font-size: 0.68rem;">Pair</button>
+            <button id="video-cast-rs-launch-btn" type="button" class="btn-secondary" style="padding: 4px 7px; font-size: 0.68rem;" title="Auto-detect and launch local RSNode.exe on port 8000">🚀 RSNode</button>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.66rem; color: var(--text-muted);">
+            <label style="display: inline-flex; align-items: center; gap: 3px;">
+              Cadence:
+              <select id="video-cast-rs-interval-select" class="form-select" style="font-size: 0.66rem; padding: 2px 4px; height: auto;">
+                <option value="500">0.5s</option>
+                <option value="1000">1.0s</option>
+                <option value="2000" selected>2.0s</option>
+                <option value="3000">3.0s</option>
+                <option value="5000">5.0s</option>
+              </select>
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 3px;">
+              Auto-Align:
+              <select id="video-cast-rs-align-select" class="form-select" style="font-size: 0.66rem; padding: 2px 4px; height: auto;">
+                <option value="0">Manual</option>
+                <option value="10">10 f</option>
+                <option value="15" selected>15 f</option>
+                <option value="25">25 f</option>
+              </select>
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 3px; cursor: pointer;">
+              <input id="video-cast-rs-archive-check" type="checkbox" style="margin: 0;">
+              Save JPGs
+            </label>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+            <button id="video-cast-rs-toggle-btn" type="button" class="btn-primary" disabled style="flex: 1.4; padding: 4px 8px; font-size: 0.68rem;">▶ Start Live Feed</button>
+            <button id="video-cast-rs-snap-btn" type="button" class="btn-secondary" disabled style="flex: 0.8; padding: 4px 6px; font-size: 0.68rem;" title="Push current RTMP frame immediately">📸 Snap</button>
+            <button id="video-cast-rs-align-btn" type="button" class="btn-secondary" disabled style="flex: 0.8; padding: 4px 6px; font-size: 0.68rem;" title="Trigger incremental RealityScan alignment now">🔄 Align</button>
+            <button id="video-cast-rs-sync-cloud-btn" type="button" class="btn-secondary" disabled style="flex: 0.9; padding: 4px 6px; font-size: 0.68rem;" title="Pull live sparse 3D point cloud &amp; cameras into 3D Digital Twin">☁️ Sync 3D</button>
+          </div>
+
+          <div id="video-cast-rs-counters" style="font-size: 0.65rem; color: #94a3b8; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
+            <span>Sent: 0 &bull; Skipped: 0 &bull; Aligns: 0</span>
+            <span id="video-cast-rs-cloud-meta">3D Cloud: —</span>
+          </div>
+
+          <div id="video-cast-rs-cv-warn" class="hidden" style="font-size: 0.64rem; color: #fbbf24; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 4px; padding: 4px 6px;">
+            ⚠️ SAR/POI video overlays are active — disable them for clean photogrammetry frames.
+          </div>
+
+          <div id="video-cast-rs-error" class="hidden" style="font-size: 0.64rem; color: #f87171; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 4px; padding: 4px 6px;"></div>
+
+          <div style="font-size: 0.62rem; color: var(--text-muted); line-height: 1.3;">
+            In RealityScan Desktop: <em>Workflow &rarr; Pair Device</em> (port 8000), then copy the pairing URL here. Token is stored host-side only.
           </div>
         </div>
       </div>
@@ -71448,6 +71529,24 @@ function connectCompanionStatusStream() {
       } catch (_) {}
     });
 
+    companionStatusEventSource.addEventListener('realityscan-live-status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof videoCastClient !== 'undefined' && typeof videoCastClient.onRealityScanLiveStatus === 'function') {
+          videoCastClient.onRealityScanLiveStatus(data);
+        }
+      } catch (_) {}
+    });
+
+    companionStatusEventSource.addEventListener('realityscan-live-cloud', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRealityScanLiveCloud === 'function') {
+          FlightDiagnostics.onRealityScanLiveCloud(data);
+        }
+      } catch (_) {}
+    });
+
     companionStatusEventSource.addEventListener('gpu-queue-update', (e) => {
       try {
         const data = JSON.parse(e.data);
@@ -100272,6 +100371,8 @@ const FlightDiagnostics = {
   splatSizeMultiplier: 1.0,
   splatOpacity: 0.90,
   splatBaseSize: 0.55,
+  rsLiveCloudGroup: null,
+  rsLiveCloudData: null,
   wireframeSelectedLineIndex: null,
   wireframeElevationOffset: 0.0,
   wireframeMinLengthFilter: 0.5,
@@ -114638,6 +114739,129 @@ const KMZInspector = {
     } else {
       if (typeof prompt === 'function') prompt('Copy AI Diagnostic Prompt:', promptText);
     }
+  },
+
+  clearRealityScanLiveCloud() {
+    if (this.rsLiveCloudGroup && this.scene) {
+      this.rsLiveCloudGroup.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+        if (obj.material && typeof obj.material.dispose === 'function') obj.material.dispose();
+      });
+      this.scene.remove(this.rsLiveCloudGroup);
+    }
+    this.rsLiveCloudGroup = null;
+    this.rsLiveCloudData = null;
+    this._threeDirty = true;
+  },
+
+  /**
+   * Phase 2 (#380): Render live sparse 3D point cloud & aligned camera poses streamed
+   * from RealityScan Node (RSNode) over SSE into the 3D Digital Twin viewport.
+   */
+  onRealityScanLiveCloud(cloudPayload) {
+    if (!cloudPayload || !Array.isArray(cloudPayload.positions)) return;
+    this.rsLiveCloudData = cloudPayload;
+
+    if (typeof videoCastClient !== 'undefined' && typeof videoCastClient.onRealityScanLiveStatus === 'function') {
+      videoCastClient.onRealityScanLiveStatus({
+        cloudSummary: {
+          pointCount: Number(cloudPayload.totalPoints || Math.floor(cloudPayload.positions.length / 3)),
+          renderedPoints: Math.floor(cloudPayload.positions.length / 3),
+          cameraCount: Array.isArray(cloudPayload.cameras) ? cloudPayload.cameras.length : 0,
+          updatedAt: cloudPayload.updatedAt || new Date().toISOString()
+        }
+      });
+    }
+
+    if (typeof THREE === 'undefined' || !this.scene) return;
+
+    this.clearRealityScanLiveCloud();
+    const positions = cloudPayload.positions;
+    const colors = Array.isArray(cloudPayload.colors) ? cloudPayload.colors : [];
+    const cameras = Array.isArray(cloudPayload.cameras) ? cloudPayload.cameras : [];
+    const ptCount = Math.floor(positions.length / 3);
+    if (ptCount === 0 && cameras.length === 0) return;
+
+    const group = new THREE.Group();
+    group.name = 'RealityScan_Live_Cloud';
+
+    // Compute centroid & bounding radius so arbitrary local RSNode coordinates frame cleanly at scene origin
+    let cx = 0; let cy = 0; let cz = 0;
+    if (ptCount > 0) {
+      for (let i = 0; i < ptCount; i++) {
+        cx += positions[i * 3];
+        cy += positions[i * 3 + 1];
+        cz += positions[i * 3 + 2];
+      }
+      cx /= ptCount;
+      cy /= ptCount;
+      cz /= ptCount;
+    }
+
+    let maxRadius = 1;
+    for (let i = 0; i < ptCount; i++) {
+      const dx = positions[i * 3] - cx;
+      const dy = positions[i * 3 + 1] - cy;
+      const dz = positions[i * 3 + 2] - cz;
+      const r = Math.hypot(dx, dy, dz);
+      if (r > maxRadius) maxRadius = r;
+    }
+    const targetSpan = 40;
+    const scale = maxRadius > 0.001 ? Math.min(20, Math.max(0.25, targetSpan / maxRadius)) : 1;
+
+    if (ptCount > 0) {
+      const posArr = new Float32Array(ptCount * 3);
+      const colArr = new Float32Array(ptCount * 3);
+      for (let i = 0; i < ptCount; i++) {
+        // RealityScan is Z-up; Three.js scene is Y-up (map x -> x, z -> y, -y -> z)
+        posArr[i * 3] = (positions[i * 3] - cx) * scale;
+        posArr[i * 3 + 1] = ((positions[i * 3 + 2] - cz) * scale) + 12;
+        posArr[i * 3 + 2] = -(positions[i * 3 + 1] - cy) * scale;
+
+        colArr[i * 3] = (colors[i * 3] !== undefined ? colors[i * 3] : 56) / 255;
+        colArr[i * 3 + 1] = (colors[i * 3 + 1] !== undefined ? colors[i * 3 + 1] : 189) / 255;
+        colArr[i * 3 + 2] = (colors[i * 3 + 2] !== undefined ? colors[i * 3 + 2] : 248) / 255;
+      }
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      const mat = new THREE.PointsMaterial({
+        size: 0.65,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        sizeAttenuation: true
+      });
+      const pts = new THREE.Points(geom, mat);
+      pts.name = 'RealityScan_Live_Sparse_Points';
+      group.add(pts);
+    }
+
+    if (cameras.length > 0) {
+      const camPosArr = new Float32Array(cameras.length * 3);
+      for (let i = 0; i < cameras.length; i++) {
+        const c = cameras[i];
+        camPosArr[i * 3] = ((Number(c.x) || 0) - cx) * scale;
+        camPosArr[i * 3 + 1] = (((Number(c.z) || 0) - cz) * scale) + 12;
+        camPosArr[i * 3 + 2] = -((Number(c.y) || 0) - cy) * scale;
+      }
+      const camGeom = new THREE.BufferGeometry();
+      camGeom.setAttribute('position', new THREE.BufferAttribute(camPosArr, 3));
+      const camMat = new THREE.PointsMaterial({
+        size: 1.8,
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.95,
+        sizeAttenuation: true
+      });
+      const camPts = new THREE.Points(camGeom, camMat);
+      camPts.name = 'RealityScan_Live_Cameras';
+      group.add(camPts);
+    }
+
+    this.scene.add(group);
+    this.rsLiveCloudGroup = group;
+    this._threeDirty = true;
   },
 
   async auditExternalKMZ(file) {
@@ -134455,6 +134679,17 @@ class VideoCastClient {
       trackerArmed: false,
       trackerActive: false
     };
+    this.rsLiveState = {
+      paired: false,
+      streaming: false,
+      nodeUrl: 'http://127.0.0.1:8000',
+      framesSent: 0,
+      framesSkippedDup: 0,
+      alignCount: 0,
+      cvOverlayWarning: false,
+      lastError: null,
+      cloudSummary: null
+    };
   }
 
   /**
@@ -135436,6 +135671,246 @@ class VideoCastClient {
         ];
         this.sendTrackerCommand({ roi });
       });
+    }
+
+    // Live RTMP -> RealityScan Node (RSNode :8000) Drawer Controls (#380)
+    const rsLiveToggleDrawerBtn = document.getElementById('video-cast-rs-live-btn');
+    const rsLiveDrawer = document.getElementById('video-cast-rs-live-drawer');
+    if (rsLiveToggleDrawerBtn && rsLiveDrawer) {
+      rsLiveToggleDrawerBtn.addEventListener('click', () => {
+        const isHidden = rsLiveDrawer.classList.toggle('hidden');
+        rsLiveToggleDrawerBtn.setAttribute('aria-pressed', String(!isHidden));
+        if (!isHidden) {
+          this.fetchRealityScanLiveStatus();
+        }
+      });
+    }
+
+    const rsPairBtn = document.getElementById('video-cast-rs-pair-btn');
+    if (rsPairBtn) {
+      rsPairBtn.addEventListener('click', () => this.pairRealityScanLive());
+    }
+
+    const rsLaunchBtn = document.getElementById('video-cast-rs-launch-btn');
+    if (rsLaunchBtn) {
+      rsLaunchBtn.addEventListener('click', () => this.launchRealityScanNode());
+    }
+
+    const rsStartStopBtn = document.getElementById('video-cast-rs-toggle-btn');
+    if (rsStartStopBtn) {
+      rsStartStopBtn.addEventListener('click', () => this.toggleRealityScanLiveStream());
+    }
+
+    const rsSnapBtn = document.getElementById('video-cast-rs-snap-btn');
+    if (rsSnapBtn) {
+      rsSnapBtn.addEventListener('click', () => this.snapRealityScanLiveFrame());
+    }
+
+    const rsAlignBtn = document.getElementById('video-cast-rs-align-btn');
+    if (rsAlignBtn) {
+      rsAlignBtn.addEventListener('click', () => this.triggerRealityScanLiveAlign());
+    }
+
+    const rsSyncCloudBtn = document.getElementById('video-cast-rs-sync-cloud-btn');
+    if (rsSyncCloudBtn) {
+      rsSyncCloudBtn.addEventListener('click', () => this.syncRealityScanLiveCloud());
+    }
+  }
+
+  _getCompanionBase() {
+    if (typeof getCompanionApiBase === 'function') {
+      return String(getCompanionApiBase() || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+    }
+    return String(typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765').replace(/\/+$/, '');
+  }
+
+  async fetchRealityScanLiveStatus() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/status`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+    } catch (_) {}
+  }
+
+  async pairRealityScanLive() {
+    const inputEl = document.getElementById('video-cast-rs-pair-input');
+    const rawVal = inputEl ? inputEl.value.trim() : '';
+    if (!rawVal) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: 'Paste a RealityScan Pair Device URL or authToken first.' });
+      return;
+    }
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pairUrl: rawVal })
+      });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+      if (data && data.success && inputEl) {
+        inputEl.value = '';
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async launchRealityScanNode() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/launch-node`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: 8000, hostAddress: '127.0.0.1', disableCommandFilter: true })
+      });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+      if (data && data.message && typeof showToast === 'function') {
+        showToast(data.message, data.success ? 'info' : 'error');
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async toggleRealityScanLiveStream() {
+    const endpoint = this.rsLiveState.streaming
+      ? '/api/video/realityscan-live/stop'
+      : '/api/video/realityscan-live/start';
+    const intervalEl = document.getElementById('video-cast-rs-interval-select');
+    const alignEl = document.getElementById('video-cast-rs-align-select');
+    const archiveEl = document.getElementById('video-cast-rs-archive-check');
+    const payload = this.rsLiveState.streaming ? {} : {
+      intervalMs: intervalEl ? Number(intervalEl.value) : 2000,
+      autoAlignEvery: alignEl ? Number(alignEl.value) : 15,
+      saveLocalCopy: archiveEl ? Boolean(archiveEl.checked) : false,
+      autoSyncCloud: true
+    };
+    try {
+      const res = await fetch(`${this._getCompanionBase()}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async snapRealityScanLiveFrame() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/snap`, { method: 'POST' });
+      const data = await res.json();
+      if (data && !data.success && data.error) {
+        this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: data.error });
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async triggerRealityScanLiveAlign() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/align`, { method: 'POST' });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async syncRealityScanLiveCloud() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/sync-cloud`, { method: 'POST' });
+      const data = await res.json();
+      if (data && data.cloud && typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRealityScanLiveCloud === 'function') {
+        FlightDiagnostics.onRealityScanLiveCloud(data.cloud);
+      }
+      if (data && !data.success && data.error) {
+        this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: data.error });
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  onRealityScanLiveStatus(status) {
+    if (!status || typeof status !== 'object') return;
+    this.rsLiveState = Object.assign({}, this.rsLiveState, status);
+    this.updateRealityScanLiveUI();
+  }
+
+  updateRealityScanLiveUI() {
+    if (typeof document === 'undefined') return;
+    const st = this.rsLiveState || {};
+    const badge = document.getElementById('video-cast-rs-status-badge');
+    const toggleBtn = document.getElementById('video-cast-rs-toggle-btn');
+    const snapBtn = document.getElementById('video-cast-rs-snap-btn');
+    const alignBtn = document.getElementById('video-cast-rs-align-btn');
+    const syncBtn = document.getElementById('video-cast-rs-sync-cloud-btn');
+    const counters = document.getElementById('video-cast-rs-counters');
+    const cvWarn = document.getElementById('video-cast-rs-cv-warn');
+    const errEl = document.getElementById('video-cast-rs-error');
+
+    if (badge) {
+      if (st.streaming) {
+        badge.textContent = st.alignInFlight ? 'Aligning...' : 'Streaming Live';
+        badge.style.background = 'rgba(16, 185, 129, 0.25)';
+        badge.style.color = '#34d399';
+      } else if (st.paired) {
+        badge.textContent = 'Paired (:8000)';
+        badge.style.background = 'rgba(59, 130, 246, 0.25)';
+        badge.style.color = '#60a5fa';
+      } else {
+        badge.textContent = 'Disconnected';
+        badge.style.background = 'rgba(148, 163, 184, 0.2)';
+        badge.style.color = '#cbd5e1';
+      }
+    }
+
+    const enabled = Boolean(st.paired);
+    if (toggleBtn) {
+      toggleBtn.disabled = !enabled;
+      toggleBtn.textContent = st.streaming ? '⏹ Stop Live Feed' : '▶ Start Live Feed';
+    }
+    if (snapBtn) snapBtn.disabled = !enabled;
+    if (alignBtn) alignBtn.disabled = !enabled || Boolean(st.alignInFlight);
+    if (syncBtn) syncBtn.disabled = !enabled || Boolean(st.cloudSyncInFlight);
+
+    if (counters) {
+      const sent = Number(st.framesSent || 0);
+      const skipped = Number(st.framesSkippedDup || 0);
+      const aligns = Number(st.alignCount || 0);
+      const cloudText = st.cloudSummary
+        ? `${Number(st.cloudSummary.pointCount || 0).toLocaleString()} pts / ${Number(st.cloudSummary.cameraCount || 0)} cams`
+        : '—';
+      counters.innerHTML = `<span>Sent: ${sent} &bull; Skipped: ${skipped} &bull; Aligns: ${aligns}</span><span id="video-cast-rs-cloud-meta">3D Cloud: ${cloudText}</span>`;
+    }
+
+    if (cvWarn) {
+      cvWarn.classList.toggle('hidden', !st.cvOverlayWarning);
+    }
+
+    if (errEl) {
+      if (st.lastError) {
+        errEl.textContent = st.lastError;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
     }
   }
 }

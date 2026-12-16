@@ -638,6 +638,21 @@ class VideoService {
     });
   }
 
+  /**
+   * Returns the latest decoded JPEG frame buffer and metadata for live consumers
+   * such as RealityScanLiveBridge (Issue #380).
+   */
+  getLatestFrameSnapshot() {
+    const cv = this.status.cv || {};
+    return {
+      buffer: this.currentFrame,
+      timestamp: this.lastFrameTime || Date.now(),
+      source: this.status.source,
+      streaming: Boolean(this.status.streaming),
+      cvOverlaysActive: Boolean(cv.sarAnomalyEnabled || cv.trackerActive)
+    };
+  }
+
   getRecordingsList() {
     if (!fs.existsSync(this.recordingsDir)) return [];
     try {

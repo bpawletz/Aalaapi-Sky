@@ -34,6 +34,17 @@ class VideoCastClient {
       trackerArmed: false,
       trackerActive: false
     };
+    this.rsLiveState = {
+      paired: false,
+      streaming: false,
+      nodeUrl: 'http://127.0.0.1:8000',
+      framesSent: 0,
+      framesSkippedDup: 0,
+      alignCount: 0,
+      cvOverlayWarning: false,
+      lastError: null,
+      cloudSummary: null
+    };
   }
 
   /**
@@ -1015,6 +1026,246 @@ class VideoCastClient {
         ];
         this.sendTrackerCommand({ roi });
       });
+    }
+
+    // Live RTMP -> RealityScan Node (RSNode :8000) Drawer Controls (#380)
+    const rsLiveToggleDrawerBtn = document.getElementById('video-cast-rs-live-btn');
+    const rsLiveDrawer = document.getElementById('video-cast-rs-live-drawer');
+    if (rsLiveToggleDrawerBtn && rsLiveDrawer) {
+      rsLiveToggleDrawerBtn.addEventListener('click', () => {
+        const isHidden = rsLiveDrawer.classList.toggle('hidden');
+        rsLiveToggleDrawerBtn.setAttribute('aria-pressed', String(!isHidden));
+        if (!isHidden) {
+          this.fetchRealityScanLiveStatus();
+        }
+      });
+    }
+
+    const rsPairBtn = document.getElementById('video-cast-rs-pair-btn');
+    if (rsPairBtn) {
+      rsPairBtn.addEventListener('click', () => this.pairRealityScanLive());
+    }
+
+    const rsLaunchBtn = document.getElementById('video-cast-rs-launch-btn');
+    if (rsLaunchBtn) {
+      rsLaunchBtn.addEventListener('click', () => this.launchRealityScanNode());
+    }
+
+    const rsStartStopBtn = document.getElementById('video-cast-rs-toggle-btn');
+    if (rsStartStopBtn) {
+      rsStartStopBtn.addEventListener('click', () => this.toggleRealityScanLiveStream());
+    }
+
+    const rsSnapBtn = document.getElementById('video-cast-rs-snap-btn');
+    if (rsSnapBtn) {
+      rsSnapBtn.addEventListener('click', () => this.snapRealityScanLiveFrame());
+    }
+
+    const rsAlignBtn = document.getElementById('video-cast-rs-align-btn');
+    if (rsAlignBtn) {
+      rsAlignBtn.addEventListener('click', () => this.triggerRealityScanLiveAlign());
+    }
+
+    const rsSyncCloudBtn = document.getElementById('video-cast-rs-sync-cloud-btn');
+    if (rsSyncCloudBtn) {
+      rsSyncCloudBtn.addEventListener('click', () => this.syncRealityScanLiveCloud());
+    }
+  }
+
+  _getCompanionBase() {
+    if (typeof getCompanionApiBase === 'function') {
+      return String(getCompanionApiBase() || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+    }
+    return String(typeof COMPANION_API_BASE !== 'undefined' ? COMPANION_API_BASE : 'http://127.0.0.1:8765').replace(/\/+$/, '');
+  }
+
+  async fetchRealityScanLiveStatus() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/status`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+    } catch (_) {}
+  }
+
+  async pairRealityScanLive() {
+    const inputEl = document.getElementById('video-cast-rs-pair-input');
+    const rawVal = inputEl ? inputEl.value.trim() : '';
+    if (!rawVal) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: 'Paste a RealityScan Pair Device URL or authToken first.' });
+      return;
+    }
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pairUrl: rawVal })
+      });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+      if (data && data.success && inputEl) {
+        inputEl.value = '';
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async launchRealityScanNode() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/launch-node`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: 8000, hostAddress: '127.0.0.1', disableCommandFilter: true })
+      });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+      if (data && data.message && typeof showToast === 'function') {
+        showToast(data.message, data.success ? 'info' : 'error');
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async toggleRealityScanLiveStream() {
+    const endpoint = this.rsLiveState.streaming
+      ? '/api/video/realityscan-live/stop'
+      : '/api/video/realityscan-live/start';
+    const intervalEl = document.getElementById('video-cast-rs-interval-select');
+    const alignEl = document.getElementById('video-cast-rs-align-select');
+    const archiveEl = document.getElementById('video-cast-rs-archive-check');
+    const payload = this.rsLiveState.streaming ? {} : {
+      intervalMs: intervalEl ? Number(intervalEl.value) : 2000,
+      autoAlignEvery: alignEl ? Number(alignEl.value) : 15,
+      saveLocalCopy: archiveEl ? Boolean(archiveEl.checked) : false,
+      autoSyncCloud: true
+    };
+    try {
+      const res = await fetch(`${this._getCompanionBase()}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async snapRealityScanLiveFrame() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/snap`, { method: 'POST' });
+      const data = await res.json();
+      if (data && !data.success && data.error) {
+        this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: data.error });
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async triggerRealityScanLiveAlign() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/align`, { method: 'POST' });
+      const data = await res.json();
+      if (data && data.status) {
+        this.onRealityScanLiveStatus(data.status);
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  async syncRealityScanLiveCloud() {
+    try {
+      const res = await fetch(`${this._getCompanionBase()}/api/video/realityscan-live/sync-cloud`, { method: 'POST' });
+      const data = await res.json();
+      if (data && data.cloud && typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.onRealityScanLiveCloud === 'function') {
+        FlightDiagnostics.onRealityScanLiveCloud(data.cloud);
+      }
+      if (data && !data.success && data.error) {
+        this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: data.error });
+      }
+    } catch (err) {
+      this.onRealityScanLiveStatus({ ...this.rsLiveState, lastError: err.message });
+    }
+  }
+
+  onRealityScanLiveStatus(status) {
+    if (!status || typeof status !== 'object') return;
+    this.rsLiveState = Object.assign({}, this.rsLiveState, status);
+    this.updateRealityScanLiveUI();
+  }
+
+  updateRealityScanLiveUI() {
+    if (typeof document === 'undefined') return;
+    const st = this.rsLiveState || {};
+    const badge = document.getElementById('video-cast-rs-status-badge');
+    const toggleBtn = document.getElementById('video-cast-rs-toggle-btn');
+    const snapBtn = document.getElementById('video-cast-rs-snap-btn');
+    const alignBtn = document.getElementById('video-cast-rs-align-btn');
+    const syncBtn = document.getElementById('video-cast-rs-sync-cloud-btn');
+    const counters = document.getElementById('video-cast-rs-counters');
+    const cvWarn = document.getElementById('video-cast-rs-cv-warn');
+    const errEl = document.getElementById('video-cast-rs-error');
+
+    if (badge) {
+      if (st.streaming) {
+        badge.textContent = st.alignInFlight ? 'Aligning...' : 'Streaming Live';
+        badge.style.background = 'rgba(16, 185, 129, 0.25)';
+        badge.style.color = '#34d399';
+      } else if (st.paired) {
+        badge.textContent = 'Paired (:8000)';
+        badge.style.background = 'rgba(59, 130, 246, 0.25)';
+        badge.style.color = '#60a5fa';
+      } else {
+        badge.textContent = 'Disconnected';
+        badge.style.background = 'rgba(148, 163, 184, 0.2)';
+        badge.style.color = '#cbd5e1';
+      }
+    }
+
+    const enabled = Boolean(st.paired);
+    if (toggleBtn) {
+      toggleBtn.disabled = !enabled;
+      toggleBtn.textContent = st.streaming ? '⏹ Stop Live Feed' : '▶ Start Live Feed';
+    }
+    if (snapBtn) snapBtn.disabled = !enabled;
+    if (alignBtn) alignBtn.disabled = !enabled || Boolean(st.alignInFlight);
+    if (syncBtn) syncBtn.disabled = !enabled || Boolean(st.cloudSyncInFlight);
+
+    if (counters) {
+      const sent = Number(st.framesSent || 0);
+      const skipped = Number(st.framesSkippedDup || 0);
+      const aligns = Number(st.alignCount || 0);
+      const cloudText = st.cloudSummary
+        ? `${Number(st.cloudSummary.pointCount || 0).toLocaleString()} pts / ${Number(st.cloudSummary.cameraCount || 0)} cams`
+        : '—';
+      counters.innerHTML = `<span>Sent: ${sent} &bull; Skipped: ${skipped} &bull; Aligns: ${aligns}</span><span id="video-cast-rs-cloud-meta">3D Cloud: ${cloudText}</span>`;
+    }
+
+    if (cvWarn) {
+      cvWarn.classList.toggle('hidden', !st.cvOverlayWarning);
+    }
+
+    if (errEl) {
+      if (st.lastError) {
+        errEl.textContent = st.lastError;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
     }
   }
 }

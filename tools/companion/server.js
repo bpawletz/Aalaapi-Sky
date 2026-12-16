@@ -105,6 +105,8 @@ const AmbientTelemetryBuffer = require('./buffer.js');
 const telemetryBuffer = new AmbientTelemetryBuffer();
 const { VideoService } = require('./video_service.js');
 const videoService = new VideoService();
+const { RealityScanLiveBridge } = require('./realityscan_live_bridge.js');
+const realityScanLiveBridge = new RealityScanLiveBridge({ videoService });
 const mcpServer = require('./mcp_server.js');
 const { UpstreamSocketPool, BridgeClusterPool } = require('./connection_pool.js');
 const upstreamSocketPool = new UpstreamSocketPool();
@@ -1038,6 +1040,51 @@ function broadcastRealityScanComplete(rsResult) {
     }
   }
 }
+
+function broadcastRealityScanLiveStatus(statusSnap) {
+  if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'realityscan-live-status',
+    timestamp: new Date().toISOString(),
+    ...statusSnap
+  });
+  for (const pool of [sseUnifiedClients, sseStatusClients, sseMediaProgressClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: realityscan-live-status\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+function broadcastRealityScanLiveCloud(cloudPayload) {
+  if (sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
+  sseBroadcastMetrics.total++;
+  const payloadStr = JSON.stringify({
+    success: true,
+    event: 'realityscan-live-cloud',
+    timestamp: new Date().toISOString(),
+    ...cloudPayload
+  });
+  for (const pool of [sseUnifiedClients, sseStatusClients]) {
+    for (const client of pool) {
+      try {
+        client.res.write(`event: realityscan-live-cloud\ndata: ${payloadStr}\n\n`);
+      } catch (_) {
+        try { client.res.end(); } catch (e) {}
+        pool.delete(client);
+      }
+    }
+  }
+}
+
+realityScanLiveBridge.on('status', (snap) => broadcastRealityScanLiveStatus(snap));
+realityScanLiveBridge.on('cloud', (cloud) => broadcastRealityScanLiveCloud(cloud));
 
 function broadcastGpuQueueUpdate(snapshot) {
   if (sseMediaProgressClients.size === 0 && sseUnifiedClients.size === 0 && sseStatusClients.size === 0) return;
@@ -9359,6 +9406,9 @@ const handleHttpRequest = async (req, res) => {
       if (rtmpStatus) {
         res.write(`event: rtmp-status\ndata: ${JSON.stringify(rtmpStatus)}\n\n`);
       }
+      if (realityScanLiveBridge) {
+        res.write(`event: realityscan-live-status\ndata: ${JSON.stringify({ success: true, event: 'realityscan-live-status', ...realityScanLiveBridge.getStatus() })}\n\n`);
+      }
       if (videoDevices) {
         res.write(`event: video-devices\ndata: ${JSON.stringify({ devices: videoDevices })}\n\n`);
       }
@@ -10130,6 +10180,125 @@ const handleHttpRequest = async (req, res) => {
     if (pathname === '/api/video/status' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(videoService.getStatus()));
+      return;
+    }
+
+    // Live RTMP -> RealityScan Node (RSNode) Real-Time Scanning Bridge (Issue #380)
+    if (pathname === '/api/video/realityscan-live/status' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, status: realityScanLiveBridge.getStatus() }));
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/cloud' && req.method === 'GET') {
+      const cloud = realityScanLiveBridge.getLatestCloud();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, cloud: cloud || null }));
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/pair' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const data = body ? JSON.parse(body) : {};
+          const result = await realityScanLiveBridge.pair(data);
+          res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (e) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: e.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/unpair' && req.method === 'POST') {
+      const result = realityScanLiveBridge.unpair();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/launch-node' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', async () => {
+        try {
+          const data = body ? JSON.parse(body) : {};
+          const result = await realityScanLiveBridge.launchLocalRSNode(data);
+          res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (e) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: e.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/stop-node' && req.method === 'POST') {
+      const result = realityScanLiveBridge.stopLocalRSNode();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/start' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const data = body ? JSON.parse(body) : {};
+          const result = realityScanLiveBridge.startStreaming(data);
+          res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (e) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: e.message }));
+        }
+      });
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/stop' && req.method === 'POST') {
+      const result = realityScanLiveBridge.stopStreaming();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/snap' && req.method === 'POST') {
+      realityScanLiveBridge.captureAndPushFrame({ skipDuplicateCheck: true }).then((result) => {
+        res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(result));
+      }).catch((e) => {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: e.message }));
+      });
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/align' && req.method === 'POST') {
+      realityScanLiveBridge.triggerAlign({ force: false }).then((result) => {
+        res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(result));
+      }).catch((e) => {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: e.message }));
+      });
+      return;
+    }
+
+    if (pathname === '/api/video/realityscan-live/sync-cloud' && req.method === 'POST') {
+      realityScanLiveBridge.syncLiveCloud().then((result) => {
+        res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(result));
+      }).catch((e) => {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: e.message }));
+      });
       return;
     }
 

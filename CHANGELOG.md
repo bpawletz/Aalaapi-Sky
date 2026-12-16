@@ -1,3 +1,28 @@
+## [1.290.0] - 2026-12-16
+
+Added a **Live RTMP → RealityScan Node (RSNode)** real-time scanning bridge with one-click `RSNode.exe` launching and live 3D sparse point cloud / aligned camera pose feedback directly inside Aalaapi Sky's 3D Digital Twin.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Live RTMP → RealityScan Node (RSNode :8000) Real-Time Scanning Bridge (Closes #380)**:
+  - Added a collapsible **🔷 RS Live** drawer (`#video-cast-rs-live-drawer`) inside the Live Video Cast HUD panel so pilots can stream live DJI RC 2 RTMP keyframes directly into Epic Games RealityScan Desktop's "Pair Your Device" / Real-Time Assistance service (`RSNode.exe`, port `8000`).
+  - Supports both **one-paste Pair Device URL** pairing (direct LAN URL or `rsnode.capturingreality.com/autoredirect` QR link) and a **🚀 RSNode** button to auto-detect and launch local `RSNode.exe` directly.
+  - Configurable keyframe cadence (`0.5s`–`5.0s`), SHA-256 static/duplicate-frame skipping, optional local JPEG archival (`Save JPGs`), manual **📸 Snap**, **🔄 Align**, and automatic incremental alignment every `N` frames (`10`/`15`/`25`).
+  - Displays a live warning banner if SAR Anomaly or POI Tracker overlays are active so photogrammetry frames remain clean.
+- **Live 3D Sparse Point Cloud & Aligned Camera Feedback (Phase 2)**:
+  - Added **☁️ Sync 3D** and automatic post-alignment sparse cloud & camera pose pull-back from RSNode, streaming live 3D sparse points and aligned camera positions over SSE directly into Aalaapi Sky's 3D Digital Twin viewport.
+
+#### Under the Hood & Technical Details
+- **Companion Bridge (`tools/companion/realityscan_live_bridge.js`, `tools/companion/video_service.js`, `tools/companion/server.js`)**:
+  - Implemented `RealityScanLiveBridge` (`parsePairUrl`, `detectRSNodeExecutable`, `launchLocalRSNode`, `pair`, `startStreaming`, `captureAndPushFrame`, `triggerAlign`, `syncLiveCloud`, `parseBinaryPcd`, `parseTextPointCloud`, `parseCameraPoses`) with host-isolated `Bearer` token storage (never sent to browser `localStorage`).
+  - Added `VideoService.getLatestFrameSnapshot()` and `/api/video/realityscan-live/*` REST endpoints (`status`, `cloud`, `pair`, `unpair`, `launch-node`, `stop-node`, `start`, `stop`, `snap`, `align`, `sync-cloud`).
+  - Broadcasts `realityscan-live-status` and `realityscan-live-cloud` over the unified SSE `/api/stream` and `/api/status/stream` channels (zero client polling).
+- **Frontend & 3D Viewer (`src/bridge/VideoCastClient.js`, `src/bridge/ApiClient.js`, `src/3d/DigitalTwin.js`, `index_template.html`)**:
+  - Wired SSE listeners for `realityscan-live-status` and `realityscan-live-cloud` and implemented `FlightDiagnostics.onRealityScanLiveCloud()` / `clearRealityScanLiveCloud()` rendering Z-up→Y-up transformed vertex-colored `THREE.Points` and emerald aligned camera markers.
+- **Tests (`tools/companion/realityscan_live_bridge.test.js`, `index.e2e.test.js`)**:
+  - Added unit tests with a local mock RSNode HTTP server and a Playwright E2E test verifying drawer controls, pairing, SSE status rendering, and 3D cloud callback handling.
+
 ## [1.289.0] - 2026-12-16
 
 Enabled Chrome Password Manager save and autofill support for Pilot Login and Registration via the Credential Management API (`PasswordCredential`) and hardened HTML form semantics.
