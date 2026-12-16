@@ -1113,9 +1113,11 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
   }
 
   const spawnFn = deps.spawnFn || spawn;
+  const isLegacyRc = path.basename(det.executablePath || '').toLowerCase().includes('realitycapture');
+  const execFlag = isLegacyRc ? '-execRCCMD' : '-execRSCMD';
   const cliArgs = executionMode === 'headless'
-    ? ['-headless', '-exec', rscmdPath]
-    : ['-exec', rscmdPath];
+    ? ['-headless', execFlag, rscmdPath]
+    : [execFlag, rscmdPath];
 
   emitLog(`Spawning: "${det.executablePath}" ${cliArgs.join(' ')}`);
 

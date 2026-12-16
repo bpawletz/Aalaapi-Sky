@@ -177,7 +177,8 @@ describe('RealityScan Client (Issue #377)', () => {
 
     const fakeSpawn = (exe, args, opts) => {
       assert.ok(args.includes('-headless'));
-      assert.ok(args.includes('-exec'));
+      assert.ok(args.includes('-execRSCMD'), 'Must invoke RealityScan with -execRSCMD (not -exec)');
+      assert.equal(args.includes('-exec'), false, 'Must never pass invalid -exec flag');
       const child = new EventEmitter();
       child.stdout = new EventEmitter();
       child.stderr = new EventEmitter();

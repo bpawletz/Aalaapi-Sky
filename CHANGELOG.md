@@ -1,3 +1,13 @@
+## [1.287.2] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **RealityScan CLI Batch Execution Flag (`[err:7180]`)**: Fixed RealityScan Desktop command-line batch invocation to use the official `-execRSCMD` flag (and `-execRCCMD` for legacy RealityCapture) instead of `-exec`, eliminating the `Unknown command 'exec' [err:7180]` startup error.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js` & `tools/companion/realityscan_client.test.js`**: Updated `submitRealityScanTask()` to select `-execRSCMD` for `RealityScan.exe` and `-execRCCMD` for `RealityCapture.exe`, with a regression assertion in `realityscan_client.test.js` preventing `-exec` from recurring.
+
 ## [1.287.1] - 2026-12-15
 
 ### 🐛 Fixed
