@@ -716,17 +716,19 @@ function buildRealityScanCommandList(opts = {}) {
     cmds.push(`-save ${quoteCmdArg(opts.projectFilePath)}`);
   }
 
-  if (preset.exportGlb && opts.glbOutputPath && opts.glbExportXmlPath) {
-    cmds.push(`-exportModel "AalaapiModel" ${quoteCmdArg(opts.glbOutputPath)} ${quoteCmdArg(opts.glbExportXmlPath)}`);
+  if (preset.exportGlb && opts.glbOutputPath) {
+    const glbXmlArg = opts.glbExportXmlPath ? ` ${quoteCmdArg(opts.glbExportXmlPath)}` : '';
+    cmds.push(`-exportModel "AalaapiModel" ${quoteCmdArg(opts.glbOutputPath)}${glbXmlArg}`);
   }
 
   if ((preset.exportOrtho || preset.exportDsm) && opts.orthoOutputPath) {
     cmds.push('-calculateOrthoProjection');
-    if (preset.exportOrtho && opts.orthoExportXmlPath) {
-      cmds.push(`-exportOrthoProjection "Ortho" ${quoteCmdArg(opts.orthoOutputPath)} ${quoteCmdArg(opts.orthoExportXmlPath)}`);
+    if (preset.exportOrtho) {
+      const orthoXmlArg = opts.orthoExportXmlPath ? ` ${quoteCmdArg(opts.orthoExportXmlPath)}` : '';
+      cmds.push(`-exportOrthoProjection ${quoteCmdArg(opts.orthoOutputPath)}${orthoXmlArg}`);
     }
     if (preset.exportDsm && opts.dsmOutputPath && opts.dsmExportXmlPath) {
-      cmds.push(`-exportOrthoProjection "Ortho" ${quoteCmdArg(opts.dsmOutputPath)} ${quoteCmdArg(opts.dsmExportXmlPath)}`);
+      cmds.push(`-exportOrthoProjection ${quoteCmdArg(opts.dsmOutputPath)} ${quoteCmdArg(opts.dsmExportXmlPath)}`);
     }
   }
 
@@ -975,13 +977,10 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     }
   }
 
-  // Write export parameter XML templates
-  const glbExportXmlPath = path.join(runDir, 'export_glb.xml');
-  const orthoExportXmlPath = path.join(runDir, 'export_ortho.xml');
-  const dsmExportXmlPath = path.join(runDir, 'export_dsm.xml');
-  fs.writeFileSync(glbExportXmlPath, buildGlbExportXml(), 'utf8');
-  fs.writeFileSync(orthoExportXmlPath, buildOrthoExportXml('ortho'), 'utf8');
-  fs.writeFileSync(dsmExportXmlPath, buildOrthoExportXml('dsm'), 'utf8');
+  // Only pass user-provided export XML templates; omitting XML lets RealityScan 2.2 use native defaults cleanly (avoids [err:5637])
+  const glbExportXmlPath = (payload.glbExportXmlPath && fs.existsSync(payload.glbExportXmlPath)) ? payload.glbExportXmlPath : null;
+  const orthoExportXmlPath = (payload.orthoExportXmlPath && fs.existsSync(payload.orthoExportXmlPath)) ? payload.orthoExportXmlPath : null;
+  const dsmExportXmlPath = (payload.dsmExportXmlPath && fs.existsSync(payload.dsmExportXmlPath)) ? payload.dsmExportXmlPath : null;
 
   const projectFilePath = path.join(runDir, 'project.rsproj');
   const glbOutputPath = path.join(runDir, 'model.glb');

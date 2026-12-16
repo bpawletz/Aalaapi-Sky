@@ -1,3 +1,13 @@
+## [1.287.3] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **RealityScan Model & Ortho Export Config Error (`[err:5637]`)**: Omitted synthetic `export_glb.xml` / `export_ortho.xml` parameter files by default so RealityScan 2.2 exports `model.glb` and `orthophoto.tif` cleanly using its built-in native defaults (while still allowing optional user-exported XML templates).
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js` & `tools/companion/realityscan_client.test.js`**: Updated `buildRealityScanCommandList()` and `submitRealityScanTask()` to emit `-exportModel "AalaapiModel" "<glbOutputPath>"` and `-exportOrthoProjection "<orthoOutputPath>"` without synthetic XML templates or hardcoded `"Ortho"` projection names unless explicitly supplied by the user, with regression assertions in `realityscan_client.test.js`.
+
 ## [1.287.2] - 2026-12-16
 
 ### 🐛 Fixed

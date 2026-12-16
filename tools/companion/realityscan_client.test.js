@@ -138,20 +138,16 @@ describe('RealityScan Client (Issue #377)', () => {
       gcpXmlPath: '/tmp/gcps.xml',
       projectFilePath: '/tmp/project.rsproj',
       glbOutputPath: '/tmp/model.glb',
-      glbExportXmlPath: '/tmp/export_glb.xml',
       orthoOutputPath: '/tmp/orthophoto.tif',
-      orthoExportXmlPath: '/tmp/export_ortho.xml',
-      dsmOutputPath: '/tmp/dsm.tif',
-      dsmExportXmlPath: '/tmp/export_dsm.xml'
+      dsmOutputPath: '/tmp/dsm.tif'
     });
     assert.ok(headlessCmds.some(c => c.startsWith('-importGroundControlPoints')));
     assert.ok(headlessCmds.includes('-align'));
     assert.ok(headlessCmds.includes('-calculateNormalModel'));
     assert.ok(headlessCmds.includes('-calculateTexture'));
-    assert.ok(headlessCmds.some(c => c.startsWith('-exportModel "AalaapiModel"')));
+    assert.ok(headlessCmds.includes('-exportModel "AalaapiModel" "/tmp/model.glb"'), 'Default -exportModel must omit synthetic XML params to avoid [err:5637]');
     assert.ok(headlessCmds.includes('-calculateOrthoProjection'));
-    assert.ok(headlessCmds.some(c => c.includes('orthophoto.tif')));
-    assert.ok(headlessCmds.some(c => c.includes('dsm.tif')));
+    assert.ok(headlessCmds.includes('-exportOrthoProjection "/tmp/orthophoto.tif"'), 'Default -exportOrthoProjection must omit hardcoded name & synthetic XML params');
     assert.equal(headlessCmds[headlessCmds.length - 1], '-quit');
   });
 
