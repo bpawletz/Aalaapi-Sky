@@ -147,8 +147,17 @@ describe('RealityScan Client (Issue #377)', () => {
     assert.ok(headlessCmds.includes('-calculateTexture'));
     assert.ok(headlessCmds.includes('-exportModel "AalaapiModel" "/tmp/model.glb"'), 'Default -exportModel must omit synthetic XML params to avoid [err:5637]');
     assert.ok(headlessCmds.includes('-calculateOrthoProjection'));
-    assert.ok(headlessCmds.includes('-exportOrthoProjection "/tmp/orthophoto.tif"'), 'Default -exportOrthoProjection must omit hardcoded name & synthetic XML params');
+    assert.equal(headlessCmds.some(c => c.startsWith('-exportOrthoProjection')), false, 'Must not emit -exportOrthoProjection without a real params.xml (avoids [err:7150])');
     assert.equal(headlessCmds[headlessCmds.length - 1], '-quit');
+
+    const withOrthoXml = rsClient.buildRealityScanCommandList({
+      preset: 'normal-glb-ortho',
+      executionMode: 'headless',
+      photos,
+      orthoOutputPath: '/tmp/orthophoto.tif',
+      orthoExportXmlPath: '/tmp/real_ortho_params.xml'
+    });
+    assert.ok(withOrthoXml.includes('-exportOrthoProjection "Ortho projection 1" "/tmp/orthophoto.tif" "/tmp/real_ortho_params.xml"'));
   });
 
   it('parses RealityScan stdout progress lines cleanly', () => {

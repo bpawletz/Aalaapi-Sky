@@ -1,3 +1,13 @@
+## [1.288.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **RealityScan Ortho Export Parameter Error (`[err:7150]`)**: Only emits `-exportOrthoProjection "Ortho projection 1" "<path>" "<params.xml>"` when a real RealityScan-exported XML template is present (auto-detected at `~/.aalaapi/realityscan_ortho_params.xml` / `realityscan_dsm_params.xml` or passed explicitly), while still running `-calculateOrthoProjection` and `-exportModel "AalaapiModel" "<model.glb>"` cleanly with zero errors.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js` & `tools/companion/realityscan_client.test.js`**: Guarded `-exportOrthoProjection` behind an existing `orthoExportXmlPath` / `dsmExportXmlPath` (preventing RealityScan 2.2 from interpreting a single output path argument as a missing `params.xml` file `[err:7150]`), and added regression assertions in `realityscan_client.test.js`.
+
 ## [1.288.0] - 2026-12-16
 
 Added smart RealityScan Desktop **`.rsproj` Resume, Zero-Recompute Re-Export, and Incremental Delta Photo** support so pilots can re-export `.GLB` / Orthomosaic deliverables or add newly imported photos in seconds without re-running full alignment and meshing from scratch.
