@@ -17811,6 +17811,21 @@ const AdsbAirspaceManager = {
           ac.isConeWarning = false;
           ac.status = 'safe';
         }
+      } else if (ac.isBreached && this.suppressDepartingAircraft && ac.latitude !== null && ac.longitude !== null && ac.latitude !== undefined && ac.longitude !== undefined) {
+        // Client-side departing safeguard (Issue #390): guarantees steady departing fixed-wing aircraft
+        // (including SBS-1 props or frames from an older Companion Bridge daemon) clear to 'departing'.
+        const depEval = this.evaluateDepartingSuppression(ac, homeLat, homeLon);
+        if (depEval.offBoresightDeg !== null) ac.offBoresightDeg = depEval.offBoresightDeg;
+        ac.isDeparting = depEval.isDeparting;
+        ac.isManeuvering = depEval.isManeuvering;
+        ac.headingChangeDeg = depEval.headingChangeDeg;
+        if (depEval.suppressAlert) {
+          ac.isBreached = false;
+          ac.departingSuppressed = true;
+          ac.coneSuppressed = true;
+          ac.isConeWarning = false;
+          ac.status = 'departing';
+        }
       }
     }
 

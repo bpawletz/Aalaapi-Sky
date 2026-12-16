@@ -206,6 +206,7 @@ function classifyAircraftType(ac) {
   const alt = typeof ac.altitude === 'number' ? ac.altitude : (typeof ac.altBaro === 'number' ? ac.altBaro : 0);
   if (spd >= 260 || alt >= 20000) return 'jet';
   if (spd > 0 && spd <= 90 && alt > 0 && alt <= 2000) return 'helicopter';
+  if (spd > 0 && spd <= 180 && alt > 0 && alt <= 14000) return 'prop';
   return 'aircraft';
 }
 

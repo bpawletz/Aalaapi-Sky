@@ -1,3 +1,20 @@
+## [1.295.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **SBS-1 GA Propeller Departing Alerts Staying on Screen (Closes #390)**:
+  - Fixed a server/client classification mismatch where local `sbs-1` (BaseStation port 30003) GA propeller planes without `category`/`aircraftType` metadata (e.g., `106 kt`, `2200 ft`, flying steadily away `>90°` off-boresight) stayed stuck as `GA PROPELLER BREACH` instead of clearing to `↗️ DEPARTING`.
+  - Added a client-side departing suppression safeguard so steady departing fixed-wing aircraft clear immediately even if a server frame arrives with `isBreached: true`.
+
+#### Under the Hood & Technical Details
+- **Companion Tracker (`tools/companion/adsb_tracker.js`)**:
+  - Synchronized `classifyAircraftType()` with `AdsbAirspaceManager.classifyAircraft()` by adding the `spd > 0 && spd <= 180 && alt > 0 && alt <= 14000 → 'prop'` fallback branch (preserving `<= 90 kt && <= 2000 ft → 'helicopter'` precedence).
+- **Client Airspace Manager (`src/bridge/ApiClient.js`)**:
+  - Added an `else if (ac.isBreached && this.suppressDepartingAircraft ...)` safeguard in `processAirspaceData()` that runs `evaluateDepartingSuppression()` and clears eligible steady departing fixed-wing breaches to `status: 'departing'`.
+- **Tests (`tools/companion/adsb_tracker.test.js`, `index.test.js`, `index.e2e.test.js`)**:
+  - Added regression tests reproducing an `sbs-1` GA propeller (`106 kt`, `2200 ft`, `>90°` off-boresight) across both Companion tracker and browser E2E paths.
+
 ## [1.295.0] - 2026-12-16
 
 Added a native zero-copy Rust RTMP 1.0 ingest & relay server (`rust/aalaapi-rtmp`) as a drop-in upgrade for `VideoService`, isolating high-bitrate DJI RC 2 live streams from Node's event loop with zero GC jitter and displaying a live `[Rust]` badge on the `RTMP:` row in Bridge `top`.

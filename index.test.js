@@ -49548,6 +49548,72 @@ describe('Issue #386: Chrome Saved Password Association with Pilot Login Passwor
     }
   });
 });
+
+describe('SBS-1 GA Propeller Departing Suppression Parity & Client Safeguard (v1.295.1 - Issue #390)', () => {
+  test('Version consistency: v1.295.1 across all version files', () => {
+    assertVersionConsistency('1.295.1');
+  });
+
+  test('processAirspaceData clears server-flagged breach for steady departing SBS-1 GA prop (>90° off-boresight)', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevSuppress = AdsbAirspaceManager.suppressDepartingAircraft;
+    const prevSound = AdsbAirspaceManager.soundEnabled;
+    const prevAircraft = AdsbAirspaceManager.aircraft;
+    const prevExt = AdsbAirspaceManager.externalAircraftMap;
+    const prevHist = AdsbAirspaceManager.acTrackHistory;
+    try {
+      AdsbAirspaceManager.suppressDepartingAircraft = true;
+      AdsbAirspaceManager.soundEnabled = false;
+      AdsbAirspaceManager.externalAircraftMap = new Map();
+      AdsbAirspaceManager.acTrackHistory = new Map();
+      const origin = AdsbAirspaceManager.getAlertOrigin();
+      const now = Date.now();
+
+      // Reproduces N4836G: server sends isBreached: true for an SBS-1 prop (no category/aircraftType, 106 kt, 2200 ft)
+      // ~2.5 mi North (006°), heading 78° ENE (~108° off-boresight, steady straight flight).
+      AdsbAirspaceManager.processAirspaceData({
+        success: true,
+        reference: {
+          homeLat: origin.lat,
+          homeLon: origin.lon,
+          radiusMiles: AdsbAirspaceManager.radiusMiles,
+          maxCeilingFeet: AdsbAirspaceManager.ceilingFeet,
+          warningMinutes: AdsbAirspaceManager.warningMinutes,
+          coneDeviationDeg: AdsbAirspaceManager.coneDeviationDeg
+        },
+        aircraft: [{
+          hex: 'SBS390',
+          callsign: 'N4836G',
+          aircraftType: null,
+          category: null,
+          latitude: origin.lat + 0.036,
+          longitude: origin.lon + 0.004,
+          altitude: 2200,
+          speed: 106,
+          track: 78,
+          dataSource: 'sbs-1',
+          isWithinRadius: true,
+          isBreached: true,
+          isConeWarning: false,
+          status: 'breached',
+          trackHistory: [{ track: 77, time: now - 6000 }, { track: 78, time: now }]
+        }]
+      });
+
+      assert.strictEqual(AdsbAirspaceManager.breachedAircraft.length, 0, 'Client safeguard must clear steady departing SBS-1 prop breach');
+      const ac = AdsbAirspaceManager.aircraft.find(a => a.hex === 'SBS390');
+      assert.strictEqual(ac.isBreached, false);
+      assert.strictEqual(ac.departingSuppressed, true);
+      assert.strictEqual(ac.status, 'departing');
+    } finally {
+      AdsbAirspaceManager.suppressDepartingAircraft = prevSuppress;
+      AdsbAirspaceManager.soundEnabled = prevSound;
+      AdsbAirspaceManager.aircraft = prevAircraft;
+      AdsbAirspaceManager.externalAircraftMap = prevExt;
+      AdsbAirspaceManager.acTrackHistory = prevHist;
+    }
+  });
+});
 });
 
 

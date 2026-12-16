@@ -16849,4 +16849,74 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('SBS-1 GA Propeller Departing Safeguard E2E Suite (v1.295.1 - Issue #390)', () => {
+    test('E2E: Server-flagged breach for steady departing SBS-1 GA prop (106 kt, 2200 ft, >90°) clears to DEPARTING on screen', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(() => {
+          const mgr = window.AdsbAirspaceManager;
+          const origSound = mgr.soundEnabled;
+          mgr.soundEnabled = false;
+          mgr.suppressDepartingAircraft = true;
+          mgr.externalAircraftMap.clear();
+          mgr.acTrackHistory.clear();
+          const origin = mgr.getAlertOrigin();
+          const now = Date.now();
+
+          mgr.processAirspaceData({
+            success: true,
+            reference: {
+              homeLat: origin.lat,
+              homeLon: origin.lon,
+              radiusMiles: mgr.radiusMiles,
+              maxCeilingFeet: mgr.ceilingFeet,
+              warningMinutes: mgr.warningMinutes,
+              coneDeviationDeg: mgr.coneDeviationDeg
+            },
+            aircraft: [{
+              hex: 'E2E390',
+              callsign: 'N4836G',
+              aircraftType: null,
+              category: null,
+              latitude: origin.lat + 0.036,
+              longitude: origin.lon + 0.004,
+              altitude: 2200,
+              speed: 106,
+              track: 78,
+              dataSource: 'sbs-1',
+              isWithinRadius: true,
+              isBreached: true,
+              isConeWarning: false,
+              status: 'breached',
+              trackHistory: [{ track: 77, time: now - 6000 }, { track: 78, time: now }]
+            }]
+          });
+
+          const breachedCount = mgr.breachedAircraft.length;
+          const acStatus = (mgr.aircraft.find(a => a.hex === 'E2E390') || {}).status;
+          const banner = document.getElementById('adsb-alert-banner');
+          const bannerHidden = !banner || banner.classList.contains('hidden');
+
+          // Clean up
+          mgr.aircraft = [];
+          mgr.breachedAircraft = [];
+          mgr.updateVisualBanner();
+          mgr.soundEnabled = origSound;
+
+          return { breachedCount, acStatus, bannerHidden };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.breachedCount, 0);
+        assert.strictEqual(res.acStatus, 'departing');
+        assert.strictEqual(res.bannerHidden, true, 'Red alert banner must stay hidden for steady departing SBS-1 prop');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

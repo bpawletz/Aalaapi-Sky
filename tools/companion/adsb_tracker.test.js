@@ -1004,11 +1004,36 @@ describe('AdsbAirspaceTracker Tests', () => {
       assert.strictEqual(res.suppressAlert, false, `${label} (${cat}) must NEVER be suppressed`);
     }
 
-    // Unclassified aircraft: slow (<180 kts) fails safe (alerts), fast (>=180 kts) suppresses
-    const slowUnknown = { ...steadyJet, aircraftType: '', category: '', callsign: 'N99999', speed: 120 };
+    // SBS-1 GA Propeller without category/aircraftType (Issue #390: 106 kt, 2200 ft, 2.52 mi N heading 78° ENE)
+    // Must classify as 'prop' matching client AdsbAirspaceManager and suppress steady departing flight.
+    const { classifyAircraftType } = require('./adsb_tracker.js');
+    const sbsProp = {
+      hex: 'A5F201',
+      callsign: 'N4836G',
+      aircraftType: null,
+      category: null,
+      latitude: homeLat + 0.036, // ~2.5 mi N (bearingToHome ~180°)
+      longitude: homeLon + 0.004,
+      altitude: 2200,
+      speed: 106,
+      track: 78, // offBoresight ~108° (>90°, flying ENE away)
+      dataSource: 'sbs-1',
+      trackHistory: [{ track: 77, time: now - 6000 }, { track: 78, time: now }]
+    };
+    assert.strictEqual(classifyAircraftType(sbsProp), 'prop', 'SBS-1 106 kt / 2200 ft aircraft must classify as prop');
+    const sbsPropEval = evaluateDepartingSuppression(sbsProp, homeLat, homeLon, { coneDeviationDeg: 15, nowMs: now });
+    assert.strictEqual(sbsPropEval.suppressAlert, true, 'Steady departing SBS-1 GA propeller (>90°) must be suppressed');
+
+    // Unclassified aircraft with unknown altitude (altitude: null) fails safe when <180 kt, suppresses when >=180 kt
+    const slowUnknown = { ...steadyJet, aircraftType: '', category: '', callsign: 'N99999', altitude: null, speed: 120 };
     assert.strictEqual(evaluateDepartingSuppression(slowUnknown, homeLat, homeLon, { nowMs: now }).suppressAlert, false);
     const fastUnknown = { ...slowUnknown, speed: 210 };
     assert.strictEqual(evaluateDepartingSuppression(fastUnknown, homeLat, homeLon, { nowMs: now }).suppressAlert, true);
+
+    // Slow low-altitude SBS-1 target (<=90 kt, <=2000 ft) classifies as helicopter and NEVER suppresses
+    const sbsHeliHeuristic = { ...sbsProp, speed: 80, altitude: 1500 };
+    assert.strictEqual(classifyAircraftType(sbsHeliHeuristic), 'helicopter');
+    assert.strictEqual(evaluateDepartingSuppression(sbsHeliHeuristic, homeLat, homeLon, { nowMs: now }).suppressAlert, false);
 
     // Toggle off (suppressDepartingAircraft: false) restores legacy breach alerting
     assert.strictEqual(
