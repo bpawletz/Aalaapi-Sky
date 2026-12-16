@@ -117,6 +117,215 @@ function shortestAngularDifference(deg1, deg2) {
   return diff;
 }
 
+const HELI_ICAO_TYPES = new Set([
+  'R22', 'R44', 'R66', 'B06', 'B206', 'B212', 'B214', 'B222', 'B230', 'B407', 'B412', 'B427', 'B429', 'B430',
+  'UH1', 'AH1', 'OH58', 'H500', 'EC20', 'EC30', 'EC35', 'EC45', 'EC55', 'EC75', 'EC25',
+  'H120', 'H125', 'H130', 'H135', 'H145', 'H155', 'H160', 'H175', 'H215', 'H225',
+  'AS50', 'AS55', 'AS65', 'SA33', 'SA34', 'BO10', 'BK117',
+  'S76', 'S92', 'S70', 'UH60', 'H60', 'H53', 'CH53', 'S61', 'S64', 'S300', 'S330', 'S333',
+  'A109', 'A119', 'A139', 'A169', 'A189', 'AW09', 'AW10', 'EH10',
+  'MD50', 'MD52', 'MD60', 'MD90', 'EXPL', 'CH47', 'H47', 'AH64', 'V22',
+  'EN28', 'EN48', 'G2CA', 'MI8', 'MI17', 'MI24', 'MI26', 'KA27', 'KA32', 'KA52',
+  'AL03', 'HUCO', 'LYNX', 'R216', 'R280'
+]);
+
+const JET_ICAO_TYPES = new Set([
+  'B703', 'B712', 'B720', 'B721', 'B722', 'B731', 'B732', 'B733', 'B734', 'B735', 'B736', 'B737', 'B738', 'B739',
+  'B37M', 'B38M', 'B39M', 'B741', 'B742', 'B743', 'B744', 'B748', 'B752', 'B753', 'B762', 'B763', 'B764',
+  'B772', 'B773', 'B77L', 'B77W', 'B788', 'B789', 'B78X', 'C17', 'KC135', 'E3TF',
+  'A306', 'A30B', 'A310', 'A318', 'A319', 'A320', 'A321', 'A20N', 'A21N', 'A332', 'A333', 'A338', 'A339',
+  'A342', 'A343', 'A345', 'A346', 'A359', 'A35K', 'A388', 'A220', 'BCS1', 'BCS3',
+  'E135', 'E145', 'E170', 'E175', 'E190', 'E195', 'E290', 'E295', 'E50P', 'E55P', 'E545', 'E550', 'PRM1',
+  'CRJ1', 'CRJ2', 'CRJ7', 'CRJ9', 'CRJX', 'CL30', 'CL35', 'CL60', 'CL65',
+  'GLEX', 'GL5T', 'GL6T', 'GL7T', 'GL8T', 'GLF4', 'GLF5', 'GLF6', 'G150', 'G200', 'G280', 'GA5C', 'GA6C', 'G650', 'G700', 'G800',
+  'FA10', 'FA20', 'FA50', 'F900', 'F2TH', 'FA7X', 'FA8X', 'FA6X',
+  'C500', 'C501', 'C510', 'C525', 'C25A', 'C25B', 'C25C', 'C25D', 'C550', 'C560', 'C56X', 'C650', 'C680', 'C68A', 'C700', 'C750',
+  'LJ24', 'LJ25', 'LJ31', 'LJ35', 'LJ36', 'LJ40', 'LJ45', 'LJ55', 'LJ60', 'LJ70', 'LJ75',
+  'BE40', 'H25B', 'HA420', 'SF50', 'PC24',
+  'F15', 'F16', 'F18', 'F22', 'F35', 'T38', 'A10', 'B1', 'B2', 'B52', 'EUFI', 'RFL', 'TOR', 'HAWK', 'L39'
+]);
+
+const PROP_ICAO_TYPES = new Set([
+  'C150', 'C152', 'C170', 'C172', 'C175', 'C177', 'C180', 'C182', 'C185', 'C206', 'C207', 'C208', 'C210', 'C310', 'C320', 'C337', 'C340', 'C402', 'C404', 'C414', 'C421',
+  'PA18', 'PA22', 'PA24', 'PA28', 'PA30', 'PA31', 'PA32', 'PA34', 'PA38', 'PA44', 'PA46',
+  'BE33', 'BE35', 'BE36', 'BE55', 'BE58', 'BE76', 'BE95', 'BE9L', 'BE20', 'BE30', 'B350', 'B190',
+  'SR20', 'SR22', 'PC6', 'PC12', 'TBM7', 'TBM8', 'TBM9', 'TB10', 'TB20', 'TB21',
+  'M20J', 'M20P', 'M20R', 'M20T', 'M20U', 'M20V', 'M20',
+  'DA20', 'DA40', 'DA42', 'DA50', 'DA62',
+  'RV3', 'RV4', 'RV6', 'RV7', 'RV8', 'RV9', 'RV10', 'RV12', 'RV14',
+  'DHC2', 'DHC3', 'DHC6', 'DH8A', 'DH8B', 'DH8C', 'DH8D',
+  'AT43', 'AT45', 'AT72', 'AT75', 'AT76', 'SF34', 'SB20', 'AA1', 'AA5'
+]);
+
+/**
+ * Classifies an aircraft into a maneuverability/airframe class matching AdsbAirspaceManager.classifyAircraft.
+ * @param {object|string} ac
+ * @returns {'helicopter'|'jet'|'prop'|'glider'|'balloon'|'drone'|'aircraft'}
+ */
+function classifyAircraftType(ac) {
+  if (!ac) return 'aircraft';
+  if (typeof ac === 'string') {
+    const s = ac.toLowerCase();
+    if (s === 'helicopter' || s === 'heli') return 'helicopter';
+    if (s === 'jet') return 'jet';
+    if (s === 'prop' || s === 'propeller') return 'prop';
+    if (s === 'glider') return 'glider';
+    if (s === 'balloon') return 'balloon';
+    if (s === 'drone') return 'drone';
+    return 'aircraft';
+  }
+  const explicitType = (ac.aircraftType || ac.type || '').toString().trim().toLowerCase();
+  if (['helicopter', 'jet', 'prop', 'glider', 'balloon', 'drone'].includes(explicitType)) {
+    return explicitType;
+  }
+  const cat = (ac.category || '').toString().trim().toUpperCase();
+  if (cat === 'A7') return 'helicopter';
+  if (cat === 'B1') return 'glider';
+  if (cat === 'B2') return 'balloon';
+  if (cat === 'B6') return 'drone';
+  if (['A3', 'A4', 'A5', 'A6'].includes(cat)) return 'jet';
+  if (cat === 'A1' || cat === 'A2') return 'prop';
+
+  const rawType = (ac.aircraftType || ac.t || ac.type || '').toString().trim().toUpperCase();
+  if (HELI_ICAO_TYPES.has(rawType)) return 'helicopter';
+  if (JET_ICAO_TYPES.has(rawType)) return 'jet';
+  if (PROP_ICAO_TYPES.has(rawType)) return 'prop';
+  if (/^B7[0-9]|A3[0-9]|CRJ|E[12][0-9]{2}|GLF|CL[36]|LJ[0-9]|FA[0-9]/i.test(rawType)) return 'jet';
+  if (/^C1[578][0-9]|C20[0-9]|PA[0-9]|BE[0-9]|SR2[02]|DA[246][0-9]|RV[0-9]/i.test(rawType)) return 'prop';
+  if (/^R[246][246]|EC[0-9]|AS[0-9]|UH[0-9]|AW[0-9]|H[12][0-9]{2}/i.test(rawType)) return 'helicopter';
+
+  const callsign = (ac.callsign || ac.flight || '').toUpperCase();
+  if (/(?:HELI|COPTER|LIFEFLIGHT|MEDEVAC|AIRAMB|AIRCARE|STAT|RESCUE|STAR\d|SKY\d|POLICE|CHP)/i.test(callsign)) {
+    return 'helicopter';
+  }
+  if (/^(?:AAL|DAL|UAL|SWA|BAW|AFR|DLH|JBU|ASA|FFT|FDX|UPS)\d+/i.test(callsign)) {
+    return 'jet';
+  }
+
+  const spd = typeof ac.speed === 'number' ? ac.speed : 0;
+  const alt = typeof ac.altitude === 'number' ? ac.altitude : (typeof ac.altBaro === 'number' ? ac.altBaro : 0);
+  if (spd >= 260 || alt >= 20000) return 'jet';
+  if (spd > 0 && spd <= 90 && alt > 0 && alt <= 2000) return 'helicopter';
+  return 'aircraft';
+}
+
+/**
+ * Computes maximum recent heading deviation (in degrees) over a sliding window to detect
+ * whether a departing aircraft is turning/maneuvering outside its steady-flight cone.
+ * @param {object} ac
+ * @param {number} [nowMs=Date.now()]
+ * @param {number} [windowMs=20000]
+ * @returns {number}
+ */
+function computeHeadingChangeDeg(ac, nowMs = Date.now(), windowMs = 20000) {
+  if (!ac) return 0;
+  if (typeof ac.headingChangeDeg === 'number' && !isNaN(ac.headingChangeDeg)) {
+    return Math.abs(ac.headingChangeDeg);
+  }
+  const currentTrack = typeof ac.track === 'number' && !isNaN(ac.track) ? ac.track : null;
+  if (currentTrack === null) return 0;
+
+  if (Array.isArray(ac.trackHistory) && ac.trackHistory.length >= 2) {
+    const recent = ac.trackHistory.filter(s => s && typeof s.track === 'number' && (typeof s.time !== 'number' || (nowMs - s.time) <= windowMs));
+    const samples = recent.length >= 2 ? recent : ac.trackHistory.slice(-6);
+    let maxDiff = 0;
+    for (const s of samples) {
+      if (s && typeof s.track === 'number' && !isNaN(s.track)) {
+        const diff = Math.abs(shortestAngularDifference(currentTrack, s.track));
+        if (diff > maxDiff) maxDiff = diff;
+      }
+    }
+    return maxDiff;
+  }
+
+  // Fallback: estimate prior course from position history breadcrumbs when trackHistory is absent
+  if (Array.isArray(ac.history) && ac.history.length >= 2) {
+    const recentPts = ac.history.filter(pt => Array.isArray(pt) && pt.length >= 2 && (pt.length < 4 || (nowMs - pt[3]) <= windowMs));
+    const pts = recentPts.length >= 2 ? recentPts : ac.history.slice(-4);
+    if (pts.length >= 2) {
+      const oldest = pts[0];
+      const latest = pts[pts.length - 1];
+      const dist = calculateHaversineDistance(oldest[0], oldest[1], latest[0], latest[1]);
+      if (dist >= 100) {
+        const histBearing = calculateBearing(oldest[0], oldest[1], latest[0], latest[1]);
+        return Math.abs(shortestAngularDifference(currentTrack, histBearing));
+      }
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * Evaluates whether an aircraft inside the proximity radius is a steady departing fixed-wing aircraft
+ * (>90° off-boresight and not turning outside its cone) whose breach alert should be suppressed (Issue #381).
+ * Helicopters, drones, gliders, balloons, slow/unknown traffic, and maneuvering aircraft always alert.
+ *
+ * @param {object} ac
+ * @param {number} homeLat
+ * @param {number} homeLon
+ * @param {object} [options={}]
+ * @returns {{isDeparting: boolean, suppressAlert: boolean, isManeuvering: boolean, headingChangeDeg: number, aircraftClass: string, offBoresightDeg: number|null, suppressReason: string|null}}
+ */
+function evaluateDepartingSuppression(ac, homeLat, homeLon, options = {}) {
+  const result = {
+    isDeparting: false,
+    suppressAlert: false,
+    isManeuvering: false,
+    headingChangeDeg: 0,
+    aircraftClass: 'aircraft',
+    offBoresightDeg: null,
+    suppressReason: null
+  };
+  if (!ac) return result;
+  const acLat = (ac.latitude !== undefined && ac.latitude !== null) ? ac.latitude : ac.lat;
+  const acLon = (ac.longitude !== undefined && ac.longitude !== null) ? ac.longitude : ac.lon;
+  if (acLat === null || acLat === undefined || acLon === null || acLon === undefined) return result;
+
+  const trackDeg = typeof ac.track === 'number' && !isNaN(ac.track) ? ac.track : null;
+  if (trackDeg === null) return result;
+
+  const speedKts = typeof ac.speed === 'number' && !isNaN(ac.speed) ? ac.speed : 0;
+  const bearingToHome = calculateBearing(acLat, acLon, homeLat, homeLon);
+  const offBoresight = Math.abs(shortestAngularDifference(trackDeg, bearingToHome));
+  result.offBoresightDeg = Math.round(offBoresight);
+
+  const aircraftClass = classifyAircraftType(ac);
+  result.aircraftClass = aircraftClass;
+
+  const devDeg = typeof options.coneDeviationDeg === 'number' && options.coneDeviationDeg >= 0 ? options.coneDeviationDeg : 15;
+  const nowMs = typeof options.nowMs === 'number' ? options.nowMs : Date.now();
+  const headingChangeDeg = computeHeadingChangeDeg(ac, nowMs);
+  result.headingChangeDeg = Math.round(headingChangeDeg);
+  result.isManeuvering = headingChangeDeg > devDeg;
+
+  // Aircraft must have passed abeam (>90° turn required to head back toward home)
+  if (offBoresight <= 90) return result;
+  result.isDeparting = true;
+
+  if (options.suppressDepartingAircraft === false) return result;
+  if (speedKts < 40) return result;
+
+  // Maneuverable / unpredictable airframes always alert inside proximity ring
+  if (['helicopter', 'drone', 'glider', 'balloon'].includes(aircraftClass)) {
+    return result;
+  }
+
+  // Fixed-wing jets & props (and fast >=180 kt unclassified aircraft) suppress in straight flight,
+  // but immediately resume alerting if changing heading outside their cone.
+  const isEligibleFixedWing = (aircraftClass === 'jet' || aircraftClass === 'prop' || (aircraftClass === 'aircraft' && speedKts >= 180));
+  if (!isEligibleFixedWing) return result;
+
+  if (result.isManeuvering) {
+    result.suppressReason = 'departing_maneuvering';
+    return result;
+  }
+
+  result.suppressAlert = true;
+  result.suppressReason = aircraftClass === 'aircraft' ? 'departing_fast_unknown' : 'departing_fixed_wing';
+  return result;
+}
+
 /**
  * Evaluates whether an aircraft is operating within an airport's terminal airspace
  * and matches landing / traffic pattern descent profile.
@@ -295,6 +504,9 @@ function evaluatePredictiveCone(ac, homeLat, homeLon, distanceMeters, radiusMete
   const bearingToHome = calculateBearing(acLat, acLon, homeLat, homeLon);
   const offBoresight = Math.abs(shortestAngularDifference(trackDeg, bearingToHome));
   result.offBoresightDeg = Math.round(offBoresight);
+
+  // Aircraft whose center track is already pointing away (>90° turn required) is diverging, not approaching (Issue #381)
+  if (offBoresight > 90) return result;
 
   // Smallest angle between any ray inside [track - dev, track + dev] and vector to home
   const alphaEff = Math.max(0, offBoresight - devDeg);
@@ -531,6 +743,7 @@ class AdsbAirspaceTracker extends EventEmitter {
       }
       if (parts[13] && !isNaN(parseFloat(parts[13]))) {
         record.track = Math.round(parseFloat(parts[13]));
+        this.recordTrackSample(record, record.track, record.lastSeen);
       }
       if (parts[16] && !isNaN(parseInt(parts[16], 10))) {
         record.verticalRate = parseInt(parts[16], 10);
@@ -796,6 +1009,7 @@ class AdsbAirspaceTracker extends EventEmitter {
       }
       if (typeof ac.track === 'number') {
         record.track = Math.round(ac.track);
+        this.recordTrackSample(record, record.track, now);
       }
       if (typeof ac.speed === 'number' || typeof ac.gs === 'number') {
         record.speed = Math.round(ac.speed !== undefined ? ac.speed : ac.gs);
@@ -854,6 +1068,7 @@ class AdsbAirspaceTracker extends EventEmitter {
       ? criteria.highAltitudeThresholdFt
       : 10000;
     const suppressHighAltitudeCones = criteria.suppressHighAltitudeCones !== false;
+    const suppressDepartingAircraft = criteria.suppressDepartingAircraft !== false;
     const airports = Array.isArray(criteria.airports) 
       ? criteria.airports 
       : (this.airports ? Array.from(this.airports.values()) : []);
@@ -887,6 +1102,10 @@ class AdsbAirspaceTracker extends EventEmitter {
       let offBoresightDeg = null;
       let isLanding = false;
       let landingAirport = null;
+      let isDeparting = false;
+      let departingSuppressed = false;
+      let isManeuvering = false;
+      let headingChangeDeg = 0;
       let isDescending = false;
       let descentSeverity = null;
       let verticalRateFpm = null;
@@ -913,16 +1132,40 @@ class AdsbAirspaceTracker extends EventEmitter {
           isWithinRadius = true;
           withinRadiusCount++;
 
+          const depEval = evaluateDepartingSuppression(ac, homeLat, homeLon, {
+            suppressDepartingAircraft,
+            coneDeviationDeg,
+            nowMs: now
+          });
+          offBoresightDeg = depEval.offBoresightDeg;
+          isDeparting = depEval.isDeparting;
+          isManeuvering = depEval.isManeuvering;
+          headingChangeDeg = depEval.headingChangeDeg;
+
           const alt = ac.altitude !== null ? ac.altitude : (ac.altitudeGeometric !== null ? ac.altitudeGeometric : null);
           if (alt !== null && alt <= maxCeilingFeet) {
-            isBreached = true;
-            breachedCount++;
-            breachReason = 'proximity_and_altitude';
+            if (depEval.suppressAlert) {
+              isBreached = false;
+              departingSuppressed = true;
+              coneSuppressed = true;
+              breachReason = depEval.suppressReason || 'departing_fixed_wing';
+            } else {
+              isBreached = true;
+              breachedCount++;
+              breachReason = 'proximity_and_altitude';
+            }
           } else if (alt === null) {
-            // Altitude unknown but in proximity
-            isBreached = true;
-            breachedCount++;
-            breachReason = 'proximity_unknown_altitude';
+            if (depEval.suppressAlert) {
+              isBreached = false;
+              departingSuppressed = true;
+              coneSuppressed = true;
+              breachReason = depEval.suppressReason || 'departing_fixed_wing';
+            } else {
+              // Altitude unknown but in proximity
+              isBreached = true;
+              breachedCount++;
+              breachReason = 'proximity_unknown_altitude';
+            }
           } else {
             breachReason = 'proximity_above_ceiling';
           }
@@ -992,6 +1235,10 @@ class AdsbAirspaceTracker extends EventEmitter {
           isConeWarning,
           isLanding,
           landingAirport,
+          isDeparting,
+          departingSuppressed,
+          isManeuvering,
+          headingChangeDeg,
           coneSuppressed,
           projectedAltitude,
           etaSeconds,
@@ -1004,7 +1251,7 @@ class AdsbAirspaceTracker extends EventEmitter {
           verticalRateFpm,
           isHighAltitude: Boolean(ac.isHighAltitude || (ac.altitude !== null && ac.altitude >= highAltitudeThresholdFt)),
           breachReason,
-          status: isBreached ? 'breached' : (isConeWarning ? 'approaching' : (isLanding ? 'landing' : 'safe')),
+          status: isBreached ? 'breached' : (isConeWarning ? 'approaching' : (isLanding ? 'landing' : (departingSuppressed ? 'departing' : 'safe'))),
           history: Array.isArray(ac.history) ? ac.history : []
         });
       }
@@ -1063,18 +1310,25 @@ class AdsbAirspaceTracker extends EventEmitter {
   injectSimulatedAircraft(ac = {}) {
     const hex = (ac.hex || 'A99999').toUpperCase();
     const now = Date.now();
+    const simLat = ac.latitude !== undefined ? ac.latitude : (ac.lat !== undefined ? ac.lat : 41.3250);
+    const simLon = ac.longitude !== undefined ? ac.longitude : (ac.lon !== undefined ? ac.lon : -88.9900);
+    const simAlt = ac.altitude !== undefined ? ac.altitude : (ac.alt !== undefined ? ac.alt : 1800);
+    const simTrack = ac.track !== undefined ? ac.track : (ac.heading !== undefined ? ac.heading : 90);
+    const backBearing = (simTrack + 180) % 360;
+    const pt1 = calculateDestinationPoint(simLat, simLon, backBearing, 1800);
+    const pt2 = calculateDestinationPoint(simLat, simLon, backBearing, 900);
     const record = {
       hex,
       callsign: ac.callsign || 'SIM101',
       aircraftType: ac.aircraftType || ac.t || (ac.type === 'helicopter' ? 'B407' : ac.type === 'jet' ? 'B738' : (ac.type || 'C172')),
       type: ac.type || ac.t || ac.aircraftType || (ac.type === 'helicopter' ? 'B407' : ac.type === 'jet' ? 'B738' : 'C172'),
       category: ac.category || (ac.type === 'helicopter' ? 'A7' : ac.type === 'jet' ? 'A3' : 'A1'),
-      latitude: ac.latitude !== undefined ? ac.latitude : (ac.lat !== undefined ? ac.lat : 41.3250),
-      longitude: ac.longitude !== undefined ? ac.longitude : (ac.lon !== undefined ? ac.lon : -88.9900),
-      altitude: ac.altitude !== undefined ? ac.altitude : (ac.alt !== undefined ? ac.alt : 1800),
-      altitudeGeometric: ac.altitudeGeometric || ac.altitude || 1800,
+      latitude: simLat,
+      longitude: simLon,
+      altitude: simAlt,
+      altitudeGeometric: ac.altitudeGeometric || simAlt,
       speed: ac.speed !== undefined ? ac.speed : 135,
-      track: ac.track !== undefined ? ac.track : (ac.heading !== undefined ? ac.heading : 90),
+      track: simTrack,
       verticalRate: ac.verticalRate !== undefined ? ac.verticalRate : (ac.vrate !== undefined ? ac.vrate : 0),
       squawk: ac.squawk || '1200',
       isOnGround: !!ac.isOnGround,
@@ -1082,10 +1336,12 @@ class AdsbAirspaceTracker extends EventEmitter {
       lastSeen: now,
       packetCount: 1,
       dataSource: 'simulated',
+      headingChangeDeg: typeof ac.headingChangeDeg === 'number' ? ac.headingChangeDeg : undefined,
+      trackHistory: Array.isArray(ac.trackHistory) ? [...ac.trackHistory] : [{ track: simTrack, time: now }],
       history: Array.isArray(ac.history) ? [...ac.history] : [
-        [(ac.latitude !== undefined ? ac.latitude : (ac.lat !== undefined ? ac.lat : 41.3250)) + 0.012, (ac.longitude !== undefined ? ac.longitude : (ac.lon !== undefined ? ac.lon : -88.9900)) + 0.012, 2200, now - 30000],
-        [(ac.latitude !== undefined ? ac.latitude : (ac.lat !== undefined ? ac.lat : 41.3250)) + 0.006, (ac.longitude !== undefined ? ac.longitude : (ac.lon !== undefined ? ac.lon : -88.9900)) + 0.006, 2000, now - 15000],
-        [(ac.latitude !== undefined ? ac.latitude : (ac.lat !== undefined ? ac.lat : 41.3250)), (ac.longitude !== undefined ? ac.longitude : (ac.lon !== undefined ? ac.lon : -88.9900)), (ac.altitude !== undefined ? ac.altitude : (ac.alt !== undefined ? ac.alt : 1800)), now]
+        [pt1.lat, pt1.lon, simAlt, now - 30000],
+        [pt2.lat, pt2.lon, simAlt, now - 15000],
+        [simLat, simLon, simAlt, now]
       ]
     };
 
@@ -1099,6 +1355,23 @@ class AdsbAirspaceTracker extends EventEmitter {
   /**
    * Prunes aircraft not updated within staleTimeoutMs.
    */
+  /**
+   * Records a recent ground-track sample for heading-change / maneuver detection (Issue #381).
+   * Keeps up to 30 samples within a 30-second sliding window.
+   * @param {object} record
+   * @param {number} trackDeg
+   * @param {number} [now=Date.now()]
+   */
+  recordTrackSample(record, trackDeg, now = Date.now()) {
+    if (!record || typeof trackDeg !== 'number' || isNaN(trackDeg)) return;
+    if (!Array.isArray(record.trackHistory)) record.trackHistory = [];
+    record.trackHistory.push({ track: trackDeg, time: now });
+    const cutoff = now - 30000;
+    while (record.trackHistory.length > 30 || (record.trackHistory.length > 2 && record.trackHistory[0].time < cutoff)) {
+      record.trackHistory.shift();
+    }
+  }
+
   /**
    * Returns the stale timeout for a record: cloud-feed records get a longer grace
    * period than local receiver / simulated records (Issue #291).
@@ -1435,6 +1708,9 @@ module.exports = {
   degreesToCardinal,
   calculateDestinationPoint,
   shortestAngularDifference,
+  classifyAircraftType,
+  computeHeadingChangeDeg,
+  evaluateDepartingSuppression,
   evaluatePredictiveCone,
   checkAirportAirspace,
   EARTH_RADIUS_METERS,

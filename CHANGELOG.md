@@ -1,3 +1,35 @@
+## [1.291.0] - 2026-12-16
+
+Added aircraft-type-aware **Departing Fixed-Wing Alert Suppression** (`>90°` off-boresight) with live heading-change maneuver detection and fixed predictive-cone half-angle spillover past 90°, eliminating trailing false alerts once jets and propeller planes pass your airspace while keeping helicopters, drones, gliders, balloons, and turning aircraft actively monitored.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Departing Fixed-Wing Alert Suppression & Maneuver Re-Alerting (Closes #381)**:
+  - Fixed-wing jets (`jet`, `A3`–`A6`), propeller planes (`prop`, `A1`–`A2`), and fast unclassified traffic (`>= 180 kts`) now automatically clear breach alerts once they pass abeam (`>90°` off-boresight) and maintain steady straight flight (no trailing 30-second re-alerts as they fly away).
+  - If a departing fixed-wing aircraft changes heading outside its configured cone (`headingChangeDeg > coneDeviationDeg`), alerting immediately resumes.
+  - Helicopters (`A7`), drones (`B6`), gliders (`B1`), balloons (`B2`), slow/hovering targets (`< 40 kts`), and slow unclassified aircraft always continue alerting inside the proximity ring.
+  - Added the **↗️ Suppress Departing Fixed-Wing Alerts** toggle (`#adsb-suppress-departing-toggle`, enabled by default) in the ADS-B Settings panel and a calm `↗️ DEPARTING` status chip in the aircraft drawer list.
+
+#### Under the Hood & Technical Details
+- **Companion Tracker & Server (`tools/companion/adsb_tracker.js`, `tools/companion/server.js`)**:
+  - Added `classifyAircraftType()`, `computeHeadingChangeDeg()`, `evaluateDepartingSuppression()`, and sliding-window `recordTrackSample()` track history tracking; exposed `isDeparting`, `departingSuppressed`, `isManeuvering`, and `headingChangeDeg` in `getAirspaceBounds()` payloads.
+  - Wired `suppressDepartingAircraft` query parameter through `/api/airspace/stream` (SSE) and `/api/airspace/bounds` (REST).
+- **Client Airspace Manager & UI (`src/bridge/ApiClient.js`, `index_template.html`)**:
+  - Mirrored `recordClientTrackSample()`, `computeHeadingChangeDeg()`, and `evaluateDepartingSuppression()` in `AdsbAirspaceManager`, persisted `aalaapi_adsb_suppress_departing` in `localStorage`, and wired `#adsb-suppress-departing-toggle`.
+- **Tests (`tools/companion/adsb_tracker.test.js`, `index.test.js`)**:
+  - Added unit and regression tests covering steady departing jets/props, maneuvering props turning outside cone, helicopters/drones/gliders/balloons never suppressing, cone `>90°` spillover prevention, and toggle-off behavior.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Predictive Cone `>90°` Half-Angle Spillover (Closes #381)**:
+  - Prevented aircraft outside the proximity ring whose center track is already pointing away (`offBoresight > 90°`, `closingSpeedKts === 0`) from triggering Approaching cone warnings when `coneDeviationDeg` was subtracted before the `>= 90°` check.
+
+#### Under the Hood & Technical Details
+- **Cone Guards (`tools/companion/adsb_tracker.js`, `src/bridge/ApiClient.js`)**:
+  - Added an explicit `if (offBoresight > 90) return result;` guard before computing `alphaEff = Math.max(0, offBoresight - devDeg)` in both `evaluatePredictiveCone()` and `evaluateAircraftCone()`.
+
 ## [1.290.0] - 2026-12-16
 
 Added a **Live RTMP → RealityScan Node (RSNode)** real-time scanning bridge with one-click `RSNode.exe` launching and live 3D sparse point cloud / aligned camera pose feedback directly inside Aalaapi Sky's 3D Digital Twin.

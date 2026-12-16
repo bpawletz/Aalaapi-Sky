@@ -11796,6 +11796,10 @@ const AdsbAirspaceManager = {
 
   suppressHighAltitudeCones: true,
 
+  suppressDepartingAircraft: true,
+
+  acTrackHistory: new Map(), // hex -> Array<{ track, time }> for heading-change maneuver detection (Issue #381)
+
 
 
   descentGradientEnabled: true,
@@ -13301,6 +13305,14 @@ const AdsbAirspaceManager = {
 
 
 
+        const savedSuppressDeparting = localStorage.getItem('aalaapi_adsb_suppress_departing');
+
+
+
+        if (savedSuppressDeparting !== null) this.suppressDepartingAircraft = savedSuppressDeparting !== 'false';
+
+
+
         const savedDescentGrad = localStorage.getItem('aalaapi_adsb_descent_gradient');
 
 
@@ -13490,6 +13502,10 @@ const AdsbAirspaceManager = {
 
 
         localStorage.setItem('aalaapi_adsb_suppress_high_altitude_cones', String(this.suppressHighAltitudeCones));
+
+
+
+        localStorage.setItem('aalaapi_adsb_suppress_departing', String(this.suppressDepartingAircraft));
 
 
 
@@ -14246,9 +14262,24 @@ const AdsbAirspaceManager = {
 
         ac.isWithinRadius = (d <= rProx);
 
-        ac.isBreached = ac.isWithinRadius && !ac.isLanding && !ac.coneSuppressed && (alt === null || alt <= maxCeiling);
+        const depEval = this.evaluateDepartingSuppression(ac, homeLat, homeLon);
+        if (depEval.offBoresightDeg !== null && ac.isWithinRadius) {
+          ac.offBoresightDeg = depEval.offBoresightDeg;
+        }
+        ac.isDeparting = depEval.isDeparting;
+        ac.isManeuvering = depEval.isManeuvering;
+        ac.headingChangeDeg = depEval.headingChangeDeg;
+        ac.departingSuppressed = Boolean(ac.isWithinRadius && depEval.suppressAlert);
+        if (ac.departingSuppressed) {
+          ac.coneSuppressed = true;
+          ac.isConeWarning = false;
+        } else if (!ac.isLanding && !(ac.isHighAltitude && this.suppressHighAltitudeCones) && !ac.isClimbingOut) {
+          ac.coneSuppressed = false;
+        }
 
-        ac.status = ac.isBreached ? 'breached' : (ac.isConeWarning ? 'approaching' : (ac.isLanding ? 'landing' : 'safe'));
+        ac.isBreached = ac.isWithinRadius && !ac.isLanding && !ac.coneSuppressed && !ac.departingSuppressed && (alt === null || alt <= maxCeiling);
+
+        ac.status = ac.isBreached ? 'breached' : (ac.isConeWarning ? 'approaching' : (ac.isLanding ? 'landing' : (ac.departingSuppressed ? 'departing' : 'safe')));
 
       }
 
@@ -14745,6 +14776,130 @@ const AdsbAirspaceManager = {
 
 
 
+  recordClientTrackSample(ac, now = Date.now()) {
+    if (!ac || !ac.hex || typeof ac.track !== 'number' || isNaN(ac.track)) return;
+    if (!this.acTrackHistory) this.acTrackHistory = new Map();
+    const hex = String(ac.hex).toUpperCase();
+    let samples = this.acTrackHistory.get(hex);
+    if (!samples) {
+      samples = [];
+      this.acTrackHistory.set(hex, samples);
+    }
+    const last = samples[samples.length - 1];
+    if (!last || last.track !== ac.track || (now - last.time) >= 1000) {
+      samples.push({ track: ac.track, time: now });
+    }
+    const cutoff = now - 30000;
+    while (samples.length > 30 || (samples.length > 2 && samples[0].time < cutoff)) {
+      samples.shift();
+    }
+  },
+
+  computeHeadingChangeDeg(ac, nowMs = Date.now(), windowMs = 20000) {
+    if (!ac) return 0;
+    if (typeof ac.headingChangeDeg === 'number' && !isNaN(ac.headingChangeDeg)) {
+      return Math.abs(ac.headingChangeDeg);
+    }
+    const currentTrack = typeof ac.track === 'number' && !isNaN(ac.track) ? ac.track : null;
+    if (currentTrack === null) return 0;
+
+    const trackHistory = Array.isArray(ac.trackHistory) && ac.trackHistory.length >= 2
+      ? ac.trackHistory
+      : (this.acTrackHistory && ac.hex ? this.acTrackHistory.get(String(ac.hex).toUpperCase()) : null);
+
+    if (Array.isArray(trackHistory) && trackHistory.length >= 2) {
+      const recent = trackHistory.filter(s => s && typeof s.track === 'number' && (typeof s.time !== 'number' || (nowMs - s.time) <= windowMs));
+      const samples = recent.length >= 2 ? recent : trackHistory.slice(-6);
+      let maxDiff = 0;
+      for (const s of samples) {
+        if (s && typeof s.track === 'number' && !isNaN(s.track)) {
+          const diff = Math.abs(this.shortestAngularDifference(currentTrack, s.track));
+          if (diff > maxDiff) maxDiff = diff;
+        }
+      }
+      return maxDiff;
+    }
+
+    if (Array.isArray(ac.history) && ac.history.length >= 2) {
+      const recentPts = ac.history.filter(pt => Array.isArray(pt) && pt.length >= 2 && (pt.length < 4 || (nowMs - pt[3]) <= windowMs));
+      const pts = recentPts.length >= 2 ? recentPts : ac.history.slice(-4);
+      if (pts.length >= 2) {
+        const oldest = pts[0];
+        const latest = pts[pts.length - 1];
+        const toRad = Math.PI / 180;
+        const dLat = (latest[0] - oldest[0]) * toRad;
+        const dLon = (latest[1] - oldest[1]) * toRad;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(oldest[0] * toRad) * Math.cos(latest[0] * toRad) * Math.sin(dLon / 2) ** 2;
+        const dist = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        if (dist >= 100) {
+          const y = Math.sin((latest[1] - oldest[1]) * toRad) * Math.cos(latest[0] * toRad);
+          const x = Math.cos(oldest[0] * toRad) * Math.sin(latest[0] * toRad) - Math.sin(oldest[0] * toRad) * Math.cos(latest[0] * toRad) * Math.cos((latest[1] - oldest[1]) * toRad);
+          const histBearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+          return Math.abs(this.shortestAngularDifference(currentTrack, histBearing));
+        }
+      }
+    }
+
+    return 0;
+  },
+
+  evaluateDepartingSuppression(ac, homeLat, homeLon, nowMs = Date.now()) {
+    const result = {
+      isDeparting: false,
+      suppressAlert: false,
+      isManeuvering: false,
+      headingChangeDeg: 0,
+      aircraftClass: 'aircraft',
+      offBoresightDeg: null,
+      suppressReason: null
+    };
+    if (!ac || ac.latitude === null || ac.longitude === null || ac.latitude === undefined || ac.longitude === undefined) return result;
+
+    const trackDeg = typeof ac.track === 'number' && !isNaN(ac.track) ? ac.track : null;
+    if (trackDeg === null) return result;
+
+    const speedKts = typeof ac.speed === 'number' && !isNaN(ac.speed) ? ac.speed : 0;
+    const toRad = Math.PI / 180;
+    const y = Math.sin((homeLon - ac.longitude) * toRad) * Math.cos(homeLat * toRad);
+    const x = Math.cos(ac.latitude * toRad) * Math.sin(homeLat * toRad) - Math.sin(ac.latitude * toRad) * Math.cos(homeLat * toRad) * Math.cos((homeLon - ac.longitude) * toRad);
+    const bearingToHome = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    const offBoresight = Math.abs(this.shortestAngularDifference(trackDeg, bearingToHome));
+    result.offBoresightDeg = Math.round(offBoresight);
+
+    const classifiedObj = typeof this.classifyAircraft === 'function' ? this.classifyAircraft(ac) : null;
+    const aircraftClass = typeof classifiedObj === 'string'
+      ? classifiedObj
+      : (classifiedObj && classifiedObj.type ? classifiedObj.type : 'aircraft');
+    result.aircraftClass = aircraftClass;
+
+    const devDeg = typeof this.coneDeviationDeg === 'number' && this.coneDeviationDeg >= 0 ? this.coneDeviationDeg : 15;
+    const headingChangeDeg = this.computeHeadingChangeDeg(ac, nowMs);
+    result.headingChangeDeg = Math.round(headingChangeDeg);
+    result.isManeuvering = headingChangeDeg > devDeg;
+
+    if (offBoresight <= 90) return result;
+    result.isDeparting = true;
+
+    if (!this.suppressDepartingAircraft) return result;
+    if (speedKts < 40) return result;
+
+    if (['helicopter', 'drone', 'glider', 'balloon'].includes(aircraftClass)) {
+      return result;
+    }
+
+    const isEligibleFixedWing = (aircraftClass === 'jet' || aircraftClass === 'prop' || (aircraftClass === 'aircraft' && speedKts >= 180));
+    if (!isEligibleFixedWing) return result;
+
+    if (result.isManeuvering) {
+      result.suppressReason = 'departing_maneuvering';
+      return result;
+    }
+
+    result.suppressAlert = true;
+    result.suppressReason = aircraftClass === 'aircraft' ? 'departing_fast_unknown' : 'departing_fixed_wing';
+    return result;
+  },
+
   evaluateAircraftCone(ac, homeLat, homeLon) {
 
 
@@ -14955,7 +15110,8 @@ const AdsbAirspaceManager = {
 
 
 
-
+    // Aircraft whose center track is already pointing away (>90° turn required) is diverging, not approaching (Issue #381)
+    if (offBoresight > 90) return result;
 
 
 
@@ -16901,7 +17057,7 @@ const AdsbAirspaceManager = {
 
     const airportList = this.airports ? Array.from(this.airports.values()) : [];
     const airportsParam = airportList.length > 0 ? `&airports=${encodeURIComponent(JSON.stringify(airportList))}` : '';
-    const url = `${endpoint}?lat=${homeLat.toFixed(5)}&lon=${homeLon.toFixed(5)}&radius=${this.radiusMiles}&ceiling=${this.ceilingFeet}&warningMinutes=${this.warningMinutes}&coneDeviationDeg=${this.coneDeviationDeg}&includeSafe=true&suppressAirportLanding=${this.suppressAirportLanding}&airportRadiusNm=${this.airportRadiusNm}&highAltitudeThreshold=${this.highAltitudeThresholdFt || 10000}&suppressHighAltitudeCones=${this.suppressHighAltitudeCones}${airportsParam}${tokenParam}`;
+    const url = `${endpoint}?lat=${homeLat.toFixed(5)}&lon=${homeLon.toFixed(5)}&radius=${this.radiusMiles}&ceiling=${this.ceilingFeet}&warningMinutes=${this.warningMinutes}&coneDeviationDeg=${this.coneDeviationDeg}&includeSafe=true&suppressAirportLanding=${this.suppressAirportLanding}&airportRadiusNm=${this.airportRadiusNm}&highAltitudeThreshold=${this.highAltitudeThresholdFt || 10000}&suppressHighAltitudeCones=${this.suppressHighAltitudeCones}&suppressDepartingAircraft=${this.suppressDepartingAircraft}${airportsParam}${tokenParam}`;
 
 
 
@@ -17374,6 +17530,7 @@ const AdsbAirspaceManager = {
     );
 
     for (const ac of this.aircraft) {
+      this.recordClientTrackSample(ac);
       const altVal = ac.altitude !== null && ac.altitude !== undefined
         ? ac.altitude
         : (ac.altitudeGeometric !== null && ac.altitudeGeometric !== undefined ? ac.altitudeGeometric : null);
@@ -17403,10 +17560,29 @@ const AdsbAirspaceManager = {
         const rProx = this.radiusMiles * 1609.344;
         const maxCeiling = this.ceilingFeet || 2500;
         ac.isWithinRadius = (d <= rProx);
-        ac.isBreached = ac.isWithinRadius && !ac.isLanding && !ac.coneSuppressed && (altVal === null || altVal <= maxCeiling);
+
+        const depEval = this.evaluateDepartingSuppression(ac, homeLat, homeLon);
+        if (depEval.offBoresightDeg !== null && ac.isWithinRadius) {
+          ac.offBoresightDeg = depEval.offBoresightDeg;
+        }
+        ac.isDeparting = depEval.isDeparting;
+        ac.isManeuvering = depEval.isManeuvering;
+        ac.headingChangeDeg = depEval.headingChangeDeg;
+        ac.departingSuppressed = Boolean(ac.isWithinRadius && depEval.suppressAlert);
+        if (ac.departingSuppressed) {
+          ac.coneSuppressed = true;
+          ac.isConeWarning = false;
+        } else if (!ac.isLanding && !(ac.isHighAltitude && this.suppressHighAltitudeCones) && !ac.isClimbingOut) {
+          ac.coneSuppressed = false;
+        }
+
+        ac.isBreached = ac.isWithinRadius && !ac.isLanding && !ac.coneSuppressed && !ac.departingSuppressed && (altVal === null || altVal <= maxCeiling);
 
         if (ac.isBreached) {
           ac.status = 'breached';
+          ac.isConeWarning = false;
+        } else if (ac.departingSuppressed) {
+          ac.status = 'departing';
           ac.isConeWarning = false;
         } else {
           const coneEval = this.evaluateAircraftCone(ac, homeLat, homeLon);
@@ -17707,7 +17883,7 @@ const AdsbAirspaceManager = {
 
       const airportList = this.airports ? Array.from(this.airports.values()) : [];
     const airportsParam = airportList.length > 0 ? `&airports=${encodeURIComponent(JSON.stringify(airportList))}` : '';
-    const url = `${endpoint}?lat=${homeLat.toFixed(5)}&lon=${homeLon.toFixed(5)}&radius=${this.radiusMiles}&ceiling=${this.ceilingFeet}&warningMinutes=${this.warningMinutes}&coneDeviationDeg=${this.coneDeviationDeg}&includeSafe=true&suppressAirportLanding=${this.suppressAirportLanding}&airportRadiusNm=${this.airportRadiusNm}&highAltitudeThreshold=${this.highAltitudeThresholdFt || 10000}&suppressHighAltitudeCones=${this.suppressHighAltitudeCones}${airportsParam}${tokenParam}`;
+    const url = `${endpoint}?lat=${homeLat.toFixed(5)}&lon=${homeLon.toFixed(5)}&radius=${this.radiusMiles}&ceiling=${this.ceilingFeet}&warningMinutes=${this.warningMinutes}&coneDeviationDeg=${this.coneDeviationDeg}&includeSafe=true&suppressAirportLanding=${this.suppressAirportLanding}&airportRadiusNm=${this.airportRadiusNm}&highAltitudeThreshold=${this.highAltitudeThresholdFt || 10000}&suppressHighAltitudeCones=${this.suppressHighAltitudeCones}&suppressDepartingAircraft=${this.suppressDepartingAircraft}${airportsParam}${tokenParam}`;
 
 
 
@@ -18819,6 +18995,10 @@ const AdsbAirspaceManager = {
         alertBadgeTooltip = `<br><span style="font-weight: 700; color: #38bdf8;">🛬 AIRPORT TRAFFIC${aptLabel}</span><br><span style="font-size: 0.68rem; color: #94a3b8;">Pattern / Landing Assumed • Cone Suppressed</span>`;
 
 
+
+      } else if (ac.departingSuppressed || ac.status === 'departing') {
+
+        alertBadgeTooltip = `<br><span style="font-weight: 700; color: #cbd5e1;">↗️ DEPARTING FIXED-WING</span><br><span style="font-size: 0.68rem; color: #94a3b8;">Steady Away (&gt;90&deg;) • Alert Suppressed</span>`;
 
       } else if (ac.isHighAltitude) {
 
@@ -20063,6 +20243,7 @@ const AdsbAirspaceManager = {
     const highAltVal = document.getElementById('adsb-high-alt-val');
 
     const suppressHighAltToggle = document.getElementById('adsb-suppress-high-altitude-toggle');
+    const suppressDepartingToggle = document.getElementById('adsb-suppress-departing-toggle');
 
     if (highAltSlider) highAltSlider.value = this.highAltitudeThresholdFt || 10000;
 
@@ -20076,6 +20257,7 @@ const AdsbAirspaceManager = {
     }
 
     if (suppressHighAltToggle) suppressHighAltToggle.checked = this.suppressHighAltitudeCones;
+    if (suppressDepartingToggle) suppressDepartingToggle.checked = this.suppressDepartingAircraft;
 
 
 
@@ -20658,6 +20840,12 @@ const AdsbAirspaceManager = {
         distDisplay = `<span style="font-size: 0.68rem; font-weight: 600; color: #38bdf8;">${distStr} ${ac.bearingCardinal || ''}</span><span style="font-size: 0.62rem; color: #94a3b8; font-weight: 600;">Cone Suppressed</span>`;
 
 
+
+      } else if (ac.departingSuppressed || ac.status === 'departing') {
+
+        statusChip = '<span class="adsb-departing-chip" style="font-size: 0.62rem; font-weight: 700; background: rgba(148, 163, 184, 0.2); border: 1px solid rgba(148, 163, 184, 0.45); color: #cbd5e1; padding: 1px 6px; border-radius: 8px;">↗️ DEPARTING</span>';
+
+        distDisplay = `<span style="font-size: 0.68rem; font-weight: 600; color: #94a3b8;">${distStr} ${ac.bearingCardinal || ''}</span><span style="font-size: 0.62rem; color: #94a3b8; font-weight: 600;">Steady Away</span>`;
 
       } else if (ac.isHighAltitude) {
 
@@ -22716,6 +22904,22 @@ const AdsbAirspaceManager = {
     }
 
 
+
+    const suppressDepartingToggle = document.getElementById('adsb-suppress-departing-toggle');
+
+    if (suppressDepartingToggle) {
+      suppressDepartingToggle.addEventListener('change', (e) => {
+        this.suppressDepartingAircraft = !!e.target.checked;
+        this.saveSettings();
+        this.updateControlsUI();
+        this.onOriginMoved();
+        if (this.streamConnected) {
+          this.connectStream();
+        } else {
+          this.pollAirspace();
+        }
+      });
+    }
 
     const descentGradToggle = document.getElementById('adsb-descent-gradient-toggle');
 

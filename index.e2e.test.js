@@ -16519,4 +16519,114 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('ADS-B Departing Fixed-Wing Suppression E2E Suite (v1.291.0 - Issue #381)', () => {
+    test('E2E: #adsb-suppress-departing-toggle suppresses steady departing jets/props, alerts turning props & helicopters, and renders DEPARTING chip', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(() => {
+          const mgr = window.AdsbAirspaceManager;
+          const toggle = document.getElementById('adsb-suppress-departing-toggle');
+          const origMuted = mgr.soundEnabled;
+          mgr.soundEnabled = false;
+          mgr.externalAircraftMap.clear();
+          mgr.acTrackHistory.clear();
+          mgr.suppressDepartingAircraft = true;
+          mgr.coneDeviationDeg = 15;
+          mgr.isDrawerOpen = true;
+          const origin = mgr.getAlertOrigin();
+          const now = Date.now();
+
+          const feed = {
+            success: true,
+            isClientComputed: true,
+            source: 'client-simulator',
+            aircraft: [
+              {
+                hex: 'E2EJT1',
+                callsign: 'UAL381',
+                aircraftType: 'B738',
+                category: 'A3',
+                latitude: origin.lat + 0.008,
+                longitude: origin.lon + 0.008,
+                altitude: 1600,
+                speed: 240,
+                track: 45,
+                trackHistory: [{ track: 44, time: now - 6000 }, { track: 45, time: now }]
+              },
+              {
+                hex: 'E2EHL1',
+                callsign: 'MEDEVAC1',
+                aircraftType: 'B407',
+                category: 'A7',
+                latitude: origin.lat + 0.008,
+                longitude: origin.lon + 0.008,
+                altitude: 1200,
+                speed: 110,
+                track: 45,
+                trackHistory: [{ track: 45, time: now - 6000 }, { track: 45, time: now }]
+              },
+              {
+                hex: 'E2ETR1',
+                callsign: 'N172TR',
+                aircraftType: 'C172',
+                category: 'A1',
+                latitude: origin.lat + 0.008,
+                longitude: origin.lon + 0.008,
+                altitude: 1400,
+                speed: 105,
+                track: 70,
+                trackHistory: [{ track: 45, time: now - 6000 }, { track: 70, time: now }]
+              }
+            ]
+          };
+
+          mgr.processAirspaceData(feed);
+          const breachedWhenOn = mgr.breachedAircraft.map(a => a.hex).sort();
+          const jetStatusWhenOn = (mgr.aircraft.find(a => a.hex === 'E2EJT1') || {}).status;
+          const hasDepartingChip = Boolean(document.querySelector('.adsb-departing-chip'));
+
+          // Toggle OFF via UI checkbox
+          toggle.checked = false;
+          toggle.dispatchEvent(new Event('change', { bubbles: true }));
+          const breachedWhenOff = mgr.breachedAircraft.map(a => a.hex).sort();
+
+          // Restore ON
+          toggle.checked = true;
+          toggle.dispatchEvent(new Event('change', { bubbles: true }));
+          const breachedRestored = mgr.breachedAircraft.map(a => a.hex).sort();
+
+          // Clean up
+          mgr.aircraft = [];
+          mgr.breachedAircraft = [];
+          mgr.approachingAircraft = [];
+          mgr.updateVisualBanner();
+          mgr.updateDrawerAircraftList();
+          mgr.soundEnabled = origMuted;
+
+          return {
+            toggleExists: !!toggle,
+            breachedWhenOn,
+            jetStatusWhenOn,
+            hasDepartingChip,
+            breachedWhenOff,
+            breachedRestored
+          };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.toggleExists, true);
+        assert.deepStrictEqual(res.breachedWhenOn, ['E2EHL1', 'E2ETR1']);
+        assert.strictEqual(res.jetStatusWhenOn, 'departing');
+        assert.strictEqual(res.hasDepartingChip, true, 'Drawer must render .adsb-departing-chip for steady departing jet');
+        assert.deepStrictEqual(res.breachedWhenOff, ['E2EHL1', 'E2EJT1', 'E2ETR1']);
+        assert.deepStrictEqual(res.breachedRestored, ['E2EHL1', 'E2ETR1']);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

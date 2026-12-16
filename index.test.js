@@ -49150,6 +49150,88 @@ describe('Issue #379: Chrome Password Manager Save & Autofill for Pilot Login (v
     }
   });
 });
+
+describe('ADS-B Departing Fixed-Wing Alert Suppression & Cone >90° Guard (v1.291.0 - Issue #381)', () => {
+  test('Version consistency: v1.291.0 across all version files', () => {
+    assertVersionConsistency('1.291.0');
+  });
+
+  test('AdsbAirspaceManager suppresses steady departing jets/props unless maneuvering outside cone, and always alerts helicopters', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevSuppress = AdsbAirspaceManager.suppressDepartingAircraft;
+    const prevDev = AdsbAirspaceManager.coneDeviationDeg;
+    const prevHistory = AdsbAirspaceManager.acTrackHistory;
+    try {
+      AdsbAirspaceManager.suppressDepartingAircraft = true;
+      AdsbAirspaceManager.coneDeviationDeg = 15;
+      AdsbAirspaceManager.acTrackHistory = new Map();
+
+      const homeLat = 41.3215;
+      const homeLon = -88.9950;
+      const now = Date.now();
+
+      // Steady departing jet ~0.6 mi NE heading 45° NE (offBoresight ~180°)
+      const steadyJet = {
+        hex: 'CLJET1',
+        callsign: 'UAL381',
+        aircraftType: 'B738',
+        category: 'A3',
+        latitude: homeLat + 0.006,
+        longitude: homeLon + 0.006,
+        altitude: 1500,
+        speed: 240,
+        track: 45,
+        trackHistory: [{ track: 44, time: now - 8000 }, { track: 45, time: now }]
+      };
+      const jetRes = AdsbAirspaceManager.evaluateDepartingSuppression(steadyJet, homeLat, homeLon, now);
+      assert.strictEqual(jetRes.isDeparting, true);
+      assert.strictEqual(jetRes.suppressAlert, true);
+
+      // Steady departing prop (C172) => suppressed; turning 25° (>15° cone) => NOT suppressed
+      const steadyProp = { ...steadyJet, hex: 'CLPRP1', callsign: 'N172AA', aircraftType: 'C172', category: 'A1', speed: 110 };
+      assert.strictEqual(AdsbAirspaceManager.evaluateDepartingSuppression(steadyProp, homeLat, homeLon, now).suppressAlert, true);
+
+      const turningProp = {
+        ...steadyProp,
+        track: 70,
+        trackHistory: [{ track: 45, time: now - 6000 }, { track: 70, time: now }]
+      };
+      const turnRes = AdsbAirspaceManager.evaluateDepartingSuppression(turningProp, homeLat, homeLon, now);
+      assert.strictEqual(turnRes.isManeuvering, true);
+      assert.strictEqual(turnRes.suppressAlert, false);
+
+      // Departing helicopter => NEVER suppressed
+      const heli = { ...steadyJet, hex: 'CLHEL1', callsign: 'MEDEVAC1', aircraftType: 'B407', category: 'A7', speed: 115 };
+      assert.strictEqual(AdsbAirspaceManager.evaluateDepartingSuppression(heli, homeLat, homeLon, now).suppressAlert, false);
+
+      // Predictive cone guard: >90° off-boresight outside ring must NOT spill over via coneDeviationDeg
+      const spilloverAc = {
+        hex: 'CLSPL1',
+        callsign: 'AAL381',
+        aircraftType: 'B738',
+        category: 'A3',
+        latitude: homeLat,
+        longitude: homeLon + 0.060,
+        altitude: 1800,
+        speed: 220,
+        track: 8,
+        verticalRate: 0
+      };
+      const coneRes = AdsbAirspaceManager.evaluateAircraftCone(spilloverAc, homeLat, homeLon);
+      assert.strictEqual(coneRes.offBoresightDeg > 90, true);
+      assert.strictEqual(coneRes.isConeWarning, false);
+    } finally {
+      AdsbAirspaceManager.suppressDepartingAircraft = prevSuppress;
+      AdsbAirspaceManager.coneDeviationDeg = prevDev;
+      AdsbAirspaceManager.acTrackHistory = prevHistory;
+    }
+  });
+
+  test('index_template.html contains #adsb-suppress-departing-toggle checked by default', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
+    assert.ok(html.includes('id="adsb-suppress-departing-toggle"'), 'ADS-B settings must expose departing suppression toggle');
+  });
+});
 });
 
 

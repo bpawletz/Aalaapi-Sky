@@ -126,13 +126,14 @@ describe('AdsbAirspaceTracker Tests', () => {
     const homeLat = 41.3215;
     const homeLon = -88.9950;
 
-    // Aircraft 1: Close (approx 1 mile away) and low (1,500 ft) -> BREACHED
+    // Aircraft 1: Close (approx 1 mile away), low (1,500 ft), heading inbound -> BREACHED
     tracker.injectSimulatedAircraft({
       hex: 'AC0001',
       callsign: 'CLOSE_LOW',
       lat: 41.3285,
       lon: -88.9835,
-      alt: 1500
+      alt: 1500,
+      track: 225
     });
 
     // Aircraft 2: Close (approx 1 mile away) but high (8,000 ft > 2,500 ft ceiling) -> SAFE
@@ -921,6 +922,202 @@ describe('AdsbAirspaceTracker Tests', () => {
     tracker.aircraft.get('AAA111').lastSeen = now - 95000;
     tracker.pruneStaleAircraft();
     assert.ok(!tracker.aircraft.has('AAA111'), 'Cloud record must be pruned after 90s');
+    tracker.destroy();
+  });
+
+  test('evaluateDepartingSuppression suppresses steady departing jets and props (>90° turn) unless maneuvering outside cone (Issue #381)', () => {
+    const { evaluateDepartingSuppression, evaluatePredictiveCone } = require('./adsb_tracker.js');
+    const homeLat = 41.3215;
+    const homeLon = -88.9950;
+    const now = Date.now();
+
+    // Aircraft placed ~0.5 mi NE of home; bearing from AC to home is ~225° SW.
+    // Track 45° NE => offBoresight = 180° (flying straight away).
+    const steadyJet = {
+      hex: 'JET001',
+      callsign: 'UAL123',
+      aircraftType: 'B738',
+      category: 'A3',
+      latitude: homeLat + 0.006,
+      longitude: homeLon + 0.006,
+      altitude: 1500,
+      speed: 240,
+      track: 45,
+      trackHistory: [
+        { track: 44, time: now - 10000 },
+        { track: 45, time: now - 5000 },
+        { track: 45, time: now }
+      ]
+    };
+
+    const jetEval = evaluateDepartingSuppression(steadyJet, homeLat, homeLon, { coneDeviationDeg: 15, nowMs: now });
+    assert.strictEqual(jetEval.isDeparting, true);
+    assert.strictEqual(jetEval.isManeuvering, false);
+    assert.strictEqual(jetEval.suppressAlert, true, 'Steady departing jet must be suppressed even close-in');
+    assert.strictEqual(jetEval.suppressReason, 'departing_fixed_wing');
+
+    // Steady departing propeller plane (C172 / A1) at 110 kts, heading 45° (steady) => suppressed
+    const steadyProp = {
+      ...steadyJet,
+      hex: 'PRP001',
+      callsign: 'N172SP',
+      aircraftType: 'C172',
+      category: 'A1',
+      speed: 110
+    };
+    const propEval = evaluateDepartingSuppression(steadyProp, homeLat, homeLon, { coneDeviationDeg: 15, nowMs: now });
+    assert.strictEqual(propEval.suppressAlert, true, 'Steady departing prop plane must be suppressed');
+
+    // Maneuvering departing prop plane turning 25° (> 15° cone deviation) => MUST alert!
+    const turningProp = {
+      ...steadyProp,
+      track: 70,
+      trackHistory: [
+        { track: 45, time: now - 8000 },
+        { track: 58, time: now - 4000 },
+        { track: 70, time: now }
+      ]
+    };
+    const turnEval = evaluateDepartingSuppression(turningProp, homeLat, homeLon, { coneDeviationDeg: 15, nowMs: now });
+    assert.strictEqual(turnEval.isDeparting, true);
+    assert.strictEqual(turnEval.isManeuvering, true, '25° heading change exceeds 15° cone deviation');
+    assert.strictEqual(turnEval.suppressAlert, false, 'Maneuvering departing prop must NOT be suppressed');
+    assert.strictEqual(turnEval.suppressReason, 'departing_maneuvering');
+
+    // Departing helicopter (A7 / B407) flying straight away => MUST NEVER be suppressed!
+    const departingHeli = {
+      ...steadyJet,
+      hex: 'HEL001',
+      callsign: 'MEDEVAC1',
+      aircraftType: 'B407',
+      category: 'A7',
+      speed: 120
+    };
+    const heliEval = evaluateDepartingSuppression(departingHeli, homeLat, homeLon, { coneDeviationDeg: 15, nowMs: now });
+    assert.strictEqual(heliEval.isDeparting, true);
+    assert.strictEqual(heliEval.suppressAlert, false, 'Helicopter must NEVER be suppressed inside proximity ring');
+
+    // Departing drone (B6), glider (B1), balloon (B2) => MUST NEVER be suppressed!
+    for (const [cat, label] of [['B6', 'drone'], ['B1', 'glider'], ['B2', 'balloon']]) {
+      const craft = { ...steadyJet, aircraftType: '', callsign: 'TEST', category: cat, speed: 60 };
+      const res = evaluateDepartingSuppression(craft, homeLat, homeLon, { coneDeviationDeg: 15, nowMs: now });
+      assert.strictEqual(res.suppressAlert, false, `${label} (${cat}) must NEVER be suppressed`);
+    }
+
+    // Unclassified aircraft: slow (<180 kts) fails safe (alerts), fast (>=180 kts) suppresses
+    const slowUnknown = { ...steadyJet, aircraftType: '', category: '', callsign: 'N99999', speed: 120 };
+    assert.strictEqual(evaluateDepartingSuppression(slowUnknown, homeLat, homeLon, { nowMs: now }).suppressAlert, false);
+    const fastUnknown = { ...slowUnknown, speed: 210 };
+    assert.strictEqual(evaluateDepartingSuppression(fastUnknown, homeLat, homeLon, { nowMs: now }).suppressAlert, true);
+
+    // Toggle off (suppressDepartingAircraft: false) restores legacy breach alerting
+    assert.strictEqual(
+      evaluateDepartingSuppression(steadyJet, homeLat, homeLon, { suppressDepartingAircraft: false, nowMs: now }).suppressAlert,
+      false
+    );
+
+    // Outside proximity ring: offBoresight = 98° with coneDeviationDeg = 15° must NOT spill over and trigger approaching cone
+    const rProx = 3.0 * METERS_PER_STATUTE_MILE;
+    // Place aircraft ~3.1 mi directly East of home (bearingToHome = 270° W).
+    // Track = 8° N => offBoresight = |8 - 270| = 98° (> 90°, diverging!).
+    const spilloverAc = {
+      hex: 'SPL001',
+      callsign: 'AAL999',
+      aircraftType: 'B738',
+      category: 'A3',
+      latitude: homeLat,
+      longitude: homeLon + 0.060, // ~3.1 mi East
+      altitude: 1800,
+      speed: 220,
+      track: 8,
+      verticalRate: 0
+    };
+    const coneEval = evaluatePredictiveCone(spilloverAc, homeLat, homeLon, null, rProx, 2500, 2.0, 15);
+    assert.strictEqual(coneEval.offBoresightDeg > 90, true, 'Aircraft should be >90° off-boresight');
+    assert.strictEqual(coneEval.isConeWarning, false, 'Aircraft >90° off-boresight must NOT trigger cone warning via half-angle spillover');
+  });
+
+  test('getAirspaceBounds integrates departing suppression and maneuvering re-alerting (Issue #381)', () => {
+    const tracker = new AdsbAirspaceTracker({ silent: true });
+    const homeLat = 41.3215;
+    const homeLon = -88.9950;
+    const now = Date.now();
+
+    // Steady departing jet inside 3-mile ring -> status: 'departing', not breached
+    tracker.injectSimulatedAircraft({
+      hex: 'DEP001',
+      callsign: 'DAL400',
+      type: 'jet',
+      lat: homeLat + 0.010,
+      lon: homeLon + 0.010,
+      alt: 1800,
+      speed: 240,
+      track: 45,
+      trackHistory: [{ track: 45, time: now - 5000 }, { track: 45, time: now }]
+    });
+
+    // Departing helicopter at same spot -> STILL breached
+    tracker.injectSimulatedAircraft({
+      hex: 'HEL002',
+      callsign: 'AIRCARE1',
+      type: 'helicopter',
+      lat: homeLat + 0.010,
+      lon: homeLon + 0.010,
+      alt: 1200,
+      speed: 110,
+      track: 45,
+      trackHistory: [{ track: 45, time: now - 5000 }, { track: 45, time: now }]
+    });
+
+    // Departing prop that turns 25° outside cone -> STILL breached
+    tracker.injectSimulatedAircraft({
+      hex: 'TRN001',
+      callsign: 'N172TR',
+      type: 'prop',
+      lat: homeLat + 0.010,
+      lon: homeLon + 0.010,
+      alt: 1500,
+      speed: 105,
+      track: 70,
+      trackHistory: [{ track: 45, time: now - 6000 }, { track: 70, time: now }]
+    });
+
+    const bounds = tracker.getAirspaceBounds({
+      homeLat,
+      homeLon,
+      radiusMeters: 3 * METERS_PER_STATUTE_MILE,
+      maxCeilingFeet: 2500,
+      coneDeviationDeg: 15,
+      suppressDepartingAircraft: true
+    });
+
+    const depJet = bounds.aircraft.find(a => a.hex === 'DEP001');
+    const heli = bounds.aircraft.find(a => a.hex === 'HEL002');
+    const trnProp = bounds.aircraft.find(a => a.hex === 'TRN001');
+
+    assert.strictEqual(depJet.isBreached, false);
+    assert.strictEqual(depJet.departingSuppressed, true);
+    assert.strictEqual(depJet.status, 'departing');
+
+    assert.strictEqual(heli.isBreached, true);
+    assert.strictEqual(heli.status, 'breached');
+
+    assert.strictEqual(trnProp.isBreached, true);
+    assert.strictEqual(trnProp.isManeuvering, true);
+    assert.strictEqual(trnProp.status, 'breached');
+
+    assert.strictEqual(bounds.summary.breachedCount, 2);
+
+    // With suppressDepartingAircraft: false, all 3 breach
+    const boundsOff = tracker.getAirspaceBounds({
+      homeLat,
+      homeLon,
+      radiusMeters: 3 * METERS_PER_STATUTE_MILE,
+      maxCeilingFeet: 2500,
+      coneDeviationDeg: 15,
+      suppressDepartingAircraft: false
+    });
+    assert.strictEqual(boundsOff.summary.breachedCount, 3);
     tracker.destroy();
   });
 });

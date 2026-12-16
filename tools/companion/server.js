@@ -9637,6 +9637,8 @@ const handleHttpRequest = async (req, res) => {
       }
       const suppressHighAltParam = url.searchParams.get('suppressHighAltitudeCones');
       const suppressHighAltitudeCones = suppressHighAltParam !== 'false' && suppressHighAltParam !== '0';
+      const suppressDepartingParam = url.searchParams.get('suppressDepartingAircraft');
+      const suppressDepartingAircraft = suppressDepartingParam !== 'false' && suppressDepartingParam !== '0';
 
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -9662,7 +9664,8 @@ const handleHttpRequest = async (req, res) => {
           airportRadiusNm,
           airports,
           highAltitudeThresholdFt,
-          suppressHighAltitudeCones
+          suppressHighAltitudeCones,
+          suppressDepartingAircraft
         }
       };
 
@@ -9743,6 +9746,8 @@ const handleHttpRequest = async (req, res) => {
       }
       const suppressHighAltParam = url.searchParams.get('suppressHighAltitudeCones');
       const suppressHighAltitudeCones = suppressHighAltParam !== 'false' && suppressHighAltParam !== '0';
+      const suppressDepartingParam = url.searchParams.get('suppressDepartingAircraft');
+      const suppressDepartingAircraft = suppressDepartingParam !== 'false' && suppressDepartingParam !== '0';
 
       const boundsResult = adsbTracker.getAirspaceBounds({
         homeLat,
@@ -9756,7 +9761,8 @@ const handleHttpRequest = async (req, res) => {
         airportRadiusNm,
         airports,
         highAltitudeThresholdFt,
-        suppressHighAltitudeCones
+        suppressHighAltitudeCones,
+        suppressDepartingAircraft
       });
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
