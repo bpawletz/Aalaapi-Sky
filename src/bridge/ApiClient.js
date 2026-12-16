@@ -12008,6 +12008,12 @@ const AdsbAirspaceManager = {
 
   streamRadius: null,
 
+  streamCriteriaKey: null,
+
+  _boundarySyncTimer: null,
+
+  _pollSeq: 0,
+
 
 
   hardwareStatus: { connected: false, driverType: 'unknown', packets: 0 },
@@ -14238,6 +14244,8 @@ const AdsbAirspaceManager = {
         if (ac.isHighAltitude && this.suppressHighAltitudeCones) {
           ac.coneSuppressed = true;
           ac.isConeWarning = false;
+        } else if (!ac.isLanding && !ac.isClimbingOut) {
+          ac.coneSuppressed = false;
         }
 
         if (!ac.isLanding && !ac.coneSuppressed) {
@@ -14303,13 +14311,14 @@ const AdsbAirspaceManager = {
 
 
 
-    // Debounced stream re-subscription if coordinates moved > 25 meters (~0.00025 deg)
+    // Debounced stream re-subscription if coordinates moved > 25 meters or alert boundaries changed (Issue #383)
 
-    if (this.streamConnected && this.streamLat !== null && this.streamLon !== null) {
+    if ((this.streamConnected || this.eventSource) && this.streamLat !== null && this.streamLon !== null) {
 
       const distDelta = Math.hypot(homeLat - this.streamLat, homeLon - this.streamLon);
+      const currentCriteriaKey = this.getStreamCriteriaKey(homeLat, homeLon);
 
-      if (distDelta > 0.00025 || this.streamRadius !== this.radiusMiles) {
+      if (distDelta > 0.00025 || this.streamRadius !== this.radiusMiles || (this.streamCriteriaKey && this.streamCriteriaKey !== currentCriteriaKey)) {
 
         if (this._reanchorDebounceTimer) clearTimeout(this._reanchorDebounceTimer);
 
@@ -14317,12 +14326,53 @@ const AdsbAirspaceManager = {
 
           this.connectStream();
 
-        }, 350);
+        }, 250);
 
       }
 
     }
 
+  },
+
+  getStreamCriteriaKey(homeLat, homeLon) {
+    const latStr = typeof homeLat === 'number' ? homeLat.toFixed(4) : '0';
+    const lonStr = typeof homeLon === 'number' ? homeLon.toFixed(4) : '0';
+    return [
+      latStr,
+      lonStr,
+      this.radiusMiles,
+      this.ceilingFeet,
+      this.warningMinutes,
+      this.coneDeviationDeg,
+      this.highAltitudeThresholdFt || 10000,
+      Boolean(this.suppressHighAltitudeCones),
+      Boolean(this.suppressAirportLanding),
+      this.airportRadiusNm,
+      Boolean(this.suppressDepartingAircraft)
+    ].join('|');
+  },
+
+  /**
+   * Unified handler for all ADS-B alert boundary sliders and suppression toggles (Issue #383).
+   * Immediately re-evaluates local aircraft state so alerts never flicker, then schedules a single
+   * 250ms debounced SSE stream reconnect (or REST poll when SSE is inactive) so the Companion server
+   * updates its client.criteria without out-of-order fetch races.
+   */
+  onAlertBoundariesChanged() {
+    this.saveSettings();
+    this.updateControlsUI();
+    this.onOriginMoved();
+    if (this.showCones) this.updateMapMarkers();
+
+    if (this._boundarySyncTimer) clearTimeout(this._boundarySyncTimer);
+    this._boundarySyncTimer = setTimeout(() => {
+      this._boundarySyncTimer = null;
+      if (this.streamConnected || this.eventSource) {
+        this.connectStream();
+      } else {
+        this.pollAirspace();
+      }
+    }, 250);
   },
 
 
@@ -17095,6 +17145,11 @@ const AdsbAirspaceManager = {
 
     this.streamRadius = this.radiusMiles;
 
+    this.streamCriteriaKey = this.getStreamCriteriaKey(homeLat, homeLon);
+    this._pollSeq++;
+    if (this._reanchorDebounceTimer) { clearTimeout(this._reanchorDebounceTimer); this._reanchorDebounceTimer = null; }
+    if (this._boundarySyncTimer) { clearTimeout(this._boundarySyncTimer); this._boundarySyncTimer = null; }
+
 
 
 
@@ -17522,7 +17577,16 @@ const AdsbAirspaceManager = {
       }
     }
 
+    const ref = data.reference || null;
+    const hasStaleReference = Boolean(ref && (
+      (typeof ref.radiusMiles === 'number' && Math.abs(ref.radiusMiles - (this.radiusMiles || 3.0)) > 0.05) ||
+      (typeof ref.maxCeilingFeet === 'number' && Math.abs(ref.maxCeilingFeet - (this.ceilingFeet || 2500)) > 1) ||
+      (typeof ref.warningMinutes === 'number' && Math.abs(ref.warningMinutes - (this.warningMinutes || 2.0)) > 0.05) ||
+      (typeof ref.coneDeviationDeg === 'number' && Math.abs(ref.coneDeviationDeg - (this.coneDeviationDeg || 15)) > 0.5)
+    ));
+
     const isClientSource = Boolean(
+      hasStaleReference ||
       (data.source && data.source.startsWith('android-')) ||
       data.isClientComputed ||
       data.source === 'client-sdr' ||
@@ -17531,6 +17595,12 @@ const AdsbAirspaceManager = {
 
     for (const ac of this.aircraft) {
       this.recordClientTrackSample(ac);
+      if (hasStaleReference) {
+        ac.isLanding = false;
+        ac.coneSuppressed = false;
+        ac.isConeWarning = false;
+        ac.isClimbingOut = false;
+      }
       const altVal = ac.altitude !== null && ac.altitude !== undefined
         ? ac.altitude
         : (ac.altitudeGeometric !== null && ac.altitudeGeometric !== undefined ? ac.altitudeGeometric : null);
@@ -17855,6 +17925,7 @@ const AdsbAirspaceManager = {
       }
     }
 
+    const pollSeq = ++this._pollSeq;
     try {
 
 
@@ -17911,7 +17982,8 @@ const AdsbAirspaceManager = {
 
       const data = await res.json();
 
-
+      // Discard out-of-order responses superseded by a newer boundary change or poll (Issue #383)
+      if (pollSeq !== this._pollSeq) return;
 
       this.processAirspaceData(data);
 
@@ -22874,50 +22946,18 @@ const AdsbAirspaceManager = {
 
 
       suppressHighAltToggle.addEventListener('change', (e) => {
-
-
-
         this.suppressHighAltitudeCones = !!e.target.checked;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        this.updateMapMarkers();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
 
-
-
     }
-
-
 
     const suppressDepartingToggle = document.getElementById('adsb-suppress-departing-toggle');
 
     if (suppressDepartingToggle) {
       suppressDepartingToggle.addEventListener('change', (e) => {
         this.suppressDepartingAircraft = !!e.target.checked;
-        this.saveSettings();
-        this.updateControlsUI();
-        this.onOriginMoved();
-        if (this.streamConnected) {
-          this.connectStream();
-        } else {
-          this.pollAirspace();
-        }
+        this.onAlertBoundariesChanged();
       });
     }
 
@@ -23111,284 +23151,65 @@ const AdsbAirspaceManager = {
 
     const warningMinSlider = document.getElementById('adsb-warning-min-slider');
 
-
-
     if (warningMinSlider) {
-
-
-
       warningMinSlider.addEventListener('input', (e) => {
-
-
-
         this.warningMinutes = parseFloat(e.target.value) || 2.0;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        if (this.showCones) this.updateMapMarkers();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
-
-
-
-
-
-
 
     const coneDevSlider = document.getElementById('adsb-cone-dev-slider');
 
-
-
     if (coneDevSlider) {
-
-
-
       coneDevSlider.addEventListener('input', (e) => {
-
-
-
         this.coneDeviationDeg = parseInt(e.target.value, 10) || 15;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        if (this.showCones) this.updateMapMarkers();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
-
-
 
     const landingToggle = document.getElementById('adsb-airport-landing-toggle');
 
-
-
     if (landingToggle) {
-
-
-
       landingToggle.addEventListener('change', (e) => {
-
-
-
         this.suppressAirportLanding = !!e.target.checked;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        if (this.showCones) this.updateMapMarkers();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
-
-
 
     const airportRadiusSlider = document.getElementById('adsb-airport-radius-slider');
 
-
-
     if (airportRadiusSlider) {
-
-
-
       airportRadiusSlider.addEventListener('input', (e) => {
-
-
-
         this.airportRadiusNm = parseFloat(e.target.value) || 4.0;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        if (this.showCones) this.updateMapMarkers();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
-
-
-
-
-
-
 
     const radiusSlider = document.getElementById('adsb-radius-slider');
 
-
-
     if (radiusSlider) {
-
-
-
       radiusSlider.addEventListener('input', (e) => {
-
-
-
         this.radiusMiles = parseFloat(e.target.value) || 3.0;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
-
-
-
-
-
-
 
     const ceilingSlider = document.getElementById('adsb-ceiling-slider');
 
-
-
     if (ceilingSlider) {
-
-
-
       ceilingSlider.addEventListener('input', (e) => {
-
-
-
         this.ceilingFeet = parseInt(e.target.value, 10) || 2500;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
-
-
 
     const highAltSlider = document.getElementById('adsb-high-alt-slider');
 
-
-
     if (highAltSlider) {
-
-
-
       highAltSlider.addEventListener('input', (e) => {
-
-
-
         this.highAltitudeThresholdFt = parseInt(e.target.value, 10) || 10000;
-
-
-
-        this.saveSettings();
-
-
-
-        this.updateControlsUI();
-
-
-
-        if (this.showCones) this.updateMapMarkers();
-
-
-
-        this.pollAirspace();
-
-
-
+        this.onAlertBoundariesChanged();
       });
-
-
-
     }
 
 

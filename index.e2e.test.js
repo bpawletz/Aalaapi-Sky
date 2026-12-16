@@ -16629,4 +16629,91 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('ADS-B Alert Boundary Resync & Stale SSE Guard E2E Suite (v1.291.1 - Issue #383)', () => {
+    test('E2E: Dragging #adsb-ceiling-slider keeps breach active even if a stale SSE frame arrives with old boundaries', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(async () => {
+          const mgr = window.AdsbAirspaceManager;
+          const slider = document.getElementById('adsb-ceiling-slider');
+          const origSound = mgr.soundEnabled;
+          const origConnect = mgr.connectStream;
+          const origConnected = mgr.streamConnected;
+          let reconnects = 0;
+
+          mgr.soundEnabled = false;
+          mgr.externalAircraftMap.clear();
+          mgr.streamConnected = true;
+          mgr.connectStream = () => { reconnects++; };
+          mgr.radiusMiles = 3.0;
+          mgr.ceilingFeet = 2500;
+          const origin = mgr.getAlertOrigin();
+
+          // Aircraft at 3200 ft inside 3-mile ring heading inbound (safe at 2500 ft ceiling)
+          const ac = {
+            hex: 'E2E383',
+            callsign: 'DAL383',
+            aircraftType: 'B738',
+            category: 'A3',
+            latitude: origin.lat + 0.010,
+            longitude: origin.lon + 0.010,
+            altitude: 3200,
+            speed: 220,
+            track: 225,
+            isBreached: false,
+            isConeWarning: false,
+            status: 'safe'
+          };
+          mgr.processAirspaceData({
+            success: true,
+            reference: { homeLat: origin.lat, homeLon: origin.lon, radiusMiles: 3.0, maxCeilingFeet: 2500, warningMinutes: 2.0, coneDeviationDeg: 15 },
+            aircraft: [ac]
+          });
+          const breachedBefore = mgr.breachedAircraft.length;
+
+          // User raises ceiling slider to 4000 ft
+          slider.value = '4000';
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          const breachedImmediatelyAfterDrag = mgr.breachedAircraft.length;
+
+          // Stale SSE frame arrives from old stream (still ceiling=2500, isBreached: false)
+          mgr.processAirspaceData({
+            success: true,
+            reference: { homeLat: origin.lat, homeLon: origin.lon, radiusMiles: 3.0, maxCeilingFeet: 2500, warningMinutes: 2.0, coneDeviationDeg: 15 },
+            aircraft: [{ ...ac, isBreached: false, status: 'safe' }]
+          });
+          const breachedAfterStaleSse = mgr.breachedAircraft.length;
+
+          await new Promise(r => setTimeout(r, 320));
+
+          // Clean up
+          mgr.connectStream = origConnect;
+          mgr.streamConnected = origConnected;
+          mgr.soundEnabled = origSound;
+          mgr.aircraft = [];
+          mgr.breachedAircraft = [];
+          mgr.updateVisualBanner();
+
+          return {
+            breachedBefore,
+            breachedImmediatelyAfterDrag,
+            breachedAfterStaleSse,
+            reconnects
+          };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.breachedBefore, 0);
+        assert.strictEqual(res.breachedImmediatelyAfterDrag, 1, 'Raising ceiling slider must immediately breach 3200 ft aircraft');
+        assert.strictEqual(res.breachedAfterStaleSse, 1, 'Stale SSE frame must NOT wipe out the breach');
+        assert.strictEqual(res.reconnects, 1, 'Must schedule exactly 1 debounced SSE reconnect');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

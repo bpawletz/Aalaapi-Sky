@@ -1,3 +1,20 @@
+## [1.292.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **ADS-B Alert Boundary Slider Flicker / Disappearing Alerts (Closes #383)**:
+  - Fixed a bug where adjusting any ADS-B Alert Boundary slider (`Horizontal Proximity Radius`, `Altitude Ceiling`, `Warning Lookahead`, `Cone Deviation`, `High-Altitude Floor`, `Airport Radius`, or suppression toggles) caused alerts to flash briefly and then disappear on the next SSE broadcast.
+  - Boundary changes now update local aircraft alerts immediately without flicker and cleanly resynchronize the live Companion SSE stream (`/api/airspace/stream`).
+
+#### Under the Hood & Technical Details
+- **Client Airspace Manager (`src/bridge/ApiClient.js`)**:
+  - Added `getStreamCriteriaKey()` and unified `onAlertBoundariesChanged()` across all 9 boundary sliders and suppression toggles: performs synchronous local re-evaluation (`onOriginMoved()`) and schedules a single 250 ms debounced SSE `connectStream()` reconnect (or `pollAirspace()` fallback).
+  - Added stale-reference detection in `processAirspaceData()` comparing `data.reference` against current client boundaries so in-flight SSE frames from a prior stream cannot overwrite updated boundary alerts.
+  - Added monotonic `_pollSeq` sequence gating in `pollAirspace()` to discard out-of-order REST responses.
+- **Tests (`index.test.js`, `index.e2e.test.js`)**:
+  - Added unit and Playwright E2E regression tests verifying stale SSE frames cannot clear breaches after raising `#adsb-ceiling-slider` and rapid slider drags coalesce into a single SSE reconnect.
+
 ## [1.292.0] - 2026-12-16
 
 Introduced a native Rust Remote ID scanner and ASTM F3411-19/22 OpenDroneID binary decoder (`rust/aalaapi-remote-id`) as a drop-in upgrade for the Companion Bridge's BLE and Wi-Fi RF scanners, complete with a live `[Rust]` engine indicator in the Bridge `top` dashboard and automatic fallback to legacy C# scanners.

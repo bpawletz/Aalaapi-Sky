@@ -49232,6 +49232,99 @@ describe('ADS-B Departing Fixed-Wing Alert Suppression & Cone >90° Guard (v1.29
     assert.ok(html.includes('id="adsb-suppress-departing-toggle"'), 'ADS-B settings must expose departing suppression toggle');
   });
 });
+
+describe('ADS-B Alert Boundary Resync & Stale SSE Frame Guard (v1.292.1 - Issue #383)', () => {
+  test('Version consistency: v1.292.1 across all version files', () => {
+    assertVersionConsistency('1.292.1');
+  });
+
+  test('processAirspaceData ignores stale SSE reference boundaries and preserves active breach when ceiling/radius increases', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevRadius = AdsbAirspaceManager.radiusMiles;
+    const prevCeiling = AdsbAirspaceManager.ceilingFeet;
+    const prevSound = AdsbAirspaceManager.soundEnabled;
+    const prevAircraft = AdsbAirspaceManager.aircraft;
+    const prevExt = AdsbAirspaceManager.externalAircraftMap;
+    try {
+      AdsbAirspaceManager.soundEnabled = false;
+      AdsbAirspaceManager.externalAircraftMap = new Map();
+      AdsbAirspaceManager.radiusMiles = 5.0;
+      AdsbAirspaceManager.ceilingFeet = 4000;
+      const origin = AdsbAirspaceManager.getAlertOrigin();
+
+      // Simulate a stale SSE frame from the Companion server still holding old criteria (ceiling=2500, radius=3.0)
+      // for an inbound aircraft at 3200 ft, ~1.0 mi NE heading SW (225°) toward home.
+      AdsbAirspaceManager.processAirspaceData({
+        success: true,
+        reference: {
+          homeLat: origin.lat,
+          homeLon: origin.lon,
+          radiusMiles: 3.0,
+          maxCeilingFeet: 2500,
+          warningMinutes: 2.0,
+          coneDeviationDeg: 15
+        },
+        aircraft: [{
+          hex: 'STL383',
+          callsign: 'UAL383',
+          aircraftType: 'B738',
+          category: 'A3',
+          latitude: origin.lat + 0.010,
+          longitude: origin.lon + 0.010,
+          altitude: 3200,
+          speed: 220,
+          track: 225,
+          isBreached: false,
+          isConeWarning: false,
+          status: 'safe'
+        }]
+      });
+
+      assert.strictEqual(AdsbAirspaceManager.breachedAircraft.length, 1, 'Stale SSE frame with old ceiling=2500 must NOT clear breach when client ceiling=4000');
+      assert.strictEqual(AdsbAirspaceManager.breachedAircraft[0].hex, 'STL383');
+      assert.strictEqual(AdsbAirspaceManager.breachedAircraft[0].status, 'breached');
+    } finally {
+      AdsbAirspaceManager.radiusMiles = prevRadius;
+      AdsbAirspaceManager.ceilingFeet = prevCeiling;
+      AdsbAirspaceManager.soundEnabled = prevSound;
+      AdsbAirspaceManager.aircraft = prevAircraft;
+      AdsbAirspaceManager.externalAircraftMap = prevExt;
+    }
+  });
+
+  test('onAlertBoundariesChanged schedules debounced connectStream() when SSE is active', async () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const origConnect = AdsbAirspaceManager.connectStream;
+    const origPoll = AdsbAirspaceManager.pollAirspace;
+    const prevConnected = AdsbAirspaceManager.streamConnected;
+    let connectCalls = 0;
+    let pollCalls = 0;
+    try {
+      AdsbAirspaceManager.streamConnected = true;
+      AdsbAirspaceManager.connectStream = () => { connectCalls++; };
+      AdsbAirspaceManager.pollAirspace = () => { pollCalls++; };
+
+      // Rapid slider drag fires 3 boundary changes; should coalesce into a single connectStream()
+      AdsbAirspaceManager.ceilingFeet = 3000;
+      AdsbAirspaceManager.onAlertBoundariesChanged();
+      AdsbAirspaceManager.ceilingFeet = 3500;
+      AdsbAirspaceManager.onAlertBoundariesChanged();
+      AdsbAirspaceManager.ceilingFeet = 4000;
+      AdsbAirspaceManager.onAlertBoundariesChanged();
+
+      assert.strictEqual(connectCalls, 0, 'Should debounce before reconnecting SSE');
+      await new Promise(r => setTimeout(r, 320));
+      assert.strictEqual(connectCalls, 1, 'Should coalesce rapid boundary slider drags into 1 SSE reconnect');
+      assert.strictEqual(pollCalls, 0, 'Should not call REST pollAirspace when SSE is connected');
+    } finally {
+      if (AdsbAirspaceManager._boundarySyncTimer) clearTimeout(AdsbAirspaceManager._boundarySyncTimer);
+      if (AdsbAirspaceManager._reanchorDebounceTimer) clearTimeout(AdsbAirspaceManager._reanchorDebounceTimer);
+      AdsbAirspaceManager.connectStream = origConnect;
+      AdsbAirspaceManager.pollAirspace = origPoll;
+      AdsbAirspaceManager.streamConnected = prevConnected;
+    }
+  });
+});
 });
 
 
