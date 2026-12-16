@@ -10007,10 +10007,10 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
 
       assert.strictEqual(result.hasFilterBar, true, '#pattern-category-filter-bar must exist');
       assert.strictEqual(result.pillCount, 6, 'Should have 6 category filter pills');
-      assert.strictEqual(result.totalCards, 27, 'Should have 27 pattern cards');
+      assert.strictEqual(result.totalCards, 28, 'Should have 28 pattern cards');
       assert.ok(result.hiddenCardsAfterStructure > 0, 'Structure filter should hide non-structure cards');
-      assert.strictEqual(result.visibleStructureCards, 7, 'Structure category should display 7 cards');
-      assert.strictEqual(result.hiddenCardsAfterAll, 0, 'All filter should restore all 27 cards');
+      assert.strictEqual(result.visibleStructureCards, 8, 'Structure category should display 8 cards');
+      assert.strictEqual(result.hiddenCardsAfterAll, 0, 'All filter should restore all 28 cards');
     });
 
     test('E2E: Pattern cards have role="button", tabindex="0", and keyboard Enter activates them', async () => {
@@ -17160,6 +17160,77 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         assert.strictEqual(res.chipCount, 6, 'Sequence editor must render 6 spoken field chips');
         assert.ok(res.breachValAfterMove.startsWith('Traffic alert! {distance}, {callsign}'), `Expected {distance} moved before {callsign}, got: "${res.breachValAfterMove}"`);
         assert.ok(!res.breachValAfterDisable.includes('{buffer_eta}'), `Expected {buffer_eta} removed when toggled off, got: "${res.breachValAfterDisable}"`);
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+
+    test('House Front & Overhangs pattern card opens controls, computes soffit sightline, and generates 3-pass multi-pitch mission (v1.298.0, Closes #396)', async () => {
+      const pageErrors = [];
+      const onPageError = err => pageErrors.push(err.message || String(err));
+      page.on('pageerror', onPageError);
+
+      try {
+        await page.waitForFunction(() => typeof window.generateHouseFrontOverhangCoordinates === 'function' && typeof window.updateGrid === 'function', { timeout: 10000 });
+        const res = await page.evaluate(() => {
+          if (typeof setGridCenter === 'function') {
+            setGridCenter(41.3215, -88.9950);
+          }
+          const card = document.querySelector('.pattern-card[data-value="house-front-overhang"]');
+          if (!card) return { error: 'Pattern card missing' };
+          card.click();
+
+          // Normalize layer rotation to 0° so heading assertions are independent of prior E2E tests
+          const rotInput = document.getElementById('rotation');
+          if (rotInput) {
+            rotInput.value = '0';
+            rotInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          const preLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+          if (preLayer) preLayer.gridRotation = 0;
+
+          const container = document.getElementById('house-overhang-container');
+          const containerVisible = Boolean(container && !container.classList.contains('hidden'));
+
+          // Adjust Overhang Upward Pitch to +35° and Cross-Yaw Angle to ±30°
+          const upPitch = document.getElementById('house-overhang-pitch');
+          if (upPitch) {
+            upPitch.value = '35';
+            upPitch.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          const yawSlider = document.getElementById('house-cross-yaw-angle');
+          if (yawSlider) {
+            yawSlider.value = '30';
+            yawSlider.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+
+          const badgeText = (document.getElementById('house-sightline-badge') || {}).textContent || '';
+          const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+          const wps = (activeLayer && Array.isArray(activeLayer.waypoints)) ? activeLayer.waypoints : [];
+          const hasRoofline = wps.some(w => w.passRole === 'roofline' && w.pitch === -30);
+          const hasFacade = wps.some(w => w.passRole === 'facade' && w.pitch === 0);
+          const hasOverhang = wps.some(w => w.passRole === 'overhang' && w.pitch === 35);
+          const hasCrossYaw = wps.some(w => w.heading === 30) && wps.some(w => w.heading === 330);
+
+          return {
+            containerVisible,
+            badgeText,
+            wpCount: wps.length,
+            hasRoofline,
+            hasFacade,
+            hasOverhang,
+            hasCrossYaw
+          };
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.strictEqual(res.containerVisible, true, '#house-overhang-container must be visible when card is clicked');
+        assert.ok(res.badgeText.includes('Soffit sightline'), `Expected sightline readout, got: "${res.badgeText}"`);
+        assert.ok(res.wpCount >= 20, `Expected >=20 waypoints, got ${res.wpCount}`);
+        assert.strictEqual(res.hasRoofline, true, 'Must include -30° roofline pass');
+        assert.strictEqual(res.hasFacade, true, 'Must include 0° facade pass');
+        assert.strictEqual(res.hasOverhang, true, 'Must include updated +35° under-overhang pass');
+        assert.strictEqual(res.hasCrossYaw, true, 'Must include ±30° cross-yaw headings');
       } finally {
         page.off('pageerror', onPageError);
       }

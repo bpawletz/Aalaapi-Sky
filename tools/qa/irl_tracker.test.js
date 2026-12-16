@@ -34,7 +34,7 @@ describe('IRL Test Plan Tracker & Post-Flight Log Analyzer Tests', () => {
       optionValues.push(m[1]);
     }
 
-    assert.strictEqual(optionValues.length, 26, 'Expected 26 flight patterns in #grid-type');
+    assert.strictEqual(optionValues.length, 27, 'Expected 27 flight patterns in #grid-type');
     const definedIds = PATTERN_DEFINITIONS.map(d => d.id);
     for (const val of optionValues) {
       assert.ok(definedIds.includes(val), `Pattern '${val}' from #grid-type must be registered in PATTERN_DEFINITIONS`);
@@ -65,7 +65,7 @@ describe('IRL Test Plan Tracker & Post-Flight Log Analyzer Tests', () => {
     try {
       // 1. Initial sync
       const initRes = syncIrlStatus({ statusPath, planMdPath, appVersion: '1.209.0' });
-      assert.strictEqual(Object.keys(initRes.state.patterns).length, 26);
+      assert.strictEqual(Object.keys(initRes.state.patterns).length, 27);
       assert.ok(initRes.markdown.includes(LEGAL_NON_GUARANTEE_DISCLAIMER));
       assert.strictEqual(initRes.state.patterns['double'].status, 'UNTESTED');
 

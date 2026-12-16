@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "lastUpdated": "2026-12-16T23:21:03.670Z",
-  "currentAppVersion": "1.297.1",
+  "lastUpdated": "2026-12-16T23:22:39.726Z",
+  "currentAppVersion": "1.298.0",
   "masterIssueUrl": "https://github.com/bpawletz/Aalaapi-Sky/issues/202",
   "legalDisclaimer": "LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER (\"THE LEGALIZE\"): An \"IRL Verified\" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.",
-  "wpmlCompilerHash": "33cc94b96c6c",
-  "sharedPipelineHash": "55f53de89d8e",
+  "wpmlCompilerHash": "440666b82b33",
+  "sharedPipelineHash": "78ce302a2c87",
   "patterns": {
     "single": {
       "id": "single",
@@ -18,7 +18,7 @@
       "codeHash": "2060d0169374",
       "verifiedCodeHash": "2060d0169374",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.210.0",
       "lastTestedDate": "2026-10-30T20:40:20.063Z",
       "testedBy": "RPIC Field QA",
@@ -109,7 +109,7 @@
           }
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "double": {
@@ -123,7 +123,7 @@
       "codeHash": "dd5cae736203",
       "verifiedCodeHash": "dd5cae736203",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.215.2",
       "lastTestedDate": "2026-11-01T22:33:06.571Z",
       "testedBy": "RPIC Field QA",
@@ -178,7 +178,7 @@
           "telemetryMetrics": null
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "target-splat": {
@@ -192,7 +192,7 @@
       "codeHash": "207972ba8771",
       "verifiedCodeHash": "ace7a10ba77e",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.250.2",
       "lastTestedDate": "2026-11-16T22:21:45.026Z",
       "testedBy": "RPIC Field QA (FlightRecord_2026-11-16_[16-38-27].txt)",
@@ -299,7 +299,7 @@
           }
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "orbit": {
@@ -313,7 +313,7 @@
       "codeHash": "64011bf49858",
       "verifiedCodeHash": "64011bf49858",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.215.0",
       "lastTestedDate": "2026-11-01T21:27:28.794Z",
       "testedBy": "RPIC Field QA",
@@ -364,7 +364,7 @@
           "telemetryMetrics": null
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "multi-orbit": {
@@ -378,7 +378,7 @@
       "codeHash": "0d54cef3c772",
       "verifiedCodeHash": "0d54cef3c772",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.220.0",
       "lastTestedDate": "2026-11-05T22:47:02.000Z",
       "testedBy": "RPIC Field QA (FlightRecord_2026-11-05_[17-47-02].txt)",
@@ -481,7 +481,7 @@
           }
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "tower": {
@@ -495,7 +495,7 @@
       "codeHash": "691c76eb56a7",
       "verifiedCodeHash": "691c76eb56a7",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.219.2",
       "lastTestedDate": "2026-11-03T21:51:24Z",
       "testedBy": "RPIC Field QA (Verified FlightRecord_2026-11-03_[16-51-24].txt)",
@@ -591,7 +591,7 @@
           }
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "vertical-facade": {
@@ -605,7 +605,7 @@
       "codeHash": "d8232774e98a",
       "verifiedCodeHash": "d8232774e98a",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.243.2",
       "lastTestedDate": "2026-11-10T01:09:30Z",
       "testedBy": "RPIC Field QA (Verified FlightRecord_2026-11-09_[17-09-30].txt)",
@@ -697,8 +697,64 @@
           }
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
+    },
+    "house-front-overhang": {
+      "id": "house-front-overhang",
+      "name": "House Front & Overhangs (Holiday Lights / Eaves)",
+      "category": "Orbit & Structure",
+      "sourceFile": "src/patterns/PatternGenerators.js",
+      "generatorFunctions": [
+        "generateHouseFrontOverhangCoordinates",
+        "computeSoffitSightlineInfo"
+      ],
+      "codeHash": "fd2515c1af74",
+      "verifiedCodeHash": null,
+      "pipelineHash": "78ce302a2c87",
+      "verifiedPipelineHash": null,
+      "status": "UNTESTED",
+      "lastModifiedVersion": "1.298.0",
+      "lastTestedVersion": null,
+      "lastTestedDate": null,
+      "testedBy": null,
+      "droneModel": null,
+      "firmware": null,
+      "notes": "",
+      "testParams": {
+        "centerCoords": [
+          41.3215,
+          -88.995
+        ],
+        "houseWidthM": 18,
+        "eaveAltM": 6,
+        "peakAltM": 9,
+        "standoffM": 8,
+        "rooflineAltM": 12,
+        "rooflinePitchDeg": -30,
+        "facadePitchDeg": 0,
+        "overhangAltM": 2.5,
+        "overhangPitchDeg": 25,
+        "overhangExtraStandoffM": 2,
+        "crossYawMode": "cross-yaw",
+        "crossYawAngleDeg": 25,
+        "cornerWrap": true,
+        "wrapAngleDeg": 35,
+        "passOrder": "top-down",
+        "speedMps": 2,
+        "captureMode": "stopAndShoot",
+        "pathMode": "straight"
+      },
+      "checklist": {
+        "kmz_import": false,
+        "entry_altitude": false,
+        "geometry_path": false,
+        "heading_gimbal": false,
+        "capture_trigger": false,
+        "exit_rth": false
+      },
+      "lastTelemetryMetrics": null,
+      "history": []
     },
     "continuous-helix": {
       "id": "continuous-helix",
@@ -711,7 +767,7 @@
       "codeHash": "29e3be3b2fcb",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -745,7 +801,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "star-pass": {
@@ -759,7 +815,7 @@
       "codeHash": "2a4cf7306d93",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -790,7 +846,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "photo-sphere": {
@@ -805,7 +861,7 @@
       "codeHash": "e0584da7f38d",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -834,7 +890,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "hyperlapse": {
@@ -848,7 +904,7 @@
       "codeHash": "61f3eadcbc2c",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -879,7 +935,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "light-art": {
@@ -894,7 +950,7 @@
       "codeHash": "d918cec9dfee",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -925,7 +981,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "grid-orbit-combo": {
@@ -940,7 +996,7 @@
       "codeHash": "ee49e925a455",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -972,7 +1028,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "grid-multi-orbit-combo": {
@@ -987,7 +1043,7 @@
       "codeHash": "5d8e10e013e4",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1019,7 +1075,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "freeform": {
@@ -1033,7 +1089,7 @@
       "codeHash": "1af7e6adb578",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1062,7 +1118,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "road-following": {
@@ -1076,7 +1132,7 @@
       "codeHash": "e20683d1d303",
       "verifiedCodeHash": "e20683d1d303",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.215.4",
       "lastTestedDate": "2026-11-01T22:58:32.548Z",
       "testedBy": "RPIC Field QA",
@@ -1126,7 +1182,7 @@
           "telemetryMetrics": null
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "corridor": {
@@ -1140,7 +1196,7 @@
       "codeHash": "4ff8bc9f909e",
       "verifiedCodeHash": "4ff8bc9f909e",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.215.1",
       "lastTestedDate": "2026-11-01T22:18:31.187Z",
       "testedBy": "RPIC Field QA",
@@ -1193,7 +1249,7 @@
           "telemetryMetrics": null
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "exclusion-box": {
@@ -1207,7 +1263,7 @@
       "codeHash": "912ee3191092",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1235,7 +1291,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "exclusion-freeform": {
@@ -1249,7 +1305,7 @@
       "codeHash": "3950f2668594",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1276,7 +1332,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "boundary-polygon": {
@@ -1290,7 +1346,7 @@
       "codeHash": "49ed96c0dfa0",
       "verifiedCodeHash": "49ed96c0dfa0",
       "status": "NEEDS_RETEST",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": "1.250.2",
       "lastTestedDate": "2026-11-16T22:21:54.841Z",
       "testedBy": "RPIC Field QA (FlightRecord_2026-11-16_[16-38-27].txt)",
@@ -1335,7 +1391,7 @@
           "telemetryMetrics": null
         }
       ],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "fiducial-markers": {
@@ -1350,7 +1406,7 @@
       "codeHash": "66a0acd7ab2e",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1376,7 +1432,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "dome-shell": {
@@ -1390,7 +1446,7 @@
       "codeHash": "1a6a09ce38be",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1422,7 +1478,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "polygon-grid": {
@@ -1437,7 +1493,7 @@
       "codeHash": "867bcbae0dc0",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1471,7 +1527,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "sar-search": {
@@ -1485,7 +1541,7 @@
       "codeHash": "2d1771fe8427",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1518,7 +1574,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "perimeter-patrol": {
@@ -1532,7 +1588,7 @@
       "codeHash": "0b8ae872cd00",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1564,7 +1620,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     },
     "cinematic-reveal": {
@@ -1578,7 +1634,7 @@
       "codeHash": "952ac2e23166",
       "verifiedCodeHash": null,
       "status": "UNTESTED",
-      "lastModifiedVersion": "1.297.1",
+      "lastModifiedVersion": "1.298.0",
       "lastTestedVersion": null,
       "lastTestedDate": null,
       "testedBy": null,
@@ -1612,7 +1668,7 @@
       },
       "lastTelemetryMetrics": null,
       "history": [],
-      "pipelineHash": "55f53de89d8e",
+      "pipelineHash": "78ce302a2c87",
       "verifiedPipelineHash": null
     }
   },

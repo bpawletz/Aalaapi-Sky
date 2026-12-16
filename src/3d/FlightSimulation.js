@@ -748,6 +748,11 @@ function recreate3DWaypointsAndPaths() {
         segColor = 0xef4444; // Warning Red
       } else if (wp.gridType === 'light-art' || wp.isLightArtPoint || nextWp.gridType === 'light-art' || nextWp.isLightArtPoint) {
         segColor = 0xec4899; // Luminous Pink/Magenta Light Ribbon
+      } else if (wp.gridType === 'house-front-overhang' || wp.isHouseFrontOverhang || nextWp.gridType === 'house-front-overhang' || nextWp.isHouseFrontOverhang) {
+        const role = nextWp.passRole || wp.passRole;
+        if (role === 'roofline') segColor = 0xf59e0b; // Amber/Gold for Roofline Oblique Pass
+        else if (role === 'overhang') segColor = 0x06b6d4; // Cyan/Ice Blue for Under-Overhang Upward Pass
+        else segColor = 0x10b981; // Emerald Green for Main Facade Pass
       } else if (wp.gridType === 'vertical-facade' || wp.isVerticalFacade || nextWp.gridType === 'vertical-facade' || nextWp.isVerticalFacade) {
         segColor = 0x10b981; // Emerald Green for Planar Facade Grid
       } else if (wp.gridType === 'continuous-helix' || wp.isContinuousHelix || nextWp.gridType === 'continuous-helix' || nextWp.isContinuousHelix) {

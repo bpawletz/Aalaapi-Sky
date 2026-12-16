@@ -1,3 +1,22 @@
+## [1.298.0] - 2026-12-16
+
+Introduced the dedicated **House Front & Overhangs (Holiday Lights / Eaves)** 3-pass residential flight pattern (`house-front-overhang`) with positive upward soffit capture, protruding-garage cross-yaw offsetting headings, and constant-clearance corner wrap-around wings.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **House Front & Overhangs Flight Pattern (`house-front-overhang`, Closes #396)**:
+  - Generates a toggleable 3-pass residential capture plan: **Pass 1 Roofline & Gables** (`-30°` downward oblique), **Pass 2 Main Facade** (`0°` multi-tier level zig-zag), and **Pass 3 Under-Overhangs / Soffits** (`+25°` upward gimbal pitch, adjustable up to `+60°` for DJI Mini 4 Pro / Air 3, with extra soffit standoff).
+  - **Protruding Garage / Recess Cross-Yaw Offsetting Headings**: Dual-sweep `±25°` cross-yaw (`+25°` outbound / `-25°` return, plus Full 3-Angle `0° & ±Cross-Yaw` and `Perpendicular 0°` modes) using native waypoint `smoothTransition` headings (100% DJI Mini 4 Pro / Air 3 compatible) to eliminate occlusion holes on garage return walls, recessed entryways, and tucked-in soffits.
+  - **Constant-Clearance Corner Wrap-Around Wings**: Optional circular corner arcs (`15°–60°`, default `35°`) around front-left and front-right corners angling inward to capture gable returns and side eaves while maintaining constant safe standoff clearance.
+  - **Live Soffit Sightline & Protrusion Clearance Diagnostics**: Real-time calculation of upward eave sightline angle with altitude-inversion and enterprise gimbal pitch warnings.
+  - **Holiday Lights / Residential Eaves Quick Preset (`holiday-lights-eaves`)**: One-click preset configured for Stop-and-Shoot clarity and 80%/75% 3D photogrammetry / Gaussian Splat overlap.
+
+#### Under the Hood & Technical Details
+- **`src/patterns/PatternGenerators.js`**: Added `generateHouseFrontOverhangCoordinates()` and `computeSoffitSightlineInfo()`.
+- **`src/core/ToolRegistry.js`, `src/layers/LayerManager.js`, `src/export/WpmlCompiler.js`, `src/3d/FlightSimulation.js`**: Registered `house-front-overhang` with facade-plane FOV spacing, 1.5m entry setback away from the house front, multi-pass WPML `gimbalRotate` & terminal horizon restoration for positive upward pitch, and per-pass 3D trajectory color coding (Amber roofline, Emerald facade, Cyan overhang).
+- **`index_template.html`, `src/ui/SidebarManager.js`, `src/ui/EventBindings.js`, `src/ui/ResetManager.js`, `docs/FLIGHT_PLAN_DECISION_TREE_AND_SETTINGS_GUIDE.md`, `tools/qa/irl_tracker.js`**: Added `#house-overhang-container` sidebar controls, pattern selector card (`All (28)`), Settings Matrix & Tool Preset synchronization, and IRL field test definition.
+
 ## [1.297.1] - 2026-12-16
 
 ### 🐛 Fixed

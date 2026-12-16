@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.297.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.298.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -18226,7 +18226,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.297.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.298.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18437,6 +18437,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.298.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>House Front &amp; Overhangs (Holiday Lights / Eaves) 3-Pass Pattern (Closes #396):</strong> Added dedicated <code>house-front-overhang</code> pattern combining High Roofline Oblique (<code>-30°</code>), Multi-Tier Facade (<code>0°</code>), and Low Upward Under-Overhang / Soffit (<code>+25°</code> up to <code>+60°</code>) passes with protruding-garage <code>±25°</code> Cross-Yaw offsetting headings, constant-clearance Corner Wrap-Around wings, live soffit sightline diagnostics, and the <code>holiday-lights-eaves</code> preset.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.297.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>GitHub Actions CI &amp; Android APK Workflow Fixes (Closes #395):</strong> Fixed Rust <code>cargo-ndk</code> JNI builds in <code>android-build.yml</code>, eliminated duplicate ADS-B ceiling slider SSE reconnects, fixed waypoint save/revert baseline crashes (<code>getSpacings</code>), synced SPDX/CycloneDX provenance BOMs, and restored 100% green unit and Playwright E2E test suites.</li>
@@ -26904,7 +26910,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
   <!-- Custom Javascript -->
   <script>
-if (typeof window !== "undefined") { window.AALAAPI_IRL_STATUS = {"_issue":"https://github.com/bpawletz/Aalaapi-Sky/issues/202","single":{"s":"R","v":"1.210.0"},"double":{"s":"R","v":"1.215.2"},"target-splat":{"s":"R","v":"1.250.2"},"orbit":{"s":"R","v":"1.215.0"},"multi-orbit":{"s":"R","v":"1.220.0"},"tower":{"s":"R","v":"1.219.2"},"vertical-facade":{"s":"R","v":"1.243.2"},"continuous-helix":{"s":"U","v":null},"star-pass":{"s":"U","v":null},"photo-sphere":{"s":"U","v":null},"hyperlapse":{"s":"U","v":null},"light-art":{"s":"U","v":null},"grid-orbit-combo":{"s":"U","v":null},"grid-multi-orbit-combo":{"s":"U","v":null},"freeform":{"s":"U","v":null},"road-following":{"s":"R","v":"1.215.4"},"corridor":{"s":"R","v":"1.215.1"},"exclusion-box":{"s":"U","v":null},"exclusion-freeform":{"s":"U","v":null},"boundary-polygon":{"s":"R","v":"1.250.2"},"fiducial-markers":{"s":"U","v":null},"dome-shell":{"s":"U","v":null},"polygon-grid":{"s":"U","v":null},"sar-search":{"s":"U","v":null},"perimeter-patrol":{"s":"U","v":null},"cinematic-reveal":{"s":"U","v":null}}; }
+if (typeof window !== "undefined") { window.AALAAPI_IRL_STATUS = {"_issue":"https://github.com/bpawletz/Aalaapi-Sky/issues/202","single":{"s":"R","v":"1.210.0"},"double":{"s":"R","v":"1.215.2"},"target-splat":{"s":"R","v":"1.250.2"},"orbit":{"s":"R","v":"1.215.0"},"multi-orbit":{"s":"R","v":"1.220.0"},"tower":{"s":"R","v":"1.219.2"},"vertical-facade":{"s":"R","v":"1.243.2"},"house-front-overhang":{"s":"U","v":null},"continuous-helix":{"s":"U","v":null},"star-pass":{"s":"U","v":null},"photo-sphere":{"s":"U","v":null},"hyperlapse":{"s":"U","v":null},"light-art":{"s":"U","v":null},"grid-orbit-combo":{"s":"U","v":null},"grid-multi-orbit-combo":{"s":"U","v":null},"freeform":{"s":"U","v":null},"road-following":{"s":"R","v":"1.215.4"},"corridor":{"s":"R","v":"1.215.1"},"exclusion-box":{"s":"U","v":null},"exclusion-freeform":{"s":"U","v":null},"boundary-polygon":{"s":"R","v":"1.250.2"},"fiducial-markers":{"s":"U","v":null},"dome-shell":{"s":"U","v":null},"polygon-grid":{"s":"U","v":null},"sar-search":{"s":"U","v":null},"perimeter-patrol":{"s":"U","v":null},"cinematic-reveal":{"s":"U","v":null}}; }
 // -------------------- src/core/Logger.js --------------------
 // Centralized Logging Utility
 const Logger = {
@@ -26978,6 +26984,15 @@ const FLIGHT_TOOLS = {
     shortcut: 'V',
     description: 'Vertical Facade Grid for planar infrastructure inspection (dams, bridge pylons, building facades)',
     propertyGroups: ['vertical-facade-geometry', 'overlaps', 'altitude', 'speed', 'camera']
+  },
+  'house-front-overhang': {
+    id: 'house-front-overhang',
+    label: 'House Overhangs',
+    category: 'inspection',
+    icon: 'house-front-overhang',
+    shortcut: 'O',
+    description: '3-Pass Residential House Front & Under-Overhang / Soffit capture with cross-yaw garage offset & corner wrap-around for holiday lights & 3D modeling',
+    propertyGroups: ['house-overhang-geometry', 'overlaps', 'altitude', 'speed', 'camera']
   },
   'continuous-helix': {
     id: 'continuous-helix',
@@ -43277,6 +43292,24 @@ const PHOTOGRAPHY_TOOL_PRESETS = {
     speed: 2.5,
     tips: 'Maintain 5m-15m standoff; Stop & Shoot eliminates rolling shutter blur on hairline cracks.'
   },
+  'holiday-lights-eaves': {
+    id: 'holiday-lights-eaves',
+    name: 'Holiday Lights / Residential Eaves & Overhangs',
+    category: 'inspection',
+    tools: 'Holiday Light Quoting, WebODM, Brush / gsplat (3DGS)',
+    deliverable: 'Front Elevation, Roofline Gables & Under-Overhang Soffits',
+    primaryPattern: 'house-front-overhang',
+    comboPatterns: '3-Pass (-30° roofline, 0° facade, +25° under-overhang) + ±25° cross-yaw & 35° corner wrap',
+    altitude: 8,
+    gimbalPitch: 0,
+    frontOverlap: 80,
+    sideOverlap: 75,
+    captureMode: 'stopAndShoot',
+    headingMode: 'fixed',
+    pathMode: 'straight',
+    speed: 2.0,
+    tips: 'Align the front reference line with the frontmost garage or porch face; ±25° cross-yaw eliminates blind spots on garage return walls and tucked-in soffits.'
+  },
   'tower-audit': {
     id: 'tower-audit',
     name: 'Vertical Inspection / Tower Digital Twin',
@@ -43597,6 +43630,24 @@ function initUIEventListeners() {
       'facade-standoff': 'Facade Standoff Distance',
       'facade-scan-mode': 'Facade Scan Mode',
       'facade-heading-mode': 'Facade Heading Mode',
+      'house-width': 'House Front Width',
+      'house-eave-alt': 'House Eave Height',
+      'house-peak-alt': 'House Roof Peak',
+      'house-standoff': 'House Standoff Distance',
+      'house-include-roofline': 'House Roofline Pass',
+      'house-roofline-alt': 'House Roofline Alt',
+      'house-roofline-pitch': 'House Roofline Pitch',
+      'house-include-facade': 'House Facade Pass',
+      'house-facade-pitch': 'House Facade Pitch',
+      'house-include-overhang': 'House Under-Overhang Pass',
+      'house-overhang-alt': 'House Overhang Alt',
+      'house-overhang-pitch': 'House Overhang Upward Pitch',
+      'house-overhang-extra-standoff': 'House Extra Soffit Standoff',
+      'house-cross-yaw-mode': 'House Garage Cross-Yaw Mode',
+      'house-cross-yaw-angle': 'House Cross-Yaw Angle',
+      'house-corner-wrap': 'House Corner Wrap-Around',
+      'house-wrap-angle': 'House Wrap-Around Angle',
+      'house-pass-order': 'House Pass Order',
       'helix-radius-start': 'Helix Radius Start',
       'helix-radius-end': 'Helix Radius End',
       'helix-alt-start': 'Helix Altitude Start',
@@ -43810,6 +43861,13 @@ function initUIEventListeners() {
 
     // Vertical Facade Controls
     'facade-width', 'facade-min-alt', 'facade-max-alt', 'facade-standoff', 'facade-scan-mode', 'facade-heading-mode',
+
+    // House Front & Overhangs Controls (Issue #396)
+    'house-width', 'house-eave-alt', 'house-peak-alt', 'house-standoff',
+    'house-include-roofline', 'house-roofline-alt', 'house-roofline-pitch',
+    'house-include-facade', 'house-facade-pitch',
+    'house-include-overhang', 'house-overhang-alt', 'house-overhang-pitch', 'house-overhang-extra-standoff',
+    'house-cross-yaw-mode', 'house-cross-yaw-angle', 'house-corner-wrap', 'house-wrap-angle', 'house-pass-order',
 
     // Continuous Helix Controls
     'helix-radius-start', 'helix-radius-end', 'helix-alt-start', 'helix-alt-end', 'helix-revolutions',
@@ -45408,6 +45466,108 @@ function initUIEventListeners() {
     });
   };
   setupVerticalFacadeListeners();
+
+  // House Front & Overhangs Control Listeners (Issue #396)
+  const updateHouseSightlineBadge = (layer) => {
+    const badge = document.getElementById('house-sightline-badge');
+    if (!badge || !layer || typeof computeSoffitSightlineInfo !== 'function') return;
+    const info = computeSoffitSightlineInfo(
+      layer.houseEaveAlt ?? 6,
+      layer.houseOverhangAlt ?? 2.5,
+      layer.houseStandoff ?? 8,
+      layer.houseOverhangExtraStandoff ?? 2,
+      layer.houseOverhangPitch ?? 25
+    );
+    const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+    if (info.status === 'warning') {
+      badge.style.background = 'rgba(239, 68, 68, 0.14)';
+      badge.style.borderColor = 'rgba(239, 68, 68, 0.45)';
+      badge.style.color = '#fca5a5';
+      badge.innerHTML = `⚠️ ${info.warning}`;
+    } else if (info.status === 'info') {
+      badge.style.background = 'rgba(245, 158, 11, 0.14)';
+      badge.style.borderColor = 'rgba(245, 158, 11, 0.45)';
+      badge.style.color = '#fcd34d';
+      badge.innerHTML = `📐 Soffit sightline: <strong>${info.geometricAngleDeg}°</strong> up (at ${fmtD(info.totalStandoff)}) · ℹ️ ${info.warning}`;
+    } else {
+      badge.style.background = 'rgba(6, 182, 212, 0.12)';
+      badge.style.borderColor = 'rgba(6, 182, 212, 0.35)';
+      badge.style.color = '#67e8f9';
+      badge.innerHTML = `📐 Soffit sightline: <strong>${info.geometricAngleDeg}°</strong> up to eave (at ${fmtD(info.totalStandoff)} standoff) · Tip: align front line with protruding garage/porch.`;
+    }
+  };
+  if (typeof window !== 'undefined') window.updateHouseSightlineBadge = updateHouseSightlineBadge;
+
+  const setupHouseOverhangListeners = () => {
+    const ids = [
+      'house-width', 'house-eave-alt', 'house-peak-alt', 'house-standoff',
+      'house-include-roofline', 'house-roofline-alt', 'house-roofline-pitch',
+      'house-include-facade', 'house-facade-pitch',
+      'house-include-overhang', 'house-overhang-alt', 'house-overhang-pitch', 'house-overhang-extra-standoff',
+      'house-cross-yaw-mode', 'house-cross-yaw-angle', 'house-corner-wrap', 'house-wrap-angle', 'house-pass-order'
+    ];
+    const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+
+    const updateHouseOverhang = () => {
+      const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+      if (!activeLayer) return;
+
+      const readNum = (id, fallback, valId, fmtFn) => {
+        const el = document.getElementById(id);
+        if (!el) return fallback;
+        const num = parseFloat(el.value);
+        const val = isNaN(num) ? fallback : num;
+        const vEl = valId ? document.getElementById(valId) : null;
+        if (vEl) vEl.textContent = fmtFn ? fmtFn(val) : String(val);
+        return val;
+      };
+      const readBool = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? Boolean(el.checked) : fallback;
+      };
+      const readSel = (id, fallback) => {
+        const el = document.getElementById(id);
+        return (el && el.value) ? el.value : fallback;
+      };
+
+      activeLayer.houseWidth = readNum('house-width', 18, 'house-width-val', fmtD);
+      activeLayer.houseEaveAlt = readNum('house-eave-alt', 6, 'house-eave-alt-val', fmtD);
+      activeLayer.housePeakAlt = readNum('house-peak-alt', 9, 'house-peak-alt-val', fmtD);
+      activeLayer.houseStandoff = readNum('house-standoff', 8, 'house-standoff-val', fmtD);
+
+      activeLayer.houseIncludeRooflinePass = readBool('house-include-roofline', true);
+      activeLayer.houseRooflineAlt = readNum('house-roofline-alt', 12, 'house-roofline-alt-val', fmtD);
+      activeLayer.houseRooflinePitch = readNum('house-roofline-pitch', -30, 'house-roofline-pitch-val', v => `${v}°`);
+
+      activeLayer.houseIncludeFacadePass = readBool('house-include-facade', true);
+      activeLayer.houseFacadePitch = readNum('house-facade-pitch', 0, 'house-facade-pitch-val', v => `${v > 0 ? '+' : ''}${v}°`);
+
+      activeLayer.houseIncludeOverhangPass = readBool('house-include-overhang', true);
+      activeLayer.houseOverhangAlt = readNum('house-overhang-alt', 2.5, 'house-overhang-alt-val', fmtD);
+      activeLayer.houseOverhangPitch = readNum('house-overhang-pitch', 25, 'house-overhang-pitch-val', v => `+${v}°`);
+      activeLayer.houseOverhangExtraStandoff = readNum('house-overhang-extra-standoff', 2, 'house-overhang-extra-standoff-val', v => `+${fmtD(v)}`);
+
+      activeLayer.houseCrossYawMode = readSel('house-cross-yaw-mode', 'cross-yaw');
+      activeLayer.houseCrossYawAngle = readNum('house-cross-yaw-angle', 25, 'house-cross-yaw-angle-val', v => `±${v}°`);
+      activeLayer.houseCornerWrap = readBool('house-corner-wrap', true);
+      activeLayer.houseWrapAngle = readNum('house-wrap-angle', 35, 'house-wrap-angle-val', v => `${v}°`);
+      activeLayer.housePassOrder = readSel('house-pass-order', 'top-down');
+
+      updateHouseSightlineBadge(activeLayer);
+      updateGrid();
+      updateMapLegend();
+      saveAllSettingsToLocalStorage();
+    };
+
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', updateHouseOverhang);
+        el.addEventListener('change', updateHouseOverhang);
+      }
+    });
+  };
+  setupHouseOverhangListeners();
 
   // Continuous Helix Control Listeners (v1.153.0 - Issue #133)
   const setupContinuousHelixListeners = () => {
@@ -49568,6 +49728,7 @@ function togglePatternParameters() {
     'hyperlapse': 'Hyperlapse Time-Lapse',
     'light-art': '🎨 Light Art (Sky Painting)',
     'vertical-facade': '🏢 Vertical Facade Grid',
+    'house-front-overhang': '🏠 House Front & Overhangs',
     'continuous-helix': '🌀 Continuous Helix / Spiral',
     'star-pass': '⭐ Star Pass (Cross-Hatch)',
     'corridor': '🛣️ Multi-Pass Corridor',
@@ -49584,6 +49745,7 @@ function togglePatternParameters() {
   const hyperlapseContainer = document.getElementById('hyperlapse-container');
   const lightArtContainer = document.getElementById('light-art-container');
   const verticalFacadeContainer = document.getElementById('vertical-facade-container');
+  const houseOverhangContainer = document.getElementById('house-overhang-container');
   const continuousHelixContainer = document.getElementById('continuous-helix-container');
   const starPassContainer = document.getElementById('star-pass-container');
   const corridorContainer = document.getElementById('corridor-container');
@@ -49633,6 +49795,14 @@ function togglePatternParameters() {
       verticalFacadeContainer.classList.remove('hidden');
     } else {
       verticalFacadeContainer.classList.add('hidden');
+    }
+  }
+
+  if (houseOverhangContainer) {
+    if (gridType === 'house-front-overhang') {
+      houseOverhangContainer.classList.remove('hidden');
+    } else {
+      houseOverhangContainer.classList.add('hidden');
     }
   }
 
@@ -50030,6 +50200,86 @@ function togglePatternParameters() {
       }
     }
 
+  } else if (gridType === 'house-front-overhang') {
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
+    if (gridGeometrySection) {
+      gridGeometrySection.style.display = 'block';
+      gridGeometrySection.classList.remove('collapsed');
+    }
+    if (layerCardGeometry) layerCardGeometry.style.display = 'block';
+    if (layerCardGeometryTitle) layerCardGeometryTitle.textContent = "🏠 House Front & Overhangs Geometry";
+    if (layerCardFlight) layerCardFlight.style.display = 'block';
+    if (layerCardOptics) layerCardOptics.style.display = 'block';
+    if (layerCardModes) layerCardModes.style.display = 'block';
+    if (layerCardBoundary) {
+      layerCardBoundary.classList.add('hidden');
+      layerCardBoundary.style.display = 'none';
+    }
+    if (layerCardFiducial) {
+      layerCardFiducial.classList.add('hidden');
+      layerCardFiducial.style.display = 'none';
+    }
+    if (houseOverhangContainer) houseOverhangContainer.classList.remove('hidden');
+    if (verticalFacadeContainer) verticalFacadeContainer.classList.add('hidden');
+    if (continuousHelixContainer) continuousHelixContainer.classList.add('hidden');
+    if (towerGeometryContainer) towerGeometryContainer.classList.add('hidden');
+    if (targetSplatContainer) targetSplatContainer.classList.add('hidden');
+    if (photoSphereContainer) photoSphereContainer.classList.add('hidden');
+    if (hyperlapseContainer) hyperlapseContainer.classList.add('hidden');
+    if (lightArtContainer) lightArtContainer.classList.add('hidden');
+    if (roadOffsetContainer) roadOffsetContainer.classList.add('hidden');
+    if (roadSnapContainer) roadSnapContainer.classList.add('hidden');
+    if (exclusionAltContainer) exclusionAltContainer.classList.add('hidden');
+    if (exclusionFreeformNote) exclusionFreeformNote.classList.add('hidden');
+    if (freeformInstructions) freeformInstructions.classList.add('hidden');
+    if (altitudeControlGroup) altitudeControlGroup.style.display = 'none';
+    if (widthContainer) widthContainer.style.display = 'none';
+    if (heightContainer) heightContainer.style.display = 'none';
+    if (rotationContainer) rotationContainer.style.display = 'block';
+    if (frontOverlapContainer) frontOverlapContainer.style.display = 'block';
+    if (sideOverlapContainer) sideOverlapContainer.style.display = 'block';
+
+    // Sync #house-* inputs from activeLayer
+    if (activeLayer) {
+      const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+      const syncSlider = (id, valId, val, fmtFn) => {
+        const el = document.getElementById(id);
+        const vEl = document.getElementById(valId);
+        if (el && val !== undefined) el.value = String(val);
+        if (vEl && val !== undefined) vEl.textContent = fmtFn ? fmtFn(val) : String(val);
+      };
+      const syncCheck = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = val !== false;
+      };
+      const syncSel = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val) el.value = val;
+      };
+      syncSlider('house-width', 'house-width-val', activeLayer.houseWidth ?? 18, fmtD);
+      syncSlider('house-eave-alt', 'house-eave-alt-val', activeLayer.houseEaveAlt ?? 6, fmtD);
+      syncSlider('house-peak-alt', 'house-peak-alt-val', activeLayer.housePeakAlt ?? 9, fmtD);
+      syncSlider('house-standoff', 'house-standoff-val', activeLayer.houseStandoff ?? 8, fmtD);
+      syncCheck('house-include-roofline', activeLayer.houseIncludeRooflinePass);
+      syncSlider('house-roofline-alt', 'house-roofline-alt-val', activeLayer.houseRooflineAlt ?? 12, fmtD);
+      syncSlider('house-roofline-pitch', 'house-roofline-pitch-val', activeLayer.houseRooflinePitch ?? -30, v => `${v}°`);
+      syncCheck('house-include-facade', activeLayer.houseIncludeFacadePass);
+      syncSlider('house-facade-pitch', 'house-facade-pitch-val', activeLayer.houseFacadePitch ?? 0, v => `${v > 0 ? '+' : ''}${v}°`);
+      syncCheck('house-include-overhang', activeLayer.houseIncludeOverhangPass);
+      syncSlider('house-overhang-alt', 'house-overhang-alt-val', activeLayer.houseOverhangAlt ?? 2.5, fmtD);
+      syncSlider('house-overhang-pitch', 'house-overhang-pitch-val', activeLayer.houseOverhangPitch ?? 25, v => `+${v}°`);
+      syncSlider('house-overhang-extra-standoff', 'house-overhang-extra-standoff-val', activeLayer.houseOverhangExtraStandoff ?? 2, v => `+${fmtD(v)}`);
+      syncSel('house-cross-yaw-mode', activeLayer.houseCrossYawMode || 'cross-yaw');
+      syncSlider('house-cross-yaw-angle', 'house-cross-yaw-angle-val', activeLayer.houseCrossYawAngle ?? 25, v => `±${v}°`);
+      syncCheck('house-corner-wrap', activeLayer.houseCornerWrap);
+      syncSlider('house-wrap-angle', 'house-wrap-angle-val', activeLayer.houseWrapAngle ?? 35, v => `${v}°`);
+      syncSel('house-pass-order', activeLayer.housePassOrder || 'top-down');
+      if (typeof updateHouseSightlineBadge === 'function') {
+        updateHouseSightlineBadge(activeLayer);
+      }
+    }
+
   } else if (gridType === 'photo-sphere') {
     const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
     if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
@@ -50240,6 +50490,86 @@ function togglePatternParameters() {
       gimbalPitchSlider.value = 0;
       if (typeof updateGimbalPitchVisualizer === 'function') {
         updateGimbalPitchVisualizer(0);
+      }
+    }
+
+  } else if (gridType === 'house-front-overhang') {
+    const activeLayer = (typeof getActiveLayer === 'function') ? getActiveLayer() : null;
+    if (activeLayer && activeLayer.pattern !== 'road-following') MissionStore.state.roadWaypoints = [];
+    if (gridGeometrySection) {
+      gridGeometrySection.style.display = 'block';
+      gridGeometrySection.classList.remove('collapsed');
+    }
+    if (layerCardGeometry) layerCardGeometry.style.display = 'block';
+    if (layerCardGeometryTitle) layerCardGeometryTitle.textContent = "🏠 House Front & Overhangs Geometry";
+    if (layerCardFlight) layerCardFlight.style.display = 'block';
+    if (layerCardOptics) layerCardOptics.style.display = 'block';
+    if (layerCardModes) layerCardModes.style.display = 'block';
+    if (layerCardBoundary) {
+      layerCardBoundary.classList.add('hidden');
+      layerCardBoundary.style.display = 'none';
+    }
+    if (layerCardFiducial) {
+      layerCardFiducial.classList.add('hidden');
+      layerCardFiducial.style.display = 'none';
+    }
+    if (houseOverhangContainer) houseOverhangContainer.classList.remove('hidden');
+    if (verticalFacadeContainer) verticalFacadeContainer.classList.add('hidden');
+    if (continuousHelixContainer) continuousHelixContainer.classList.add('hidden');
+    if (towerGeometryContainer) towerGeometryContainer.classList.add('hidden');
+    if (targetSplatContainer) targetSplatContainer.classList.add('hidden');
+    if (photoSphereContainer) photoSphereContainer.classList.add('hidden');
+    if (hyperlapseContainer) hyperlapseContainer.classList.add('hidden');
+    if (lightArtContainer) lightArtContainer.classList.add('hidden');
+    if (roadOffsetContainer) roadOffsetContainer.classList.add('hidden');
+    if (roadSnapContainer) roadSnapContainer.classList.add('hidden');
+    if (exclusionAltContainer) exclusionAltContainer.classList.add('hidden');
+    if (exclusionFreeformNote) exclusionFreeformNote.classList.add('hidden');
+    if (freeformInstructions) freeformInstructions.classList.add('hidden');
+    if (altitudeControlGroup) altitudeControlGroup.style.display = 'none';
+    if (widthContainer) widthContainer.style.display = 'none';
+    if (heightContainer) heightContainer.style.display = 'none';
+    if (rotationContainer) rotationContainer.style.display = 'block';
+    if (frontOverlapContainer) frontOverlapContainer.style.display = 'block';
+    if (sideOverlapContainer) sideOverlapContainer.style.display = 'block';
+
+    // Sync #house-* inputs from activeLayer
+    if (activeLayer) {
+      const fmtD = (v) => (typeof formatUnitDistance === 'function') ? formatUnitDistance(v) : `${v}m`;
+      const syncSlider = (id, valId, val, fmtFn) => {
+        const el = document.getElementById(id);
+        const vEl = document.getElementById(valId);
+        if (el && val !== undefined) el.value = String(val);
+        if (vEl && val !== undefined) vEl.textContent = fmtFn ? fmtFn(val) : String(val);
+      };
+      const syncCheck = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = val !== false;
+      };
+      const syncSel = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val) el.value = val;
+      };
+      syncSlider('house-width', 'house-width-val', activeLayer.houseWidth ?? 18, fmtD);
+      syncSlider('house-eave-alt', 'house-eave-alt-val', activeLayer.houseEaveAlt ?? 6, fmtD);
+      syncSlider('house-peak-alt', 'house-peak-alt-val', activeLayer.housePeakAlt ?? 9, fmtD);
+      syncSlider('house-standoff', 'house-standoff-val', activeLayer.houseStandoff ?? 8, fmtD);
+      syncCheck('house-include-roofline', activeLayer.houseIncludeRooflinePass);
+      syncSlider('house-roofline-alt', 'house-roofline-alt-val', activeLayer.houseRooflineAlt ?? 12, fmtD);
+      syncSlider('house-roofline-pitch', 'house-roofline-pitch-val', activeLayer.houseRooflinePitch ?? -30, v => `${v}°`);
+      syncCheck('house-include-facade', activeLayer.houseIncludeFacadePass);
+      syncSlider('house-facade-pitch', 'house-facade-pitch-val', activeLayer.houseFacadePitch ?? 0, v => `${v > 0 ? '+' : ''}${v}°`);
+      syncCheck('house-include-overhang', activeLayer.houseIncludeOverhangPass);
+      syncSlider('house-overhang-alt', 'house-overhang-alt-val', activeLayer.houseOverhangAlt ?? 2.5, fmtD);
+      syncSlider('house-overhang-pitch', 'house-overhang-pitch-val', activeLayer.houseOverhangPitch ?? 25, v => `+${v}°`);
+      syncSlider('house-overhang-extra-standoff', 'house-overhang-extra-standoff-val', activeLayer.houseOverhangExtraStandoff ?? 2, v => `+${fmtD(v)}`);
+      syncSel('house-cross-yaw-mode', activeLayer.houseCrossYawMode || 'cross-yaw');
+      syncSlider('house-cross-yaw-angle', 'house-cross-yaw-angle-val', activeLayer.houseCrossYawAngle ?? 25, v => `±${v}°`);
+      syncCheck('house-corner-wrap', activeLayer.houseCornerWrap);
+      syncSlider('house-wrap-angle', 'house-wrap-angle-val', activeLayer.houseWrapAngle ?? 35, v => `${v}°`);
+      syncSel('house-pass-order', activeLayer.housePassOrder || 'top-down');
+      if (typeof updateHouseSightlineBadge === 'function') {
+        updateHouseSightlineBadge(activeLayer);
       }
     }
 
@@ -56732,6 +57062,278 @@ function generateCinematicRevealCoordinates(layer, sPhoto, altitude, defaultGimb
   return { waypoints, photos };
 }
 
+// ============================================================================
+// House Front & Overhangs (Holiday Lights / Eaves) 3-Pass Generator (Issue #396)
+// ============================================================================
+
+/**
+ * Computes geometric upward sightline angle and clearance diagnostics for the
+ * low-altitude Under-Overhang / Soffit pass.
+ *
+ * @param {number} eaveAlt - Eave / overhang height AGL (m)
+ * @param {number} overhangAlt - Low upward pass flight altitude AGL (m)
+ * @param {number} standoff - Primary horizontal standoff from frontmost protrusion (m)
+ * @param {number} extraStandoff - Additional standoff offset for the low upward pass (m)
+ * @param {number} overhangPitch - Configured upward gimbal pitch angle (deg, positive = up)
+ * @returns {Object} Sightline diagnostics
+ */
+function computeSoffitSightlineInfo(eaveAlt = 6, overhangAlt = 2.5, standoff = 8, extraStandoff = 2, overhangPitch = 25) {
+  const safeEave = Math.max(1.5, Number(eaveAlt) || 6);
+  const safeLowAlt = Math.max(1.0, Number(overhangAlt) || 2.5);
+  const safeStandoff = Math.max(2.0, Number(standoff) || 8);
+  const safeExtra = Math.max(0, Number(extraStandoff) || 0);
+  const totalStandoff = safeStandoff + safeExtra;
+  const safePitch = Number(overhangPitch);
+  const effectivePitch = isNaN(safePitch) ? 25 : safePitch;
+
+  const deltaZ = safeEave - safeLowAlt;
+  const geometricAngleDeg = Math.round((Math.atan2(deltaZ, totalStandoff) * 180 / Math.PI) * 10) / 10;
+  const isAltitudeInverted = safeLowAlt >= safeEave;
+  const exceedsEnterprisePitch = effectivePitch > 35;
+
+  let status = 'optimal';
+  let warning = null;
+  if (isAltitudeInverted) {
+    status = 'warning';
+    warning = `Overhang pass alt (${safeLowAlt}m) is at/above eave height (${safeEave}m) — lower it below the eave to see under soffits.`;
+  } else if (exceedsEnterprisePitch) {
+    status = 'info';
+    warning = `+${effectivePitch}° upward pitch requires DJI Mini 4 Pro / Air 3 (+60° gimbal); Enterprise airframes typically cap at +35°.`;
+  }
+
+  return {
+    eaveAlt: safeEave,
+    overhangAlt: safeLowAlt,
+    totalStandoff: Math.round(totalStandoff * 10) / 10,
+    deltaZ: Math.round(deltaZ * 10) / 10,
+    geometricAngleDeg,
+    effectivePitch,
+    isAltitudeInverted,
+    exceedsEnterprisePitch,
+    status,
+    warning
+  };
+}
+
+/**
+ * Generates a 3-pass residential House Front & Overhangs flight plan designed
+ * for holiday light planning/quoting, 3D photogrammetry, and 3D Gaussian Splatting.
+ *
+ * Includes:
+ *  - Pass 1 (Roofline & Gables): high downward oblique (-30° default)
+ *  - Pass 2 (Main Facade): multi-tier level zig-zag (0° default)
+ *  - Pass 3 (Under-Overhangs / Soffits): low upward oblique (+25° default)
+ *  - Protruding Garage / Recess Cross-Yaw offsetting headings (±25° dual-sweep)
+ *  - Constant-clearance Corner Wrap-Around circular arcs around front-left/right corners
+ *
+ * @param {Object} layer - Flight layer configuration
+ * @param {number} sLine - Vertical tier spacing (m)
+ * @param {number} sPhoto - Horizontal photo spacing (m)
+ * @param {number} baseAltitude - Fallback altitude (m)
+ * @param {number} defaultGimbalPitch - Fallback gimbal pitch (deg)
+ * @returns {{ waypoints: Array<Object>, photos: Array<Object>, sightline: Object }}
+ */
+function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitude, defaultGimbalPitch) {
+  const waypoints = [];
+  const photos = [];
+
+  const cfg = layer || {};
+  const width = Math.max(5, Number(cfg.houseWidth !== undefined ? cfg.houseWidth : 18));
+  const eaveAlt = Math.max(2, Number(cfg.houseEaveAlt !== undefined ? cfg.houseEaveAlt : 6));
+  const peakAlt = Math.max(eaveAlt, Number(cfg.housePeakAlt !== undefined ? cfg.housePeakAlt : 9));
+  const standoff = Math.max(3, Number(cfg.houseStandoff !== undefined ? cfg.houseStandoff : 8));
+  const passOrder = (cfg.housePassOrder === 'bottom-up') ? 'bottom-up' : 'top-down';
+
+  const includeRoofline = cfg.houseIncludeRooflinePass !== false;
+  const rooflineAlt = Math.max(peakAlt + 1, Number(cfg.houseRooflineAlt !== undefined ? cfg.houseRooflineAlt : Math.max(12, peakAlt + 3)));
+  const rooflinePitch = Math.max(-60, Math.min(-5, Number(cfg.houseRooflinePitch !== undefined ? cfg.houseRooflinePitch : -30)));
+
+  const includeFacade = cfg.houseIncludeFacadePass !== false;
+  const rawFacadePitch = (cfg.houseFacadePitch !== undefined && cfg.houseFacadePitch !== null && !isNaN(Number(cfg.houseFacadePitch)))
+    ? Number(cfg.houseFacadePitch)
+    : ((defaultGimbalPitch !== undefined && defaultGimbalPitch !== null && !isNaN(Number(defaultGimbalPitch)) && Number(defaultGimbalPitch) >= -20 && Number(defaultGimbalPitch) <= 20)
+      ? Number(defaultGimbalPitch)
+      : 0);
+  const facadePitch = Math.max(-20, Math.min(20, rawFacadePitch));
+
+  const includeOverhang = cfg.houseIncludeOverhangPass !== false;
+  const overhangAlt = Math.max(1.5, Number(cfg.houseOverhangAlt !== undefined ? cfg.houseOverhangAlt : 2.5));
+  const overhangPitch = Math.max(5, Math.min(60, Number(cfg.houseOverhangPitch !== undefined ? cfg.houseOverhangPitch : 25)));
+  const overhangExtraStandoff = Math.max(0, Number(cfg.houseOverhangExtraStandoff !== undefined ? cfg.houseOverhangExtraStandoff : 2));
+
+  const cornerWrap = cfg.houseCornerWrap !== false;
+  const wrapAngleDeg = Math.max(15, Math.min(60, Number(cfg.houseWrapAngle !== undefined ? cfg.houseWrapAngle : 35)));
+
+  const validYawModes = ['cross-yaw', 'perpendicular-plus-cross', 'perpendicular'];
+  const crossYawMode = validYawModes.includes(cfg.houseCrossYawMode) ? cfg.houseCrossYawMode : 'cross-yaw';
+  const crossYawAngle = Math.max(10, Math.min(45, Number(cfg.houseCrossYawAngle !== undefined ? cfg.houseCrossYawAngle : 25)));
+
+  const effSLine = Math.max(1.2, Number(sLine) || 2.5);
+  const effSPhoto = Math.max(1.5, Number(sPhoto) || 3.5);
+
+  const sightline = computeSoffitSightlineInfo(eaveAlt, overhangAlt, standoff, overhangExtraStandoff, overhangPitch);
+
+  const normalizeHeading = (deg) => {
+    const norm = ((deg % 360) + 360) % 360;
+    return Math.round(norm * 10) / 10;
+  };
+
+  let tierCounter = 0;
+
+  const emitSweep = (alt, pitch, passStandoff, passRole, ringIndex, leftToRight, yawOffsetDeg, yawSweepLabel) => {
+    const stations = [];
+    const halfW = width / 2.0;
+
+    // Optional left corner wrap-around wing (constant clearance = passStandoff around (-halfW, 0))
+    if (cornerWrap) {
+      const arcLen = passStandoff * (wrapAngleDeg * Math.PI / 180.0);
+      const nWing = Math.max(2, Math.round(arcLen / effSPhoto));
+      for (let i = nWing; i >= 1; i--) {
+        const alphaDeg = (wrapAngleDeg * i) / nWing;
+        const alphaRad = alphaDeg * Math.PI / 180.0;
+        stations.push({
+          x: -halfW - passStandoff * Math.sin(alphaRad),
+          y: -passStandoff * Math.cos(alphaRad),
+          heading: normalizeHeading(alphaDeg),
+          isCornerWrap: true
+        });
+      }
+    }
+
+    // Main planar front span along y = -passStandoff
+    const nFront = Math.max(3, Math.round(width / effSPhoto) + 1);
+    const dx = width / (nFront - 1);
+    const frontHeading = normalizeHeading(yawOffsetDeg);
+    for (let i = 0; i < nFront; i++) {
+      stations.push({
+        x: -halfW + i * dx,
+        y: -passStandoff,
+        heading: frontHeading,
+        isCornerWrap: false
+      });
+    }
+
+    // Optional right corner wrap-around wing (constant clearance = passStandoff around (+halfW, 0))
+    if (cornerWrap) {
+      const arcLen = passStandoff * (wrapAngleDeg * Math.PI / 180.0);
+      const nWing = Math.max(2, Math.round(arcLen / effSPhoto));
+      for (let i = 1; i <= nWing; i++) {
+        const alphaDeg = (wrapAngleDeg * i) / nWing;
+        const alphaRad = alphaDeg * Math.PI / 180.0;
+        stations.push({
+          x: halfW + passStandoff * Math.sin(alphaRad),
+          y: -passStandoff * Math.cos(alphaRad),
+          heading: normalizeHeading(360 - alphaDeg),
+          isCornerWrap: true
+        });
+      }
+    }
+
+    if (!leftToRight) {
+      stations.reverse();
+    }
+
+    const thisTier = tierCounter++;
+    stations.forEach((st, sIdx) => {
+      const pt = {
+        x: Math.round(st.x * 100) / 100,
+        y: Math.round(st.y * 100) / 100,
+        alt: Math.round(alt * 10) / 10,
+        pitch: Math.round(pitch * 10) / 10,
+        heading: st.heading,
+        headingMode: 'smoothTransition',
+        gridType: 'house-front-overhang',
+        layerPattern: 'house-front-overhang',
+        isHouseFrontOverhang: true,
+        passRole: passRole,
+        yawSweep: st.isCornerWrap ? 'corner-wrap' : yawSweepLabel,
+        isCornerWrap: st.isCornerWrap,
+        isRingStart: (sIdx === 0),
+        ringIndex: ringIndex,
+        tierIndex: thisTier
+      };
+      waypoints.push(pt);
+      photos.push({ ...pt });
+    });
+  };
+
+  const emitSingleAltPass = (alt, pitch, passStandoff, passRole, ringIndex) => {
+    if (crossYawMode === 'perpendicular') {
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
+    } else if (crossYawMode === 'cross-yaw') {
+      // Outbound Left->Right looking +yaw (peering around left sides of protruding garages/porches)
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
+      // Return Right->Left looking -yaw (peering around right sides of protruding garages/porches)
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
+    } else {
+      // perpendicular-plus-cross: straight-on 0° + both ±cross-yaw sweeps
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
+    }
+  };
+
+  const emitFacadePass = () => {
+    const facadeTop = Math.max(eaveAlt, overhangAlt + 1.0);
+    const facadeBottom = Math.min(facadeTop, Math.max(2.0, overhangAlt + 0.5));
+    const hSpan = Math.max(0, facadeTop - facadeBottom);
+    const nTiers = hSpan < 0.8 ? 1 : Math.max(2, Math.round(hSpan / effSLine) + 1);
+    const dyAlt = nTiers > 1 ? hSpan / (nTiers - 1) : 0;
+
+    if (nTiers === 1) {
+      emitSingleAltPass(facadeTop, facadePitch, standoff, 'facade', 1);
+      return;
+    }
+
+    if (crossYawMode === 'perpendicular') {
+      for (let t = 0; t < nTiers; t++) {
+        const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+      }
+    } else if (crossYawMode === 'cross-yaw') {
+      for (let t = 0; t < nTiers; t++) {
+        const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
+        const leftToRight = (t % 2 === 0);
+        const yawOff = leftToRight ? crossYawAngle : -crossYawAngle;
+        const sweepLabel = leftToRight ? 'right' : 'left';
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, leftToRight, yawOff, sweepLabel);
+      }
+    } else {
+      // perpendicular-plus-cross: multi-tier 0° zig-zag + mid-wall dual cross-yaw sweep
+      for (let t = 0; t < nTiers; t++) {
+        const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+      }
+      const midAlt = (facadeTop + facadeBottom) / 2.0;
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, true, crossYawAngle, 'right');
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, false, -crossYawAngle, 'left');
+    }
+  };
+
+  const activePasses = [];
+  if (includeRoofline) activePasses.push('roofline');
+  if (includeFacade) activePasses.push('facade');
+  if (includeOverhang) activePasses.push('overhang');
+  // Safeguard: never emit an empty mission if user toggles all 3 passes off
+  if (activePasses.length === 0) activePasses.push('overhang');
+
+  if (passOrder === 'bottom-up') {
+    activePasses.reverse();
+  }
+
+  activePasses.forEach((role) => {
+    if (role === 'roofline') {
+      emitSingleAltPass(rooflineAlt, rooflinePitch, standoff, 'roofline', 0);
+    } else if (role === 'facade') {
+      emitFacadePass();
+    } else if (role === 'overhang') {
+      emitSingleAltPass(overhangAlt, overhangPitch, standoff + overhangExtraStandoff, 'overhang', 2);
+    }
+  });
+
+  return { waypoints, photos, sightline };
+}
+
 if (typeof window !== 'undefined') {
   window.generateLightArtCoordinates = generateLightArtCoordinates;
   window.calculateLightArtRadiusForDuration = calculateLightArtRadiusForDuration;
@@ -56750,6 +57352,8 @@ if (typeof window !== 'undefined') {
   window.generateSarSearchCoordinates = generateSarSearchCoordinates;
   window.generatePerimeterPatrolCoordinates = generatePerimeterPatrolCoordinates;
   window.generateCinematicRevealCoordinates = generateCinematicRevealCoordinates;
+  window.computeSoffitSightlineInfo = computeSoffitSightlineInfo;
+  window.generateHouseFrontOverhangCoordinates = generateHouseFrontOverhangCoordinates;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -56770,7 +57374,9 @@ if (typeof module !== 'undefined' && module.exports) {
     generateSarSearchCoordinates,
     generatePerimeterPatrolCoordinates,
     generateCinematicRevealCoordinates,
-    generateCorridorCoordinates
+    generateCorridorCoordinates,
+    computeSoffitSightlineInfo,
+    generateHouseFrontOverhangCoordinates
   };
 }
 
@@ -65069,8 +65675,8 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
       cj++;
     }
     const clusterSize = cj - ci;
-    const isExemptCluster = (gridType === 'light-art' || gridType === 'continuous-helix' || gridType === 'vertical-facade') ||
-      (waypoints[ci] && (waypoints[ci].isPreCaptureSetup || waypoints[ci].isLightArtPoint || waypoints[ci].isContinuousHelix || waypoints[ci].isVerticalFacade || waypoints[ci].gridType === 'light-art' || waypoints[ci].gridType === 'continuous-helix' || waypoints[ci].gridType === 'vertical-facade' || waypoints[ci].layerPattern === 'light-art' || waypoints[ci].layerPattern === 'continuous-helix' || waypoints[ci].layerPattern === 'vertical-facade'));
+    const isExemptCluster = (gridType === 'light-art' || gridType === 'continuous-helix' || gridType === 'vertical-facade' || gridType === 'house-front-overhang') ||
+      (waypoints[ci] && (waypoints[ci].isPreCaptureSetup || waypoints[ci].isLightArtPoint || waypoints[ci].isContinuousHelix || waypoints[ci].isVerticalFacade || waypoints[ci].isHouseFrontOverhang || waypoints[ci].gridType === 'light-art' || waypoints[ci].gridType === 'continuous-helix' || waypoints[ci].gridType === 'vertical-facade' || waypoints[ci].gridType === 'house-front-overhang' || waypoints[ci].layerPattern === 'light-art' || waypoints[ci].layerPattern === 'continuous-helix' || waypoints[ci].layerPattern === 'vertical-facade' || waypoints[ci].layerPattern === 'house-front-overhang'));
     if (clusterSize > 1 && !isExemptCluster) {
       const clusterLat = waypoints[ci].lat;
       const clusterLon = waypoints[ci].lon;
@@ -65238,7 +65844,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         wpLayer.pattern === 'grid-multi-orbit-combo' ||
         wpLayer.pattern === 'target-splat' ||
         wpLayer.pattern === 'tower' ||
-        wpLayer.pattern === 'vertical-facade'
+        wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang'
       )) ||
       (gridType === 'multi-orbit' ||
         gridType === 'photo-sphere' ||
@@ -65248,14 +65854,14 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         gridType === 'grid-multi-orbit-combo' ||
         gridType === 'target-splat' ||
         gridType === 'tower' ||
-        gridType === 'vertical-facade') ||
+        gridType === 'vertical-facade' || gridType === 'house-front-overhang') ||
       (wp.isMultiOrbit ||
         wp.isPhotoSphere ||
         wp.isContinuousHelix ||
         wp.isStarPass ||
         wp.isDomeShell ||
         wp.isPerimeterOrbit ||
-        wp.isVerticalFacade ||
+        wp.isVerticalFacade || wp.isHouseFrontOverhang ||
         wp.gridType === 'multi-orbit' ||
         wp.gridType === 'photo-sphere' ||
         wp.gridType === 'continuous-helix' ||
@@ -65264,7 +65870,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         wp.gridType === 'grid-multi-orbit-combo' ||
         wp.gridType === 'target-splat' ||
         wp.gridType === 'tower' ||
-        wp.gridType === 'vertical-facade' ||
+        wp.gridType === 'vertical-facade' || wp.gridType === 'house-front-overhang' ||
         wp.layerPattern === 'multi-orbit' ||
         wp.layerPattern === 'photo-sphere' ||
         wp.layerPattern === 'continuous-helix' ||
@@ -65273,7 +65879,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         wp.layerPattern === 'grid-multi-orbit-combo' ||
         wp.layerPattern === 'target-splat' ||
         wp.layerPattern === 'tower' ||
-        wp.layerPattern === 'vertical-facade' ||
+        wp.layerPattern === 'vertical-facade' || wp.layerPattern === 'house-front-overhang' ||
         (wp.ringIndex !== undefined && wp.ringIndex !== null));
 
     const isPhotoSphere = (gridType === 'photo-sphere') ||
@@ -65472,7 +66078,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         }
       });
     } else {
-      const isVerticalFacade = (gridType === 'vertical-facade') || wp.isVerticalFacade || wp.layerPattern === 'vertical-facade' || (wpLayer && wpLayer.pattern === 'vertical-facade');
+      const isVerticalFacade = (gridType === 'vertical-facade') || wp.isVerticalFacade || wp.layerPattern === 'vertical-facade' || (wpLayer && wpLayer.pattern === 'vertical-facade') || (gridType === 'house-front-overhang') || wp.isHouseFrontOverhang || wp.layerPattern === 'house-front-overhang' || (wpLayer && wpLayer.pattern === 'house-front-overhang');
       const isObliqueStopAndShoot = (isStopAndShoot || isPhotoSphere) && !wp.skipPhoto && !isVideo && effectivePitch > -85;
       const shouldEmitGimbalRotate = idx === 0 ||
         wp.isRingStart ||
@@ -65848,7 +66454,7 @@ ${waypointActions.join('\n')}
         }
       }
     } else {
-      if ((gridType === 'hyperlapse' || gridType === 'freeform' || gridType === 'exclusion-freeform' || gridType === 'target-splat' || gridType === 'road-following' || gridType === 'corridor' || gridType === 'photo-sphere' || gridType === 'vertical-facade' || gridType === 'continuous-helix' || gridType === 'star-pass' || wp.isHyperlapse || wp.isPhotoSphere || wp.isVerticalFacade || wp.isContinuousHelix || wp.isStarPass || wp.isCorridor || wp.isRoadDroneWaypoint || wp.layerPattern === 'hyperlapse' || wp.layerPattern === 'freeform' || wp.layerPattern === 'exclusion-freeform' || wp.layerPattern === 'vertical-facade' || wp.layerPattern === 'continuous-helix' || wp.layerPattern === 'star-pass' || wp.layerPattern === 'corridor' || (wp.gridType && (wp.gridType === 'hyperlapse' || wp.gridType === 'freeform' || wp.gridType === 'exclusion-freeform' || wp.gridType === 'vertical-facade' || wp.gridType === 'continuous-helix' || wp.gridType === 'star-pass' || wp.gridType === 'corridor')) || (wpLayer && (wpLayer.pattern === 'hyperlapse' || wpLayer.pattern === 'freeform' || wpLayer.pattern === 'exclusion-freeform' || wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'continuous-helix' || wpLayer.pattern === 'star-pass' || wpLayer.pattern === 'corridor')))) {
+      if ((gridType === 'hyperlapse' || gridType === 'freeform' || gridType === 'exclusion-freeform' || gridType === 'target-splat' || gridType === 'road-following' || gridType === 'corridor' || gridType === 'photo-sphere' || gridType === 'vertical-facade' || gridType === 'house-front-overhang' || gridType === 'continuous-helix' || gridType === 'star-pass' || wp.isHyperlapse || wp.isPhotoSphere || wp.isVerticalFacade || wp.isHouseFrontOverhang || wp.isContinuousHelix || wp.isStarPass || wp.isCorridor || wp.isRoadDroneWaypoint || wp.layerPattern === 'hyperlapse' || wp.layerPattern === 'freeform' || wp.layerPattern === 'exclusion-freeform' || wp.layerPattern === 'vertical-facade' || wp.layerPattern === 'house-front-overhang' || wp.layerPattern === 'continuous-helix' || wp.layerPattern === 'star-pass' || wp.layerPattern === 'corridor' || (wp.gridType && (wp.gridType === 'hyperlapse' || wp.gridType === 'freeform' || wp.gridType === 'exclusion-freeform' || wp.gridType === 'vertical-facade' || wp.gridType === 'house-front-overhang' || wp.gridType === 'continuous-helix' || wp.gridType === 'star-pass' || wp.gridType === 'corridor')) || (wpLayer && (wpLayer.pattern === 'hyperlapse' || wpLayer.pattern === 'freeform' || wpLayer.pattern === 'exclusion-freeform' || wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang' || wpLayer.pattern === 'continuous-helix' || wpLayer.pattern === 'star-pass' || wpLayer.pattern === 'corridor')))) {
         actualHeadingMode = 'smoothTransition';
         actualHeadingAngle = (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) ? wp.heading : 0;
       } else if (effectiveHeadingMode === 'towardPOI') {
@@ -65955,7 +66561,7 @@ ${waypointActions.join('\n')}
       (wp.ringIndex !== null && wp.ringIndex !== undefined) ||
       wp.isTowerPoint ||
       wp.gridType === 'tower' ||
-      wp.gridType === 'vertical-facade' ||
+      wp.gridType === 'vertical-facade' || wp.gridType === 'house-front-overhang' ||
       wp.gridType === 'continuous-helix' ||
       wp.gridType === 'dome-shell' ||
       wp.gridType === 'grid-multi-orbit-combo' ||
@@ -65963,7 +66569,7 @@ ${waypointActions.join('\n')}
       (wpLayer && (
         wpLayer.pattern === 'tower' ||
         wpLayer.pattern === 'multi-orbit' ||
-        wpLayer.pattern === 'vertical-facade' ||
+        wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang' ||
         wpLayer.pattern === 'continuous-helix' ||
         wpLayer.pattern === 'dome-shell' ||
         wpLayer.pattern === 'grid-multi-orbit-combo' ||
@@ -66462,7 +67068,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
         const isVariableAltPattern = (wpLayer && (
             wpLayer.pattern === 'tower' ||
             wpLayer.pattern === 'multi-orbit' ||
-            wpLayer.pattern === 'vertical-facade' ||
+            wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang' ||
             wpLayer.pattern === 'continuous-helix' ||
             wpLayer.pattern === 'dome-shell' ||
             wpLayer.pattern === 'grid-multi-orbit-combo' ||
@@ -66477,17 +67083,17 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
             wpObj.isTransition ||
             wpObj.isPerimeterTransit ||
             wpObj.gridType === 'tower' ||
-            wpObj.gridType === 'vertical-facade' ||
+            wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'house-front-overhang' ||
             wpObj.gridType === 'continuous-helix' ||
             wpObj.gridType === 'dome-shell' ||
             wpObj.gridType === 'grid-multi-orbit-combo' ||
             wpObj.gridType === 'cinematic-reveal' ||
-            wpObj.layerPattern === 'vertical-facade' ||
+            wpObj.layerPattern === 'vertical-facade' || wpObj.layerPattern === 'house-front-overhang' ||
             wpObj.layerPattern === 'continuous-helix' ||
             wpObj.layerPattern === 'dome-shell' ||
             wpObj.layerPattern === 'grid-multi-orbit-combo' ||
             wpObj.layerPattern === 'cinematic-reveal' ||
-            wpObj.isVerticalFacade ||
+            wpObj.isVerticalFacade || wpObj.isHouseFrontOverhang ||
             wpObj.isContinuousHelix ||
             wpObj.isTerrainFollow === true ||
             wpObj.surfaceElevation !== undefined ||
@@ -66510,14 +67116,14 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
             wpLayer.pattern === 'grid-multi-orbit-combo' ||
             wpLayer.pattern === 'target-splat' ||
             wpLayer.pattern === 'tower' ||
-            wpLayer.pattern === 'vertical-facade'
+            wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang'
           )) ||
           (wpObj.isMultiOrbit ||
             wpObj.isPhotoSphere ||
             wpObj.isContinuousHelix ||
             wpObj.isStarPass ||
             wpObj.isPerimeterOrbit ||
-            wpObj.isVerticalFacade ||
+            wpObj.isVerticalFacade || wpObj.isHouseFrontOverhang ||
             wpObj.gridType === 'multi-orbit' ||
             wpObj.gridType === 'photo-sphere' ||
             wpObj.gridType === 'continuous-helix' ||
@@ -66526,7 +67132,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
             wpObj.gridType === 'grid-multi-orbit-combo' ||
             wpObj.gridType === 'target-splat' ||
             wpObj.gridType === 'tower' ||
-            wpObj.gridType === 'vertical-facade' ||
+            wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'house-front-overhang' ||
             (wpObj.ringIndex !== undefined && wpObj.ringIndex !== null));
         const hasHlSweep = (wpLayer && wpLayer.pattern === 'hyperlapse' && wpLayer.hyperlapseStartPitch !== undefined && wpLayer.hyperlapseEndPitch !== undefined && wpLayer.hyperlapseStartPitch !== wpLayer.hyperlapseEndPitch) ||
           (wpLayer && wpLayer.pattern === 'continuous-helix' && wpLayer.helixPitchStart !== undefined && wpLayer.helixPitchEnd !== undefined && wpLayer.helixPitchStart !== wpLayer.helixPitchEnd);
@@ -66548,7 +67154,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
         }
       }
       const isCustomHeadingWp = isTargetSplat || isExclusionFreeform || isFreeform ||
-        (wpObj && (wpObj.gridType === 'target-splat' || wpObj.gridType === 'exclusion-freeform' || wpObj.gridType === 'freeform' || wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'continuous-helix' || wpObj.layerPattern === 'exclusion-freeform' || wpObj.layerPattern === 'freeform' || wpObj.layerPattern === 'vertical-facade' || wpObj.layerPattern === 'continuous-helix' || wpObj.isVerticalFacade || wpObj.isContinuousHelix || (wpObj.heading !== null && wpObj.heading !== undefined && !isNaN(wpObj.heading))));
+        (wpObj && (wpObj.gridType === 'target-splat' || wpObj.gridType === 'exclusion-freeform' || wpObj.gridType === 'freeform' || wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'house-front-overhang' || wpObj.gridType === 'continuous-helix' || wpObj.layerPattern === 'exclusion-freeform' || wpObj.layerPattern === 'freeform' || wpObj.layerPattern === 'vertical-facade' || wpObj.layerPattern === 'house-front-overhang' || wpObj.layerPattern === 'continuous-helix' || wpObj.isVerticalFacade || wpObj.isHouseFrontOverhang || wpObj.isContinuousHelix || (wpObj.heading !== null && wpObj.heading !== undefined && !isNaN(wpObj.heading))));
 
       if (isCustomHeadingWp) {
         if (mode === 'followWayline') {
@@ -66889,7 +67495,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
       const terminalPitch = pitchMatch ? parseFloat(pitchMatch[1]) : 0;
       const hasTerminalRestoration = /(<wpml:actionActuatorFunc>takePhoto<\/wpml:actionActuatorFunc>[\s\S]*?<wpml:actionActuatorFunc>gimbalRotate<\/wpml:actionActuatorFunc>[\s\S]*?<wpml:gimbalPitchRotateAngle>0(?:\.0+)?<\/wpml:gimbalPitchRotateAngle>)/.test(lastPlacemark);
 
-      if (hasLastPhoto && terminalPitch <= -45 && !hasTerminalRestoration && lastPlacemark.includes('</wpml:actionGroup>')) {
+      if (hasLastPhoto && (terminalPitch <= -45 || terminalPitch >= 15) && !hasTerminalRestoration && lastPlacemark.includes('</wpml:actionGroup>')) {
       const restoreBlock = `          <wpml:action>
             <wpml:actionId>9991</wpml:actionId>
             <wpml:actionActuatorFunc>gimbalRotate</wpml:actionActuatorFunc>
@@ -120532,6 +121138,11 @@ function recreate3DWaypointsAndPaths() {
         segColor = 0xef4444; // Warning Red
       } else if (wp.gridType === 'light-art' || wp.isLightArtPoint || nextWp.gridType === 'light-art' || nextWp.isLightArtPoint) {
         segColor = 0xec4899; // Luminous Pink/Magenta Light Ribbon
+      } else if (wp.gridType === 'house-front-overhang' || wp.isHouseFrontOverhang || nextWp.gridType === 'house-front-overhang' || nextWp.isHouseFrontOverhang) {
+        const role = nextWp.passRole || wp.passRole;
+        if (role === 'roofline') segColor = 0xf59e0b; // Amber/Gold for Roofline Oblique Pass
+        else if (role === 'overhang') segColor = 0x06b6d4; // Cyan/Ice Blue for Under-Overhang Upward Pass
+        else segColor = 0x10b981; // Emerald Green for Main Facade Pass
       } else if (wp.gridType === 'vertical-facade' || wp.isVerticalFacade || nextWp.gridType === 'vertical-facade' || nextWp.isVerticalFacade) {
         segColor = 0x10b981; // Emerald Green for Planar Facade Grid
       } else if (wp.gridType === 'continuous-helix' || wp.isContinuousHelix || nextWp.gridType === 'continuous-helix' || nextWp.isContinuousHelix) {

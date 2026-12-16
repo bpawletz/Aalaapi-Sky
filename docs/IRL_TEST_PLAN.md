@@ -3,9 +3,9 @@
 > [!CAUTION]
 > **LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER ("THE LEGALIZE"): An "IRL Verified" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.**
 
-**Document & Tracker Version:** `v1.297.1` | **WPML Compiler Hash:** `33cc94b96c6c` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
+**Document & Tracker Version:** `v1.298.0` | **WPML Compiler Hash:** `440666b82b33` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
 
-**Summary Progress:** **0 / 26** Patterns Verified | **10** Needs Re-Test | **16** Untested | **0** Failed
+**Summary Progress:** **0 / 27** Patterns Verified | **10** Needs Re-Test | **17** Untested | **0** Failed
 
 ---
 
@@ -86,25 +86,26 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 | 5 | `multi-orbit` | **3D Object (Multi-Tiered Orbit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `0d54cef3c772` | v1.220.0 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
 | 6 | `tower` | **3D Structure (Tower Audit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `691c76eb56a7` | v1.219.2 | DJI Mini 4 Pro (RC 2 / DJI Fly v1.21.18) | `0/6` |
 | 7 | `vertical-facade` | **Vertical Facade (Planar Infrastructure)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `d8232774e98a` | v1.243.2 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
-| 8 | `continuous-helix` | **Continuous Helix (Corkscrew Orbit)** | Orbit & Structure | ⬜ `UNTESTED` | `29e3be3b2fcb` | — | — | `0/6` |
-| 9 | `star-pass` | **Star Pass (Cross-Hatch POI Inspection)** | Orbit & Structure | ⬜ `UNTESTED` | `2a4cf7306d93` | — | — | `0/6` |
-| 10 | `photo-sphere` | **360° Pano (Photo Sphere)** | Creative & Pano | ⬜ `UNTESTED` | `e0584da7f38d` | — | — | `0/6` |
-| 11 | `hyperlapse` | **Hyperlapse (Interval Time-Lapse)** | Creative & Pano | ⬜ `UNTESTED` | `61f3eadcbc2c` | — | — | `0/6` |
-| 12 | `light-art` | **Light Art (Sky Painting / Long Exposure)** | Creative & Pano | ⬜ `UNTESTED` | `d918cec9dfee` | — | — | `0/6` |
-| 13 | `grid-orbit-combo` | **2D + 3D Hybrid (Grid + Orbit Combo)** | Mapping & 3D | ⬜ `UNTESTED` | `ee49e925a455` | — | — | `0/6` |
-| 14 | `grid-multi-orbit-combo` | **2D + 3D Hybrid (Grid + Multi-Orbit)** | Mapping & 3D | ⬜ `UNTESTED` | `5d8e10e013e4` | — | — | `0/6` |
-| 15 | `freeform` | **Freeform Flight Plan (Manual Waypoints)** | Linear & Route | ⬜ `UNTESTED` | `1af7e6adb578` | — | — | `0/6` |
-| 16 | `road-following` | **Road Following (Offset Path)** | Linear & Route | 🧪 `NEEDS_RETEST` | `e20683d1d303` | v1.215.4 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
-| 17 | `corridor` | **Corridor Mapping (Multi-Pass Polyline)** | Linear & Route | 🧪 `NEEDS_RETEST` | `4ff8bc9f909e` | v1.215.1 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
-| 18 | `exclusion-box` | **Exclusion Zone (Rectangular Box)** | Safety & GCP | ⬜ `UNTESTED` | `912ee3191092` | — | — | `0/6` |
-| 19 | `exclusion-freeform` | **Exclusion Zone (Freeform Polygon)** | Safety & GCP | ⬜ `UNTESTED` | `3950f2668594` | — | — | `0/6` |
-| 20 | `boundary-polygon` | **Boundary / Parcel (Drawing Layer)** | Safety & GCP | 🧪 `NEEDS_RETEST` | `49ed96c0dfa0` | v1.250.2 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
-| 21 | `fiducial-markers` | **Fiducial / GCPs (ArUco / AprilTag Survey)** | Safety & GCP | ⬜ `UNTESTED` | `66a0acd7ab2e` | — | — | `0/6` |
-| 22 | `dome-shell` | **Hemispherical Dome (3D Geodesic Shell)** | Orbit & Structure | ⬜ `UNTESTED` | `1a6a09ce38be` | — | — | `0/6` |
-| 23 | `polygon-grid` | **Polygon Area Grid (Custom Survey)** | Mapping & 3D | ⬜ `UNTESTED` | `867bcbae0dc0` | — | — | `0/6` |
-| 24 | `sar-search` | **Search & Rescue (Expanding Square / Sector)** | Safety & GCP | ⬜ `UNTESTED` | `2d1771fe8427` | — | — | `0/6` |
-| 25 | `perimeter-patrol` | **Perimeter Patrol (Closed Boundary Loop)** | Linear & Route | ⬜ `UNTESTED` | `0b8ae872cd00` | — | — | `0/6` |
-| 26 | `cinematic-reveal` | **Cinematic Reveal (Dronie / Boomerang)** | Creative & Pano | ⬜ `UNTESTED` | `952ac2e23166` | — | — | `0/6` |
+| 8 | `house-front-overhang` | **House Front & Overhangs (Holiday Lights / Eaves)** | Orbit & Structure | ⬜ `UNTESTED` | `fd2515c1af74` | — | — | `0/6` |
+| 9 | `continuous-helix` | **Continuous Helix (Corkscrew Orbit)** | Orbit & Structure | ⬜ `UNTESTED` | `29e3be3b2fcb` | — | — | `0/6` |
+| 10 | `star-pass` | **Star Pass (Cross-Hatch POI Inspection)** | Orbit & Structure | ⬜ `UNTESTED` | `2a4cf7306d93` | — | — | `0/6` |
+| 11 | `photo-sphere` | **360° Pano (Photo Sphere)** | Creative & Pano | ⬜ `UNTESTED` | `e0584da7f38d` | — | — | `0/6` |
+| 12 | `hyperlapse` | **Hyperlapse (Interval Time-Lapse)** | Creative & Pano | ⬜ `UNTESTED` | `61f3eadcbc2c` | — | — | `0/6` |
+| 13 | `light-art` | **Light Art (Sky Painting / Long Exposure)** | Creative & Pano | ⬜ `UNTESTED` | `d918cec9dfee` | — | — | `0/6` |
+| 14 | `grid-orbit-combo` | **2D + 3D Hybrid (Grid + Orbit Combo)** | Mapping & 3D | ⬜ `UNTESTED` | `ee49e925a455` | — | — | `0/6` |
+| 15 | `grid-multi-orbit-combo` | **2D + 3D Hybrid (Grid + Multi-Orbit)** | Mapping & 3D | ⬜ `UNTESTED` | `5d8e10e013e4` | — | — | `0/6` |
+| 16 | `freeform` | **Freeform Flight Plan (Manual Waypoints)** | Linear & Route | ⬜ `UNTESTED` | `1af7e6adb578` | — | — | `0/6` |
+| 17 | `road-following` | **Road Following (Offset Path)** | Linear & Route | 🧪 `NEEDS_RETEST` | `e20683d1d303` | v1.215.4 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
+| 18 | `corridor` | **Corridor Mapping (Multi-Pass Polyline)** | Linear & Route | 🧪 `NEEDS_RETEST` | `4ff8bc9f909e` | v1.215.1 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
+| 19 | `exclusion-box` | **Exclusion Zone (Rectangular Box)** | Safety & GCP | ⬜ `UNTESTED` | `912ee3191092` | — | — | `0/6` |
+| 20 | `exclusion-freeform` | **Exclusion Zone (Freeform Polygon)** | Safety & GCP | ⬜ `UNTESTED` | `3950f2668594` | — | — | `0/6` |
+| 21 | `boundary-polygon` | **Boundary / Parcel (Drawing Layer)** | Safety & GCP | 🧪 `NEEDS_RETEST` | `49ed96c0dfa0` | v1.250.2 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
+| 22 | `fiducial-markers` | **Fiducial / GCPs (ArUco / AprilTag Survey)** | Safety & GCP | ⬜ `UNTESTED` | `66a0acd7ab2e` | — | — | `0/6` |
+| 23 | `dome-shell` | **Hemispherical Dome (3D Geodesic Shell)** | Orbit & Structure | ⬜ `UNTESTED` | `1a6a09ce38be` | — | — | `0/6` |
+| 24 | `polygon-grid` | **Polygon Area Grid (Custom Survey)** | Mapping & 3D | ⬜ `UNTESTED` | `867bcbae0dc0` | — | — | `0/6` |
+| 25 | `sar-search` | **Search & Rescue (Expanding Square / Sector)** | Safety & GCP | ⬜ `UNTESTED` | `2d1771fe8427` | — | — | `0/6` |
+| 26 | `perimeter-patrol` | **Perimeter Patrol (Closed Boundary Loop)** | Linear & Route | ⬜ `UNTESTED` | `0b8ae872cd00` | — | — | `0/6` |
+| 27 | `cinematic-reveal` | **Cinematic Reveal (Dronie / Boomerang)** | Creative & Pano | ⬜ `UNTESTED` | `952ac2e23166` | — | — | `0/6` |
 
 ---
 
@@ -233,6 +234,18 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
   - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm `stopAndShoot` pause and shutter firing at each facade grid node.
   - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify safe lateral pull-back / climb to RTH altitude upon completing final facade pass.
 - **Edge-Case & Safety Watchout:** Verify that rotating `grid-rotation` rotates both the vertical flight plane and the perpendicular camera normal vector identically.
+
+#### `house-front-overhang` — House Front & Overhangs (Holiday Lights / Eaves)
+- **Current Status:** ⬜ `UNTESTED` | **Generator Hash:** `fd2515c1af74` (`src/patterns/PatternGenerators.js` -> `generateHouseFrontOverhangCoordinates, computeSoffitSightlineInfo`)
+- **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `houseWidthM: 18`, `eaveAltM: 6`, `peakAltM: 9`, `standoffM: 8`, `rooflineAltM: 12`, `rooflinePitchDeg: -30`, `facadePitchDeg: 0`, `overhangAltM: 2.5`, `overhangPitchDeg: 25`, `overhangExtraStandoffM: 2`, `crossYawMode: cross-yaw`, `crossYawAngleDeg: 25`, `cornerWrap: true`, `wrapAngleDeg: 35`, `passOrder: top-down`, `speedMps: 2`, `captureMode: stopAndShoot`, `pathMode: straight`
+- **6-Phase Field Verification Checklist:**
+  - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export House Front & Overhangs KMZ and confirm 3 altitude passes (Roofline, Facade, Low Overhang) + corner wrap arcs load cleanly in DJI Fly.
+  - [ ] **Phase 2: Takeoff, Entry Transition & Target AGL Stabilization**: Verify entry setup waypoint steps 1.5m away from the house front at safe Roofline altitude (12m) before descending.
+  - [ ] **Phase 3: 3D Path Geometry, Turn Mode & Speed Adherence**: Confirm front line is aligned with the frontmost garage/porch protrusion, corner wrap arcs keep constant standoff clearance, and low overhang pass maintains 10m standoff at 2.5m AGL.
+  - [ ] **Phase 4: Aircraft Heading / Yaw Lock & Gimbal Pitch Tracking**: Verify Roofline (-30°), Facade (0°), and Under-Overhang (+25° upward) gimbal transitions execute cleanly, with ±25° cross-yaw headings peering into garage return walls & recessed soffits.
+  - [ ] **Phase 5: Camera Shutter / Interval / Action Group Execution**: Confirm `stopAndShoot` pause and shutter firing at every front, cross-yaw, and corner-wrap node without blur.
+  - [ ] **Phase 6: Final Waypoint Completion, Manual Pause Check & Safe RTH**: Verify gimbal restores to 0° horizon after the +25° upward overhang pass and aircraft climbs to safe RTH altitude clear of trees/wires.
+- **Edge-Case & Safety Watchout:** CRITICAL: Physically verify clearance from front trees, overhead service drops, and porch columns before flying the 2.5m low overhang pass. Confirm your airframe supports the selected upward gimbal pitch (+25° works on Mini 4 Pro/Air 3/Mavic 3E; >+35° requires Mini 4 Pro/Air 3).
 
 #### `continuous-helix` — Continuous Helix (Corkscrew Orbit)
 - **Current Status:** ⬜ `UNTESTED` | **Generator Hash:** `29e3be3b2fcb` (`src/patterns/PatternGenerators.js` -> `generateHelixCoordinates`)

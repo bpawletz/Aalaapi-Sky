@@ -2790,6 +2790,278 @@ function generateCinematicRevealCoordinates(layer, sPhoto, altitude, defaultGimb
   return { waypoints, photos };
 }
 
+// ============================================================================
+// House Front & Overhangs (Holiday Lights / Eaves) 3-Pass Generator (Issue #396)
+// ============================================================================
+
+/**
+ * Computes geometric upward sightline angle and clearance diagnostics for the
+ * low-altitude Under-Overhang / Soffit pass.
+ *
+ * @param {number} eaveAlt - Eave / overhang height AGL (m)
+ * @param {number} overhangAlt - Low upward pass flight altitude AGL (m)
+ * @param {number} standoff - Primary horizontal standoff from frontmost protrusion (m)
+ * @param {number} extraStandoff - Additional standoff offset for the low upward pass (m)
+ * @param {number} overhangPitch - Configured upward gimbal pitch angle (deg, positive = up)
+ * @returns {Object} Sightline diagnostics
+ */
+function computeSoffitSightlineInfo(eaveAlt = 6, overhangAlt = 2.5, standoff = 8, extraStandoff = 2, overhangPitch = 25) {
+  const safeEave = Math.max(1.5, Number(eaveAlt) || 6);
+  const safeLowAlt = Math.max(1.0, Number(overhangAlt) || 2.5);
+  const safeStandoff = Math.max(2.0, Number(standoff) || 8);
+  const safeExtra = Math.max(0, Number(extraStandoff) || 0);
+  const totalStandoff = safeStandoff + safeExtra;
+  const safePitch = Number(overhangPitch);
+  const effectivePitch = isNaN(safePitch) ? 25 : safePitch;
+
+  const deltaZ = safeEave - safeLowAlt;
+  const geometricAngleDeg = Math.round((Math.atan2(deltaZ, totalStandoff) * 180 / Math.PI) * 10) / 10;
+  const isAltitudeInverted = safeLowAlt >= safeEave;
+  const exceedsEnterprisePitch = effectivePitch > 35;
+
+  let status = 'optimal';
+  let warning = null;
+  if (isAltitudeInverted) {
+    status = 'warning';
+    warning = `Overhang pass alt (${safeLowAlt}m) is at/above eave height (${safeEave}m) — lower it below the eave to see under soffits.`;
+  } else if (exceedsEnterprisePitch) {
+    status = 'info';
+    warning = `+${effectivePitch}° upward pitch requires DJI Mini 4 Pro / Air 3 (+60° gimbal); Enterprise airframes typically cap at +35°.`;
+  }
+
+  return {
+    eaveAlt: safeEave,
+    overhangAlt: safeLowAlt,
+    totalStandoff: Math.round(totalStandoff * 10) / 10,
+    deltaZ: Math.round(deltaZ * 10) / 10,
+    geometricAngleDeg,
+    effectivePitch,
+    isAltitudeInverted,
+    exceedsEnterprisePitch,
+    status,
+    warning
+  };
+}
+
+/**
+ * Generates a 3-pass residential House Front & Overhangs flight plan designed
+ * for holiday light planning/quoting, 3D photogrammetry, and 3D Gaussian Splatting.
+ *
+ * Includes:
+ *  - Pass 1 (Roofline & Gables): high downward oblique (-30° default)
+ *  - Pass 2 (Main Facade): multi-tier level zig-zag (0° default)
+ *  - Pass 3 (Under-Overhangs / Soffits): low upward oblique (+25° default)
+ *  - Protruding Garage / Recess Cross-Yaw offsetting headings (±25° dual-sweep)
+ *  - Constant-clearance Corner Wrap-Around circular arcs around front-left/right corners
+ *
+ * @param {Object} layer - Flight layer configuration
+ * @param {number} sLine - Vertical tier spacing (m)
+ * @param {number} sPhoto - Horizontal photo spacing (m)
+ * @param {number} baseAltitude - Fallback altitude (m)
+ * @param {number} defaultGimbalPitch - Fallback gimbal pitch (deg)
+ * @returns {{ waypoints: Array<Object>, photos: Array<Object>, sightline: Object }}
+ */
+function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitude, defaultGimbalPitch) {
+  const waypoints = [];
+  const photos = [];
+
+  const cfg = layer || {};
+  const width = Math.max(5, Number(cfg.houseWidth !== undefined ? cfg.houseWidth : 18));
+  const eaveAlt = Math.max(2, Number(cfg.houseEaveAlt !== undefined ? cfg.houseEaveAlt : 6));
+  const peakAlt = Math.max(eaveAlt, Number(cfg.housePeakAlt !== undefined ? cfg.housePeakAlt : 9));
+  const standoff = Math.max(3, Number(cfg.houseStandoff !== undefined ? cfg.houseStandoff : 8));
+  const passOrder = (cfg.housePassOrder === 'bottom-up') ? 'bottom-up' : 'top-down';
+
+  const includeRoofline = cfg.houseIncludeRooflinePass !== false;
+  const rooflineAlt = Math.max(peakAlt + 1, Number(cfg.houseRooflineAlt !== undefined ? cfg.houseRooflineAlt : Math.max(12, peakAlt + 3)));
+  const rooflinePitch = Math.max(-60, Math.min(-5, Number(cfg.houseRooflinePitch !== undefined ? cfg.houseRooflinePitch : -30)));
+
+  const includeFacade = cfg.houseIncludeFacadePass !== false;
+  const rawFacadePitch = (cfg.houseFacadePitch !== undefined && cfg.houseFacadePitch !== null && !isNaN(Number(cfg.houseFacadePitch)))
+    ? Number(cfg.houseFacadePitch)
+    : ((defaultGimbalPitch !== undefined && defaultGimbalPitch !== null && !isNaN(Number(defaultGimbalPitch)) && Number(defaultGimbalPitch) >= -20 && Number(defaultGimbalPitch) <= 20)
+      ? Number(defaultGimbalPitch)
+      : 0);
+  const facadePitch = Math.max(-20, Math.min(20, rawFacadePitch));
+
+  const includeOverhang = cfg.houseIncludeOverhangPass !== false;
+  const overhangAlt = Math.max(1.5, Number(cfg.houseOverhangAlt !== undefined ? cfg.houseOverhangAlt : 2.5));
+  const overhangPitch = Math.max(5, Math.min(60, Number(cfg.houseOverhangPitch !== undefined ? cfg.houseOverhangPitch : 25)));
+  const overhangExtraStandoff = Math.max(0, Number(cfg.houseOverhangExtraStandoff !== undefined ? cfg.houseOverhangExtraStandoff : 2));
+
+  const cornerWrap = cfg.houseCornerWrap !== false;
+  const wrapAngleDeg = Math.max(15, Math.min(60, Number(cfg.houseWrapAngle !== undefined ? cfg.houseWrapAngle : 35)));
+
+  const validYawModes = ['cross-yaw', 'perpendicular-plus-cross', 'perpendicular'];
+  const crossYawMode = validYawModes.includes(cfg.houseCrossYawMode) ? cfg.houseCrossYawMode : 'cross-yaw';
+  const crossYawAngle = Math.max(10, Math.min(45, Number(cfg.houseCrossYawAngle !== undefined ? cfg.houseCrossYawAngle : 25)));
+
+  const effSLine = Math.max(1.2, Number(sLine) || 2.5);
+  const effSPhoto = Math.max(1.5, Number(sPhoto) || 3.5);
+
+  const sightline = computeSoffitSightlineInfo(eaveAlt, overhangAlt, standoff, overhangExtraStandoff, overhangPitch);
+
+  const normalizeHeading = (deg) => {
+    const norm = ((deg % 360) + 360) % 360;
+    return Math.round(norm * 10) / 10;
+  };
+
+  let tierCounter = 0;
+
+  const emitSweep = (alt, pitch, passStandoff, passRole, ringIndex, leftToRight, yawOffsetDeg, yawSweepLabel) => {
+    const stations = [];
+    const halfW = width / 2.0;
+
+    // Optional left corner wrap-around wing (constant clearance = passStandoff around (-halfW, 0))
+    if (cornerWrap) {
+      const arcLen = passStandoff * (wrapAngleDeg * Math.PI / 180.0);
+      const nWing = Math.max(2, Math.round(arcLen / effSPhoto));
+      for (let i = nWing; i >= 1; i--) {
+        const alphaDeg = (wrapAngleDeg * i) / nWing;
+        const alphaRad = alphaDeg * Math.PI / 180.0;
+        stations.push({
+          x: -halfW - passStandoff * Math.sin(alphaRad),
+          y: -passStandoff * Math.cos(alphaRad),
+          heading: normalizeHeading(alphaDeg),
+          isCornerWrap: true
+        });
+      }
+    }
+
+    // Main planar front span along y = -passStandoff
+    const nFront = Math.max(3, Math.round(width / effSPhoto) + 1);
+    const dx = width / (nFront - 1);
+    const frontHeading = normalizeHeading(yawOffsetDeg);
+    for (let i = 0; i < nFront; i++) {
+      stations.push({
+        x: -halfW + i * dx,
+        y: -passStandoff,
+        heading: frontHeading,
+        isCornerWrap: false
+      });
+    }
+
+    // Optional right corner wrap-around wing (constant clearance = passStandoff around (+halfW, 0))
+    if (cornerWrap) {
+      const arcLen = passStandoff * (wrapAngleDeg * Math.PI / 180.0);
+      const nWing = Math.max(2, Math.round(arcLen / effSPhoto));
+      for (let i = 1; i <= nWing; i++) {
+        const alphaDeg = (wrapAngleDeg * i) / nWing;
+        const alphaRad = alphaDeg * Math.PI / 180.0;
+        stations.push({
+          x: halfW + passStandoff * Math.sin(alphaRad),
+          y: -passStandoff * Math.cos(alphaRad),
+          heading: normalizeHeading(360 - alphaDeg),
+          isCornerWrap: true
+        });
+      }
+    }
+
+    if (!leftToRight) {
+      stations.reverse();
+    }
+
+    const thisTier = tierCounter++;
+    stations.forEach((st, sIdx) => {
+      const pt = {
+        x: Math.round(st.x * 100) / 100,
+        y: Math.round(st.y * 100) / 100,
+        alt: Math.round(alt * 10) / 10,
+        pitch: Math.round(pitch * 10) / 10,
+        heading: st.heading,
+        headingMode: 'smoothTransition',
+        gridType: 'house-front-overhang',
+        layerPattern: 'house-front-overhang',
+        isHouseFrontOverhang: true,
+        passRole: passRole,
+        yawSweep: st.isCornerWrap ? 'corner-wrap' : yawSweepLabel,
+        isCornerWrap: st.isCornerWrap,
+        isRingStart: (sIdx === 0),
+        ringIndex: ringIndex,
+        tierIndex: thisTier
+      };
+      waypoints.push(pt);
+      photos.push({ ...pt });
+    });
+  };
+
+  const emitSingleAltPass = (alt, pitch, passStandoff, passRole, ringIndex) => {
+    if (crossYawMode === 'perpendicular') {
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
+    } else if (crossYawMode === 'cross-yaw') {
+      // Outbound Left->Right looking +yaw (peering around left sides of protruding garages/porches)
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
+      // Return Right->Left looking -yaw (peering around right sides of protruding garages/porches)
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
+    } else {
+      // perpendicular-plus-cross: straight-on 0° + both ±cross-yaw sweeps
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
+    }
+  };
+
+  const emitFacadePass = () => {
+    const facadeTop = Math.max(eaveAlt, overhangAlt + 1.0);
+    const facadeBottom = Math.min(facadeTop, Math.max(2.0, overhangAlt + 0.5));
+    const hSpan = Math.max(0, facadeTop - facadeBottom);
+    const nTiers = hSpan < 0.8 ? 1 : Math.max(2, Math.round(hSpan / effSLine) + 1);
+    const dyAlt = nTiers > 1 ? hSpan / (nTiers - 1) : 0;
+
+    if (nTiers === 1) {
+      emitSingleAltPass(facadeTop, facadePitch, standoff, 'facade', 1);
+      return;
+    }
+
+    if (crossYawMode === 'perpendicular') {
+      for (let t = 0; t < nTiers; t++) {
+        const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+      }
+    } else if (crossYawMode === 'cross-yaw') {
+      for (let t = 0; t < nTiers; t++) {
+        const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
+        const leftToRight = (t % 2 === 0);
+        const yawOff = leftToRight ? crossYawAngle : -crossYawAngle;
+        const sweepLabel = leftToRight ? 'right' : 'left';
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, leftToRight, yawOff, sweepLabel);
+      }
+    } else {
+      // perpendicular-plus-cross: multi-tier 0° zig-zag + mid-wall dual cross-yaw sweep
+      for (let t = 0; t < nTiers; t++) {
+        const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+      }
+      const midAlt = (facadeTop + facadeBottom) / 2.0;
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, true, crossYawAngle, 'right');
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, false, -crossYawAngle, 'left');
+    }
+  };
+
+  const activePasses = [];
+  if (includeRoofline) activePasses.push('roofline');
+  if (includeFacade) activePasses.push('facade');
+  if (includeOverhang) activePasses.push('overhang');
+  // Safeguard: never emit an empty mission if user toggles all 3 passes off
+  if (activePasses.length === 0) activePasses.push('overhang');
+
+  if (passOrder === 'bottom-up') {
+    activePasses.reverse();
+  }
+
+  activePasses.forEach((role) => {
+    if (role === 'roofline') {
+      emitSingleAltPass(rooflineAlt, rooflinePitch, standoff, 'roofline', 0);
+    } else if (role === 'facade') {
+      emitFacadePass();
+    } else if (role === 'overhang') {
+      emitSingleAltPass(overhangAlt, overhangPitch, standoff + overhangExtraStandoff, 'overhang', 2);
+    }
+  });
+
+  return { waypoints, photos, sightline };
+}
+
 if (typeof window !== 'undefined') {
   window.generateLightArtCoordinates = generateLightArtCoordinates;
   window.calculateLightArtRadiusForDuration = calculateLightArtRadiusForDuration;
@@ -2808,6 +3080,8 @@ if (typeof window !== 'undefined') {
   window.generateSarSearchCoordinates = generateSarSearchCoordinates;
   window.generatePerimeterPatrolCoordinates = generatePerimeterPatrolCoordinates;
   window.generateCinematicRevealCoordinates = generateCinematicRevealCoordinates;
+  window.computeSoffitSightlineInfo = computeSoffitSightlineInfo;
+  window.generateHouseFrontOverhangCoordinates = generateHouseFrontOverhangCoordinates;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -2828,7 +3102,9 @@ if (typeof module !== 'undefined' && module.exports) {
     generateSarSearchCoordinates,
     generatePerimeterPatrolCoordinates,
     generateCinematicRevealCoordinates,
-    generateCorridorCoordinates
+    generateCorridorCoordinates,
+    computeSoffitSightlineInfo,
+    generateHouseFrontOverhangCoordinates
   };
 }
 

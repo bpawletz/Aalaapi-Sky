@@ -34969,10 +34969,10 @@ describe('v1.188.0: Draggable Modeless Floating HUD Panels (Issue #158)', () => 
     assert.ok(tpl.includes('data-category="safety"'), 'Must have Safety category pill');
 
     const cardMatches = tpl.match(/class="pattern-card[^"]*"/g) || [];
-    assert.strictEqual(cardMatches.length, 27, 'Must feature exactly 27 pattern cards in Section 1');
+    assert.strictEqual(cardMatches.length, 28, 'Must feature exactly 28 pattern cards in Section 1');
 
     const categorizedMatches = tpl.match(/data-pattern-category="[^"]+"/g) || [];
-    assert.strictEqual(categorizedMatches.length, 27, 'All 27 pattern cards must have data-pattern-category');
+    assert.strictEqual(categorizedMatches.length, 28, 'All 28 pattern cards must have data-pattern-category');
   });
 
   test('DOM Architecture: #sidebar-quick-nav toolbar and accessible section headers in index_template.html', () => {
@@ -38499,7 +38499,7 @@ describe('IRL Field Test Plan Suite, Section 2 Status Badge & Non-Guarantee Disc
     assert.strictEqual(map._issue, 'https://github.com/bpawletz/Aalaapi-Sky/issues/202');
     const dom = new JSDOM(htmlText.replace(/<script[\s\S]*?<\/script>/gi, ''));
     const opts = Array.from(dom.window.document.querySelectorAll('#grid-type option')).map(o => o.value).filter(Boolean);
-    assert.strictEqual(opts.length, 26, 'Expected 26 flight patterns in #grid-type');
+    assert.strictEqual(opts.length, 27, 'Expected 27 flight patterns in #grid-type');
     for (const id of opts) {
       assert.ok(map[id], `Pattern "${id}" missing from IRL status map`);
       assert.ok(['V', 'R', 'F', 'U'].includes(map[id].s), `Pattern "${id}" has invalid status code`);
@@ -46213,7 +46213,7 @@ describe('Android 14+ PendingIntent, Standalone Diagnostics & Screen Keep-Awake 
     test('PHOTOGRAPHY_TOOL_PRESETS defines all 14 profiles and every primaryPattern maps to a valid #grid-type option', () => {
       assert.ok(global.PHOTOGRAPHY_TOOL_PRESETS, 'PHOTOGRAPHY_TOOL_PRESETS must be exported globally');
       const presetKeys = Object.keys(global.PHOTOGRAPHY_TOOL_PRESETS);
-      assert.strictEqual(presetKeys.length, 14, 'Expected 14 photography tool presets');
+      assert.strictEqual(presetKeys.length, 15, 'Expected 15 photography tool presets');
 
       const templateHtml = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
       const gridTypeMatch = templateHtml.match(/<select id="grid-type"[\s\S]*?<\/select>/);
@@ -49622,6 +49622,120 @@ describe('GitHub Actions CI & Android APK Workflow Regression Fixes (v1.297.1, C
   test('AdsbAirspaceManager.onAlertBoundariesChanged skips duplicate reconnect inside onOriginMoved', () => {
     const apiClient = fs.readFileSync(path.join(__dirname, 'src/bridge/ApiClient.js'), 'utf8');
     assert.ok(apiClient.includes('this.onOriginMoved({ skipStreamReconnect: true })'), 'onAlertBoundariesChanged must prevent duplicate SSE reconnect in onOriginMoved');
+  });
+});
+
+describe('House Front & Overhangs (Holiday Lights / Eaves) Flight Pattern (v1.298.0, Closes #396)', () => {
+  test('computeSoffitSightlineInfo computes upward eave angle and flags altitude inversion & enterprise pitch limit', () => {
+    const optimal = computeSoffitSightlineInfo(6, 2.5, 8, 2, 25);
+    assert.strictEqual(optimal.totalStandoff, 10);
+    assert.strictEqual(optimal.deltaZ, 3.5);
+    assert.ok(optimal.geometricAngleDeg > 19 && optimal.geometricAngleDeg < 20, `Expected ~19.3°, got ${optimal.geometricAngleDeg}`);
+    assert.strictEqual(optimal.status, 'optimal');
+    assert.strictEqual(optimal.isAltitudeInverted, false);
+
+    const inverted = computeSoffitSightlineInfo(5, 5.5, 8, 2, 25);
+    assert.strictEqual(inverted.isAltitudeInverted, true);
+    assert.strictEqual(inverted.status, 'warning');
+    assert.ok(inverted.warning && inverted.warning.includes('at/above eave height'));
+
+    const highUp = computeSoffitSightlineInfo(6, 2.5, 8, 2, 45);
+    assert.strictEqual(highUp.exceedsEnterprisePitch, true);
+    assert.strictEqual(highUp.status, 'info');
+  });
+
+  test('generateHouseFrontOverhangCoordinates emits 3 passes (Roofline -30°, Facade 0°, Overhang +25°), cross-yaw ±25°, and constant-clearance corner wrap', () => {
+    const layer = createDefaultLayer('house-1', 'House Holiday Lights', 0, 'house-front-overhang');
+    assert.strictEqual(layer.pattern, 'house-front-overhang');
+    assert.strictEqual(layer.captureMode, 'stopAndShoot');
+    assert.strictEqual(layer.speed, 2.0);
+    assert.strictEqual(layer.houseOverhangPitch, 25);
+    assert.strictEqual(layer.houseCrossYawMode, 'cross-yaw');
+    assert.strictEqual(layer.houseCrossYawAngle, 25);
+
+    const res = generateHouseFrontOverhangCoordinates(layer, 2.5, 3.5, 8, 0);
+    assert.ok(res.waypoints.length >= 20, `Expected dense multi-pass waypoints, got ${res.waypoints.length}`);
+    assert.strictEqual(res.waypoints.length, res.photos.length);
+
+    const rooflineWps = res.waypoints.filter(w => w.passRole === 'roofline');
+    const facadeWps = res.waypoints.filter(w => w.passRole === 'facade');
+    const overhangWps = res.waypoints.filter(w => w.passRole === 'overhang');
+
+    assert.ok(rooflineWps.length > 0, 'Must emit roofline pass waypoints');
+    assert.ok(facadeWps.length > 0, 'Must emit facade pass waypoints');
+    assert.ok(overhangWps.length > 0, 'Must emit under-overhang pass waypoints');
+
+    // Verify pass pitches: -30° roofline, 0° facade, +25° upward overhang
+    assert.ok(rooflineWps.every(w => w.pitch === -30), 'Roofline pass must use -30° pitch');
+    assert.ok(facadeWps.every(w => w.pitch === 0), 'Facade pass must use 0° pitch');
+    assert.ok(overhangWps.every(w => w.pitch === 25), 'Under-overhang pass must use +25° upward pitch');
+
+    // Verify top-down pass order (first waypoint is roofline, last waypoint is low overhang)
+    assert.strictEqual(res.waypoints[0].passRole, 'roofline');
+    assert.strictEqual(res.waypoints[res.waypoints.length - 1].passRole, 'overhang');
+
+    // Verify Cross-Yaw offsetting headings on front span (no holes on protruding garages)
+    const overhangFront = overhangWps.filter(w => !w.isCornerWrap);
+    assert.ok(overhangFront.some(w => w.heading === 25), 'Overhang outbound pass must hold +25° cross-yaw');
+    assert.ok(overhangFront.some(w => w.heading === 335), 'Overhang return pass must hold 335° (-25°) cross-yaw');
+
+    // Verify constant-clearance corner wrap-around wings around (±W/2, 0)
+    const halfW = layer.houseWidth / 2;
+    const overhangWraps = overhangWps.filter(w => w.isCornerWrap);
+    assert.ok(overhangWraps.length >= 4, 'Must emit corner wrap stations on both wings');
+    overhangWraps.forEach(w => {
+      const cornerX = w.x < 0 ? -halfW : halfW;
+      const distToCorner = Math.hypot(w.x - cornerX, w.y - 0);
+      assert.ok(Math.abs(distToCorner - 10) < 0.15, `Corner wrap clearance must remain 10m (standoff+extra), got ${distToCorner}`);
+      assert.ok(!isNaN(w.x) && !isNaN(w.y) && !isNaN(w.alt) && !isNaN(w.heading), 'No NaN values allowed');
+    });
+  });
+
+  test('generateHouseFrontOverhangCoordinates respects pass toggles, bottom-up order, and Full 3-Angle cross-yaw mode', () => {
+    const layer = createDefaultLayer('house-2', 'House Custom', 0, 'house-front-overhang');
+    layer.houseIncludeRooflinePass = false;
+    layer.houseIncludeFacadePass = false;
+    layer.houseIncludeOverhangPass = true;
+    layer.houseCrossYawMode = 'perpendicular-plus-cross';
+    layer.houseCrossYawAngle = 30;
+    layer.houseCornerWrap = false;
+    layer.houseOverhangPitch = 40;
+
+    const res = generateHouseFrontOverhangCoordinates(layer, 2.5, 4.0, 8, 0);
+    assert.ok(res.waypoints.every(w => w.passRole === 'overhang'), 'Only overhang pass should be emitted');
+    assert.ok(res.waypoints.every(w => w.pitch === 40), 'Upward pitch should be +40°');
+    assert.ok(res.waypoints.every(w => !w.isCornerWrap), 'Corner wrap disabled should emit zero wrap nodes');
+    assert.ok(res.waypoints.some(w => w.heading === 0), 'Full 3-angle mode must include 0° perpendicular');
+    assert.ok(res.waypoints.some(w => w.heading === 30), 'Full 3-angle mode must include +30° cross-yaw');
+    assert.ok(res.waypoints.some(w => w.heading === 330), 'Full 3-angle mode must include 330° (-30°) cross-yaw');
+
+    // Bottom-up ordering check
+    layer.houseIncludeRooflinePass = true;
+    layer.housePassOrder = 'bottom-up';
+    const resBottomUp = generateHouseFrontOverhangCoordinates(layer, 2.5, 4.0, 8, 0);
+    assert.strictEqual(resBottomUp.waypoints[0].passRole, 'overhang');
+    assert.strictEqual(resBottomUp.waypoints[resBottomUp.waypoints.length - 1].passRole, 'roofline');
+  });
+
+  test('buildWaylinesWpml preserves positive +25° upward gimbal pitch, multi-pass altitudes, smoothTransition headings, and emits zero rotateYaw on consumer drones', () => {
+    const layer = createDefaultLayer('house-wpml', 'House WPML', 0, 'house-front-overhang', 41.3215, -88.9950);
+    const raw = generateHouseFrontOverhangCoordinates(layer, 2.5, 6.0, 8, 0);
+    const geoWps = raw.waypoints.map(pt => {
+      const geo = localToGeodetic(pt.x, pt.y, 41.3215, -88.9950, 0);
+      return { ...pt, lat: geo.lat, lon: geo.lon, layerId: layer.id };
+    });
+
+    const wpml = buildWaylinesWpml(geoWps, 8, 2.0, 'followWayline', 'goHome', 0, 'stopAndShoot', 'straight', 'none', 0, {
+      droneEnumValue: 68, // DJI Mini 4 Pro (consumer)
+      gridType: 'house-front-overhang',
+      flightLayers: [layer]
+    });
+
+    assert.ok(wpml.includes('<wpml:gimbalPitchRotateAngle>-30</wpml:gimbalPitchRotateAngle>'), 'WPML must emit -30° roofline gimbal pitch');
+    assert.ok(wpml.includes('<wpml:gimbalPitchRotateAngle>0</wpml:gimbalPitchRotateAngle>'), 'WPML must emit 0° facade gimbal pitch');
+    assert.ok(wpml.includes('<wpml:gimbalPitchRotateAngle>25</wpml:gimbalPitchRotateAngle>'), 'WPML must emit +25° upward under-overhang gimbal pitch');
+    assert.ok(wpml.includes('<wpml:waypointHeadingMode>smoothTransition</wpml:waypointHeadingMode>'), 'WPML must use smoothTransition for cross-yaw & corner-wrap headings');
+    assert.ok(!wpml.includes('<wpml:actionActuatorFunc>rotateYaw</wpml:actionActuatorFunc>'), 'Consumer drone WPML must never emit Enterprise-only rotateYaw actions');
   });
 });
 });

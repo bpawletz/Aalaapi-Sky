@@ -133,8 +133,8 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
       cj++;
     }
     const clusterSize = cj - ci;
-    const isExemptCluster = (gridType === 'light-art' || gridType === 'continuous-helix' || gridType === 'vertical-facade') ||
-      (waypoints[ci] && (waypoints[ci].isPreCaptureSetup || waypoints[ci].isLightArtPoint || waypoints[ci].isContinuousHelix || waypoints[ci].isVerticalFacade || waypoints[ci].gridType === 'light-art' || waypoints[ci].gridType === 'continuous-helix' || waypoints[ci].gridType === 'vertical-facade' || waypoints[ci].layerPattern === 'light-art' || waypoints[ci].layerPattern === 'continuous-helix' || waypoints[ci].layerPattern === 'vertical-facade'));
+    const isExemptCluster = (gridType === 'light-art' || gridType === 'continuous-helix' || gridType === 'vertical-facade' || gridType === 'house-front-overhang') ||
+      (waypoints[ci] && (waypoints[ci].isPreCaptureSetup || waypoints[ci].isLightArtPoint || waypoints[ci].isContinuousHelix || waypoints[ci].isVerticalFacade || waypoints[ci].isHouseFrontOverhang || waypoints[ci].gridType === 'light-art' || waypoints[ci].gridType === 'continuous-helix' || waypoints[ci].gridType === 'vertical-facade' || waypoints[ci].gridType === 'house-front-overhang' || waypoints[ci].layerPattern === 'light-art' || waypoints[ci].layerPattern === 'continuous-helix' || waypoints[ci].layerPattern === 'vertical-facade' || waypoints[ci].layerPattern === 'house-front-overhang'));
     if (clusterSize > 1 && !isExemptCluster) {
       const clusterLat = waypoints[ci].lat;
       const clusterLon = waypoints[ci].lon;
@@ -302,7 +302,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         wpLayer.pattern === 'grid-multi-orbit-combo' ||
         wpLayer.pattern === 'target-splat' ||
         wpLayer.pattern === 'tower' ||
-        wpLayer.pattern === 'vertical-facade'
+        wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang'
       )) ||
       (gridType === 'multi-orbit' ||
         gridType === 'photo-sphere' ||
@@ -312,14 +312,14 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         gridType === 'grid-multi-orbit-combo' ||
         gridType === 'target-splat' ||
         gridType === 'tower' ||
-        gridType === 'vertical-facade') ||
+        gridType === 'vertical-facade' || gridType === 'house-front-overhang') ||
       (wp.isMultiOrbit ||
         wp.isPhotoSphere ||
         wp.isContinuousHelix ||
         wp.isStarPass ||
         wp.isDomeShell ||
         wp.isPerimeterOrbit ||
-        wp.isVerticalFacade ||
+        wp.isVerticalFacade || wp.isHouseFrontOverhang ||
         wp.gridType === 'multi-orbit' ||
         wp.gridType === 'photo-sphere' ||
         wp.gridType === 'continuous-helix' ||
@@ -328,7 +328,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         wp.gridType === 'grid-multi-orbit-combo' ||
         wp.gridType === 'target-splat' ||
         wp.gridType === 'tower' ||
-        wp.gridType === 'vertical-facade' ||
+        wp.gridType === 'vertical-facade' || wp.gridType === 'house-front-overhang' ||
         wp.layerPattern === 'multi-orbit' ||
         wp.layerPattern === 'photo-sphere' ||
         wp.layerPattern === 'continuous-helix' ||
@@ -337,7 +337,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         wp.layerPattern === 'grid-multi-orbit-combo' ||
         wp.layerPattern === 'target-splat' ||
         wp.layerPattern === 'tower' ||
-        wp.layerPattern === 'vertical-facade' ||
+        wp.layerPattern === 'vertical-facade' || wp.layerPattern === 'house-front-overhang' ||
         (wp.ringIndex !== undefined && wp.ringIndex !== null));
 
     const isPhotoSphere = (gridType === 'photo-sphere') ||
@@ -536,7 +536,7 @@ function buildWaylinesWpml(waypoints, altitude, speed, headingMode, finishAction
         }
       });
     } else {
-      const isVerticalFacade = (gridType === 'vertical-facade') || wp.isVerticalFacade || wp.layerPattern === 'vertical-facade' || (wpLayer && wpLayer.pattern === 'vertical-facade');
+      const isVerticalFacade = (gridType === 'vertical-facade') || wp.isVerticalFacade || wp.layerPattern === 'vertical-facade' || (wpLayer && wpLayer.pattern === 'vertical-facade') || (gridType === 'house-front-overhang') || wp.isHouseFrontOverhang || wp.layerPattern === 'house-front-overhang' || (wpLayer && wpLayer.pattern === 'house-front-overhang');
       const isObliqueStopAndShoot = (isStopAndShoot || isPhotoSphere) && !wp.skipPhoto && !isVideo && effectivePitch > -85;
       const shouldEmitGimbalRotate = idx === 0 ||
         wp.isRingStart ||
@@ -912,7 +912,7 @@ ${waypointActions.join('\n')}
         }
       }
     } else {
-      if ((gridType === 'hyperlapse' || gridType === 'freeform' || gridType === 'exclusion-freeform' || gridType === 'target-splat' || gridType === 'road-following' || gridType === 'corridor' || gridType === 'photo-sphere' || gridType === 'vertical-facade' || gridType === 'continuous-helix' || gridType === 'star-pass' || wp.isHyperlapse || wp.isPhotoSphere || wp.isVerticalFacade || wp.isContinuousHelix || wp.isStarPass || wp.isCorridor || wp.isRoadDroneWaypoint || wp.layerPattern === 'hyperlapse' || wp.layerPattern === 'freeform' || wp.layerPattern === 'exclusion-freeform' || wp.layerPattern === 'vertical-facade' || wp.layerPattern === 'continuous-helix' || wp.layerPattern === 'star-pass' || wp.layerPattern === 'corridor' || (wp.gridType && (wp.gridType === 'hyperlapse' || wp.gridType === 'freeform' || wp.gridType === 'exclusion-freeform' || wp.gridType === 'vertical-facade' || wp.gridType === 'continuous-helix' || wp.gridType === 'star-pass' || wp.gridType === 'corridor')) || (wpLayer && (wpLayer.pattern === 'hyperlapse' || wpLayer.pattern === 'freeform' || wpLayer.pattern === 'exclusion-freeform' || wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'continuous-helix' || wpLayer.pattern === 'star-pass' || wpLayer.pattern === 'corridor')))) {
+      if ((gridType === 'hyperlapse' || gridType === 'freeform' || gridType === 'exclusion-freeform' || gridType === 'target-splat' || gridType === 'road-following' || gridType === 'corridor' || gridType === 'photo-sphere' || gridType === 'vertical-facade' || gridType === 'house-front-overhang' || gridType === 'continuous-helix' || gridType === 'star-pass' || wp.isHyperlapse || wp.isPhotoSphere || wp.isVerticalFacade || wp.isHouseFrontOverhang || wp.isContinuousHelix || wp.isStarPass || wp.isCorridor || wp.isRoadDroneWaypoint || wp.layerPattern === 'hyperlapse' || wp.layerPattern === 'freeform' || wp.layerPattern === 'exclusion-freeform' || wp.layerPattern === 'vertical-facade' || wp.layerPattern === 'house-front-overhang' || wp.layerPattern === 'continuous-helix' || wp.layerPattern === 'star-pass' || wp.layerPattern === 'corridor' || (wp.gridType && (wp.gridType === 'hyperlapse' || wp.gridType === 'freeform' || wp.gridType === 'exclusion-freeform' || wp.gridType === 'vertical-facade' || wp.gridType === 'house-front-overhang' || wp.gridType === 'continuous-helix' || wp.gridType === 'star-pass' || wp.gridType === 'corridor')) || (wpLayer && (wpLayer.pattern === 'hyperlapse' || wpLayer.pattern === 'freeform' || wpLayer.pattern === 'exclusion-freeform' || wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang' || wpLayer.pattern === 'continuous-helix' || wpLayer.pattern === 'star-pass' || wpLayer.pattern === 'corridor')))) {
         actualHeadingMode = 'smoothTransition';
         actualHeadingAngle = (wp.heading !== null && wp.heading !== undefined && !isNaN(wp.heading)) ? wp.heading : 0;
       } else if (effectiveHeadingMode === 'towardPOI') {
@@ -1019,7 +1019,7 @@ ${waypointActions.join('\n')}
       (wp.ringIndex !== null && wp.ringIndex !== undefined) ||
       wp.isTowerPoint ||
       wp.gridType === 'tower' ||
-      wp.gridType === 'vertical-facade' ||
+      wp.gridType === 'vertical-facade' || wp.gridType === 'house-front-overhang' ||
       wp.gridType === 'continuous-helix' ||
       wp.gridType === 'dome-shell' ||
       wp.gridType === 'grid-multi-orbit-combo' ||
@@ -1027,7 +1027,7 @@ ${waypointActions.join('\n')}
       (wpLayer && (
         wpLayer.pattern === 'tower' ||
         wpLayer.pattern === 'multi-orbit' ||
-        wpLayer.pattern === 'vertical-facade' ||
+        wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang' ||
         wpLayer.pattern === 'continuous-helix' ||
         wpLayer.pattern === 'dome-shell' ||
         wpLayer.pattern === 'grid-multi-orbit-combo' ||
@@ -1526,7 +1526,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
         const isVariableAltPattern = (wpLayer && (
             wpLayer.pattern === 'tower' ||
             wpLayer.pattern === 'multi-orbit' ||
-            wpLayer.pattern === 'vertical-facade' ||
+            wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang' ||
             wpLayer.pattern === 'continuous-helix' ||
             wpLayer.pattern === 'dome-shell' ||
             wpLayer.pattern === 'grid-multi-orbit-combo' ||
@@ -1541,17 +1541,17 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
             wpObj.isTransition ||
             wpObj.isPerimeterTransit ||
             wpObj.gridType === 'tower' ||
-            wpObj.gridType === 'vertical-facade' ||
+            wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'house-front-overhang' ||
             wpObj.gridType === 'continuous-helix' ||
             wpObj.gridType === 'dome-shell' ||
             wpObj.gridType === 'grid-multi-orbit-combo' ||
             wpObj.gridType === 'cinematic-reveal' ||
-            wpObj.layerPattern === 'vertical-facade' ||
+            wpObj.layerPattern === 'vertical-facade' || wpObj.layerPattern === 'house-front-overhang' ||
             wpObj.layerPattern === 'continuous-helix' ||
             wpObj.layerPattern === 'dome-shell' ||
             wpObj.layerPattern === 'grid-multi-orbit-combo' ||
             wpObj.layerPattern === 'cinematic-reveal' ||
-            wpObj.isVerticalFacade ||
+            wpObj.isVerticalFacade || wpObj.isHouseFrontOverhang ||
             wpObj.isContinuousHelix ||
             wpObj.isTerrainFollow === true ||
             wpObj.surfaceElevation !== undefined ||
@@ -1574,14 +1574,14 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
             wpLayer.pattern === 'grid-multi-orbit-combo' ||
             wpLayer.pattern === 'target-splat' ||
             wpLayer.pattern === 'tower' ||
-            wpLayer.pattern === 'vertical-facade'
+            wpLayer.pattern === 'vertical-facade' || wpLayer.pattern === 'house-front-overhang'
           )) ||
           (wpObj.isMultiOrbit ||
             wpObj.isPhotoSphere ||
             wpObj.isContinuousHelix ||
             wpObj.isStarPass ||
             wpObj.isPerimeterOrbit ||
-            wpObj.isVerticalFacade ||
+            wpObj.isVerticalFacade || wpObj.isHouseFrontOverhang ||
             wpObj.gridType === 'multi-orbit' ||
             wpObj.gridType === 'photo-sphere' ||
             wpObj.gridType === 'continuous-helix' ||
@@ -1590,7 +1590,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
             wpObj.gridType === 'grid-multi-orbit-combo' ||
             wpObj.gridType === 'target-splat' ||
             wpObj.gridType === 'tower' ||
-            wpObj.gridType === 'vertical-facade' ||
+            wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'house-front-overhang' ||
             (wpObj.ringIndex !== undefined && wpObj.ringIndex !== null));
         const hasHlSweep = (wpLayer && wpLayer.pattern === 'hyperlapse' && wpLayer.hyperlapseStartPitch !== undefined && wpLayer.hyperlapseEndPitch !== undefined && wpLayer.hyperlapseStartPitch !== wpLayer.hyperlapseEndPitch) ||
           (wpLayer && wpLayer.pattern === 'continuous-helix' && wpLayer.helixPitchStart !== undefined && wpLayer.helixPitchEnd !== undefined && wpLayer.helixPitchStart !== wpLayer.helixPitchEnd);
@@ -1612,7 +1612,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
         }
       }
       const isCustomHeadingWp = isTargetSplat || isExclusionFreeform || isFreeform ||
-        (wpObj && (wpObj.gridType === 'target-splat' || wpObj.gridType === 'exclusion-freeform' || wpObj.gridType === 'freeform' || wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'continuous-helix' || wpObj.layerPattern === 'exclusion-freeform' || wpObj.layerPattern === 'freeform' || wpObj.layerPattern === 'vertical-facade' || wpObj.layerPattern === 'continuous-helix' || wpObj.isVerticalFacade || wpObj.isContinuousHelix || (wpObj.heading !== null && wpObj.heading !== undefined && !isNaN(wpObj.heading))));
+        (wpObj && (wpObj.gridType === 'target-splat' || wpObj.gridType === 'exclusion-freeform' || wpObj.gridType === 'freeform' || wpObj.gridType === 'vertical-facade' || wpObj.gridType === 'house-front-overhang' || wpObj.gridType === 'continuous-helix' || wpObj.layerPattern === 'exclusion-freeform' || wpObj.layerPattern === 'freeform' || wpObj.layerPattern === 'vertical-facade' || wpObj.layerPattern === 'house-front-overhang' || wpObj.layerPattern === 'continuous-helix' || wpObj.isVerticalFacade || wpObj.isHouseFrontOverhang || wpObj.isContinuousHelix || (wpObj.heading !== null && wpObj.heading !== undefined && !isNaN(wpObj.heading))));
 
       if (isCustomHeadingWp) {
         if (mode === 'followWayline') {
@@ -1953,7 +1953,7 @@ function validateAndFixWpml(wpmlXml, templateXml = '', options = {}) {
       const terminalPitch = pitchMatch ? parseFloat(pitchMatch[1]) : 0;
       const hasTerminalRestoration = /(<wpml:actionActuatorFunc>takePhoto<\/wpml:actionActuatorFunc>[\s\S]*?<wpml:actionActuatorFunc>gimbalRotate<\/wpml:actionActuatorFunc>[\s\S]*?<wpml:gimbalPitchRotateAngle>0(?:\.0+)?<\/wpml:gimbalPitchRotateAngle>)/.test(lastPlacemark);
 
-      if (hasLastPhoto && terminalPitch <= -45 && !hasTerminalRestoration && lastPlacemark.includes('</wpml:actionGroup>')) {
+      if (hasLastPhoto && (terminalPitch <= -45 || terminalPitch >= 15) && !hasTerminalRestoration && lastPlacemark.includes('</wpml:actionGroup>')) {
       const restoreBlock = `          <wpml:action>
             <wpml:actionId>9991</wpml:actionId>
             <wpml:actionActuatorFunc>gimbalRotate</wpml:actionActuatorFunc>

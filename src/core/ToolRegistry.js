@@ -62,6 +62,15 @@ const FLIGHT_TOOLS = {
     description: 'Vertical Facade Grid for planar infrastructure inspection (dams, bridge pylons, building facades)',
     propertyGroups: ['vertical-facade-geometry', 'overlaps', 'altitude', 'speed', 'camera']
   },
+  'house-front-overhang': {
+    id: 'house-front-overhang',
+    label: 'House Overhangs',
+    category: 'inspection',
+    icon: 'house-front-overhang',
+    shortcut: 'O',
+    description: '3-Pass Residential House Front & Under-Overhang / Soffit capture with cross-yaw garage offset & corner wrap-around for holiday lights & 3D modeling',
+    propertyGroups: ['house-overhang-geometry', 'overlaps', 'altitude', 'speed', 'camera']
+  },
   'continuous-helix': {
     id: 'continuous-helix',
     label: 'Continuous Helix',
