@@ -11921,9 +11921,11 @@ const AdsbAirspaceManager = {
 
   serverHost: '127.0.0.1',
 
-
-
   serverPort: 30003,
+
+  lastRemoteHost: '',
+
+  lastRemotePort: 30003,
 
 
 
@@ -13433,6 +13435,11 @@ const AdsbAirspaceManager = {
 
         if (savedAirportRadius) this.airportRadiusNm = parseFloat(savedAirportRadius) || 4.0;
 
+        const savedLastRemoteHost = localStorage.getItem('aalaapi_adsb_last_remote_host');
+        if (savedLastRemoteHost) this.lastRemoteHost = savedLastRemoteHost;
+        const savedLastRemotePort = localStorage.getItem('aalaapi_adsb_last_remote_port');
+        if (savedLastRemotePort) this.lastRemotePort = parseInt(savedLastRemotePort, 10) || 30003;
+
 
 
 
@@ -13616,6 +13623,10 @@ const AdsbAirspaceManager = {
 
 
         localStorage.setItem('aalaapi_adsb_host', this.serverHost || '127.0.0.1');
+        if (this.lastRemoteHost) {
+          localStorage.setItem('aalaapi_adsb_last_remote_host', this.lastRemoteHost);
+          localStorage.setItem('aalaapi_adsb_last_remote_port', String(this.lastRemotePort || 30003));
+        }
 
 
 
@@ -16695,6 +16706,79 @@ const AdsbAirspaceManager = {
 
 
 
+  /**
+   * One-click switcher between Local USB RTL-SDR / dump1090 (127.0.0.1:30003) and the last known
+   * remote LAN receiver (e.g. Z83.local:30003) (Issue #393).
+   * @param {'local'|'remote'} mode
+   */
+  async switchFeedSource(mode) {
+    let targetHost = '127.0.0.1';
+    let targetPort = 30003;
+
+    if (mode === 'remote') {
+      if (!this.lastRemoteHost) {
+        const settingsTab = typeof document !== 'undefined' ? document.getElementById('adsb-tab-btn-settings') : null;
+        if (settingsTab && typeof settingsTab.click === 'function') settingsTab.click();
+        if (typeof showToast === 'function') {
+          showToast('🌐 Enter a remote ADS-B host or run Bonjour LAN Scan in ADS-B Settings', 'info');
+        }
+        return { success: false, reason: 'no_remote_host' };
+      }
+      targetHost = this.lastRemoteHost;
+      targetPort = this.lastRemotePort || 30003;
+    }
+
+    this.isConnectingAdsbServer = true;
+    try {
+      const apiBase = (typeof getCompanionApiBase === 'function') ? getCompanionApiBase() : 'http://127.0.0.1:8765';
+      const headers = Object.assign(
+        { 'Content-Type': 'application/json' },
+        (typeof getCompanionAuthHeaders === 'function') ? getCompanionAuthHeaders() : {}
+      );
+      const res = await fetch(`${apiBase}/api/config/adsb`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ adsbHost: targetHost, adsbPort: targetPort, force: true })
+      });
+      const data = await res.json();
+      if (!res.ok || !data || !data.success) {
+        const errMsg = (data && data.error) ? data.error : `HTTP ${res.status}`;
+        if (typeof showToast === 'function') showToast(`⚠️ Failed to switch ADS-B feed: ${errMsg}`, 'warning');
+        return { success: false, error: errMsg };
+      }
+
+      this.serverHost = data.adsbHost || targetHost;
+      this.serverPort = data.adsbPort || targetPort;
+      this.saveSettings();
+      const hostInput = typeof document !== 'undefined' ? document.getElementById('adsb-host-input') : null;
+      const portInput = typeof document !== 'undefined' ? document.getElementById('adsb-port-input') : null;
+      if (hostInput) hostInput.value = this.serverHost;
+      if (portInput) portInput.value = this.serverPort;
+
+      if (typeof showToast === 'function') {
+        const label = mode === 'local'
+          ? `🔌 Switching ADS-B feed to Local USB (${this.serverHost}:${this.serverPort})`
+          : `🌐 Switching ADS-B feed to Remote (${this.serverHost}:${this.serverPort})`;
+        showToast(label, 'info');
+      }
+
+      this.updateDiagnosticsUI(data);
+      if (this.streamConnected || this.eventSource) {
+        this.connectStream();
+      } else {
+        this.pollAirspace();
+      }
+      return { success: true, adsbHost: this.serverHost, adsbPort: this.serverPort, rustAdsbActive: Boolean(data.rustAdsbActive) };
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast(`⚠️ Could not reach Companion Bridge to switch feed (${err.message || err})`, 'warning');
+      }
+      return { success: false, error: err.message || String(err) };
+    } finally {
+      this.isConnectingAdsbServer = false;
+    }
+  },
+
   updateDiagnosticsUI(st) {
 
     if (typeof document === 'undefined') return;
@@ -16806,6 +16890,54 @@ const AdsbAirspaceManager = {
 
 
     const hostPortStr = `${bridgeHost || targetHost}:${bridgePort || targetPort}`;
+    const effectiveHost = (bridgeHost || targetHost || '127.0.0.1').trim();
+    const isRemoteHost = Boolean(effectiveHost && effectiveHost !== '127.0.0.1' && effectiveHost !== 'localhost' && effectiveHost !== '::1');
+    if (isRemoteHost && effectiveHost !== this.lastRemoteHost) {
+      this.lastRemoteHost = effectiveHost;
+      this.lastRemotePort = bridgePort || targetPort || 30003;
+      this.saveSettings();
+    }
+
+    const activeSourceEl = document.getElementById('adsb-active-source-val');
+    if (activeSourceEl) {
+      const cloudSuffix = isCloudActive ? ' + ☁️ Cloud' : '';
+      if (isAndroidConnected) {
+        activeSourceEl.textContent = `📱 Android USB-OTG${cloudSuffix}`;
+        activeSourceEl.style.color = '#10b981';
+      } else if (st && st.connected) {
+        if (isRemoteHost) {
+          activeSourceEl.textContent = `🌐 Remote LAN (${hostPortStr})${cloudSuffix}`;
+          activeSourceEl.style.color = '#38bdf8';
+        } else {
+          const engineTag = st.rustAdsbActive ? 'Rust SDR' : 'dump1090';
+          activeSourceEl.textContent = `🔌 Local USB (${engineTag})${cloudSuffix}`;
+          activeSourceEl.style.color = '#10b981';
+        }
+      } else if (isCloudActive) {
+        activeSourceEl.textContent = '☁️ Online Cloud (adsb.lol)';
+        activeSourceEl.style.color = '#38bdf8';
+      } else {
+        activeSourceEl.textContent = `⏳ Waiting (${hostPortStr})`;
+        activeSourceEl.style.color = '#f59e0b';
+      }
+    }
+
+    const switchLocalBtn = document.getElementById('adsb-switch-local-btn');
+    const switchRemoteBtn = document.getElementById('adsb-switch-remote-btn');
+    if (switchLocalBtn) {
+      const localActive = !isRemoteHost && Boolean(st && st.connected);
+      switchLocalBtn.style.background = localActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255,255,255,0.05)';
+      switchLocalBtn.style.borderColor = localActive ? '#10b981' : 'var(--border-color)';
+      switchLocalBtn.style.color = localActive ? '#10b981' : 'var(--text-muted)';
+    }
+    if (switchRemoteBtn) {
+      const remoteLabel = this.lastRemoteHost ? `🌐 ${this.lastRemoteHost}` : '🌐 Remote...';
+      switchRemoteBtn.textContent = remoteLabel;
+      const remoteActive = isRemoteHost && Boolean(st && st.connected);
+      switchRemoteBtn.style.background = remoteActive ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)';
+      switchRemoteBtn.style.borderColor = remoteActive ? '#38bdf8' : 'var(--border-color)';
+      switchRemoteBtn.style.color = remoteActive ? '#38bdf8' : 'var(--text-muted)';
+    }
 
 
 
@@ -16864,6 +16996,9 @@ const AdsbAirspaceManager = {
               tipEl.innerHTML = '💡 <strong>RTL-SDR Aviation Receiver:</strong> Launch <strong>Aalaapi Comms</strong> to start streaming 1090 MHz Mode S radar and VHF aviation radio over USB OTG.';
             }
           }
+        } else if (isRemoteHost) {
+          hwEl.textContent = 'Detected (Standby — using Remote)';
+          hwEl.style.color = '#94a3b8';
         } else {
           hwEl.textContent = 'Ready (WinUSB Active)';
           hwEl.style.color = '#10b981';
@@ -23950,6 +24085,23 @@ const AdsbAirspaceManager = {
 
 
     const discoverBtn = document.getElementById('adsb-discover-btn');
+
+    const switchLocalBtn = document.getElementById('adsb-switch-local-btn');
+    if (switchLocalBtn) {
+      switchLocalBtn.addEventListener('click', () => this.switchFeedSource('local'));
+    }
+    const switchRemoteBtn = document.getElementById('adsb-switch-remote-btn');
+    if (switchRemoteBtn) {
+      switchRemoteBtn.addEventListener('click', () => this.switchFeedSource('remote'));
+    }
+    const quickDiscoverBtn = document.getElementById('adsb-quick-discover-btn');
+    if (quickDiscoverBtn) {
+      quickDiscoverBtn.addEventListener('click', () => {
+        const settingsTab = document.getElementById('adsb-tab-btn-settings');
+        if (settingsTab && typeof settingsTab.click === 'function') settingsTab.click();
+        if (discoverBtn && typeof discoverBtn.click === 'function') discoverBtn.click();
+      });
+    }
 
     if (discoverBtn && probeFeedback) {
 

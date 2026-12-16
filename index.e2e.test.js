@@ -17028,4 +17028,81 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       }
     });
   });
+
+  describe('ADS-B Active Feed Source Clarity & One-Click Switcher E2E Suite (v1.296.0 - Issue #393)', () => {
+    test('E2E: Receiver Diagnostics displays Active Source, USB standby when remote, and switches cleanly between Local USB and Remote LAN', async () => {
+      await page.waitForFunction(() => typeof window.AdsbAirspaceManager !== 'undefined', { timeout: 15000 });
+      const pageErrors = [];
+      const onPageError = (err) => pageErrors.push(err.message);
+      page.on('pageerror', onPageError);
+      try {
+        const res = await page.evaluate(async () => {
+          const mgr = window.AdsbAirspaceManager;
+          const origFetch = window.fetch;
+          const posted = [];
+          window.fetch = async (url, opts = {}) => {
+            if (String(url).includes('/api/config/adsb') && opts.method === 'POST') {
+              const body = JSON.parse(opts.body);
+              posted.push(body);
+              return new Response(JSON.stringify({
+                success: true,
+                adsbHost: body.adsbHost,
+                adsbPort: body.adsbPort,
+                tcpHost: body.adsbHost,
+                tcpPort: body.adsbPort,
+                connected: true,
+                rustAdsbActive: body.adsbHost === '127.0.0.1',
+                hardware: { detected: true, driverStatus: 'ready' }
+              }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            }
+            return new Response(JSON.stringify({ success: true, aircraft: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          };
+
+          try {
+            mgr.toggleDrawer(true);
+            mgr.serverHost = 'Z83.local';
+            mgr.serverPort = 30003;
+            mgr.updateDiagnosticsUI({
+              connected: true,
+              tcpHost: 'Z83.local',
+              tcpPort: 30003,
+              driverType: 'dump1090-tcp',
+              hardware: { detected: true, driverStatus: 'ready' }
+            });
+
+            const remoteActiveSource = document.getElementById('adsb-active-source-val').textContent.trim();
+            const remoteUsbStatus = document.getElementById('adsb-hw-status').textContent.trim();
+            const remoteBtnLabel = document.getElementById('adsb-switch-remote-btn').textContent.trim();
+
+            // Click Local USB switch button
+            await mgr.switchFeedSource('local');
+            const localActiveSource = document.getElementById('adsb-active-source-val').textContent.trim();
+            const localUsbStatus = document.getElementById('adsb-hw-status').textContent.trim();
+
+            // Click Remote switch button to return to Z83.local
+            await mgr.switchFeedSource('remote');
+            const restoredSource = document.getElementById('adsb-active-source-val').textContent.trim();
+
+            mgr.toggleDrawer(false);
+            return { remoteActiveSource, remoteUsbStatus, remoteBtnLabel, localActiveSource, localUsbStatus, restoredSource, posted };
+          } finally {
+            window.fetch = origFetch;
+          }
+        });
+
+        assert.strictEqual(pageErrors.length, 0, `Expected zero page errors, got: ${pageErrors.join('; ')}`);
+        assert.ok(res.remoteActiveSource.includes('Remote LAN') && res.remoteActiveSource.includes('Z83.local:30003'), `Got: ${res.remoteActiveSource}`);
+        assert.ok(res.remoteUsbStatus.includes('Standby'), `Expected USB Standby when using remote, got: ${res.remoteUsbStatus}`);
+        assert.ok(res.remoteBtnLabel.includes('Z83.local'), `Expected remote button to remember Z83.local, got: ${res.remoteBtnLabel}`);
+        assert.ok(res.localActiveSource.includes('Local USB') && res.localActiveSource.includes('Rust SDR'), `Got: ${res.localActiveSource}`);
+        assert.ok(res.localUsbStatus.includes('Ready'), `Expected USB Ready when using local, got: ${res.localUsbStatus}`);
+        assert.ok(res.restoredSource.includes('Z83.local:30003'));
+        assert.strictEqual(res.posted.length, 2);
+        assert.strictEqual(res.posted[0].adsbHost, '127.0.0.1');
+        assert.strictEqual(res.posted[1].adsbHost, 'Z83.local');
+      } finally {
+        page.off('pageerror', onPageError);
+      }
+    });
+  });
 });

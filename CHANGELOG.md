@@ -1,3 +1,23 @@
+## [1.296.0] - 2026-12-16
+
+Added an **Active ADS-B Feed Source** indicator and one-click **Local USB / Remote LAN / Scan LAN** switcher directly inside Receiver Diagnostics, clarifying when a remote receiver is active while local USB hardware is in standby and auto-starting the native Rust ADS-B daemon when switching to local USB.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Active ADS-B Feed Source Clarity & One-Click Switcher (Closes #393)**:
+  - Added a prominent **Active Source** banner (`#adsb-active-source-val`) at the top of Receiver Diagnostics unambiguously showing `🌐 Remote LAN (<host>:<port>)`, `🔌 Local USB (Rust SDR / dump1090)`, `📱 Android USB-OTG`, `☁️ Online Cloud (adsb.lol)`, or hybrid combinations (`+ ☁️ Cloud`).
+  - Clarified `USB Hardware` as `Detected (Standby — using Remote)` when a local RTL-SDR dongle is plugged in while receiving from a remote LAN host.
+  - Added a compact **🔌 Local USB** / **🌐 <lastRemoteHost>** / **🔍 Scan** switcher row right inside Receiver Diagnostics that remembers your last remote receiver in `localStorage` for instant toggling.
+
+#### Under the Hood & Technical Details
+- **Companion Server (`tools/companion/server.js`)**:
+  - Exposed `rustAdsbActive` in `getAirspaceStatusPayload()` and automatically invoked `startRustAdsbDaemon()` when `POST /api/config/adsb` switches to `127.0.0.1` / `localhost`.
+- **Client UI & Manager (`src/bridge/ApiClient.js`, `index_template.html`)**:
+  - Added `lastRemoteHost` / `lastRemotePort` persistence (`aalaapi_adsb_last_remote_host`, `aalaapi_adsb_last_remote_port`), `AdsbAirspaceManager.switchFeedSource('local' | 'remote')`, and dynamic active-source & button-state rendering in `updateDiagnosticsUI()`.
+- **Tests (`index.test.js`, `index.e2e.test.js`)**:
+  - Added unit and Playwright E2E tests verifying Active Source display, USB Standby clarity, and switching between `127.0.0.1:30003` and `Z83.local:30003`.
+
 ## [1.295.3] - 2026-12-16
 
 ### 🐛 Fixed

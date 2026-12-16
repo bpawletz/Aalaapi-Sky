@@ -1255,6 +1255,7 @@ function getAirspaceStatusPayload() {
     success: true,
     adsbHost: cfg.adsbHost,
     adsbPort: cfg.adsbPort,
+    rustAdsbActive: Boolean(rustAdsbActive),
     sseClients: sseAirspaceClients.size,
     externalFeed: lastExternalFeedCache ? {
       key: lastExternalFeedCache.key,
@@ -10163,6 +10164,13 @@ const handleHttpRequest = async (req, res) => {
           }
 
           const saved = saveAdsbConfig(cleanHost, parsedPort);
+          const isSwitchingToLocal = (saved.adsbHost === '127.0.0.1' || saved.adsbHost === 'localhost' || saved.adsbHost === '::1');
+          let rustStarted = Boolean(rustAdsbActive);
+          if (isSwitchingToLocal && !rustAdsbActive && typeof startRustAdsbDaemon === 'function') {
+            try {
+              rustStarted = Boolean(startRustAdsbDaemon());
+            } catch (_) {}
+          }
           logSuccess('[ADS-B CONFIG]', `Server host/port set to ${saved.adsbHost}:${saved.adsbPort}${force ? ' (forced)' : ''}`);
           broadcastAirspaceStatus();
 
@@ -10173,6 +10181,7 @@ const handleHttpRequest = async (req, res) => {
             adsbHost: saved.adsbHost,
             adsbPort: saved.adsbPort,
             adsbLocked: curConfig.adsbLocked,
+            rustAdsbActive: Boolean(rustAdsbActive || rustStarted),
             tcpHost: status.tcpHost,
             tcpPort: status.tcpPort,
             connected: status.connected,

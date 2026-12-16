@@ -49729,6 +49729,59 @@ describe('ADS-B Proximity Ring Breach Clear Sync (v1.295.3 - Issue #392)', () =>
     }
   });
 });
+
+describe('ADS-B Active Feed Source Clarity & One-Click Switcher (v1.296.0 - Issue #393)', () => {
+  test('Version consistency: v1.296.0 across all version files', () => {
+    assertVersionConsistency('1.296.0');
+  });
+
+  test('switchFeedSource posts force: true to /api/config/adsb for local USB and remembered remote host', async () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevFetch = global.fetch;
+    const prevHost = AdsbAirspaceManager.serverHost;
+    const prevPort = AdsbAirspaceManager.serverPort;
+    const prevLastRemote = AdsbAirspaceManager.lastRemoteHost;
+    const prevLastRemotePort = AdsbAirspaceManager.lastRemotePort;
+    const prevPoll = AdsbAirspaceManager.pollAirspace;
+    const prevConnect = AdsbAirspaceManager.connectStream;
+    const calls = [];
+    try {
+      AdsbAirspaceManager.lastRemoteHost = 'Z83.local';
+      AdsbAirspaceManager.lastRemotePort = 30003;
+      AdsbAirspaceManager.pollAirspace = () => {};
+      AdsbAirspaceManager.connectStream = () => {};
+      global.fetch = async (url, opts) => {
+        const body = JSON.parse(opts.body);
+        calls.push({ url, body });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, adsbHost: body.adsbHost, adsbPort: body.adsbPort, connected: true, rustAdsbActive: body.adsbHost === '127.0.0.1' })
+        };
+      };
+
+      const localRes = await AdsbAirspaceManager.switchFeedSource('local');
+      assert.strictEqual(localRes.success, true);
+      assert.strictEqual(localRes.adsbHost, '127.0.0.1');
+      assert.strictEqual(localRes.rustAdsbActive, true);
+      assert.strictEqual(calls[0].body.force, true);
+
+      const remoteRes = await AdsbAirspaceManager.switchFeedSource('remote');
+      assert.strictEqual(remoteRes.success, true);
+      assert.strictEqual(remoteRes.adsbHost, 'Z83.local');
+      assert.strictEqual(calls[1].body.adsbHost, 'Z83.local');
+      assert.strictEqual(calls[1].body.force, true);
+    } finally {
+      global.fetch = prevFetch;
+      AdsbAirspaceManager.serverHost = prevHost;
+      AdsbAirspaceManager.serverPort = prevPort;
+      AdsbAirspaceManager.lastRemoteHost = prevLastRemote;
+      AdsbAirspaceManager.lastRemotePort = prevLastRemotePort;
+      AdsbAirspaceManager.pollAirspace = prevPoll;
+      AdsbAirspaceManager.connectStream = prevConnect;
+    }
+  });
+});
 });
 
 
