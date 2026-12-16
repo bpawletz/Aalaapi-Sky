@@ -1,0 +1,21 @@
+[package]
+name = "aalaapi-rf-jni"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Shared Android JNI library (libaalaapi_rf.so) exposing Aalaapi Sky's native Rust Remote ID decoder and 1090 MHz ADS-B IQ demodulator"
+
+[lib]
+name = "aalaapi_rf"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hex = "0.4"
+jni = "0.21"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

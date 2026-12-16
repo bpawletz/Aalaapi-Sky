@@ -1,3 +1,20 @@
+## [1.294.0] - 2026-12-16
+
+Shared the native Rust Remote ID decoder and 1090 MHz ADS-B IQ demodulator + Mode-S decoder with both Android apps (`Aalaapi Sky` and `Aalaapi Comms`) via a single compiled JNI library (`libaalaapi_rf.so`) built automatically in GitHub Actions for `arm64-v8a` and `armeabi-v7a`.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **Native Rust Remote ID & ADS-B on Standalone Android (Closes #388)**:
+  - **Aalaapi Sky (`android/app`)**: `AndroidRemoteIdScanner` now uses `libaalaapi_rf.so` (`RustRfBridge`) for native Rust ASTM F3411 pre-filtering & decoding and reports `engine: "rust"` in `getStatusJson()`, with automatic fallback to Kotlin if the `.so` is absent.
+  - **Aalaapi Comms (`android/comms`)**: `RtlSdrUsbEngine` now routes 2.0 MSPS 1090 MHz ADS-B IQ streams through native Rust (`demod.rs` + `modes.rs`) for 1-bit CRC-24 error recovery, global/local CPR solving, and SBS-1/AVR dispatch, with automatic fallback to Kotlin.
+
+#### Under the Hood & Technical Details
+- **Shared JNI Crate (`rust/aalaapi-rf-jni/`)**:
+  - Reuses `rust/aalaapi-remote-id/src/odid.rs`, `rust/aalaapi-adsb/src/modes.rs`, and `rust/aalaapi-adsb/src/demod.rs` directly with zero duplicated code (`11/11` `cargo test` passing).
+- **Android CI Cross-Compilation (`.github/workflows/android-build.yml`)**:
+  - Added `cargo-ndk` build step producing `arm64-v8a` and `armeabi-v7a` `libaalaapi_rf.so` for both APKs on every push touching `rust/**` or `android/**`.
+
 ## [1.293.1] - 2026-12-16
 
 ### 🐛 Fixed

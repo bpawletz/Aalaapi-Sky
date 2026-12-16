@@ -49,6 +49,9 @@ class AndroidRemoteIdScanner(private val context: Context, private val webView: 
     }
 
     private fun isPotentialRemoteId(bytes: ByteArray): Boolean {
+        if (RustRfBridge.isAvailable) {
+            return RustRfBridge.isPotentialRemoteId(bytes, 0x16)
+        }
         // Fast byte scan for ASTM F3411 16-bit UUID 0xFFFA (0xFA, 0xFF or 0xFF, 0xFA),
         // OpenDroneID Application Code (0x0D), DJI Manufacturer IDs (0x0888 / 0x8808),
         // or ASTM F3411 MessagePack headers (0xF0..0xF2)
@@ -130,6 +133,7 @@ class AndroidRemoteIdScanner(private val context: Context, private val webView: 
             put("scanning", isScanning)
             put("bluetoothEnabled", isBluetoothEnabled())
             put("hasPermission", hasPermission())
+            put("engine", if (RustRfBridge.isAvailable) "rust" else "kotlin")
         }.toString()
     }
 

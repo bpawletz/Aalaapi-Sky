@@ -151,6 +151,8 @@ class RtlSdrUsbEngine(
     }
 
     // Recent positions for global CPR even/odd decoding (hex -> CPRState)
+    private var rustAdsbHandle: Long = 0L
+
     private data class CprState(
         var evenLat: Int? = null,
         var evenLon: Int? = null,
@@ -336,6 +338,12 @@ class RtlSdrUsbEngine(
         connection = null
 
         cprCache.clear()
+        if (rustAdsbHandle != 0L && RustRfBridge.isAvailable) {
+            try {
+                RustRfBridge.nativeDestroyAdsbSession(rustAdsbHandle)
+            } catch (_: Throwable) {}
+            rustAdsbHandle = 0L
+        }
         dispatchStatus("disconnected", "RTL-SDR receiver stopped")
     }
 
@@ -433,7 +441,25 @@ class RtlSdrUsbEngine(
 
             when (currentMode) {
                 SdrMode.ADSB_1090 -> {
-                    processAdsbChunk(buffer, numSamples, magBuf)
+                    if (RustRfBridge.isAvailable) {
+                        if (rustAdsbHandle == 0L) {
+                            rustAdsbHandle = RustRfBridge.nativeCreateAdsbSession(0.0, 0.0)
+                        }
+                        if (rustAdsbHandle != 0L) {
+                            val lines = RustRfBridge.nativeProcessAdsbIq(rustAdsbHandle, buffer, bytesRead)
+                            for (line in lines) {
+                                if (line.startsWith("AVR|")) {
+                                    dispatchAdsbAvr(line.substring(4))
+                                } else if (line.startsWith("SBS|")) {
+                                    dispatchAdsbSbs(line.substring(4))
+                                }
+                            }
+                        } else {
+                            processAdsbChunk(buffer, numSamples, magBuf)
+                        }
+                    } else {
+                        processAdsbChunk(buffer, numSamples, magBuf)
+                    }
                 }
                 SdrMode.AIRBAND_AM -> {
                     processAirbandChunk(buffer, numSamples, audioBuf)

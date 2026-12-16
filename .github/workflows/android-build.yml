@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'android/**'
+      - 'rust/**'
       - 'src/**'
       - 'index_template.html'
       - 'index.css'
@@ -46,6 +47,17 @@ jobs:
               f.write(patched)
           '
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libdjilog.so
+
+      - name: Build Native Rust RF JNI Libraries (libaalaapi_rf.so)
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --locked || true
+          NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o android/app/src/main/jniLibs build --release --manifest-path rust/aalaapi-rf-jni/Cargo.toml
+          mkdir -p android/comms/src/main/jniLibs/arm64-v8a android/comms/src/main/jniLibs/armeabi-v7a
+          cp android/app/src/main/jniLibs/arm64-v8a/libaalaapi_rf.so android/comms/src/main/jniLibs/arm64-v8a/
+          cp android/app/src/main/jniLibs/armeabi-v7a/libaalaapi_rf.so android/comms/src/main/jniLibs/armeabi-v7a/
 
       - name: Bundle Web Assets into Android Assets
         run: |
