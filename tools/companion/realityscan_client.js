@@ -104,6 +104,32 @@ const REALITYSCAN_PRESETS = Object.freeze({
   }
 });
 
+const REALITYSCAN_DUAL_PASS_MODES = Object.freeze({
+  'mesh-day-tex-night': {
+    label: 'Blue Hour / Day Mesh + Night Texture (Recommended)',
+    geoMeshing: true,
+    geoTexturing: false,
+    activeMeshing: false,
+    activeTexturing: true
+  },
+  'mesh-both-tex-night': {
+    label: 'Both Passes Mesh + Night Texture',
+    geoMeshing: true,
+    geoTexturing: false,
+    activeMeshing: true,
+    activeTexturing: true
+  },
+  'mesh-both-tex-both': {
+    label: 'Blend Both Passes (Fill Roof Gaps)',
+    geoMeshing: true,
+    geoTexturing: true,
+    activeMeshing: true,
+    activeTexturing: true
+  }
+});
+
+const DUAL_PASS_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.dng']);
+
 let activeRealityScanJob = null;
 let activeChildProcess = null;
 let activeAbortController = null;
@@ -676,6 +702,110 @@ function computePhotoSetHash(photos = []) {
 }
 
 /**
+ * List archived missions that contain local photos (for Dual-Pass geometry-pass selection, Issue #399).
+ */
+function listArchivedMissionsWithPhotos(archivesRootDir = DEFAULT_ARCHIVES_DIR) {
+  const results = [];
+  if (!archivesRootDir || !fs.existsSync(archivesRootDir)) return results;
+  try {
+    const entries = fs.readdirSync(archivesRootDir, { withFileTypes: true })
+      .filter(d => d.isDirectory());
+    for (const d of entries) {
+      const mDir = path.join(archivesRootDir, d.name);
+      const rawDir = path.join(mDir, 'raw');
+      let photoCount = 0;
+      let updatedAt = null;
+      if (fs.existsSync(rawDir)) {
+        try {
+          const files = fs.readdirSync(rawDir).filter(f => DUAL_PASS_IMAGE_EXTS.has(path.extname(f).toLowerCase()));
+          photoCount = files.length;
+          const st = fs.statSync(rawDir);
+          updatedAt = st.mtime ? st.mtime.toISOString() : null;
+        } catch (_) {}
+      }
+      if (photoCount === 0) {
+        const manifestPath = path.join(mDir, 'inspection_manifest.json');
+        if (fs.existsSync(manifestPath)) {
+          try {
+            const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+            if (Array.isArray(m?.photos)) photoCount = m.photos.length;
+            const st = fs.statSync(manifestPath);
+            updatedAt = st.mtime ? st.mtime.toISOString() : null;
+          } catch (_) {}
+        }
+      }
+      if (photoCount > 0) {
+        results.push({
+          missionUuid: d.name,
+          photoCount,
+          updatedAt
+        });
+      }
+    }
+  } catch (_) {}
+  results.sort((a, b) => String(b.updatedAt || b.missionUuid).localeCompare(String(a.updatedAt || a.missionUuid)));
+  return results;
+}
+
+/**
+ * Resolve geometry-pass photos for Dual-Pass Fusion (either from an archived mission or a local folder).
+ * Deduplicates against active mission photos by normalized file path (Issue #399).
+ */
+function resolveGeometryPassPhotos(dualPass = {}, options = {}) {
+  if (!dualPass || !dualPass.enabled) {
+    return { photos: [], sourceLabel: null, mode: null };
+  }
+  const modeKey = REALITYSCAN_DUAL_PASS_MODES[dualPass.mode] ? dualPass.mode : 'mesh-day-tex-night';
+  const excludePaths = new Set(
+    (Array.isArray(options.activePhotos) ? options.activePhotos : [])
+      .map(p => String(p?.filePath || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const seen = new Set();
+  let rawPhotos = [];
+  let sourceLabel = '';
+
+  const geoMissionUuid = String(dualPass.geometryMissionUuid || '').trim();
+  const geoFolderPath = String(dualPass.geometryFolderPath || '').trim();
+
+  if (geoMissionUuid && geoMissionUuid !== '__custom_folder__') {
+    const resolvedGeo = resolveCleanMissionPhotos(geoMissionUuid, {
+      archivesRootDir: options.archivesRootDir || DEFAULT_ARCHIVES_DIR,
+      excludeQuarantined: options.excludeQuarantined !== false
+    });
+    rawPhotos = resolvedGeo.photos;
+    sourceLabel = `Mission ${geoMissionUuid}`;
+  } else if (geoFolderPath) {
+    if (!fs.existsSync(geoFolderPath) || !fs.statSync(geoFolderPath).isDirectory()) {
+      throw new Error(`Dual-Pass geometry folder not found: ${geoFolderPath}`);
+    }
+    const files = fs.readdirSync(geoFolderPath)
+      .filter(f => DUAL_PASS_IMAGE_EXTS.has(path.extname(f).toLowerCase()))
+      .sort();
+    rawPhotos = files.map(f => ({
+      filename: f,
+      filePath: path.join(geoFolderPath, f)
+    }));
+    sourceLabel = `Folder ${path.basename(geoFolderPath) || geoFolderPath}`;
+  }
+
+  const deduped = [];
+  for (const ph of rawPhotos) {
+    const fp = String(ph?.filePath || '').trim();
+    const key = fp.toLowerCase();
+    if (!fp || excludePaths.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    deduped.push({ filename: ph.filename || path.basename(fp), filePath: fp });
+  }
+
+  return {
+    photos: deduped,
+    sourceLabel,
+    mode: modeKey
+  };
+}
+
+/**
  * Build the RealityScan `.rscmd` command list for fresh builds OR resuming an existing `.rsproj`.
  * Supports:
  *   - Fresh build (default): -newScene → -add photos → -align → mesh/texture → -save → export
@@ -753,9 +883,37 @@ function buildRealityScanCommandList(opts = {}) {
 
   cmds.push('-newScene');
 
-  for (const ph of photos) {
-    if (ph && ph.filePath) {
+  const geometryPhotos = Array.isArray(opts.geometryPhotos) ? opts.geometryPhotos.filter(p => p && p.filePath) : [];
+  const dualPassCfg = (geometryPhotos.length > 0 && opts.dualPassMode && REALITYSCAN_DUAL_PASS_MODES[opts.dualPassMode])
+    ? REALITYSCAN_DUAL_PASS_MODES[opts.dualPassMode]
+    : null;
+
+  if (dualPassCfg) {
+    // Pass A: Geometry / Mesh pass (e.g. Blue Hour / Daytime photos for watertight roof & valley meshing)
+    for (const ph of geometryPhotos) {
       cmds.push(`-add ${quoteCmdArg(ph.filePath)}`);
+    }
+    cmds.push('-selectAllImages');
+    cmds.push(`-editInputSelection "inpMeshing=${dualPassCfg.geoMeshing ? 'true' : 'false'}"`);
+    cmds.push(`-editInputSelection "inpTexturing=${dualPassCfg.geoTexturing ? 'true' : 'false'}"`);
+    cmds.push('-deselectAllImages');
+
+    // Pass B: Active mission pass (e.g. Nighttime Holiday Lights photos for crisp illuminated texturing)
+    const activeValid = photos.filter(ph => ph && ph.filePath);
+    for (const ph of activeValid) {
+      cmds.push(`-add ${quoteCmdArg(ph.filePath)}`);
+    }
+    for (const ph of activeValid) {
+      cmds.push(`-selectImage ${quoteCmdArg(ph.filePath)}`);
+    }
+    cmds.push(`-editInputSelection "inpMeshing=${dualPassCfg.activeMeshing ? 'true' : 'false'}"`);
+    cmds.push(`-editInputSelection "inpTexturing=${dualPassCfg.activeTexturing ? 'true' : 'false'}"`);
+    cmds.push('-deselectAllImages');
+  } else {
+    for (const ph of photos) {
+      if (ph && ph.filePath) {
+        cmds.push(`-add ${quoteCmdArg(ph.filePath)}`);
+      }
     }
   }
 
@@ -1051,6 +1209,22 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     throw new Error('No clean mission photos found on disk for RealityScan. Import photos first.');
   }
 
+  // Optional Dual-Pass Geometry + Texture Fusion (Blue Hour/Day Mesh + Night Texture, Issue #399)
+  const dualPassResolved = (payload.dualPass && payload.dualPass.enabled)
+    ? resolveGeometryPassPhotos(payload.dualPass, {
+      archivesRootDir,
+      excludeQuarantined,
+      activePhotos: resolved.photos
+    })
+    : { photos: [], sourceLabel: null, mode: null };
+
+  if (payload.dualPass && payload.dualPass.enabled && dualPassResolved.photos.length === 0) {
+    throw new Error('Dual-Pass Fusion is enabled, but no geometry-pass photos were found in the selected mission or folder.');
+  }
+  if (dualPassResolved.photos.length > 0) {
+    emitLog(`🌗 Dual-Pass Fusion (${dualPassResolved.mode}): ${dualPassResolved.photos.length} geometry photos (${dualPassResolved.sourceLabel}) + ${resolved.photos.length} active photos.`);
+  }
+
   const resumeMode = String(payload.resumeMode || 'fresh').trim().toLowerCase();
   const isResumeRequested = resumeMode === 'resume' || resumeMode === 'export-only' || resumeMode === 'open-existing' || resumeMode === 'delta-add';
 
@@ -1140,6 +1314,8 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     preset: presetKey,
     executionMode,
     photos: resolved.photos,
+    geometryPhotos: dualPassResolved.photos,
+    dualPassMode: dualPassResolved.mode,
     deltaPhotos,
     resumeProjectPath: resumable ? resumable.projectPath : null,
     resumeAction,
@@ -1401,6 +1577,9 @@ module.exports = {
   REALITYSCAN_TRANSPORTS,
   REALITYSCAN_EXEC_MODES,
   REALITYSCAN_PRESETS,
+  REALITYSCAN_DUAL_PASS_MODES,
+  listArchivedMissionsWithPhotos,
+  resolveGeometryPassPhotos,
   discoverRealityScanCandidates,
   detectRealityScanExecutable,
   getRealityScanConfig,

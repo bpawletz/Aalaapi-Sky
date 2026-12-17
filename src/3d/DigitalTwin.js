@@ -2146,6 +2146,14 @@ const FlightDiagnostics = {
       });
     }
     const diagRealityScanTransportSelect = document.getElementById('diag-realityscan-transport-select');
+    const diagRsDualPassToggle = document.getElementById('diag-realityscan-dualpass-toggle');
+    if (diagRsDualPassToggle && typeof diagRsDualPassToggle.addEventListener === 'function') {
+      diagRsDualPassToggle.addEventListener('change', () => this.onRealityScanDualPassChange());
+    }
+    const diagRsDualPassMission = document.getElementById('diag-realityscan-dualpass-mission');
+    if (diagRsDualPassMission && typeof diagRsDualPassMission.addEventListener === 'function') {
+      diagRsDualPassMission.addEventListener('change', () => this.onRealityScanDualPassChange());
+    }
     if (diagRealityScanTransportSelect && typeof diagRealityScanTransportSelect.addEventListener === 'function') {
       diagRealityScanTransportSelect.addEventListener('change', () => this.onRealityScanTransportChange());
     }
@@ -13618,6 +13626,46 @@ const FlightDiagnostics = {
     if (tokWrap) tokWrap.classList.toggle('hidden', !isRemote);
   },
 
+  onRealityScanDualPassChange() {
+    const toggleEl = document.getElementById('diag-realityscan-dualpass-toggle');
+    const fieldsEl = document.getElementById('diag-realityscan-dualpass-fields');
+    const missionSel = document.getElementById('diag-realityscan-dualpass-mission');
+    const folderWrap = document.getElementById('diag-realityscan-dualpass-folder-wrap');
+    const enabled = Boolean(toggleEl && toggleEl.checked);
+    if (fieldsEl) fieldsEl.classList.toggle('hidden', !enabled);
+    if (folderWrap && missionSel) {
+      folderWrap.classList.toggle('hidden', missionSel.value !== '__custom_folder__');
+    }
+  },
+
+  populateRealityScanDualPassMissions(missions = []) {
+    const sel = document.getElementById('diag-realityscan-dualpass-mission');
+    if (!sel || typeof document === 'undefined') return;
+    const prevVal = sel.value;
+    const currentUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid || '';
+    const list = Array.isArray(missions) ? missions.filter(m => m && m.missionUuid && m.missionUuid !== currentUuid) : [];
+    sel.innerHTML = '';
+    for (const m of list) {
+      const opt = document.createElement('option');
+      opt.value = m.missionUuid;
+      opt.textContent = `${m.missionUuid} (${m.photoCount} photos)`;
+      sel.appendChild(opt);
+    }
+    const customOpt = document.createElement('option');
+    customOpt.value = '__custom_folder__';
+    customOpt.textContent = 'Custom Local Folder...';
+    sel.appendChild(customOpt);
+    if (prevVal && prevVal !== '__custom_folder__' && Array.from(sel.options).some(o => o.value === prevVal)) {
+      sel.value = prevVal;
+    } else if (list.length > 0) {
+      sel.value = list[0].missionUuid;
+    } else {
+      sel.value = '__custom_folder__';
+    }
+    this.onRealityScanDualPassChange();
+  },
+
   async probeRealityScanServer(opts = {}) {
     const badge = document.getElementById('diag-realityscan-status-badge');
     const tokBadge = document.getElementById('diag-realityscan-token-badge');
@@ -13646,6 +13694,9 @@ const FlightDiagnostics = {
       const res = await fetch(`${apiBase}/api/process/realityscan/info${qs}`);
       const data = await res.json();
 
+      if (data && Array.isArray(data.availableMissions)) {
+        this.populateRealityScanDualPassMissions(data.availableMissions);
+      }
       if (data && data.config && opts.silent) {
         if (transportEl && data.config.transport) transportEl.value = data.config.transport;
         if (exeEl && data.config.executablePath) exeEl.value = data.config.executablePath;
@@ -13747,6 +13798,16 @@ const FlightDiagnostics = {
     const excludeQuarantined = document.getElementById('diag-realityscan-exclude-quarantined')?.checked !== false;
     const includeGcpList = document.getElementById('diag-realityscan-include-gcp')?.checked !== false;
     const resumeRunId = isResume ? (options.resumeRunId || this._realityScanResumableProject?.runId || undefined) : undefined;
+    const dualPassEnabled = Boolean(document.getElementById('diag-realityscan-dualpass-toggle')?.checked);
+    const dualPassMission = document.getElementById('diag-realityscan-dualpass-mission')?.value || '';
+    const dualPassFolder = document.getElementById('diag-realityscan-dualpass-folder')?.value?.trim() || '';
+    const dualPassMode = document.getElementById('diag-realityscan-dualpass-mode')?.value || 'mesh-day-tex-night';
+    const dualPass = dualPassEnabled ? {
+      enabled: true,
+      mode: dualPassMode,
+      geometryMissionUuid: dualPassMission !== '__custom_folder__' ? dualPassMission : undefined,
+      geometryFolderPath: dualPassMission === '__custom_folder__' ? dualPassFolder : undefined
+    } : undefined;
 
     this._realityScanLogLines = [];
     this.onRealityScanProgress({
@@ -13777,6 +13838,7 @@ const FlightDiagnostics = {
           includeGcpList,
           resumeMode,
           resumeRunId,
+          dualPass,
           async: executionMode === 'headless'
         })
       });

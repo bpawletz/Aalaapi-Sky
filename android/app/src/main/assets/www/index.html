@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.298.5</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.299.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14980,6 +14980,15 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(139, 92, 246, 0.14); border: 1px solid rgba(139, 92, 246, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #c4b5fd; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🌗</span>
+              RealityScan Dual-Pass Geometry + Texture Fusion (v1.299.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Eliminate dark-shingle roof holes on nighttime Holiday Lights 3D reconstructions: attach an archived Blue Hour / Daytime mission (or local folder) inside <strong>Flight Diagnostics → RealityScan Desktop</strong> to automatically mesh from well-lit geometry photos and texture from nighttime holiday-lights photos via official RealityScan CLI flags.
+            </p>
+          </div>
           <div style="background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🏠</span>
@@ -18226,7 +18235,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.298.5</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.299.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18437,6 +18446,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.299.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>RealityScan Dual-Pass Geometry + Texture Fusion (Closes #399):</strong> Added one-click Dual-Pass Fusion inside Flight Diagnostics → RealityScan Desktop to pair an archived Blue Hour / Daytime mission (or local folder) for watertight roof meshing (<code>inpMeshing=true</code>) with your Nighttime Holiday Lights pass for crisp texturing (<code>inpTexturing=true</code>).</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.298.5):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>Native USB-C RC 2 Quick Actions Persistence (#395):</strong> Guarded offline Companion Bridge polling so an active USB-C / WebUSB RC 2 connection never loses its sidebar quick-sync controls or status badges.</li>
@@ -25373,6 +25388,34 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
                 <option value="normal-glb-ortho" selected>Normal .GLB + Ortho + DSM + .rsproj</option>
                 <option value="high-detail-glb">High-Detail .GLB + Ortho + DSM + .rsproj</option>
               </select>
+            </div>
+          </div>
+
+          <!-- Dual-Pass Geometry + Texture Fusion Strip (Blue Hour / Day Mesh + Night Texture, Issue #399) -->
+          <div id="diag-realityscan-dualpass-wrap" style="padding: 7px 10px; border-radius: 6px; background: rgba(139, 92, 246, 0.08); border: 1px solid rgba(139, 92, 246, 0.30); display: flex; flex-direction: column; gap: 6px; font-size: 0.70rem;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; color: #c4b5fd;" title="Fuse a Blue Hour / Daytime geometry pass (Enable meshing) with your Nighttime Holiday Lights pass (Enable texturing) automatically via RealityScan CLI">
+              <input id="diag-realityscan-dualpass-toggle" type="checkbox" />
+              <span>🌗 Dual-Pass Geometry + Texture Fusion (Blue Hour / Day Mesh + Night Texture)</span>
+            </label>
+            <div id="diag-realityscan-dualpass-fields" class="hidden" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Geometry Source:</span>
+                <select id="diag-realityscan-dualpass-mission" class="form-select" style="width: auto; max-width: 240px; font-size: 0.69rem; padding: 3px 6px;">
+                  <option value="__custom_folder__">Custom Local Folder...</option>
+                </select>
+              </label>
+              <label id="diag-realityscan-dualpass-folder-wrap" style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Folder:</span>
+                <input id="diag-realityscan-dualpass-folder" type="text" placeholder="C:\path\to\blue-hour-photos" style="width: 210px; font-size: 0.69rem; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border-color); background: rgba(15,23,42,0.7); color: var(--text-main);" />
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                <span>Fusion Mode:</span>
+                <select id="diag-realityscan-dualpass-mode" class="form-select" style="width: auto; font-size: 0.69rem; padding: 3px 6px;">
+                  <option value="mesh-day-tex-night" selected>Blue Hour / Day Mesh + Night Texture</option>
+                  <option value="mesh-both-tex-night">Both Passes Mesh + Night Texture</option>
+                  <option value="mesh-both-tex-both">Blend Both Passes (Fill Roof Gaps)</option>
+                </select>
+              </label>
             </div>
           </div>
 
@@ -103586,6 +103629,14 @@ const FlightDiagnostics = {
       });
     }
     const diagRealityScanTransportSelect = document.getElementById('diag-realityscan-transport-select');
+    const diagRsDualPassToggle = document.getElementById('diag-realityscan-dualpass-toggle');
+    if (diagRsDualPassToggle && typeof diagRsDualPassToggle.addEventListener === 'function') {
+      diagRsDualPassToggle.addEventListener('change', () => this.onRealityScanDualPassChange());
+    }
+    const diagRsDualPassMission = document.getElementById('diag-realityscan-dualpass-mission');
+    if (diagRsDualPassMission && typeof diagRsDualPassMission.addEventListener === 'function') {
+      diagRsDualPassMission.addEventListener('change', () => this.onRealityScanDualPassChange());
+    }
     if (diagRealityScanTransportSelect && typeof diagRealityScanTransportSelect.addEventListener === 'function') {
       diagRealityScanTransportSelect.addEventListener('change', () => this.onRealityScanTransportChange());
     }
@@ -115058,6 +115109,46 @@ const FlightDiagnostics = {
     if (tokWrap) tokWrap.classList.toggle('hidden', !isRemote);
   },
 
+  onRealityScanDualPassChange() {
+    const toggleEl = document.getElementById('diag-realityscan-dualpass-toggle');
+    const fieldsEl = document.getElementById('diag-realityscan-dualpass-fields');
+    const missionSel = document.getElementById('diag-realityscan-dualpass-mission');
+    const folderWrap = document.getElementById('diag-realityscan-dualpass-folder-wrap');
+    const enabled = Boolean(toggleEl && toggleEl.checked);
+    if (fieldsEl) fieldsEl.classList.toggle('hidden', !enabled);
+    if (folderWrap && missionSel) {
+      folderWrap.classList.toggle('hidden', missionSel.value !== '__custom_folder__');
+    }
+  },
+
+  populateRealityScanDualPassMissions(missions = []) {
+    const sel = document.getElementById('diag-realityscan-dualpass-mission');
+    if (!sel || typeof document === 'undefined') return;
+    const prevVal = sel.value;
+    const currentUuid = (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid || '';
+    const list = Array.isArray(missions) ? missions.filter(m => m && m.missionUuid && m.missionUuid !== currentUuid) : [];
+    sel.innerHTML = '';
+    for (const m of list) {
+      const opt = document.createElement('option');
+      opt.value = m.missionUuid;
+      opt.textContent = `${m.missionUuid} (${m.photoCount} photos)`;
+      sel.appendChild(opt);
+    }
+    const customOpt = document.createElement('option');
+    customOpt.value = '__custom_folder__';
+    customOpt.textContent = 'Custom Local Folder...';
+    sel.appendChild(customOpt);
+    if (prevVal && prevVal !== '__custom_folder__' && Array.from(sel.options).some(o => o.value === prevVal)) {
+      sel.value = prevVal;
+    } else if (list.length > 0) {
+      sel.value = list[0].missionUuid;
+    } else {
+      sel.value = '__custom_folder__';
+    }
+    this.onRealityScanDualPassChange();
+  },
+
   async probeRealityScanServer(opts = {}) {
     const badge = document.getElementById('diag-realityscan-status-badge');
     const tokBadge = document.getElementById('diag-realityscan-token-badge');
@@ -115086,6 +115177,9 @@ const FlightDiagnostics = {
       const res = await fetch(`${apiBase}/api/process/realityscan/info${qs}`);
       const data = await res.json();
 
+      if (data && Array.isArray(data.availableMissions)) {
+        this.populateRealityScanDualPassMissions(data.availableMissions);
+      }
       if (data && data.config && opts.silent) {
         if (transportEl && data.config.transport) transportEl.value = data.config.transport;
         if (exeEl && data.config.executablePath) exeEl.value = data.config.executablePath;
@@ -115187,6 +115281,16 @@ const FlightDiagnostics = {
     const excludeQuarantined = document.getElementById('diag-realityscan-exclude-quarantined')?.checked !== false;
     const includeGcpList = document.getElementById('diag-realityscan-include-gcp')?.checked !== false;
     const resumeRunId = isResume ? (options.resumeRunId || this._realityScanResumableProject?.runId || undefined) : undefined;
+    const dualPassEnabled = Boolean(document.getElementById('diag-realityscan-dualpass-toggle')?.checked);
+    const dualPassMission = document.getElementById('diag-realityscan-dualpass-mission')?.value || '';
+    const dualPassFolder = document.getElementById('diag-realityscan-dualpass-folder')?.value?.trim() || '';
+    const dualPassMode = document.getElementById('diag-realityscan-dualpass-mode')?.value || 'mesh-day-tex-night';
+    const dualPass = dualPassEnabled ? {
+      enabled: true,
+      mode: dualPassMode,
+      geometryMissionUuid: dualPassMission !== '__custom_folder__' ? dualPassMission : undefined,
+      geometryFolderPath: dualPassMission === '__custom_folder__' ? dualPassFolder : undefined
+    } : undefined;
 
     this._realityScanLogLines = [];
     this.onRealityScanProgress({
@@ -115217,6 +115321,7 @@ const FlightDiagnostics = {
           includeGcpList,
           resumeMode,
           resumeRunId,
+          dualPass,
           async: executionMode === 'headless'
         })
       });

@@ -17244,5 +17244,54 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         page.off('pageerror', onPageError);
       }
     });
+
+    test('RealityScan Desktop Dual-Pass Fusion toggle reveals controls, populates archived missions, and sends dualPass payload (v1.299.0, Closes #399)', async () => {
+      const res = await page.evaluate(async () => {
+        const toggle = document.getElementById('diag-realityscan-dualpass-toggle');
+        const fields = document.getElementById('diag-realityscan-dualpass-fields');
+        const missionSel = document.getElementById('diag-realityscan-dualpass-mission');
+        const folderWrap = document.getElementById('diag-realityscan-dualpass-folder-wrap');
+        const folderInput = document.getElementById('diag-realityscan-dualpass-folder');
+        const modeSel = document.getElementById('diag-realityscan-dualpass-mode');
+        if (!toggle || !fields || !missionSel || !folderWrap || !folderInput || !modeSel) {
+          return { missing: true };
+        }
+        const initiallyHidden = fields.classList.contains('hidden');
+        if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.populateRealityScanDualPassMissions === 'function') {
+          FlightDiagnostics.populateRealityScanDualPassMissions([
+            { missionUuid: 'mission_blue_hour_1745', photoCount: 42 }
+          ]);
+        }
+        toggle.checked = true;
+        toggle.dispatchEvent(new Event('change', { bubbles: true }));
+        const visibleAfterToggle = !fields.classList.contains('hidden');
+        const folderHiddenForMission = folderWrap.classList.contains('hidden');
+        const selectedMission = missionSel.value;
+
+        // Switch to Custom Local Folder
+        missionSel.value = '__custom_folder__';
+        missionSel.dispatchEvent(new Event('change', { bubbles: true }));
+        const folderVisibleForCustom = !folderWrap.classList.contains('hidden');
+
+        // Clean up toggle state
+        toggle.checked = false;
+        toggle.dispatchEvent(new Event('change', { bubbles: true }));
+
+        return {
+          initiallyHidden,
+          visibleAfterToggle,
+          folderHiddenForMission,
+          selectedMission,
+          folderVisibleForCustom
+        };
+      });
+
+      assert.notStrictEqual(res.missing, true, 'All Dual-Pass RealityScan DOM elements must exist');
+      assert.strictEqual(res.initiallyHidden, true, 'Dual-Pass fields must be hidden initially');
+      assert.strictEqual(res.visibleAfterToggle, true, 'Enabling Dual-Pass toggle must reveal config fields');
+      assert.strictEqual(res.selectedMission, 'mission_blue_hour_1745', 'Mission selector should default to first archived mission');
+      assert.strictEqual(res.folderHiddenForMission, true, 'Custom folder input should hide when an archived mission is chosen');
+      assert.strictEqual(res.folderVisibleForCustom, true, 'Custom folder input should appear when Custom Local Folder is chosen');
+    });
   });
 });

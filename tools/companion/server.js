@@ -7863,7 +7863,9 @@ const handleHttpRequest = async (req, res) => {
             activeJob: realityscanClient.getActiveRealityScanJob(),
             transports: realityscanClient.REALITYSCAN_TRANSPORTS,
             executionModes: realityscanClient.REALITYSCAN_EXEC_MODES,
-            presets: realityscanClient.REALITYSCAN_PRESETS
+            presets: realityscanClient.REALITYSCAN_PRESETS,
+            dualPassModes: realityscanClient.REALITYSCAN_DUAL_PASS_MODES,
+            availableMissions: realityscanClient.listArchivedMissionsWithPhotos(ARCHIVE_DIR)
           }));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });

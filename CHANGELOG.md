@@ -1,3 +1,21 @@
+## [1.299.0] - 2026-12-16
+
+Introduced built-in **Dual-Pass Geometry + Texture Fusion** inside Flight Diagnostics → RealityScan Desktop so pilots can automatically fuse Blue Hour / Daytime roof & valley meshing with Nighttime Holiday Lights texturing in one click.
+
+### ✨ Added
+
+#### Pilot & Operational Features
+- **RealityScan Dual-Pass Geometry + Texture Fusion (`Flight Diagnostics`, Closes #399)**:
+  - Added a **Dual-Pass Geometry + Texture Fusion** strip in the RealityScan Desktop panel allowing pilots to attach an earlier archived Blue Hour / Daytime mission (or any custom local folder of photos) as the Geometry / Mesh pass alongside their active Nighttime Holiday Lights mission.
+  - Supports 3 fusion modes: **Blue Hour / Day Mesh + Night Texture** (`inpMeshing=true/inpTexturing=false` on geometry pass, `inpMeshing=false/inpTexturing=true` on night pass), **Both Passes Mesh + Night Texture**, and **Blend Both Passes (Fill Roof Gaps)**.
+  - Works seamlessly in both **Interactive GUI Handoff** (opens RealityScan pre-tagged and ready for optional Control Points) and **Headless Auto-Build**.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js`**: Added `REALITYSCAN_DUAL_PASS_MODES`, `listArchivedMissionsWithPhotos()`, and `resolveGeometryPassPhotos()` with path deduplication, and updated `buildRealityScanCommandList()` & `submitRealityScanTask()` to emit official RealityScan 2.x CLI `-selectAllImages`, `-selectImage`, `-editInputSelection "inpMeshing=..." / "inpTexturing=..."`, and `-deselectAllImages` sequences.
+- **`tools/companion/server.js`**: Exposed `dualPassModes` and `availableMissions` on `GET /api/process/realityscan/info` and forwarded `dualPass` on `POST /api/process/realityscan/task`.
+- **`index_template.html` & `src/3d/DigitalTwin.js`**: Added `#diag-realityscan-dualpass-wrap` controls, `onRealityScanDualPassChange()`, `populateRealityScanDualPassMissions()`, and `dualPass` payload serialization in `submitRealityScanJob()`, plus an updated What's New highlight in `#intro-pane-features`.
+- **`tools/companion/realityscan_client.test.js` & `index.e2e.test.js`**: Added unit tests verifying generated Dual-Pass `.rscmd` sequences and photo deduplication, plus Playwright E2E UI verification.
+
 ## [1.298.5] - 2026-12-16
 
 ### 🐛 Fixed

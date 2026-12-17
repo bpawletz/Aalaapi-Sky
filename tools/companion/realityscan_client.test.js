@@ -402,4 +402,56 @@ describe('RealityScan Client (Issue #377)', () => {
     assert.ok(deltaScript.includes('DJI_0003.JPG'), 'Delta resume must -add newly imported DJI_0003.JPG');
     assert.ok(deltaScript.includes('-align'), 'Delta resume must re-align after adding delta photos');
   });
+
+  it('buildRealityScanCommandList emits official Dual-Pass inpMeshing/inpTexturing CLI sequence and resolves archived/folder geometry photos (Issue #399)', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-rs-dual-'));
+    const blueHourDir = path.join(tmpRoot, 'blue_hour');
+    const archivesDir = path.join(tmpRoot, 'archives');
+    const archRawDir = path.join(archivesDir, 'mission_blue_hour', 'raw');
+    fs.mkdirSync(blueHourDir, { recursive: true });
+    fs.mkdirSync(archRawDir, { recursive: true });
+    fs.writeFileSync(path.join(blueHourDir, 'BH_001.JPG'), 'bh1');
+    fs.writeFileSync(path.join(blueHourDir, 'BH_002.JPG'), 'bh2');
+    fs.writeFileSync(path.join(archRawDir, 'ARC_001.JPG'), 'a1');
+
+    // 1. listArchivedMissionsWithPhotos finds archived missions
+    const missions = rsClient.listArchivedMissionsWithPhotos(archivesDir);
+    assert.equal(missions.length, 1);
+    assert.equal(missions[0].missionUuid, 'mission_blue_hour');
+    assert.equal(missions[0].photoCount, 1);
+
+    // 2. resolveGeometryPassPhotos from custom folder deduplicates against active photos
+    const activePhotos = [
+      { filename: 'NIGHT_001.JPG', filePath: path.join(tmpRoot, 'NIGHT_001.JPG') },
+      { filename: 'BH_002.JPG', filePath: path.join(blueHourDir, 'BH_002.JPG') }
+    ];
+    const resolvedFolder = rsClient.resolveGeometryPassPhotos(
+      { enabled: true, mode: 'mesh-day-tex-night', geometryFolderPath: blueHourDir },
+      { activePhotos }
+    );
+    assert.equal(resolvedFolder.photos.length, 1, 'Must deduplicate BH_002.JPG already in active photos');
+    assert.equal(resolvedFolder.photos[0].filename, 'BH_001.JPG');
+
+    // 3. buildRealityScanCommandList emits exact Dual-Pass CLI flags for mesh-day-tex-night
+    const cmds = rsClient.buildRealityScanCommandList({
+      preset: 'normal-glb-ortho',
+      executionMode: 'interactive',
+      photos: [{ filename: 'NIGHT_001.JPG', filePath: 'C:/night/NIGHT_001.JPG' }],
+      geometryPhotos: [{ filename: 'BH_001.JPG', filePath: 'C:/blue/BH_001.JPG' }],
+      dualPassMode: 'mesh-day-tex-night',
+      projectFilePath: 'C:/out/project.rsproj'
+    });
+    assert.ok(cmds.includes('-add "C:/blue/BH_001.JPG"'));
+    assert.ok(cmds.includes('-selectAllImages'));
+    assert.ok(cmds.includes('-editInputSelection "inpMeshing=true"'));
+    assert.ok(cmds.includes('-editInputSelection "inpTexturing=false"'));
+    assert.ok(cmds.includes('-deselectAllImages'));
+    assert.ok(cmds.includes('-add "C:/night/NIGHT_001.JPG"'));
+    assert.ok(cmds.includes('-selectImage "C:/night/NIGHT_001.JPG"'));
+    assert.ok(cmds.includes('-editInputSelection "inpMeshing=false"'));
+    assert.ok(cmds.includes('-editInputSelection "inpTexturing=true"'));
+    assert.ok(cmds.includes('-align'));
+    assert.ok(cmds.includes('-calculateNormalModel'));
+    assert.ok(cmds.includes('-calculateTexture'));
+  });
 });
