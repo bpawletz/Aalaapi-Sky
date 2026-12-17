@@ -1,3 +1,24 @@
+## [1.298.2] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **House Front & Overhangs Cross-Building Transition Fix (`house-front-overhang`, Closes #397)**:
+  - Fixed a flight-safety bug where the transition from the final facade tier to the low under-overhang pass (e.g., WP 45 → WP 46) reset to Left→Right instead of continuing serpentine from the same side, causing a diagonal cross-house leg that cut inward inside the standoff envelope across corner-wrap wings.
+  - All pass-to-pass and tier-to-tier transitions now strictly preserve continuous serpentine continuity across all cross-yaw modes (`cross-yaw`, `perpendicular`, `perpendicular-plus-cross`) and pass orders (`top-down`, `bottom-up`), stepping radially outward away from the structure on the same side.
+- **Digital Twin Unflown/Jump Leg Highlighting & Accurate Drift Reporting (`Flight Diagnostics`, #397)**:
+  - Highlighted unflown/missed planned legs and long cross-pass transition legs in high-contrast coral-red (`#f43f5e`) rendered above camera cones in the 3D Telemetry Replay so pilots can immediately see missed or cross-building planned legs.
+  - Updated the Trajectory Accuracy `Max wayline drift` readout to report the larger of flown-sample drift and IRL `maxXteM` so missed-waypoint deviations are never masked.
+  - Added close-range facade jump warnings (`> 15m`) in the 3D Mission Preview.
+- **IRL Verification Monotonic Timeline Cursor (`IrlVerifier`, #397)**:
+  - Prevented aborted or crashed flight logs from walking backward into earlier passes during waypoint matching, ensuring unflown waypoints are accurately marked unreached.
+
+#### Under the Hood & Technical Details
+- **`src/patterns/PatternGenerators.js`**: Added continuous `nextLeftToRight` serpentine state tracking across `emitSweep()`, `emitSingleAltPass()`, and `emitFacadePass()` inside `generateHouseFrontOverhangCoordinates()`.
+- **`src/3d/DigitalTwin.js` & `src/3d/FlightSimulation.js`**: Added `plannedUnflownLineMesh` overlay (`renderOrder = 10`, `depthTest: false`), unified visibility/disposal in `applyFlightPathVisibility()`, `Math.max(parsedCompDev, irlMaxXte)` drift selection in `diag-stat-drift`, and `isCloseFacadePattern && d > 15.0` warning segments in `recreate3DWaypointsAndPaths()`.
+- **`src/qa/IrlVerifier.js`**: Enforced strictly non-decreasing `lastBestPtIndex` (`startJ = lastBestPtIndex`) in `verifyFlightPlanAgainstLog()`.
+- **`index.test.js`**: Added regression unit tests covering serpentine continuity & standoff clearance across all `house-front-overhang` mode combinations, monotonic `IrlVerifier` behavior on aborted flights, and `DigitalTwin`/`FlightSimulation` visual guards.
+
 ## [1.298.1] - 2026-12-16
 
 ### 🐛 Fixed

@@ -49737,6 +49737,128 @@ describe('House Front & Overhangs (Holiday Lights / Eaves) Flight Pattern (v1.29
     assert.ok(wpml.includes('<wpml:waypointHeadingMode>smoothTransition</wpml:waypointHeadingMode>'), 'WPML must use smoothTransition for cross-yaw & corner-wrap headings');
     assert.ok(!wpml.includes('<wpml:actionActuatorFunc>rotateYaw</wpml:actionActuatorFunc>'), 'Consumer drone WPML must never emit Enterprise-only rotateYaw actions');
   });
+
+  test('generateHouseFrontOverhangCoordinates maintains continuous serpentine transitions across all modes with zero cross-building jumps (Issue #397)', () => {
+    const yawModes = ['cross-yaw', 'perpendicular', 'perpendicular-plus-cross'];
+    const passOrders = ['top-down', 'bottom-up'];
+    const wrapModes = [true, false];
+
+    for (const yawMode of yawModes) {
+      for (const order of passOrders) {
+        for (const wrap of wrapModes) {
+          const layer = createDefaultLayer(`house-serp-${yawMode}-${order}-${wrap}`, 'House Serpentine', 0, 'house-front-overhang');
+          layer.houseCrossYawMode = yawMode;
+          layer.housePassOrder = order;
+          layer.houseCornerWrap = wrap;
+          layer.houseWrapAngle = 35;
+          layer.houseStandoff = 8;
+          layer.houseOverhangExtraStandoff = 2;
+          layer.houseWidth = 18;
+
+          const res = generateHouseFrontOverhangCoordinates(layer, 1.5, 3.5, 8, 0);
+          const wps = res.waypoints;
+          assert.ok(wps.length >= 10, `Expected waypoints for ${yawMode}/${order}/wrap=${wrap}`);
+
+          const halfW = layer.houseWidth / 2;
+          const standoff = layer.houseStandoff;
+          for (let i = 0; i < wps.length - 1; i++) {
+            const a = wps[i];
+            const b = wps[i + 1];
+            const dx = Math.abs(b.x - a.x);
+            const dist2d = Math.hypot(b.x - a.x, b.y - a.y);
+            // Adjacent waypoints must never jump diagonally across the house width
+            assert.ok(
+              dx <= 7.0 && dist2d <= 8.0,
+              `Cross-building jump detected in ${yawMode}/${order}/wrap=${wrap} at WP ${i}->${i + 1} (${a.passRole}->${b.passRole}): dx=${dx.toFixed(2)}m, dist2d=${dist2d.toFixed(2)}m`
+            );
+            // Midpoint of every leg must stay outside the building front-wall standoff envelope
+            const mx = (a.x + b.x) / 2;
+            const my = (a.y + b.y) / 2;
+            const clampedX = Math.max(-halfW, Math.min(halfW, mx));
+            const distToWall = Math.hypot(mx - clampedX, my - 0);
+            assert.ok(
+              distToWall >= standoff - 0.35,
+              `Leg midpoint intrudes inside standoff in ${yawMode}/${order}/wrap=${wrap} at WP ${i}->${i + 1}: distToWall=${distToWall.toFixed(2)}m < ${standoff}m`
+            );
+          }
+        }
+      }
+    }
+
+    // Specifically verify the reported 3-tier facade -> overhang transition stays on the SAME side and steps radially outward
+    const reportedLayer = createDefaultLayer('house-reported', 'House Reported', 0, 'house-front-overhang');
+    reportedLayer.houseStandoff = 8;
+    reportedLayer.houseOverhangExtraStandoff = 2;
+    reportedLayer.houseCornerWrap = true;
+    reportedLayer.houseWrapAngle = 35;
+    reportedLayer.houseCrossYawMode = 'cross-yaw';
+    reportedLayer.housePassOrder = 'top-down';
+    const repRes = generateHouseFrontOverhangCoordinates(reportedLayer, 1.5, 3.5, 8, 0);
+    const firstOverhangIdx = repRes.waypoints.findIndex(w => w.passRole === 'overhang');
+    assert.ok(firstOverhangIdx > 0, 'Overhang pass must follow facade pass');
+    const lastFacade = repRes.waypoints[firstOverhangIdx - 1];
+    const firstOverhang = repRes.waypoints[firstOverhangIdx];
+    assert.strictEqual(lastFacade.passRole, 'facade');
+    assert.strictEqual(Math.sign(lastFacade.x), Math.sign(firstOverhang.x), 'Facade->Overhang transition must stay on the exact same side of the house');
+    const stepDist = Math.hypot(firstOverhang.x - lastFacade.x, firstOverhang.y - lastFacade.y);
+    assert.ok(Math.abs(stepDist - 2.0) < 0.15, `Facade->Overhang transition should step radially outward by 2.0m, got ${stepDist.toFixed(2)}m`);
+  });
+
+  test('IrlVerifier enforces monotonic timeline cursor so aborted flights never falsely match unflown waypoints against earlier passes (Issue #397)', () => {
+    const layer = createDefaultLayer('house-abort', 'House Abort', 0, 'house-front-overhang', 41.3215, -88.9950);
+    const raw = generateHouseFrontOverhangCoordinates(layer, 1.5, 3.5, 8, 0);
+    const plannedWps = raw.waypoints.map((pt, idx) => {
+      const geo = localToGeodetic(pt.x, pt.y, 41.3215, -88.9950, 0);
+      return {
+        index: idx,
+        lat: geo.lat,
+        lon: geo.lon,
+        alt: pt.alt,
+        altitude: pt.alt,
+        heading: pt.heading,
+        gimbalPitch: pt.pitch,
+        pitch: pt.pitch
+      };
+    });
+
+    // Simulate a flight that flies cleanly through the first 60% of waypoints and then stops (crash/abort)
+    const abortWpIdx = Math.floor(plannedWps.length * 0.6);
+    const actualPts = [];
+    for (let i = 0; i <= abortWpIdx; i++) {
+      const wp = plannedWps[i];
+      for (let k = 0; k < 4; k++) {
+        actualPts.push({
+          lat: wp.lat,
+          lon: wp.lon,
+          alt: wp.alt,
+          yaw: wp.heading,
+          pitch: wp.pitch,
+          speed: 0,
+          battery: 70,
+          isPhoto: k === 2
+        });
+      }
+    }
+
+    const res = IrlVerifier.verifyFlightPlanAgainstLog(plannedWps, actualPts);
+    // bestPtIndex must be strictly non-decreasing (never walking backward into earlier passes)
+    for (let i = 1; i < res.wpApproaches.length; i++) {
+      assert.ok(
+        res.wpApproaches[i].bestPtIndex >= res.wpApproaches[i - 1].bestPtIndex,
+        `bestPtIndex walked backward at WP ${i}: ${res.wpApproaches[i].bestPtIndex} < ${res.wpApproaches[i - 1].bestPtIndex}`
+      );
+    }
+    assert.strictEqual(res.phases.exit_rth, false, 'Aborted flight must fail Phase 6 Exit/RTH');
+    assert.strictEqual(res.phases.geometry_path, false, 'Aborted flight with ~40% unflown waypoints must fail Phase 3 Geometry');
+  });
+
+  test('DigitalTwin highlights unflown planned legs above camera cones and reports IRL maxXteM in Trajectory Accuracy (Issue #397)', () => {
+    const dtSrc = fs.readFileSync(path.join(__dirname, 'src', '3d', 'DigitalTwin.js'), 'utf8');
+    assert.ok(dtSrc.includes('plannedUnflownLineMesh'), 'DigitalTwin must track plannedUnflownLineMesh for unflown/long planned legs');
+    assert.ok(dtSrc.includes('irlMaxXte > parsedCompDev'), 'DigitalTwin must prefer larger IRL maxXteM over smaller flown-sample drift');
+    const fsSrc = fs.readFileSync(path.join(__dirname, 'src', '3d', 'FlightSimulation.js'), 'utf8');
+    assert.ok(fsSrc.includes('isCloseFacadePattern && d > 15.0'), 'FlightSimulation 3D preview must flag close-range facade jumps > 15m as warning legs');
+  });
 });
 });
 

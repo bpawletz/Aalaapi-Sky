@@ -16,7 +16,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
     page = await context.newPage();
     const indexPath = 'file:///' + path.resolve(__dirname, 'index.html').replace(/\\/g, '/');
     await page.goto(indexPath, { waitUntil: 'commit', timeout: 30000 });
-    await page.waitForFunction(() => typeof window.L !== 'undefined', { timeout: 30000 }).catch(() => {});
+    await page.waitForFunction(() => typeof window.L !== 'undefined' && typeof window.getCurrentWaypoints === 'function', { timeout: 30000 }).catch(() => {});
     await page.evaluate(() => {
       localStorage.setItem('aalaapi_sky_disclaimer_accepted', 'true');
       const d = document.getElementById('disclaimer-modal');
@@ -17181,7 +17181,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           card.click();
 
           // Normalize layer rotation to 0° so heading assertions are independent of prior E2E tests
-          const rotInput = document.getElementById('rotation');
+          const rotInput = document.getElementById('grid-rotation') || document.getElementById('rotation');
           if (rotInput) {
             rotInput.value = '0';
             rotInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -17211,6 +17211,13 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           const hasFacade = wps.some(w => w.passRole === 'facade' && w.pitch === 0);
           const hasOverhang = wps.some(w => w.passRole === 'overhang' && w.pitch === 35);
           const hasCrossYaw = wps.some(w => w.heading === 30) && wps.some(w => w.heading === 330);
+          let maxStepM = 0;
+          for (let i = 0; i < wps.length - 1; i++) {
+            const dx = (wps[i + 1].x || 0) - (wps[i].x || 0);
+            const dy = (wps[i + 1].y || 0) - (wps[i].y || 0);
+            const d = Math.hypot(dx, dy);
+            if (d > maxStepM) maxStepM = d;
+          }
 
           return {
             containerVisible,
@@ -17219,7 +17226,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
             hasRoofline,
             hasFacade,
             hasOverhang,
-            hasCrossYaw
+            hasCrossYaw,
+            maxStepM
           };
         });
 
@@ -17231,6 +17239,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         assert.strictEqual(res.hasFacade, true, 'Must include 0° facade pass');
         assert.strictEqual(res.hasOverhang, true, 'Must include updated +35° under-overhang pass');
         assert.strictEqual(res.hasCrossYaw, true, 'Must include ±30° cross-yaw headings');
+        assert.ok(res.maxStepM <= 12.0, `Expected continuous serpentine without cross-building jumps, got maxStepM=${res.maxStepM}`);
       } finally {
         page.off('pageerror', onPageError);
       }

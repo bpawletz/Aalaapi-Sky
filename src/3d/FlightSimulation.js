@@ -742,7 +742,13 @@ function recreate3DWaypointsAndPaths() {
       const segGeom = new THREE.BufferGeometry().setFromPoints(pathPoints);
       const d = Math.sqrt(Math.pow(nextWp.x - wp.x, 2) + Math.pow(nextWp.y - wp.y, 2));
       let segColor = 0x06b6d4;
-      let isWarning = d > 100.0;
+      const isCloseFacadePattern = (
+        wp.gridType === 'house-front-overhang' || wp.isHouseFrontOverhang ||
+        nextWp.gridType === 'house-front-overhang' || nextWp.isHouseFrontOverhang ||
+        wp.gridType === 'vertical-facade' || wp.isVerticalFacade ||
+        nextWp.gridType === 'vertical-facade' || nextWp.isVerticalFacade
+      );
+      let isWarning = d > 100.0 || (isCloseFacadePattern && d > 15.0);
 
       if (isWarning) {
         segColor = 0xef4444; // Warning Red

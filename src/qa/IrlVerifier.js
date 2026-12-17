@@ -132,8 +132,9 @@ const IrlVerifier = {
       let bestPt = null;
       let bestPtIndex = -1;
 
-      // Chronological window: enforce forward progression across flight timeline
-      const startJ = (i === 0) ? 0 : Math.max(0, lastBestPtIndex - 3);
+      // Chronological window: enforce strictly monotonic non-decreasing progression across flight timeline
+      // (prevents unflown waypoints on aborted flights from walking backward into earlier passes)
+      const startJ = (i === 0) ? 0 : lastBestPtIndex;
       let endJ = (i === 0) ? Math.ceil(pts.length * 0.4) : Math.min(pts.length, startJ + lookaheadWindow);
 
       for (let j = startJ; j < endJ; j++) {
@@ -208,7 +209,7 @@ const IrlVerifier = {
         }
       }
 
-      if (bestPtIndex !== -1) {
+      if (bestPtIndex !== -1 && bestPtIndex > lastBestPtIndex) {
         lastBestPtIndex = bestPtIndex;
       }
 

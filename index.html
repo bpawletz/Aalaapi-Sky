@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.298.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.298.2</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -18226,7 +18226,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.298.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.298.2</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18437,6 +18437,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.298.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>House Front &amp; Overhangs Serpentine Safety Fix &amp; Digital Twin Leg Highlighting (Closes #397):</strong> Eliminated cross-building diagonal pass jumps in <code>house-front-overhang</code> by maintaining continuous serpentine direction across all passes and tiers, highlighted unflown/long planned legs above camera cones in Flight Diagnostics 3D Replay, fixed <code>Max wayline drift</code> to surface IRL <code>maxXteM</code>, and enforced a monotonic timeline cursor in <code>IrlVerifier</code>.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.298.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>Python NumPy/OpenCV Import Isolation &amp; CI Fix (#395):</strong> Decoupled <code>numpy</code> imports from <code>cv2</code> in Python companion workers and installed <code>opencv-python-headless</code> in Ubuntu CI so OpenCV/NumPy companion test suites pass cleanly.</li>
@@ -57185,6 +57191,10 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
   };
 
   let tierCounter = 0;
+  // Track continuous serpentine (boustrophedon) direction across all passes and tiers
+  // so pass-to-pass transitions (e.g. facade -> overhang) stay on the exact same side
+  // of the building and never cut diagonally across corner-wrap wings inside standoff.
+  let nextLeftToRight = true;
 
   const emitSweep = (alt, pitch, passStandoff, passRole, ringIndex, leftToRight, yawOffsetDeg, yawSweepLabel) => {
     const stations = [];
@@ -57261,21 +57271,28 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
       waypoints.push(pt);
       photos.push({ ...pt });
     });
+
+    // Advance serpentine state: if this sweep went Left->Right it ended on the Right,
+    // so the next sweep must start Right->Left (and vice versa).
+    nextLeftToRight = !leftToRight;
   };
 
   const emitSingleAltPass = (alt, pitch, passStandoff, passRole, ringIndex) => {
     if (crossYawMode === 'perpendicular') {
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, nextLeftToRight, 0, 'center');
     } else if (crossYawMode === 'cross-yaw') {
-      // Outbound Left->Right looking +yaw (peering around left sides of protruding garages/porches)
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
-      // Return Right->Left looking -yaw (peering around right sides of protruding garages/porches)
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
+      // Outbound sweep continuing from the current side, then return sweep on the opposite cross-yaw
+      const dir1 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir1, dir1 ? crossYawAngle : -crossYawAngle, dir1 ? 'right' : 'left');
+      const dir2 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir2, dir2 ? crossYawAngle : -crossYawAngle, dir2 ? 'right' : 'left');
     } else {
-      // perpendicular-plus-cross: straight-on 0° + both ±cross-yaw sweeps
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
+      // perpendicular-plus-cross: straight-on 0° + both ±cross-yaw sweeps without cross-house jumps
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, nextLeftToRight, 0, 'center');
+      const dir2 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir2, dir2 ? crossYawAngle : -crossYawAngle, dir2 ? 'right' : 'left');
+      const dir3 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir3, dir3 ? crossYawAngle : -crossYawAngle, dir3 ? 'right' : 'left');
     }
   };
 
@@ -57294,12 +57311,12 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
     if (crossYawMode === 'perpendicular') {
       for (let t = 0; t < nTiers; t++) {
         const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
-        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, nextLeftToRight, 0, 'center');
       }
     } else if (crossYawMode === 'cross-yaw') {
       for (let t = 0; t < nTiers; t++) {
         const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
-        const leftToRight = (t % 2 === 0);
+        const leftToRight = nextLeftToRight;
         const yawOff = leftToRight ? crossYawAngle : -crossYawAngle;
         const sweepLabel = leftToRight ? 'right' : 'left';
         emitSweep(alt, facadePitch, standoff, 'facade', 1, leftToRight, yawOff, sweepLabel);
@@ -57308,11 +57325,13 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
       // perpendicular-plus-cross: multi-tier 0° zig-zag + mid-wall dual cross-yaw sweep
       for (let t = 0; t < nTiers; t++) {
         const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
-        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, nextLeftToRight, 0, 'center');
       }
       const midAlt = (facadeTop + facadeBottom) / 2.0;
-      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, true, crossYawAngle, 'right');
-      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, false, -crossYawAngle, 'left');
+      const dir1 = nextLeftToRight;
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, dir1, dir1 ? crossYawAngle : -crossYawAngle, dir1 ? 'right' : 'left');
+      const dir2 = nextLeftToRight;
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, dir2, dir2 ? crossYawAngle : -crossYawAngle, dir2 ? 'right' : 'left');
     }
   };
 
@@ -100325,8 +100344,9 @@ const IrlVerifier = {
       let bestPt = null;
       let bestPtIndex = -1;
 
-      // Chronological window: enforce forward progression across flight timeline
-      const startJ = (i === 0) ? 0 : Math.max(0, lastBestPtIndex - 3);
+      // Chronological window: enforce strictly monotonic non-decreasing progression across flight timeline
+      // (prevents unflown waypoints on aborted flights from walking backward into earlier passes)
+      const startJ = (i === 0) ? 0 : lastBestPtIndex;
       let endJ = (i === 0) ? Math.ceil(pts.length * 0.4) : Math.min(pts.length, startJ + lookaheadWindow);
 
       for (let j = startJ; j < endJ; j++) {
@@ -100401,7 +100421,7 @@ const IrlVerifier = {
         }
       }
 
-      if (bestPtIndex !== -1) {
+      if (bestPtIndex !== -1 && bestPtIndex > lastBestPtIndex) {
         lastBestPtIndex = bestPtIndex;
       }
 
@@ -101776,6 +101796,7 @@ const FlightDiagnostics = {
   frustumMesh: null,
   actualLineMesh: null,
   plannedLineMesh: null,
+  plannedUnflownLineMesh: null,
   photoMarkers: [],
   boundaryMeshes: [],
   baseGroundCanvas: null,
@@ -101973,6 +101994,9 @@ const FlightDiagnostics = {
   applyFlightPathVisibility() {
     if (this.plannedLineMesh) {
       this.plannedLineMesh.visible = Boolean(this.diagShowPlannedPath);
+    }
+    if (this.plannedUnflownLineMesh) {
+      this.plannedUnflownLineMesh.visible = Boolean(this.diagShowPlannedPath);
     }
     if (this.actualLineMesh) {
       this.actualLineMesh.visible = Boolean(this.diagShowActualPath);
@@ -105384,7 +105408,13 @@ const FlightDiagnostics = {
     }
 
     // Trajectory Accuracy card (only shown for actual flown flights with drift metrics or variances)
-    const maxDev = comp?.maxDeviation || this.telemetryData.maxDeviation;
+    const rawMaxDev = comp?.maxDeviation || this.telemetryData.maxDeviation;
+    const irlMaxXte = Number(this.varianceSummary?.irlResult?.metrics?.maxXteM);
+    const parsedCompDev = (rawMaxDev !== undefined && rawMaxDev !== null) ? parseFloat(String(rawMaxDev)) : NaN;
+    let maxDev = rawMaxDev;
+    if (Number.isFinite(irlMaxXte) && irlMaxXte > 0 && (!Number.isFinite(parsedCompDev) || irlMaxXte > parsedCompDev)) {
+      maxDev = `${Math.round(irlMaxXte * 100) / 100} m`;
+    }
     if (isActual && ((maxDev && maxDev !== '0' && maxDev !== 'undefined') || hasVariance)) {
       if (trajCard) {
         trajCard.style.display = 'flex';
@@ -106227,6 +106257,11 @@ const FlightDiagnostics = {
       if (this.actualLineMesh.geometry) this.actualLineMesh.geometry.dispose();
       this.actualLineMesh = null;
     }
+    if (this.plannedUnflownLineMesh && this.threeScene) {
+      this.threeScene.remove(this.plannedUnflownLineMesh);
+      if (this.plannedUnflownLineMesh.geometry) this.plannedUnflownLineMesh.geometry.dispose();
+      this.plannedUnflownLineMesh = null;
+    }
     if (this.plannedLineMesh && this.threeScene) {
       this.threeScene.remove(this.plannedLineMesh);
       if (this.plannedLineMesh.geometry) this.plannedLineMesh.geometry.dispose();
@@ -106405,7 +106440,37 @@ const FlightDiagnostics = {
       if (isActual && typeof this.plannedLineMesh.computeLineDistances === 'function') {
         this.plannedLineMesh.computeLineDistances();
       }
+      this.plannedLineMesh.renderOrder = 5;
       this.threeScene.add(this.plannedLineMesh);
+
+      // Highlight unflown/missed planned legs and long cross-pass transition legs above camera cones
+      if (isActual && typeof THREE.LineSegments === 'function') {
+        const approaches = this.varianceSummary?.irlResult?.wpApproaches;
+        const highlightSegPts = [];
+        for (let segIdx = 0; segIdx < plannedCoords.length - 1; segIdx++) {
+          const pA = plannedCoords[segIdx];
+          const pB = plannedCoords[segIdx + 1];
+          const segDist = (pA && pB && typeof pA.distanceTo === 'function') ? pA.distanceTo(pB) : 0;
+          const nextMissed = Array.isArray(approaches) && approaches[segIdx + 1] && approaches[segIdx + 1].visited === false;
+          const prevMissed = Array.isArray(approaches) && approaches[segIdx] && approaches[segIdx].visited === false;
+          if (nextMissed || prevMissed || segDist > 18.0) {
+            highlightSegPts.push(pA, pB);
+          }
+        }
+        if (highlightSegPts.length >= 2) {
+          const unflownGeo = new THREE.BufferGeometry().setFromPoints(highlightSegPts);
+          const unflownMat = new THREE.LineBasicMaterial({
+            color: 0xf43f5e,
+            linewidth: 3,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.95
+          });
+          this.plannedUnflownLineMesh = new THREE.LineSegments(unflownGeo, unflownMat);
+          this.plannedUnflownLineMesh.renderOrder = 10;
+          this.threeScene.add(this.plannedUnflownLineMesh);
+        }
+      }
     }
 
     // Apply current user toggle visibility to newly built paths and photo markers/cones
@@ -121138,7 +121203,13 @@ function recreate3DWaypointsAndPaths() {
       const segGeom = new THREE.BufferGeometry().setFromPoints(pathPoints);
       const d = Math.sqrt(Math.pow(nextWp.x - wp.x, 2) + Math.pow(nextWp.y - wp.y, 2));
       let segColor = 0x06b6d4;
-      let isWarning = d > 100.0;
+      const isCloseFacadePattern = (
+        wp.gridType === 'house-front-overhang' || wp.isHouseFrontOverhang ||
+        nextWp.gridType === 'house-front-overhang' || nextWp.isHouseFrontOverhang ||
+        wp.gridType === 'vertical-facade' || wp.isVerticalFacade ||
+        nextWp.gridType === 'vertical-facade' || nextWp.isVerticalFacade
+      );
+      let isWarning = d > 100.0 || (isCloseFacadePattern && d > 15.0);
 
       if (isWarning) {
         segColor = 0xef4444; // Warning Red

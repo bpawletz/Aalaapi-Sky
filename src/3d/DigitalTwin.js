@@ -442,6 +442,7 @@ const FlightDiagnostics = {
   frustumMesh: null,
   actualLineMesh: null,
   plannedLineMesh: null,
+  plannedUnflownLineMesh: null,
   photoMarkers: [],
   boundaryMeshes: [],
   baseGroundCanvas: null,
@@ -639,6 +640,9 @@ const FlightDiagnostics = {
   applyFlightPathVisibility() {
     if (this.plannedLineMesh) {
       this.plannedLineMesh.visible = Boolean(this.diagShowPlannedPath);
+    }
+    if (this.plannedUnflownLineMesh) {
+      this.plannedUnflownLineMesh.visible = Boolean(this.diagShowPlannedPath);
     }
     if (this.actualLineMesh) {
       this.actualLineMesh.visible = Boolean(this.diagShowActualPath);
@@ -4050,7 +4054,13 @@ const FlightDiagnostics = {
     }
 
     // Trajectory Accuracy card (only shown for actual flown flights with drift metrics or variances)
-    const maxDev = comp?.maxDeviation || this.telemetryData.maxDeviation;
+    const rawMaxDev = comp?.maxDeviation || this.telemetryData.maxDeviation;
+    const irlMaxXte = Number(this.varianceSummary?.irlResult?.metrics?.maxXteM);
+    const parsedCompDev = (rawMaxDev !== undefined && rawMaxDev !== null) ? parseFloat(String(rawMaxDev)) : NaN;
+    let maxDev = rawMaxDev;
+    if (Number.isFinite(irlMaxXte) && irlMaxXte > 0 && (!Number.isFinite(parsedCompDev) || irlMaxXte > parsedCompDev)) {
+      maxDev = `${Math.round(irlMaxXte * 100) / 100} m`;
+    }
     if (isActual && ((maxDev && maxDev !== '0' && maxDev !== 'undefined') || hasVariance)) {
       if (trajCard) {
         trajCard.style.display = 'flex';
@@ -4893,6 +4903,11 @@ const FlightDiagnostics = {
       if (this.actualLineMesh.geometry) this.actualLineMesh.geometry.dispose();
       this.actualLineMesh = null;
     }
+    if (this.plannedUnflownLineMesh && this.threeScene) {
+      this.threeScene.remove(this.plannedUnflownLineMesh);
+      if (this.plannedUnflownLineMesh.geometry) this.plannedUnflownLineMesh.geometry.dispose();
+      this.plannedUnflownLineMesh = null;
+    }
     if (this.plannedLineMesh && this.threeScene) {
       this.threeScene.remove(this.plannedLineMesh);
       if (this.plannedLineMesh.geometry) this.plannedLineMesh.geometry.dispose();
@@ -5071,7 +5086,37 @@ const FlightDiagnostics = {
       if (isActual && typeof this.plannedLineMesh.computeLineDistances === 'function') {
         this.plannedLineMesh.computeLineDistances();
       }
+      this.plannedLineMesh.renderOrder = 5;
       this.threeScene.add(this.plannedLineMesh);
+
+      // Highlight unflown/missed planned legs and long cross-pass transition legs above camera cones
+      if (isActual && typeof THREE.LineSegments === 'function') {
+        const approaches = this.varianceSummary?.irlResult?.wpApproaches;
+        const highlightSegPts = [];
+        for (let segIdx = 0; segIdx < plannedCoords.length - 1; segIdx++) {
+          const pA = plannedCoords[segIdx];
+          const pB = plannedCoords[segIdx + 1];
+          const segDist = (pA && pB && typeof pA.distanceTo === 'function') ? pA.distanceTo(pB) : 0;
+          const nextMissed = Array.isArray(approaches) && approaches[segIdx + 1] && approaches[segIdx + 1].visited === false;
+          const prevMissed = Array.isArray(approaches) && approaches[segIdx] && approaches[segIdx].visited === false;
+          if (nextMissed || prevMissed || segDist > 18.0) {
+            highlightSegPts.push(pA, pB);
+          }
+        }
+        if (highlightSegPts.length >= 2) {
+          const unflownGeo = new THREE.BufferGeometry().setFromPoints(highlightSegPts);
+          const unflownMat = new THREE.LineBasicMaterial({
+            color: 0xf43f5e,
+            linewidth: 3,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.95
+          });
+          this.plannedUnflownLineMesh = new THREE.LineSegments(unflownGeo, unflownMat);
+          this.plannedUnflownLineMesh.renderOrder = 10;
+          this.threeScene.add(this.plannedUnflownLineMesh);
+        }
+      }
     }
 
     // Apply current user toggle visibility to newly built paths and photo markers/cones

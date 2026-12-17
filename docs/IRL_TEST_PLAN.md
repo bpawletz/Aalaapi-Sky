@@ -3,7 +3,7 @@
 > [!CAUTION]
 > **LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER ("THE LEGALIZE"): An "IRL Verified" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.**
 
-**Document & Tracker Version:** `v1.298.1` | **WPML Compiler Hash:** `440666b82b33` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
+**Document & Tracker Version:** `v1.298.2` | **WPML Compiler Hash:** `440666b82b33` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
 
 **Summary Progress:** **0 / 27** Patterns Verified | **10** Needs Re-Test | **17** Untested | **0** Failed
 
@@ -86,7 +86,7 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 | 5 | `multi-orbit` | **3D Object (Multi-Tiered Orbit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `0d54cef3c772` | v1.220.0 | DJI Mini 4 Pro (68) (RC 2 / DJI Fly) | `0/6` |
 | 6 | `tower` | **3D Structure (Tower Audit)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `691c76eb56a7` | v1.219.2 | DJI Mini 4 Pro (RC 2 / DJI Fly v1.21.18) | `0/6` |
 | 7 | `vertical-facade` | **Vertical Facade (Planar Infrastructure)** | Orbit & Structure | 🧪 `NEEDS_RETEST` | `d8232774e98a` | v1.243.2 | DJI Mini 4 Pro (RC 2 / DJI Fly) | `0/6` |
-| 8 | `house-front-overhang` | **House Front & Overhangs (Holiday Lights / Eaves)** | Orbit & Structure | ⬜ `UNTESTED` | `fd2515c1af74` | — | — | `0/6` |
+| 8 | `house-front-overhang` | **House Front & Overhangs (Holiday Lights / Eaves)** | Orbit & Structure | ⬜ `UNTESTED` | `e9321d39b136` | — | — | `0/6` |
 | 9 | `continuous-helix` | **Continuous Helix (Corkscrew Orbit)** | Orbit & Structure | ⬜ `UNTESTED` | `29e3be3b2fcb` | — | — | `0/6` |
 | 10 | `star-pass` | **Star Pass (Cross-Hatch POI Inspection)** | Orbit & Structure | ⬜ `UNTESTED` | `2a4cf7306d93` | — | — | `0/6` |
 | 11 | `photo-sphere` | **360° Pano (Photo Sphere)** | Creative & Pano | ⬜ `UNTESTED` | `e0584da7f38d` | — | — | `0/6` |
@@ -236,7 +236,7 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 - **Edge-Case & Safety Watchout:** Verify that rotating `grid-rotation` rotates both the vertical flight plane and the perpendicular camera normal vector identically.
 
 #### `house-front-overhang` — House Front & Overhangs (Holiday Lights / Eaves)
-- **Current Status:** ⬜ `UNTESTED` | **Generator Hash:** `fd2515c1af74` (`src/patterns/PatternGenerators.js` -> `generateHouseFrontOverhangCoordinates, computeSoffitSightlineInfo`)
+- **Current Status:** ⬜ `UNTESTED` | **Generator Hash:** `e9321d39b136` (`src/patterns/PatternGenerators.js` -> `generateHouseFrontOverhangCoordinates, computeSoffitSightlineInfo`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `houseWidthM: 18`, `eaveAltM: 6`, `peakAltM: 9`, `standoffM: 8`, `rooflineAltM: 12`, `rooflinePitchDeg: -30`, `facadePitchDeg: 0`, `overhangAltM: 2.5`, `overhangPitchDeg: 25`, `overhangExtraStandoffM: 2`, `crossYawMode: cross-yaw`, `crossYawAngleDeg: 25`, `cornerWrap: true`, `wrapAngleDeg: 35`, `passOrder: top-down`, `speedMps: 2`, `captureMode: stopAndShoot`, `pathMode: straight`
 - **6-Phase Field Verification Checklist:**
   - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Export House Front & Overhangs KMZ and confirm 3 altitude passes (Roofline, Facade, Low Overhang) + corner wrap arcs load cleanly in DJI Fly.

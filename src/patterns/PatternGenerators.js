@@ -2907,6 +2907,10 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
   };
 
   let tierCounter = 0;
+  // Track continuous serpentine (boustrophedon) direction across all passes and tiers
+  // so pass-to-pass transitions (e.g. facade -> overhang) stay on the exact same side
+  // of the building and never cut diagonally across corner-wrap wings inside standoff.
+  let nextLeftToRight = true;
 
   const emitSweep = (alt, pitch, passStandoff, passRole, ringIndex, leftToRight, yawOffsetDeg, yawSweepLabel) => {
     const stations = [];
@@ -2983,21 +2987,28 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
       waypoints.push(pt);
       photos.push({ ...pt });
     });
+
+    // Advance serpentine state: if this sweep went Left->Right it ended on the Right,
+    // so the next sweep must start Right->Left (and vice versa).
+    nextLeftToRight = !leftToRight;
   };
 
   const emitSingleAltPass = (alt, pitch, passStandoff, passRole, ringIndex) => {
     if (crossYawMode === 'perpendicular') {
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, nextLeftToRight, 0, 'center');
     } else if (crossYawMode === 'cross-yaw') {
-      // Outbound Left->Right looking +yaw (peering around left sides of protruding garages/porches)
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
-      // Return Right->Left looking -yaw (peering around right sides of protruding garages/porches)
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
+      // Outbound sweep continuing from the current side, then return sweep on the opposite cross-yaw
+      const dir1 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir1, dir1 ? crossYawAngle : -crossYawAngle, dir1 ? 'right' : 'left');
+      const dir2 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir2, dir2 ? crossYawAngle : -crossYawAngle, dir2 ? 'right' : 'left');
     } else {
-      // perpendicular-plus-cross: straight-on 0° + both ±cross-yaw sweeps
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, 0, 'center');
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, false, -crossYawAngle, 'left');
-      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, true, crossYawAngle, 'right');
+      // perpendicular-plus-cross: straight-on 0° + both ±cross-yaw sweeps without cross-house jumps
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, nextLeftToRight, 0, 'center');
+      const dir2 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir2, dir2 ? crossYawAngle : -crossYawAngle, dir2 ? 'right' : 'left');
+      const dir3 = nextLeftToRight;
+      emitSweep(alt, pitch, passStandoff, passRole, ringIndex, dir3, dir3 ? crossYawAngle : -crossYawAngle, dir3 ? 'right' : 'left');
     }
   };
 
@@ -3016,12 +3027,12 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
     if (crossYawMode === 'perpendicular') {
       for (let t = 0; t < nTiers; t++) {
         const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
-        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, nextLeftToRight, 0, 'center');
       }
     } else if (crossYawMode === 'cross-yaw') {
       for (let t = 0; t < nTiers; t++) {
         const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
-        const leftToRight = (t % 2 === 0);
+        const leftToRight = nextLeftToRight;
         const yawOff = leftToRight ? crossYawAngle : -crossYawAngle;
         const sweepLabel = leftToRight ? 'right' : 'left';
         emitSweep(alt, facadePitch, standoff, 'facade', 1, leftToRight, yawOff, sweepLabel);
@@ -3030,11 +3041,13 @@ function generateHouseFrontOverhangCoordinates(layer, sLine, sPhoto, baseAltitud
       // perpendicular-plus-cross: multi-tier 0° zig-zag + mid-wall dual cross-yaw sweep
       for (let t = 0; t < nTiers; t++) {
         const alt = (passOrder === 'top-down') ? (facadeTop - t * dyAlt) : (facadeBottom + t * dyAlt);
-        emitSweep(alt, facadePitch, standoff, 'facade', 1, t % 2 === 0, 0, 'center');
+        emitSweep(alt, facadePitch, standoff, 'facade', 1, nextLeftToRight, 0, 'center');
       }
       const midAlt = (facadeTop + facadeBottom) / 2.0;
-      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, true, crossYawAngle, 'right');
-      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, false, -crossYawAngle, 'left');
+      const dir1 = nextLeftToRight;
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, dir1, dir1 ? crossYawAngle : -crossYawAngle, dir1 ? 'right' : 'left');
+      const dir2 = nextLeftToRight;
+      emitSweep(midAlt, facadePitch, standoff, 'facade', 1, dir2, dir2 ? crossYawAngle : -crossYawAngle, dir2 ? 'right' : 'left');
     }
   };
 
