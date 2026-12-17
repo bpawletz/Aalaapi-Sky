@@ -535,10 +535,13 @@ async function probeRealityScan(options = {}) {
 function resolveCleanMissionPhotos(missionUuid, options = {}) {
   const archivesRoot = options.archivesRootDir || DEFAULT_ARCHIVES_DIR;
   const excludeQuarantined = options.excludeQuarantined !== false;
+  const rawUuid = String(missionUuid || '').trim();
+  const isSafeLiteralSegment = Boolean(rawUuid && !rawUuid.includes('..') && !rawUuid.includes('/') && !rawUuid.includes('\\'));
+  const literalDir = isSafeLiteralSegment ? path.join(archivesRoot, rawUuid) : null;
   const safeUuid = sanitizeSegment(missionUuid, 'mission');
-  const mDir = path.join(archivesRoot, safeUuid);
-  const rawDir = path.join(mDir, 'raw');
-  const prevDir = path.join(mDir, 'previews');
+  const mDir = (literalDir && fs.existsSync(literalDir)) ? literalDir : path.join(archivesRoot, safeUuid);
+  const rawDirs = [path.join(mDir, 'photos', 'raw'), path.join(mDir, 'raw')];
+  const prevDirs = [path.join(mDir, 'photos', 'previews'), path.join(mDir, 'previews')];
 
   let sourcePhotos = Array.isArray(options.photos) ? options.photos : [];
   if (sourcePhotos.length === 0) {
@@ -565,8 +568,8 @@ function resolveCleanMissionPhotos(missionUuid, options = {}) {
     const candidates = [
       p.filePath,
       p.rawPath,
-      path.join(rawDir, filename),
-      path.join(prevDir, filename)
+      ...rawDirs.map(d => path.join(d, filename)),
+      ...prevDirs.map(d => path.join(d, filename))
     ].filter(Boolean);
 
     let resolvedPath = null;
@@ -593,21 +596,25 @@ function resolveCleanMissionPhotos(missionUuid, options = {}) {
     }
   });
 
-  // Fallback: if no manifest photos resolved, scan rawDir directly for images
-  if (resolvedPhotos.length === 0 && fs.existsSync(rawDir)) {
+  // Fallback: if no manifest photos resolved, scan photos/raw and raw directly for images
+  if (resolvedPhotos.length === 0) {
     const allowedExt = new Set(['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.dng']);
-    try {
-      const files = fs.readdirSync(rawDir).sort();
-      for (const f of files) {
-        const ext = path.extname(f).toLowerCase();
-        if (!allowedExt.has(ext)) continue;
-        const full = path.join(rawDir, f);
-        const st = fs.statSync(full);
-        if (st.isFile() && st.size > 0) {
-          resolvedPhotos.push({ filename: f, filePath: path.resolve(full), size: st.size });
+    for (const candidateRawDir of rawDirs) {
+      if (!fs.existsSync(candidateRawDir)) continue;
+      try {
+        const files = fs.readdirSync(candidateRawDir).sort();
+        for (const f of files) {
+          const ext = path.extname(f).toLowerCase();
+          if (!allowedExt.has(ext)) continue;
+          const full = path.join(candidateRawDir, f);
+          const st = fs.statSync(full);
+          if (st.isFile() && st.size > 0) {
+            resolvedPhotos.push({ filename: f, filePath: path.resolve(full), size: st.size });
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+      if (resolvedPhotos.length > 0) break;
+    }
   }
 
   return {
@@ -712,15 +719,19 @@ function listArchivedMissionsWithPhotos(archivesRootDir = DEFAULT_ARCHIVES_DIR) 
       .filter(d => d.isDirectory());
     for (const d of entries) {
       const mDir = path.join(archivesRootDir, d.name);
-      const rawDir = path.join(mDir, 'raw');
+      const rawCandidates = [path.join(mDir, 'photos', 'raw'), path.join(mDir, 'raw')];
       let photoCount = 0;
       let updatedAt = null;
-      if (fs.existsSync(rawDir)) {
+      for (const rawDir of rawCandidates) {
+        if (!fs.existsSync(rawDir)) continue;
         try {
           const files = fs.readdirSync(rawDir).filter(f => DUAL_PASS_IMAGE_EXTS.has(path.extname(f).toLowerCase()));
-          photoCount = files.length;
-          const st = fs.statSync(rawDir);
-          updatedAt = st.mtime ? st.mtime.toISOString() : null;
+          if (files.length > 0) {
+            photoCount = files.length;
+            const st = fs.statSync(rawDir);
+            updatedAt = st.mtime ? st.mtime.toISOString() : null;
+            break;
+          }
         } catch (_) {}
       }
       if (photoCount === 0) {
@@ -779,13 +790,24 @@ function resolveGeometryPassPhotos(dualPass = {}, options = {}) {
     if (!fs.existsSync(geoFolderPath) || !fs.statSync(geoFolderPath).isDirectory()) {
       throw new Error(`Dual-Pass geometry folder not found: ${geoFolderPath}`);
     }
-    const files = fs.readdirSync(geoFolderPath)
-      .filter(f => DUAL_PASS_IMAGE_EXTS.has(path.extname(f).toLowerCase()))
-      .sort();
-    rawPhotos = files.map(f => ({
-      filename: f,
-      filePath: path.join(geoFolderPath, f)
-    }));
+    const scanCandidates = [
+      geoFolderPath,
+      path.join(geoFolderPath, 'photos', 'raw'),
+      path.join(geoFolderPath, 'raw')
+    ];
+    for (const scanDir of scanCandidates) {
+      if (!fs.existsSync(scanDir) || !fs.statSync(scanDir).isDirectory()) continue;
+      const files = fs.readdirSync(scanDir)
+        .filter(f => DUAL_PASS_IMAGE_EXTS.has(path.extname(f).toLowerCase()))
+        .sort();
+      if (files.length > 0) {
+        rawPhotos = files.map(f => ({
+          filename: f,
+          filePath: path.join(scanDir, f)
+        }));
+        break;
+      }
+    }
     sourceLabel = `Folder ${path.basename(geoFolderPath) || geoFolderPath}`;
   }
 

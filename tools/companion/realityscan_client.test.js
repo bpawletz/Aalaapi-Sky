@@ -454,4 +454,32 @@ describe('RealityScan Client (Issue #377)', () => {
     assert.ok(cmds.includes('-calculateNormalModel'));
     assert.ok(cmds.includes('-calculateTexture'));
   });
+
+  it('resolveGeometryPassPhotos resolves bracketed archive folder names and photos/raw layout (Issue #400)', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-rs-bracket-'));
+    const archivesDir = path.join(tmpRoot, 'archives');
+    const bracketMission = 'mission_2026-12-10_[17-29-43]';
+    const nestedRawDir = path.join(archivesDir, bracketMission, 'photos', 'raw');
+    fs.mkdirSync(nestedRawDir, { recursive: true });
+    fs.writeFileSync(path.join(nestedRawDir, 'DJI_0200_D.JPG'), 'img-blue-1');
+    fs.writeFileSync(path.join(nestedRawDir, 'DJI_0201_D.JPG'), 'img-blue-2');
+
+    const listed = rsClient.listArchivedMissionsWithPhotos(archivesDir);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].missionUuid, bracketMission);
+    assert.equal(listed[0].photoCount, 2);
+
+    const resolvedArchive = rsClient.resolveGeometryPassPhotos(
+      { enabled: true, mode: 'mesh-day-tex-night', geometryMissionUuid: bracketMission },
+      { archivesRootDir: archivesDir, activePhotos: [] }
+    );
+    assert.equal(resolvedArchive.photos.length, 2, 'Must resolve photos inside bracketed mission/photos/raw/');
+
+    // Also works if user passes the mission root folder as Custom Local Folder
+    const resolvedRootFolder = rsClient.resolveGeometryPassPhotos(
+      { enabled: true, mode: 'mesh-day-tex-night', geometryFolderPath: path.join(archivesDir, bracketMission) },
+      { activePhotos: [] }
+    );
+    assert.equal(resolvedRootFolder.photos.length, 2, 'Custom folder mode must auto-descend into photos/raw/');
+  });
 });

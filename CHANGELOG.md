@@ -1,3 +1,16 @@
+## [1.299.1] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **RealityScan Dual-Pass Archived Mission & Folder Photo Resolution (`tools/companion/realityscan_client.js`, Closes #400)**:
+  - Fixed an error (`Dual-Pass Fusion is enabled, but no geometry-pass photos were found`) when selecting archived missions whose folder names contain brackets (e.g., `mission_2026-12-10_[17-29-43]`) or store raw images under `photos/raw/`.
+  - Custom local folder mode now also auto-descends into `photos/raw/` or `raw/` if a mission root folder is pasted directly.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js`**: Resolved exact safe archive folder names before falling back to `sanitizeSegment()`, added `photos/raw` & `photos/previews` lookup candidates in `resolveCleanMissionPhotos()` and `listArchivedMissionsWithPhotos()`, and added subfolder fallback in `resolveGeometryPassPhotos()`.
+- **`tools/companion/realityscan_client.test.js`**: Added regression test verifying bracketed archive folders (`mission_2026-12-10_[17-29-43]/photos/raw/`) and custom root folder resolution.
+
 ## [1.299.0] - 2026-12-16
 
 Introduced built-in **Dual-Pass Geometry + Texture Fusion** inside Flight Diagnostics → RealityScan Desktop so pilots can automatically fuse Blue Hour / Daytime roof & valley meshing with Nighttime Holiday Lights texturing in one click.

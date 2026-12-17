@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.299.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.299.1</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -18235,7 +18235,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.299.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.299.1</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18446,6 +18446,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.299.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>RealityScan Dual-Pass Archive Photo Resolution Fix (Closes #400):</strong> Fixed Dual-Pass Fusion photo lookup for bracketed mission archive folders (e.g. <code>mission_YYYY-MM-DD_[HH-MM-SS]</code>) and nested <code>photos/raw/</code> directories.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.299.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>RealityScan Dual-Pass Geometry + Texture Fusion (Closes #399):</strong> Added one-click Dual-Pass Fusion inside Flight Diagnostics → RealityScan Desktop to pair an archived Blue Hour / Daytime mission (or local folder) for watertight roof meshing (<code>inpMeshing=true</code>) with your Nighttime Holiday Lights pass for crisp texturing (<code>inpTexturing=true</code>).</li>
@@ -84945,6 +84951,20 @@ const AdsbAirspaceManager = {
 
 
 
+  /**
+   * Estimates a generous safety watchdog duration (ms) for TTS speech synthesis, accounting for
+   * character length, punctuation pauses, and digit/callsign expansion so long advisories
+   * (e.g. Callsign + Distance + Direction + Altitude + 500ft Buffer ETA) never get cut off (Issue #401).
+   */
+  estimateTtsWatchdogMs(text, rate = 1.05) {
+    const str = String(text || '');
+    const punctCount = (str.match(/[,!.;:?]/g) || []).length;
+    const digitRuns = (str.match(/[0-9]+/g) || []).length;
+    const effectiveRate = (typeof rate === 'number' && !isNaN(rate) && rate > 0.4) ? rate : 1.0;
+    const estimated = Math.round(((str.length * 145) + (punctCount * 550) + (digitRuns * 750) + 4500) / effectiveRate);
+    return Math.min(45000, Math.max(15000, estimated));
+  },
+
   playVoiceAdvisory(aircraft, alertStage = 'breached') {
     if (typeof window === 'undefined') return;
 
@@ -85023,9 +85043,21 @@ const AdsbAirspaceManager = {
             }
           };
 
+          const armWatchdog = (durationMs) => {
+            if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
+            watchdogTimer = setTimeout(() => {
+              if (window.speechSynthesis && window.speechSynthesis.speaking) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+              }
+              cleanup();
+            }, durationMs);
+          };
+
           utterance.onstart = () => {
-            // Pulse pause/resume every 500ms while speaking to keep Windows Chromium speech alive
-            if (!heartbeatTimer && typeof window !== 'undefined' && window.speechSynthesis) {
+            // Only pulse pause/resume on non-local (cloud) voices at 10s intervals to avoid the
+            // Chromium 15s cloud-voice hang without stuttering/truncating local Windows SAPI5 voices (Issue #401).
+            const isLocalVoice = Boolean(utterance.voice && utterance.voice.localService);
+            if (!isLocalVoice && !heartbeatTimer && typeof window !== 'undefined' && window.speechSynthesis) {
               heartbeatTimer = setInterval(() => {
                 if (!window.speechSynthesis || !window.speechSynthesis.speaking) {
                   cleanup();
@@ -85035,18 +85067,16 @@ const AdsbAirspaceManager = {
                   window.speechSynthesis.pause();
                   window.speechSynthesis.resume();
                 } catch (_) {}
-              }, 500);
+              }, 10000);
             }
 
-            // Safety watchdog: clear stuck speaking state if utterance exceeds estimated duration
-            const wordCount = (text.match(/\S+/g) || []).length;
-            const maxDurationMs = Math.max(7000, wordCount * 650);
-            watchdogTimer = setTimeout(() => {
-              if (window.speechSynthesis && window.speechSynthesis.speaking) {
-                try { window.speechSynthesis.cancel(); } catch (_) {}
-              }
-              cleanup();
-            }, maxDurationMs);
+            // Safety watchdog: generous estimate for numbers, callsigns & commas (15s-45s)
+            armWatchdog(this.estimateTtsWatchdogMs(text, utterance.rate));
+          };
+
+          // Refresh stall watchdog on each spoken word boundary so active speech is never cut off mid-sentence
+          utterance.onboundary = () => {
+            armWatchdog(8000);
           };
 
           utterance.onend = () => {

@@ -15925,6 +15925,20 @@ const AdsbAirspaceManager = {
 
 
 
+  /**
+   * Estimates a generous safety watchdog duration (ms) for TTS speech synthesis, accounting for
+   * character length, punctuation pauses, and digit/callsign expansion so long advisories
+   * (e.g. Callsign + Distance + Direction + Altitude + 500ft Buffer ETA) never get cut off (Issue #401).
+   */
+  estimateTtsWatchdogMs(text, rate = 1.05) {
+    const str = String(text || '');
+    const punctCount = (str.match(/[,!.;:?]/g) || []).length;
+    const digitRuns = (str.match(/[0-9]+/g) || []).length;
+    const effectiveRate = (typeof rate === 'number' && !isNaN(rate) && rate > 0.4) ? rate : 1.0;
+    const estimated = Math.round(((str.length * 145) + (punctCount * 550) + (digitRuns * 750) + 4500) / effectiveRate);
+    return Math.min(45000, Math.max(15000, estimated));
+  },
+
   playVoiceAdvisory(aircraft, alertStage = 'breached') {
     if (typeof window === 'undefined') return;
 
@@ -16003,9 +16017,21 @@ const AdsbAirspaceManager = {
             }
           };
 
+          const armWatchdog = (durationMs) => {
+            if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
+            watchdogTimer = setTimeout(() => {
+              if (window.speechSynthesis && window.speechSynthesis.speaking) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+              }
+              cleanup();
+            }, durationMs);
+          };
+
           utterance.onstart = () => {
-            // Pulse pause/resume every 500ms while speaking to keep Windows Chromium speech alive
-            if (!heartbeatTimer && typeof window !== 'undefined' && window.speechSynthesis) {
+            // Only pulse pause/resume on non-local (cloud) voices at 10s intervals to avoid the
+            // Chromium 15s cloud-voice hang without stuttering/truncating local Windows SAPI5 voices (Issue #401).
+            const isLocalVoice = Boolean(utterance.voice && utterance.voice.localService);
+            if (!isLocalVoice && !heartbeatTimer && typeof window !== 'undefined' && window.speechSynthesis) {
               heartbeatTimer = setInterval(() => {
                 if (!window.speechSynthesis || !window.speechSynthesis.speaking) {
                   cleanup();
@@ -16015,18 +16041,16 @@ const AdsbAirspaceManager = {
                   window.speechSynthesis.pause();
                   window.speechSynthesis.resume();
                 } catch (_) {}
-              }, 500);
+              }, 10000);
             }
 
-            // Safety watchdog: clear stuck speaking state if utterance exceeds estimated duration
-            const wordCount = (text.match(/\S+/g) || []).length;
-            const maxDurationMs = Math.max(7000, wordCount * 650);
-            watchdogTimer = setTimeout(() => {
-              if (window.speechSynthesis && window.speechSynthesis.speaking) {
-                try { window.speechSynthesis.cancel(); } catch (_) {}
-              }
-              cleanup();
-            }, maxDurationMs);
+            // Safety watchdog: generous estimate for numbers, callsigns & commas (15s-45s)
+            armWatchdog(this.estimateTtsWatchdogMs(text, utterance.rate));
+          };
+
+          // Refresh stall watchdog on each spoken word boundary so active speech is never cut off mid-sentence
+          utterance.onboundary = () => {
+            armWatchdog(8000);
           };
 
           utterance.onend = () => {
