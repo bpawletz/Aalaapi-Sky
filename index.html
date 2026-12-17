@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.298.2</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.298.3</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -18226,7 +18226,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.298.2</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.298.3</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18437,6 +18437,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.298.3):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Fleet-Wide Geometric Safety Audit Fixes (Closes #398):</strong> Fixed <code>perimeter-patrol</code> CCW inward standoff &amp; 180° heading inversion, replaced radial centroid expansion in <code>target-splat</code> Perimeter Orbit with outward edge-normal miter offsetting for full rectangular/L-shaped wall clearance, and updated multi-layer <code>climbFirst</code>/<code>safeAltitude</code> transitions to use actual waypoint endpoint altitudes.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.298.2):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>House Front &amp; Overhangs Serpentine Safety Fix &amp; Digital Twin Leg Highlighting (Closes #397):</strong> Eliminated cross-building diagonal pass jumps in <code>house-front-overhang</code> by maintaining continuous serpentine direction across all passes and tiers, highlighted unflown/long planned legs above camera cones in Flight Diagnostics 3D Replay, fixed <code>Max wayline drift</code> to surface IRL <code>maxXteM</code>, and enforced a monotonic timeline cursor in <code>IrlVerifier</code>.</li>
@@ -39497,15 +39503,23 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
   const nextPitch = nextLayer.gimbalPitch !== undefined ? nextLayer.gimbalPitch : -60;
 
   const result = [];
+  // Resolve actual endpoint waypoint altitudes so multi-altitude patterns (e.g. house-front-overhang
+  // ending at 2.5m, vertical-facade at 10m, tower at 20m) climb vertically before transiting (Issue #398).
+  const prevAlt = (prevLastWp && typeof prevLastWp.alt === 'number' && !isNaN(prevLastWp.alt))
+    ? prevLastWp.alt
+    : (prevLayer.altitude || 50);
+  const nextAlt = (nextFirstWp && typeof nextFirstWp.alt === 'number' && !isNaN(nextFirstWp.alt))
+    ? nextFirstWp.alt
+    : (nextLayer.altitude || 50);
 
   if (type === 'climbFirst') {
-    if (nextLayer.altitude > prevLayer.altitude) {
+    if (nextAlt > prevAlt + 0.1) {
       result.push({
         lat: prevLastWp.lat,
         lon: prevLastWp.lon,
         x: prevLastWp.x,
         y: prevLastWp.y,
-        alt: nextLayer.altitude,
+        alt: nextAlt,
         pitch: nextPitch,
         heading: null,
         headingMode: 'followWayline',
@@ -39522,13 +39536,13 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
         layerName: `Transition: ${prevLayer.name} → ${nextLayer.name}`,
         layerColor: '#a855f7'
       });
-    } else if (nextLayer.altitude < prevLayer.altitude) {
+    } else if (nextAlt < prevAlt - 0.1) {
       result.push({
         lat: nextFirstWp.lat,
         lon: nextFirstWp.lon,
         x: nextFirstWp.x,
         y: nextFirstWp.y,
-        alt: prevLayer.altitude,
+        alt: prevAlt,
         pitch: nextPitch,
         heading: null,
         headingMode: 'followWayline',
@@ -39547,7 +39561,7 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
       });
     }
   } else if (type === 'safeAltitude') {
-    const safeAlt = Math.max(prevLayer.altitude || 50, nextLayer.altitude || 50, transition.safeAltitude || 60);
+    const safeAlt = Math.max(prevAlt, nextAlt, prevLayer.altitude || 50, nextLayer.altitude || 50, transition.safeAltitude || 60);
     result.push({
       lat: prevLastWp.lat,
       lon: prevLastWp.lon,
@@ -56857,7 +56871,8 @@ function generatePerimeterPatrolCoordinates(layer, sPhoto, altitude, defaultGimb
     polyPts.reverse();
   }
 
-  // Generate offset vertices
+  // Generate offset vertices using winding-aware outward edge normals + clamped miter scaling (Issue #398)
+  const outwardSign = (direction === 'cw') ? 1 : -1;
   const offsetPts = [];
   for (let i = 0; i < N; i++) {
     const prev = polyPts[(i - 1 + N) % N];
@@ -56867,22 +56882,30 @@ function generatePerimeterPatrolCoordinates(layer, sPhoto, altitude, defaultGimb
     const d1x = cur.x - prev.x;
     const d1y = cur.y - prev.y;
     const l1 = Math.hypot(d1x, d1y) || 1;
-    const n1x = -d1y / l1;
-    const n1y = d1x / l1;
+    const n1x = (-d1y / l1) * outwardSign;
+    const n1y = (d1x / l1) * outwardSign;
 
     const d2x = next.x - cur.x;
     const d2y = next.y - cur.y;
     const l2 = Math.hypot(d2x, d2y) || 1;
-    const n2x = -d2y / l2;
-    const n2y = d2x / l2;
+    const n2x = (-d2y / l2) * outwardSign;
+    const n2y = (d2x / l2) * outwardSign;
 
-    const avgNx = (n1x + n2x) / 2.0;
-    const avgNy = (n1y + n2y) / 2.0;
-    const avgLen = Math.hypot(avgNx, avgNy) || 1;
+    const avgNx = n1x + n2x;
+    const avgNy = n1y + n2y;
+    const avgLen = Math.hypot(avgNx, avgNy);
+    let ux = n1x;
+    let uy = n1y;
+    let miterScale = 1.0;
+    if (avgLen > 1e-6) {
+      ux = avgNx / avgLen;
+      uy = avgNy / avgLen;
+      const cosHalf = Math.max(0.5, n1x * ux + n1y * uy);
+      miterScale = Math.min(2.0, 1.0 / cosHalf);
+    }
 
-    // Normal points outward for CW polygon
-    const ox = cur.x + (avgNx / avgLen) * offset;
-    const oy = cur.y + (avgNy / avgLen) * offset;
+    const ox = cur.x + ux * offset * miterScale;
+    const oy = cur.y + uy * offset * miterScale;
     offsetPts.push({ x: Math.round(ox * 100) / 100, y: Math.round(oy * 100) / 100 });
   }
 
@@ -56901,9 +56924,9 @@ function generatePerimeterPatrolCoordinates(layer, sPhoto, altitude, defaultGimb
 
       let edgeHeading = tangentHeading;
       if (headingLock === 'inward') {
-        edgeHeading = (tangentHeading + 90) % 360;
+        edgeHeading = (tangentHeading + (direction === 'cw' ? 90 : 270)) % 360;
       } else if (headingLock === 'outward') {
-        edgeHeading = (tangentHeading + 270) % 360;
+        edgeHeading = (tangentHeading + (direction === 'cw' ? 270 : 90)) % 360;
       }
 
       const nSteps = Math.max(1, Math.round(edgeLen / photoStep));
@@ -58452,17 +58475,62 @@ function generateTargetPerimeterOrbit(layer, standoffMeters, orbitAlt, orbitPitc
   let offsetPoly = [];
 
   if (localTargetPoly && localTargetPoly.length >= 3) {
-    // Polygon mode: expand each vertex outward from centroid
-    offsetPoly = localTargetPoly.map(v => {
-      const dx = v.x - centroidX;
-      const dy = v.y - centroidY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 0.001) return { x: v.x + standoffMeters, y: v.y };
-      return {
-        x: v.x + (dx / dist) * standoffMeters,
-        y: v.y + (dy / dist) * standoffMeters
-      };
-    });
+    // Polygon mode: offset each vertex outward along edge-normal bisector with clamped miter scaling
+    // so rectangular and L-shaped walls maintain full perpendicular standoffMeters clearance (Issue #398).
+    const N = localTargetPoly.length;
+    let signedArea = 0;
+    for (let i = 0; i < N; i++) {
+      const p1 = localTargetPoly[i];
+      const p2 = localTargetPoly[(i + 1) % N];
+      signedArea += (p1.x * p2.y - p2.x * p1.y);
+    }
+
+    if (Math.abs(signedArea) > 1e-4) {
+      const outwardSign = (signedArea > 0) ? -1 : 1; // Left normal is outward for CW (signedArea < 0)
+      offsetPoly = localTargetPoly.map((cur, i) => {
+        const prev = localTargetPoly[(i - 1 + N) % N];
+        const next = localTargetPoly[(i + 1) % N];
+        const d1x = cur.x - prev.x;
+        const d1y = cur.y - prev.y;
+        const l1 = Math.hypot(d1x, d1y) || 1;
+        const n1x = (-d1y / l1) * outwardSign;
+        const n1y = (d1x / l1) * outwardSign;
+
+        const d2x = next.x - cur.x;
+        const d2y = next.y - cur.y;
+        const l2 = Math.hypot(d2x, d2y) || 1;
+        const n2x = (-d2y / l2) * outwardSign;
+        const n2y = (d2x / l2) * outwardSign;
+
+        const bisX = n1x + n2x;
+        const bisY = n1y + n2y;
+        const bisLen = Math.hypot(bisX, bisY);
+        let ux = n1x;
+        let uy = n1y;
+        let miterScale = 1.0;
+        if (bisLen > 1e-6) {
+          ux = bisX / bisLen;
+          uy = bisY / bisLen;
+          const cosHalf = Math.max(0.5, n1x * ux + n1y * uy);
+          miterScale = Math.min(2.0, 1.0 / cosHalf);
+        }
+        return {
+          x: cur.x + ux * standoffMeters * miterScale,
+          y: cur.y + uy * standoffMeters * miterScale
+        };
+      });
+    } else {
+      offsetPoly = localTargetPoly.map(v => {
+        const dx = v.x - centroidX;
+        const dy = v.y - centroidY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.001) return { x: v.x + standoffMeters, y: v.y };
+        return {
+          x: v.x + (dx / dist) * standoffMeters,
+          y: v.y + (dy / dist) * standoffMeters
+        };
+      });
+    }
   } else {
     // Radius mode: generate circle from targetRadius + standoff
     const r = (layer && layer.targetRadius ? parseFloat(layer.targetRadius) : 25) + standoffMeters;

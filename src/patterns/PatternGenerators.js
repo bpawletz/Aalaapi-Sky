@@ -2573,7 +2573,8 @@ function generatePerimeterPatrolCoordinates(layer, sPhoto, altitude, defaultGimb
     polyPts.reverse();
   }
 
-  // Generate offset vertices
+  // Generate offset vertices using winding-aware outward edge normals + clamped miter scaling (Issue #398)
+  const outwardSign = (direction === 'cw') ? 1 : -1;
   const offsetPts = [];
   for (let i = 0; i < N; i++) {
     const prev = polyPts[(i - 1 + N) % N];
@@ -2583,22 +2584,30 @@ function generatePerimeterPatrolCoordinates(layer, sPhoto, altitude, defaultGimb
     const d1x = cur.x - prev.x;
     const d1y = cur.y - prev.y;
     const l1 = Math.hypot(d1x, d1y) || 1;
-    const n1x = -d1y / l1;
-    const n1y = d1x / l1;
+    const n1x = (-d1y / l1) * outwardSign;
+    const n1y = (d1x / l1) * outwardSign;
 
     const d2x = next.x - cur.x;
     const d2y = next.y - cur.y;
     const l2 = Math.hypot(d2x, d2y) || 1;
-    const n2x = -d2y / l2;
-    const n2y = d2x / l2;
+    const n2x = (-d2y / l2) * outwardSign;
+    const n2y = (d2x / l2) * outwardSign;
 
-    const avgNx = (n1x + n2x) / 2.0;
-    const avgNy = (n1y + n2y) / 2.0;
-    const avgLen = Math.hypot(avgNx, avgNy) || 1;
+    const avgNx = n1x + n2x;
+    const avgNy = n1y + n2y;
+    const avgLen = Math.hypot(avgNx, avgNy);
+    let ux = n1x;
+    let uy = n1y;
+    let miterScale = 1.0;
+    if (avgLen > 1e-6) {
+      ux = avgNx / avgLen;
+      uy = avgNy / avgLen;
+      const cosHalf = Math.max(0.5, n1x * ux + n1y * uy);
+      miterScale = Math.min(2.0, 1.0 / cosHalf);
+    }
 
-    // Normal points outward for CW polygon
-    const ox = cur.x + (avgNx / avgLen) * offset;
-    const oy = cur.y + (avgNy / avgLen) * offset;
+    const ox = cur.x + ux * offset * miterScale;
+    const oy = cur.y + uy * offset * miterScale;
     offsetPts.push({ x: Math.round(ox * 100) / 100, y: Math.round(oy * 100) / 100 });
   }
 
@@ -2617,9 +2626,9 @@ function generatePerimeterPatrolCoordinates(layer, sPhoto, altitude, defaultGimb
 
       let edgeHeading = tangentHeading;
       if (headingLock === 'inward') {
-        edgeHeading = (tangentHeading + 90) % 360;
+        edgeHeading = (tangentHeading + (direction === 'cw' ? 90 : 270)) % 360;
       } else if (headingLock === 'outward') {
-        edgeHeading = (tangentHeading + 270) % 360;
+        edgeHeading = (tangentHeading + (direction === 'cw' ? 270 : 90)) % 360;
       }
 
       const nSteps = Math.max(1, Math.round(edgeLen / photoStep));

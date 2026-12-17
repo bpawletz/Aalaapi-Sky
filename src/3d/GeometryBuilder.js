@@ -1044,17 +1044,62 @@ function generateTargetPerimeterOrbit(layer, standoffMeters, orbitAlt, orbitPitc
   let offsetPoly = [];
 
   if (localTargetPoly && localTargetPoly.length >= 3) {
-    // Polygon mode: expand each vertex outward from centroid
-    offsetPoly = localTargetPoly.map(v => {
-      const dx = v.x - centroidX;
-      const dy = v.y - centroidY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 0.001) return { x: v.x + standoffMeters, y: v.y };
-      return {
-        x: v.x + (dx / dist) * standoffMeters,
-        y: v.y + (dy / dist) * standoffMeters
-      };
-    });
+    // Polygon mode: offset each vertex outward along edge-normal bisector with clamped miter scaling
+    // so rectangular and L-shaped walls maintain full perpendicular standoffMeters clearance (Issue #398).
+    const N = localTargetPoly.length;
+    let signedArea = 0;
+    for (let i = 0; i < N; i++) {
+      const p1 = localTargetPoly[i];
+      const p2 = localTargetPoly[(i + 1) % N];
+      signedArea += (p1.x * p2.y - p2.x * p1.y);
+    }
+
+    if (Math.abs(signedArea) > 1e-4) {
+      const outwardSign = (signedArea > 0) ? -1 : 1; // Left normal is outward for CW (signedArea < 0)
+      offsetPoly = localTargetPoly.map((cur, i) => {
+        const prev = localTargetPoly[(i - 1 + N) % N];
+        const next = localTargetPoly[(i + 1) % N];
+        const d1x = cur.x - prev.x;
+        const d1y = cur.y - prev.y;
+        const l1 = Math.hypot(d1x, d1y) || 1;
+        const n1x = (-d1y / l1) * outwardSign;
+        const n1y = (d1x / l1) * outwardSign;
+
+        const d2x = next.x - cur.x;
+        const d2y = next.y - cur.y;
+        const l2 = Math.hypot(d2x, d2y) || 1;
+        const n2x = (-d2y / l2) * outwardSign;
+        const n2y = (d2x / l2) * outwardSign;
+
+        const bisX = n1x + n2x;
+        const bisY = n1y + n2y;
+        const bisLen = Math.hypot(bisX, bisY);
+        let ux = n1x;
+        let uy = n1y;
+        let miterScale = 1.0;
+        if (bisLen > 1e-6) {
+          ux = bisX / bisLen;
+          uy = bisY / bisLen;
+          const cosHalf = Math.max(0.5, n1x * ux + n1y * uy);
+          miterScale = Math.min(2.0, 1.0 / cosHalf);
+        }
+        return {
+          x: cur.x + ux * standoffMeters * miterScale,
+          y: cur.y + uy * standoffMeters * miterScale
+        };
+      });
+    } else {
+      offsetPoly = localTargetPoly.map(v => {
+        const dx = v.x - centroidX;
+        const dy = v.y - centroidY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.001) return { x: v.x + standoffMeters, y: v.y };
+        return {
+          x: v.x + (dx / dist) * standoffMeters,
+          y: v.y + (dy / dist) * standoffMeters
+        };
+      });
+    }
   } else {
     // Radius mode: generate circle from targetRadius + standoff
     const r = (layer && layer.targetRadius ? parseFloat(layer.targetRadius) : 25) + standoffMeters;

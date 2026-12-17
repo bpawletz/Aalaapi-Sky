@@ -49859,6 +49859,76 @@ describe('House Front & Overhangs (Holiday Lights / Eaves) Flight Pattern (v1.29
     const fsSrc = fs.readFileSync(path.join(__dirname, 'src', '3d', 'FlightSimulation.js'), 'utf8');
     assert.ok(fsSrc.includes('isCloseFacadePattern && d > 15.0'), 'FlightSimulation 3D preview must flag close-range facade jumps > 15m as warning legs');
   });
+
+  test('generatePerimeterPatrolCoordinates expands strictly outward and aims inward accurately in both CW and CCW modes (Issue #398)', () => {
+    const square = [
+      { x: -10, y: -10 },
+      { x: 10, y: -10 },
+      { x: 10, y: 10 },
+      { x: -10, y: 10 }
+    ];
+    for (const dir of ['cw', 'ccw']) {
+      const layer = {
+        polygonVertices: square,
+        perimeterOffset: 10,
+        perimeterDirection: dir,
+        perimeterHeadingLock: 'inward',
+        perimeterLaps: 1
+      };
+      const res = generatePerimeterPatrolCoordinates(layer, 10, 30, -45, 4);
+      assert.ok(res.waypoints.length >= 4, `Expected waypoints for ${dir}`);
+      // Every waypoint must be at least 10m outside the 20x20 square (i.e. max(|x|, |y|) >= 19.9)
+      res.waypoints.forEach((wp, idx) => {
+        const maxCoord = Math.max(Math.abs(wp.x), Math.abs(wp.y));
+        assert.ok(
+          maxCoord >= 19.9,
+          `Perimeter patrol (${dir}) WP ${idx} intruded inward: (${wp.x}, ${wp.y}) maxCoord=${maxCoord}`
+        );
+      });
+      // Inward heading must point toward interior (dot product of heading vector with (-x, -y) > 0)
+      res.waypoints.slice(0, -1).forEach((wp, idx) => {
+        const rad = (wp.heading * Math.PI) / 180;
+        const hx = Math.sin(rad);
+        const hy = Math.cos(rad);
+        const dot = hx * (-wp.x) + hy * (-wp.y);
+        assert.ok(dot > 0, `Perimeter patrol (${dir}) WP ${idx} inward heading ${wp.heading}° does not face interior at (${wp.x}, ${wp.y})`);
+      });
+    }
+  });
+
+  test('generateTargetPerimeterOrbit maintains full perpendicular wall standoff on rectangular polygons (Issue #398)', () => {
+    // 30m x 10m house footprint (previously radial centroid expansion shrank front/back clearance to 2.53m!)
+    const rectPoly = [
+      { x: -15, y: -5 },
+      { x: 15, y: -5 },
+      { x: 15, y: 5 },
+      { x: -15, y: 5 }
+    ];
+    const res = generateTargetPerimeterOrbit({ targetHeight: 8 }, 8, 12, -35, 5, 0, 0, rectPoly, 40);
+    assert.ok(res.waypoints.length >= 8, 'Expected perimeter orbit waypoints');
+    res.waypoints.forEach((wp, idx) => {
+      const clampedX = Math.max(-15, Math.min(15, wp.x));
+      const clampedY = Math.max(-5, Math.min(5, wp.y));
+      const distToBuilding = Math.hypot(wp.x - clampedX, wp.y - clampedY);
+      assert.ok(
+        distToBuilding >= 7.9,
+        `Target perimeter orbit WP ${idx} (${wp.x.toFixed(2)}, ${wp.y.toFixed(2)}) has only ${distToBuilding.toFixed(2)}m clearance (< 8m standoff)`
+      );
+    });
+  });
+
+  test('generateTransitionWaypoints uses actual endpoint altitudes for climbFirst on multi-altitude patterns (Issue #398)', () => {
+    const prevLayer = { id: 'l1', name: 'House Front', altitude: 50, speed: 3, transition: { type: 'climbFirst' } };
+    const nextLayer = { id: 'l2', name: 'Roof Grid', altitude: 50, speed: 4, gimbalPitch: -90 };
+    // House front ended at 2.5m AGL, next layer starts at 25m AGL, even though both layer.altitude === 50
+    const prevLastWp = { lat: 41.3215, lon: -88.9950, x: 10, y: -8, alt: 2.5 };
+    const nextFirstWp = { lat: 41.3217, lon: -88.9948, x: -10, y: 10, alt: 25 };
+    const trans = generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirstWp, 41.3215, -88.9950);
+    assert.strictEqual(trans.length, 1, 'Must emit vertical climb-first waypoint when actual endpoint altitudes differ');
+    assert.strictEqual(trans[0].alt, 25, 'Climb-first waypoint must climb to nextFirstWp.alt (25m)');
+    assert.strictEqual(trans[0].x, prevLastWp.x, 'Climb-first waypoint must climb vertically at prevLastWp.x');
+    assert.strictEqual(trans[0].y, prevLastWp.y, 'Climb-first waypoint must climb vertically at prevLastWp.y');
+  });
 });
 });
 

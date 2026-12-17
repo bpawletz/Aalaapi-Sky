@@ -3169,15 +3169,23 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
   const nextPitch = nextLayer.gimbalPitch !== undefined ? nextLayer.gimbalPitch : -60;
 
   const result = [];
+  // Resolve actual endpoint waypoint altitudes so multi-altitude patterns (e.g. house-front-overhang
+  // ending at 2.5m, vertical-facade at 10m, tower at 20m) climb vertically before transiting (Issue #398).
+  const prevAlt = (prevLastWp && typeof prevLastWp.alt === 'number' && !isNaN(prevLastWp.alt))
+    ? prevLastWp.alt
+    : (prevLayer.altitude || 50);
+  const nextAlt = (nextFirstWp && typeof nextFirstWp.alt === 'number' && !isNaN(nextFirstWp.alt))
+    ? nextFirstWp.alt
+    : (nextLayer.altitude || 50);
 
   if (type === 'climbFirst') {
-    if (nextLayer.altitude > prevLayer.altitude) {
+    if (nextAlt > prevAlt + 0.1) {
       result.push({
         lat: prevLastWp.lat,
         lon: prevLastWp.lon,
         x: prevLastWp.x,
         y: prevLastWp.y,
-        alt: nextLayer.altitude,
+        alt: nextAlt,
         pitch: nextPitch,
         heading: null,
         headingMode: 'followWayline',
@@ -3194,13 +3202,13 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
         layerName: `Transition: ${prevLayer.name} → ${nextLayer.name}`,
         layerColor: '#a855f7'
       });
-    } else if (nextLayer.altitude < prevLayer.altitude) {
+    } else if (nextAlt < prevAlt - 0.1) {
       result.push({
         lat: nextFirstWp.lat,
         lon: nextFirstWp.lon,
         x: nextFirstWp.x,
         y: nextFirstWp.y,
-        alt: prevLayer.altitude,
+        alt: prevAlt,
         pitch: nextPitch,
         heading: null,
         headingMode: 'followWayline',
@@ -3219,7 +3227,7 @@ function generateTransitionWaypoints(prevLayer, prevLastWp, nextLayer, nextFirst
       });
     }
   } else if (type === 'safeAltitude') {
-    const safeAlt = Math.max(prevLayer.altitude || 50, nextLayer.altitude || 50, transition.safeAltitude || 60);
+    const safeAlt = Math.max(prevAlt, nextAlt, prevLayer.altitude || 50, nextLayer.altitude || 50, transition.safeAltitude || 60);
     result.push({
       lat: prevLastWp.lat,
       lon: prevLastWp.lon,

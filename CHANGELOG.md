@@ -1,3 +1,22 @@
+## [1.298.3] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Perimeter Patrol CCW Standoff & Heading Safety Fix (`perimeter-patrol`, Closes #398)**:
+  - Fixed a critical inversion bug where selecting Counter-Clockwise (`CCW`) direction with a positive standoff offset shifted the flight path **inward inside the building/perimeter** instead of outward, and inverted `inward`/`outward` camera heading locks by 180°.
+  - Both `CW` and `CCW` modes now expand strictly outward with clamped miter corner scaling so every wall maintains full requested perpendicular clearance.
+- **Target Splat Perimeter Orbit Full Wall Standoff Clearance (`target-splat`, #398)**:
+  - Replaced radial centroid vertex expansion with clamped outward edge-normal miter offsetting so rectangular and L-shaped building walls maintain the full configured `standoffMeters` clearance (fixing severe wall under-clearance on non-square structures).
+- **Multi-Layer Transition Actual Endpoint Altitude (`LayerManager`, #398)**:
+  - Updated `climbFirst` and `safeAltitude` transitions to evaluate actual `prevLastWp.alt` and `nextFirstWp.alt` rather than nominal `layer.altitude`, ensuring multi-altitude patterns ending low (e.g., `house-front-overhang` at 2.5m or `vertical-facade` at 10m) climb vertically before horizontal transit.
+
+#### Under the Hood & Technical Details
+- **`src/patterns/PatternGenerators.js`**: Added winding-aware `outwardSign` (`cw ? 1 : -1`), clamped bisector miter scaling (`<= 2.0`), and CCW-accurate `inward`/`outward` heading offset in `generatePerimeterPatrolCoordinates()`.
+- **`src/3d/GeometryBuilder.js`**: Implemented shoelace-winding outward edge-normal miter offsetting in `generateTargetPerimeterOrbit()`.
+- **`src/layers/LayerManager.js`**: Resolved `prevAlt` / `nextAlt` from `prevLastWp.alt` / `nextFirstWp.alt` in `generateTransitionWaypoints()`.
+- **`index.test.js`**: Added unit regression tests for CW/CCW perimeter-patrol outward expansion & inward heading, rectangular target-splat perimeter standoff clearance, and multi-altitude `climbFirst` transitions.
+
 ## [1.298.2] - 2026-12-16
 
 ### 🐛 Fixed

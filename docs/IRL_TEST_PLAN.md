@@ -3,7 +3,7 @@
 > [!CAUTION]
 > **LEGAL & OPERATIONAL NON-GUARANTEE DISCLAIMER ("THE LEGALIZE"): An "IRL Verified" status badge, completed field checklist, or passing post-flight telemetry log analysis indicates SOLELY that a specific reference mission configuration was flown and logged on a specific aircraft and firmware combination at a specific point in time. It DOES NOT constitute a guarantee, warranty of fitness or airworthiness, regulatory certification, or assurance that future flights will execute identically or safely. Real-world flight execution is subject to numerous external, environmental, hardware, and site variations beyond software control—including wind gusts, air density, temperature, GNSS/GPS satellite geometry and multipath interference, compass/geomagnetic anomalies, barometric altimeter drift, Digital Elevation Model (DEM) and map alignment inaccuracies, unmapped physical obstacles (guy wires, power lines, tree growth), battery cell degradation, and unannounced OEM autopilot or firmware behavior changes. The Remote Pilot in Command (RPIC) retains 100% sole legal and operational responsibility for preflight verification, maintaining Visual Line of Sight (VLOS), obstacle clearance, and immediate manual override.**
 
-**Document & Tracker Version:** `v1.298.2` | **WPML Compiler Hash:** `440666b82b33` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
+**Document & Tracker Version:** `v1.298.3` | **WPML Compiler Hash:** `440666b82b33` | **Master GitHub Tracking Issue:** [#202](https://github.com/bpawletz/Aalaapi-Sky/issues/202)
 
 **Summary Progress:** **0 / 27** Patterns Verified | **10** Needs Re-Test | **17** Untested | **0** Failed
 
@@ -104,7 +104,7 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 | 23 | `dome-shell` | **Hemispherical Dome (3D Geodesic Shell)** | Orbit & Structure | ⬜ `UNTESTED` | `1a6a09ce38be` | — | — | `0/6` |
 | 24 | `polygon-grid` | **Polygon Area Grid (Custom Survey)** | Mapping & 3D | ⬜ `UNTESTED` | `867bcbae0dc0` | — | — | `0/6` |
 | 25 | `sar-search` | **Search & Rescue (Expanding Square / Sector)** | Safety & GCP | ⬜ `UNTESTED` | `2d1771fe8427` | — | — | `0/6` |
-| 26 | `perimeter-patrol` | **Perimeter Patrol (Closed Boundary Loop)** | Linear & Route | ⬜ `UNTESTED` | `0b8ae872cd00` | — | — | `0/6` |
+| 26 | `perimeter-patrol` | **Perimeter Patrol (Closed Boundary Loop)** | Linear & Route | ⬜ `UNTESTED` | `423ed77fbad4` | — | — | `0/6` |
 | 27 | `cinematic-reveal` | **Cinematic Reveal (Dronie / Boomerang)** | Creative & Pano | ⬜ `UNTESTED` | `952ac2e23166` | — | — | `0/6` |
 
 ---
@@ -322,7 +322,7 @@ npm run irl:check -- double --drone "DJI Mini 4 Pro" --fw "01.00.0600" --pilot "
 - **Edge-Case & Safety Watchout:** At polyline vertex bends > 45°, verify outer swath miter clamping prevents excessive corner overshoot.
 
 #### `perimeter-patrol` — Perimeter Patrol (Closed Boundary Loop)
-- **Current Status:** ⬜ `UNTESTED` | **Generator Hash:** `0b8ae872cd00` (`src/patterns/PatternGenerators.js` -> `generatePerimeterPatrolCoordinates`)
+- **Current Status:** ⬜ `UNTESTED` | **Generator Hash:** `423ed77fbad4` (`src/patterns/PatternGenerators.js` -> `generatePerimeterPatrolCoordinates`)
 - **Recommended Safe Field Parameters:** Origin `[41.3215, -88.9950]`, `altitudeM: 35`, `standoffOffsetM: 10`, `headingLock: inward`, `direction: cw`, `laps: 1`, `speedMps: 4.5`, `gimbalPitchDeg: -45`, `captureMode: continuous`, `pathMode: curved`
 - **6-Phase Field Verification Checklist:**
   - [ ] **Phase 1: KMZ / WPML Export & RC 2 Import**: Define a 4-corner perimeter boundary with +10m outward standoff and `inward` heading lock; export KMZ.
