@@ -47,6 +47,7 @@ import './bridge/DjiLogDecryptor.js';
 import './qa/IrlVerifier.js';
 import './3d/DigitalTwin.js';
 import './import/TelemetryParsers.js';
+import './import/FlightLogConverter.js';
 import './import/KmzImporter.js';
 import './3d/FlightSimulation.js';
 import './3d/SceneManager.js';

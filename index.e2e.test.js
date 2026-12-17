@@ -17310,5 +17310,82 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(res.folderHiddenForMission, true, 'Custom folder input should hide when an archived mission is chosen');
       assert.strictEqual(res.folderVisibleForCustom, true, 'Custom folder input should appear when Custom Local Folder is chosen');
     });
+
+    test('should convert a flight log into Exact Path (with densification) and Box In Area layers, plus post-conversion 2x subdivide (Issue #404)', async () => {
+      const res = await page.evaluate(() => {
+        const modal = document.getElementById('log-to-plan-modal');
+        const diagConvertBtn = document.getElementById('diag-btn-convert-to-plan');
+        const sidebarImportBtn = document.getElementById('import-log-to-plan-btn');
+        if (!modal || !diagConvertBtn || !sidebarImportBtn) return { missing: true };
+
+        const syntheticTelemetry = {
+          flightId: 'Synthetic_Rural_Demo.csv',
+          durationSec: 40,
+          durationFormatted: '00:40',
+          points: [
+            { time: 0, timeStr: '00:00', lat: 41.3212, lon: -88.9954, alt: 35, pitch: -55, yaw: 0, speed: 4, isPhoto: true },
+            { time: 10, timeStr: '00:10', lat: 41.3212, lon: -88.9946, alt: 40, pitch: -60, yaw: 90, speed: 4, isPhoto: true },
+            { time: 20, timeStr: '00:20', lat: 41.3218, lon: -88.9946, alt: 45, pitch: -60, yaw: 180, speed: 4, isPhoto: true },
+            { time: 30, timeStr: '00:30', lat: 41.3218, lon: -88.9954, alt: 40, pitch: -55, yaw: 270, speed: 4, isPhoto: true }
+          ]
+        };
+
+        const beforeLayerCount = MissionStore.state.flightLayers.length;
+
+        // 1. Open converter in Exact Path mode with 2x subdivision
+        FlightLogConverter.openModal(syntheticTelemetry);
+        const modalVisible = !modal.classList.contains('hidden');
+
+        const densifyModeSel = document.getElementById('ltp-densify-mode');
+        densifyModeSel.value = 'subdivide';
+        densifyModeSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+        const previewWpsBeforeApply = parseInt(document.getElementById('ltp-stat-final-wps').textContent, 10);
+        document.getElementById('ltp-apply-btn').click();
+
+        const afterExactLayerCount = MissionStore.state.flightLayers.length;
+        const exactLayer = MissionStore.state.flightLayers[afterExactLayerCount - 1];
+        const exactWpCount = exactLayer && exactLayer.freeformWaypoints ? exactLayer.freeformWaypoints.length : 0;
+
+        // 2. Post-conversion 2x subdivide on the active freeform layer
+        document.getElementById('freeform-subdivide-2x-btn').click();
+        const afterPostDensifyCount = exactLayer && exactLayer.freeformWaypoints ? exactLayer.freeformWaypoints.length : 0;
+
+        // 3. Re-open converter in Box In Area mode -> polygon-grid
+        FlightLogConverter.openModal(syntheticTelemetry);
+        document.getElementById('ltp-mode-box-btn').click();
+        const boxPatternSel = document.getElementById('ltp-box-pattern');
+        boxPatternSel.value = 'polygon-grid';
+        boxPatternSel.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('ltp-apply-btn').click();
+
+        const afterBoxLayerCount = MissionStore.state.flightLayers.length;
+        const boxLayer = MissionStore.state.flightLayers[afterBoxLayerCount - 1];
+
+        return {
+          modalVisible,
+          beforeLayerCount,
+          previewWpsBeforeApply,
+          afterExactLayerCount,
+          exactPattern: exactLayer ? exactLayer.pattern : null,
+          exactWpCount,
+          afterPostDensifyCount,
+          afterBoxLayerCount,
+          boxPattern: boxLayer ? boxLayer.pattern : null,
+          boxVertCount: boxLayer && Array.isArray(boxLayer.polygonVertices) ? boxLayer.polygonVertices.length : 0
+        };
+      });
+
+      assert.notStrictEqual(res.missing, true, 'Converter modal and entry buttons must exist');
+      assert.strictEqual(res.modalVisible, true, 'Flight Log Converter modal must open');
+      assert.strictEqual(res.previewWpsBeforeApply, 7, '4 corners subdivided 2x should produce 7 waypoints');
+      assert.strictEqual(res.afterExactLayerCount, res.beforeLayerCount + 1, 'Exact Path must add a new layer');
+      assert.strictEqual(res.exactPattern, 'freeform', 'Exact Path layer must be freeform');
+      assert.strictEqual(res.exactWpCount, 7, 'Created freeform layer must have 7 densified waypoints');
+      assert.strictEqual(res.afterPostDensifyCount, 13, 'Post-conversion 2x subdivide must expand 7 -> 13 waypoints');
+      assert.strictEqual(res.afterBoxLayerCount, res.beforeLayerCount + 2, 'Box In Area must add a second new layer');
+      assert.strictEqual(res.boxPattern, 'polygon-grid', 'Box In Area layer must be polygon-grid');
+      assert.ok(res.boxVertCount >= 4, `Boxed polygon must have >=4 vertices, got ${res.boxVertCount}`);
+    });
   });
 });

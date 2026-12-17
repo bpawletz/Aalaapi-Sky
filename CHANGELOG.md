@@ -1,3 +1,22 @@
+## [1.300.0] - 2026-12-17
+
+Convert any flown telemetry log (DJI RC 2 decrypted `.txt`, `.csv`, `.gpx`, `.kml`, `.geojson`, `.kmz`) into an editable, WPML-exportable flight plan—either following the exact route or boxing in the flown area—with interactive point picking and waypoint densification along the way.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Flight Log → Flight Plan Converter (`#log-to-plan-modal`, Closes #404)**:
+  - Accessible directly from **Flight Diagnostics** (`🗺️ Convert to Plan` button in the header) and from the **Main Sidebar** (`🧭 Log → Plan` button next to `Import KMZ`).
+  - **Interactive Point Selection & Log Trimming**: Trim takeoff/landing/RTH segments with Start/End range sliders, extract key points via Smart Corners (Ramer-Douglas-Peucker simplification), Distance Interval, Time Interval, Photo Points Only, or All Points, and click anchor points on the 2D track preview to toggle them on/off or click the track to pin extra points.
+  - **Exact Path Mode**: Convert selected points into a `freeform` waypoint layer or `corridor` centerline with granular checkboxes to preserve logged altitudes, gimbal pitch, heading/yaw, speed, and photo triggers (or inherit Layer/Global defaults).
+  - **Box In Area Mode**: Enclose selected points using a Convex Hull Polygon, Oriented Minimum-Area Bounding Box, Axis-Aligned Bounding Box, or Ordered Polygon with configurable boundary buffer (`-20 m` to `+50 m`), generating `polygon-grid`, `double`, `single`, `perimeter-patrol`, `target-splat`, or `boundary-polygon` flight layers.
+  - **Increase Waypoints Along the Way (Densification)**: Subdivide/densify legs during conversion (Max Segment Spacing, `2×–5×` Leg Subdivision, or Target Waypoint Count with smooth 3D, pitch, and shortest-arc heading interpolation) and post-conversion directly on `freeform` layers via the new **`➕ 2× Waypoints`** and **`📏 Densify`** quick-toolbar (with Undo/Redo support).
+
+#### Under the Hood & Technical Details
+- **`src/import/FlightLogConverter.js` & `src/main.js`**: Added pure geometry & conversion helpers (`trimTelemetryPoints`, `extractLogKeyPoints`, `densifyWaypoints`, `interpolateHeadingDeg`, `computeEnclosureFromPoints`, `buildLayerFromFlightLog`, `densifyActiveFreeformLayer`, `parseFlightLogFileForConverter`) and the interactive `FlightLogConverter` modal controller.
+- **`index_template.html`, `index.css`, `src/3d/DigitalTwin.js`, `src/ui/EventBindings.js`**: Added `#log-to-plan-modal`, `#diag-btn-convert-to-plan`, `#import-log-to-plan-btn`, `#freeform-subdivide-2x-btn`, and `#freeform-densify-spacing-btn`.
+- **`index.test.js` & `index.e2e.test.js`**: Added unit tests covering RDP simplification, shortest-arc heading interpolation, spacing/subdivide/count densification, convex-hull/oriented-box/AABB enclosures, and Playwright E2E tests for CSV log conversion (Exact Path + Box In) and post-conversion freeform densification.
+
 ## [1.299.4] - 2026-12-17
 
 ### 🐛 Fixed

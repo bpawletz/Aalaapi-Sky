@@ -50010,6 +50010,109 @@ describe('TTS Long-Advisory Cutoff Fix: Watchdog & Local-Voice Heartbeat (v1.299
     }
   });
 });
+
+describe('Flight Log -> Flight Plan Converter & Waypoint Densification (Issue #404)', () => {
+  const sampleTrack = [
+    { time: 0, timeStr: '00:00', lat: 41.32150, lon: -88.99500, alt: 30, pitch: -45, yaw: 350, speed: 4, isPhoto: true },
+    { time: 2, timeStr: '00:02', lat: 41.32150, lon: -88.99470, alt: 35, pitch: -50, yaw: 0, speed: 4, isPhoto: false },
+    { time: 4, timeStr: '00:04', lat: 41.32150, lon: -88.99440, alt: 40, pitch: -55, yaw: 10, speed: 5, isPhoto: true },
+    { time: 6, timeStr: '00:06', lat: 41.32195, lon: -88.99440, alt: 45, pitch: -60, yaw: 90, speed: 5, isPhoto: false },
+    { time: 8, timeStr: '00:08', lat: 41.32195, lon: -88.99500, alt: 50, pitch: -65, yaw: 180, speed: 4, isPhoto: true }
+  ];
+
+  test('trims telemetry points cleanly by start/end percentage', () => {
+    const trimmed = trimTelemetryPoints(sampleTrack, 25, 75);
+    assert.ok(trimmed.length >= 2 && trimmed.length < sampleTrack.length);
+    assert.strictEqual(trimmed[0]._origIdx, 1);
+    assert.strictEqual(trimmed[trimmed.length - 1]._origIdx, 3);
+  });
+
+  test('extracts key points via RDP simplification, distance, time, and photos', () => {
+    const rdp = extractLogKeyPoints(sampleTrack, { strategy: 'rdp', rdpToleranceMeters: 2 });
+    // Collinear middle point (index 1) should be simplified away, keeping 4 corner/end points
+    assert.strictEqual(rdp.length, 4);
+
+    const photos = extractLogKeyPoints(sampleTrack, { strategy: 'photos' });
+    assert.strictEqual(photos.length, 3);
+
+    const byTime = extractLogKeyPoints(sampleTrack, { strategy: 'time', timeIntervalSeconds: 4 });
+    assert.strictEqual(byTime.length, 3);
+
+    const byDist = extractLogKeyPoints(sampleTrack, { strategy: 'distance', distanceIntervalMeters: 40 });
+    assert.ok(byDist.length >= 3 && byDist.length <= sampleTrack.length);
+  });
+
+  test('interpolates compass heading along the shortest arc across 350 -> 10 degrees', () => {
+    const mid = interpolateHeadingDeg(350, 10, 0.5);
+    assert.ok(Math.abs(mid - 0) < 1e-6 || Math.abs(mid - 360) < 1e-6, `Expected 0°, got ${mid}`);
+    const q = interpolateHeadingDeg(350, 10, 0.25);
+    assert.ok(Math.abs(q - 355) < 1e-6, `Expected 355°, got ${q}`);
+  });
+
+  test('densifies waypoints via subdivide, spacing, and target count modes without NaN', () => {
+    const sub2 = densifyWaypoints(sampleTrack.slice(0, 3), { mode: 'subdivide', factor: 2 });
+    assert.strictEqual(sub2.length, 5);
+    assert.strictEqual(sub2[1].isDensified, true);
+    assert.ok(Number.isFinite(sub2[1].lat) && Number.isFinite(sub2[1].lon) && Number.isFinite(sub2[1].alt));
+
+    const spaced = densifyWaypoints([sampleTrack[0], sampleTrack[2]], { mode: 'spacing', maxSpacingMeters: 15 });
+    assert.ok(spaced.length >= 4, `Expected >=4 waypoints for ~50m leg at 15m spacing, got ${spaced.length}`);
+
+    const counted = densifyWaypoints(sampleTrack, { mode: 'count', targetCount: 12 });
+    assert.strictEqual(counted.length, 12);
+    assert.ok(counted.every(w => Number.isFinite(w.lat) && Number.isFinite(w.lon) && Number.isFinite(w.alt)));
+  });
+
+  test('computes convex-hull, oriented-box, axis-box, and ordered-polygon enclosures with buffer', () => {
+    const hull = computeEnclosureFromPoints(sampleTrack, 'convex-hull', 0);
+    assert.ok(hull && hull.vertices.length >= 4);
+    assert.ok(hull.width >= 35 && hull.height >= 35);
+
+    const obb = computeEnclosureFromPoints(sampleTrack, 'oriented-box', 10);
+    assert.ok(obb && obb.vertices.length === 4);
+    assert.ok(obb.width > hull.width, 'Positive buffer must expand oriented box width');
+
+    const aabb = computeEnclosureFromPoints(sampleTrack, 'axis-box', 0);
+    assert.ok(aabb && aabb.vertices.length === 4);
+    assert.strictEqual(aabb.rotationDeg, 0);
+  });
+
+  test('builds Exact Path (freeform) and Box In Area (polygon-grid / double) layers honoring 3-tier inheritance', () => {
+    const telemetry = { flightId: 'Synthetic_Rural_Log.csv', points: sampleTrack };
+
+    const exact = buildLayerFromFlightLog(telemetry, sampleTrack, {
+      mode: 'exact',
+      exactPattern: 'freeform',
+      densifyMode: 'subdivide',
+      densifySubdivideFactor: 2,
+      preserveAltitude: true,
+      preserveHeading: false
+    });
+    assert.ok(exact && exact.layer);
+    assert.strictEqual(exact.layer.pattern, 'freeform');
+    assert.strictEqual(exact.layer.freeformWaypoints.length, 9);
+    assert.strictEqual(exact.layer.freeformWaypoints[0].headingMode, 'inherit');
+
+    const boxedPoly = buildLayerFromFlightLog(telemetry, sampleTrack, {
+      mode: 'box',
+      enclosureShape: 'convex-hull',
+      boxPattern: 'polygon-grid',
+      enclosureBufferMeters: 5
+    });
+    assert.ok(boxedPoly && boxedPoly.layer);
+    assert.strictEqual(boxedPoly.layer.pattern, 'polygon-grid');
+    assert.ok(Array.isArray(boxedPoly.layer.polygonVertices) && boxedPoly.layer.polygonVertices.length >= 4);
+
+    const boxedDouble = buildLayerFromFlightLog(telemetry, sampleTrack, {
+      mode: 'box',
+      enclosureShape: 'oriented-box',
+      boxPattern: 'double'
+    });
+    assert.ok(boxedDouble && boxedDouble.layer);
+    assert.strictEqual(boxedDouble.layer.pattern, 'double');
+    assert.ok(boxedDouble.layer.gridWidth >= 20 && boxedDouble.layer.gridHeight >= 20);
+  });
+});
 });
 
 

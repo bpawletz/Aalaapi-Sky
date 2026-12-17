@@ -4092,6 +4092,53 @@ function initUIEventListeners() {
     importFileInput.addEventListener('change', handleKMZImport);
   }
 
+  // Import Flight Log -> Flight Plan Converter (Issue #404)
+  const importLogBtn = document.getElementById('import-log-to-plan-btn');
+  const importLogFileInput = document.getElementById('import-log-file-input');
+  if (importLogBtn && importLogFileInput) {
+    importLogBtn.addEventListener('click', () => importLogFileInput.click());
+    importLogFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (typeof parseFlightLogFileForConverter === 'function' && typeof FlightLogConverter !== 'undefined') {
+          const parsed = await parseFlightLogFileForConverter(file);
+          if (parsed && Array.isArray(parsed.points) && parsed.points.length >= 2) {
+            FlightLogConverter.openModal(parsed);
+          } else if (typeof showToast === 'function') {
+            showToast('Could not parse GPS flight track from that log file.', 'error');
+          }
+        }
+      } catch (err) {
+        if (typeof showToast === 'function') {
+          showToast(`Failed to read flight log: ${err.message}`, 'error');
+        }
+      } finally {
+        e.target.value = '';
+      }
+    });
+  }
+
+  // Post-conversion Freeform Path Densification controls (Issue #404)
+  const freeformSubdivideBtn = document.getElementById('freeform-subdivide-2x-btn');
+  if (freeformSubdivideBtn) {
+    freeformSubdivideBtn.addEventListener('click', () => {
+      if (typeof densifyActiveFreeformLayer === 'function') {
+        densifyActiveFreeformLayer('subdivide', 2);
+      }
+    });
+  }
+  const freeformDensifySpacingBtn = document.getElementById('freeform-densify-spacing-btn');
+  if (freeformDensifySpacingBtn) {
+    freeformDensifySpacingBtn.addEventListener('click', () => {
+      const spacingEl = document.getElementById('freeform-densify-spacing-input');
+      const spacing = spacingEl ? Math.max(2, parseFloat(spacingEl.value) || 15) : 15;
+      if (typeof densifyActiveFreeformLayer === 'function') {
+        densifyActiveFreeformLayer('spacing', spacing);
+      }
+    });
+  }
+
   if (clearImportedBtn) {
     clearImportedBtn.addEventListener('click', clearImportedMission);
   }

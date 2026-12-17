@@ -3,23 +3,23 @@
   "@graph": [
     {
       "type": "SpdxDocument",
-      "spdxId": "urn:aalaapi-sky:spdx-doc:aalaapi-sky@1.299.4",
+      "spdxId": "urn:aalaapi-sky:spdx-doc:aalaapi-sky@1.300.0",
       "creationInfo": "_:ci_doc",
-      "name": "aalaapi-sky-1.299.4-ai-provenance",
+      "name": "aalaapi-sky-1.300.0-ai-provenance",
       "profileConformance": [
         "core",
         "software",
         "simpleLicensing"
       ],
       "rootElement": [
-        "urn:aalaapi-sky:package:aalaapi-sky@1.299.4"
+        "urn:aalaapi-sky:package:aalaapi-sky@1.300.0"
       ]
     },
     {
       "type": "CreationInfo",
       "@id": "_:ci_doc",
       "specVersion": "3.0.1",
-      "created": "2026-12-17T05:35:03Z",
+      "created": "2026-12-17T12:14:00Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -49,7 +49,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_ai-coding-agent",
       "specVersion": "3.0.1",
-      "created": "2026-12-17T05:35:03Z",
+      "created": "2026-12-17T12:14:00Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -67,7 +67,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_antigravity",
       "specVersion": "3.0.1",
-      "created": "2026-12-17T05:35:03Z",
+      "created": "2026-12-17T12:14:00Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -83,10 +83,10 @@
     },
     {
       "type": "software_Package",
-      "spdxId": "urn:aalaapi-sky:package:aalaapi-sky@1.299.4",
+      "spdxId": "urn:aalaapi-sky:package:aalaapi-sky@1.300.0",
       "creationInfo": "_:ci_doc",
       "name": "aalaapi-sky",
-      "software_packageVersion": "1.299.4",
+      "software_packageVersion": "1.300.0",
       "software_primaryPurpose": "application",
       "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors"
     },
@@ -95,7 +95,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-declared-license",
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.4",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.300.0",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -105,7 +105,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-concluded-license",
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasConcludedLicense",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.4",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.300.0",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -121,7 +121,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "5f94e3407baa9e6fdc1e10311f349f74059776529bdbe56d14eea82f26521ca3"
+          "hashValue": "a0a1c59e07b1d318084c474fbcdd21729febe7a822f593652094d58cd5629d7a"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -733,7 +733,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "8316ac539878aeb1b9ffe825d1e15b4cfa8eaf5400c8f70b35dbdc25411bdb61"
+          "hashValue": "07de7cebb7cd5c0efdfbbd8eab749a4a2d274afc111a6c1e294e30fd7e4f6f74"
         }
       ],
       "comment": "AI-Origin: ai-generated; AI-Tool: Antigravity; Source: git-trailer"
@@ -767,7 +767,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "a5d89161f7b1531a37412cb87c0088218df159ac1cf4c4964c7fbce393c8ef7d"
+          "hashValue": "919cc4586500a630edfb978f2e2d318191139e4a4a114072ad3394c72593df63"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -801,7 +801,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "7cebbec465d94181bf2d45ced90cc70f14b660c5f84344a23a10b3845d618ab1"
+          "hashValue": "f90ad0c3c7698f8d76fc49b875bd4b8ec4182cd99db978516ac73fa7aab51fe0"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -835,7 +835,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "43863d905f27ab82f9c13c63c55b132eb57f3eb238a2a52393054b97d23d684c"
+          "hashValue": "e20645d9813b06a1f5a49ee334368663585257a9ca89f256103164e9efcae202"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -903,7 +903,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "9ab80ffd6d644b9cdacd06dff6c2f6ad7b1a570c8eaf2ae77a41d83f1786eae6"
+          "hashValue": "23d499bf679ce32b65db8b8939709b208da5c23672afe7a67f2c30c743785832"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -1948,6 +1948,40 @@
     },
     {
       "type": "software_File",
+      "spdxId": "urn:aalaapi-sky:file:src/import/FlightLogConverter.js",
+      "creationInfo": "_:ci_tool_ai-coding-agent",
+      "name": "src/import/FlightLogConverter.js",
+      "software_primaryPurpose": "source",
+      "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors",
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha256",
+          "hashValue": "42b683659e3d6bf288ca7ac6a881f2f7a6e3c0dc51170dc92f89aec74abb6462"
+        }
+      ],
+      "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
+    },
+    {
+      "type": "Annotation",
+      "spdxId": "urn:aalaapi-sky:annotation:src/import/FlightLogConverter.js",
+      "creationInfo": "_:ci_doc",
+      "annotationType": "other",
+      "subject": "urn:aalaapi-sky:file:src/import/FlightLogConverter.js",
+      "statement": "ai-origin=ai-assisted;ai-tool=AI-Coding-Agent;ai-source=override"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "urn:aalaapi-sky:rel:license:src/import/FlightLogConverter.js",
+      "creationInfo": "_:ci_doc",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "urn:aalaapi-sky:file:src/import/FlightLogConverter.js",
+      "to": [
+        "urn:aalaapi-sky:license:AGPL-3.0-only"
+      ]
+    },
+    {
+      "type": "software_File",
       "spdxId": "urn:aalaapi-sky:file:src/import/KmzImporter.js",
       "creationInfo": "_:ci_tool_ai-coding-agent",
       "name": "src/import/KmzImporter.js",
@@ -2059,7 +2093,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "be0e3262a37f8be65e12a2296a34551d330e614a5e812b77a53f72a1c8703ce7"
+          "hashValue": "7a4662a95f4bf4d15e23c931910f019aec59ae6ea63dc878635b086fc1f60bfa"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -2603,7 +2637,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "f4d0d87cb341cd7d402f72f78820738c70e93bf1bf356b8f2fe344c57b199e08"
+          "hashValue": "1a1cec31f549efa197e429e10310a081e2f2ca2f529b6afc12ac5bd2f1ae7274"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -6881,7 +6915,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-contains",
       "creationInfo": "_:ci_doc",
       "relationshipType": "contains",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.4",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.300.0",
       "to": [
         "urn:aalaapi-sky:file:android/app/build.gradle.kts",
         "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",
@@ -6937,6 +6971,7 @@
         "urn:aalaapi-sky:file:src/geo/MathUtils.js",
         "urn:aalaapi-sky:file:src/geo/NdFilterAdvisor.js",
         "urn:aalaapi-sky:file:src/geo/Photogrammetry.js",
+        "urn:aalaapi-sky:file:src/import/FlightLogConverter.js",
         "urn:aalaapi-sky:file:src/import/KmzImporter.js",
         "urn:aalaapi-sky:file:src/import/TelemetryParsers.js",
         "urn:aalaapi-sky:file:src/layers/LayerManager.js",

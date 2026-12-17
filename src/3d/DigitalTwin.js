@@ -2475,6 +2475,16 @@ const FlightDiagnostics = {
       exportBtn.addEventListener('click', () => this.exportGeoJSON());
     }
 
+    // Convert Flight Log to Flight Plan button (Header) — Issue #404
+    const convertPlanBtn = document.getElementById('diag-btn-convert-to-plan');
+    if (convertPlanBtn && typeof convertPlanBtn.addEventListener === 'function') {
+      convertPlanBtn.addEventListener('click', () => {
+        if (typeof FlightLogConverter !== 'undefined' && typeof FlightLogConverter.openModal === 'function') {
+          FlightLogConverter.openModal(this.telemetryData);
+        }
+      });
+    }
+
     // Verify Against IRL Test Plan buttons (Header & Sidebar)
     const headerIrlBtn = document.getElementById('diag-btn-irl-verify');
     if (headerIrlBtn && typeof headerIrlBtn.addEventListener === 'function') {
@@ -2950,6 +2960,19 @@ const FlightDiagnostics = {
 
     updateBtn(headerBtn, false);
     updateBtn(sidebarBtn, true);
+
+    // Sync "Convert to Plan" button with any loaded telemetry containing >= 2 GPS points
+    const convertBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-convert-to-plan') : null;
+    if (convertBtn) {
+      const hasTrack = !!(this.telemetryData && Array.isArray(this.telemetryData.points) && this.telemetryData.points.length >= 2);
+      convertBtn.disabled = !hasTrack;
+      if (convertBtn.classList) {
+        if (hasTrack && typeof convertBtn.classList.remove === 'function') convertBtn.classList.remove('diag-btn-disabled');
+        else if (!hasTrack && typeof convertBtn.classList.add === 'function') convertBtn.classList.add('diag-btn-disabled');
+      }
+      if (hasTrack && typeof convertBtn.removeAttribute === 'function') convertBtn.removeAttribute('aria-disabled');
+      else if (!hasTrack && typeof convertBtn.setAttribute === 'function') convertBtn.setAttribute('aria-disabled', 'true');
+    }
   },
 
   performIrlVerification() {
