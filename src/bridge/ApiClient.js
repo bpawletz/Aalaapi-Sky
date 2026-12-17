@@ -17097,7 +17097,9 @@ const AdsbAirspaceManager = {
 
     const isCloudActive = Boolean(this.externalWatchActive);
 
-    const isAnyActive = (st && st.connected) || isAndroidConnected || isCloudActive || this.streamConnected;
+    const isFeedConnected = Boolean((st && st.connected) || isAndroidConnected || isCloudActive);
+
+    const isAnyActive = isFeedConnected || this.streamConnected;
 
 
 
@@ -17313,7 +17315,7 @@ const AdsbAirspaceManager = {
     }
 
     // Stream status & summary
-    if (st && st.connected || isAnyActive) {
+    if (isFeedConnected) {
       if (streamEl) {
         if (isCloudActive && (!st || !st.connected) && !isAndroidConnected) {
           streamEl.textContent = 'Connected (Online Cloud Feed adsb.lol)';
@@ -17396,7 +17398,7 @@ const AdsbAirspaceManager = {
 
       tabDot.className = 'adsb-tab-dot';
 
-      if ((st && st.connected) || isAnyActive) {
+      if (isFeedConnected) {
 
         tabDot.classList.add('is-connected');
 

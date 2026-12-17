@@ -1,3 +1,19 @@
+## [1.300.1] - 2026-12-17
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Local USB ADS-B `:30003` Feed Pickup & Status Sync (Closes #405)**:
+  - Fixed a race condition when switching from a remote ADS-B receiver (e.g., `Z83.local:30003`) to **🔌 Local USB** (`127.0.0.1:30003`) where closing the previous TCP socket could overwrite the newly established local connection state back to `Waiting`.
+  - Switching to Local USB now wakes the Companion Bridge tracker immediately once the native Rust RTL-SDR daemon binds `:30003` (instead of waiting for a 10-second reconnect backoff) and pushes live connection status updates to both Receiver Diagnostics and the Bridge TUI even when 0 aircraft are transmitting.
+  - Fixed Receiver Diagnostics displaying a contradictory `dump1090 Feed: Connected` / `ACTIVE` state alongside `Active Source: Waiting` when the SSE bridge link was open but the TCP `:30003` receiver was still waiting.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/adsb_tracker.js`**: Added `_connectGen` generation counter and `this.socket === sock` identity guards across `updateServerConfig()`, `connectTcp()`, and `destroy()`, emitted `'disconnected'` on active socket close, added `reconnectNow()`, and shortened local loopback retry interval from `10000 ms` to `2000 ms`.
+- **`tools/companion/server.js`**: Wired `broadcastAirspaceStatus()` and `dashboardInstance.draw()` on `adsbTracker` `'connected'`/`'disconnected'` events, invoked `adsbTracker.reconnectNow()` on `[ADSB_DAEMON_STARTED]`, drained/logged `rustAdsbProc.stderr`, guarded child `exit`/`error` handlers against stale references, and returned full `getAirspaceStatusPayload()` fields from `POST /api/config/adsb`.
+- **`src/bridge/ApiClient.js`**: Decoupled `isFeedConnected` from `this.streamConnected` in `AdsbAirspaceManager.updateDiagnosticsUI()`.
+- **`tools/companion/adsb_tracker.test.js` & `index.test.js`**: Added regression unit tests covering stale-socket switch races, `reconnectNow()` daemon wakeup, and consistent `Waiting` diagnostics rendering.
+
 ## [1.300.0] - 2026-12-17
 
 Convert any flown telemetry log (DJI RC 2 decrypted `.txt`, `.csv`, `.gpx`, `.kml`, `.geojson`, `.kmz`) into an editable, WPML-exportable flight plan—either following the exact route or boxing in the flown area—with interactive point picking and waypoint densification along the way.

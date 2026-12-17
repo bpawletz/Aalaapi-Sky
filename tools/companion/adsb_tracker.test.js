@@ -1145,4 +1145,75 @@ describe('AdsbAirspaceTracker Tests', () => {
     assert.strictEqual(boundsOff.summary.breachedCount, 3);
     tracker.destroy();
   });
+
+  test('updateServerConfig switching between live TCP servers does not let stale socket close clobber new connection (Issue #405)', async () => {
+    const net = require('node:net');
+    const srvA = net.createServer();
+    const srvB = net.createServer();
+    await new Promise((resolve) => srvA.listen(0, '127.0.0.1', resolve));
+    await new Promise((resolve) => srvB.listen(0, '127.0.0.1', resolve));
+    const portA = srvA.address().port;
+    const portB = srvB.address().port;
+
+    const tracker = new AdsbAirspaceTracker({ tcpHost: '127.0.0.1', tcpPort: portA, autoConnect: true, silent: true });
+    try {
+      // Wait for initial connection to server A
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out connecting to server A')), 2000);
+        tracker.once('connected', () => { clearTimeout(timer); resolve(); });
+      });
+      assert.strictEqual(tracker.connected, true);
+
+      // Switch to server B (triggers async close on server A's destroyed socket)
+      const connectedB = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out connecting to server B')), 2000);
+        tracker.once('connected', (info) => { clearTimeout(timer); resolve(info); });
+      });
+      tracker.updateServerConfig({ tcpHost: '127.0.0.1', tcpPort: portB });
+      const infoB = await connectedB;
+      assert.strictEqual(infoB.tcpPort, portB);
+
+      // Allow any async close events from old socket A to drain
+      await new Promise((r) => setTimeout(r, 80));
+      assert.strictEqual(tracker.connected, true, 'Old socket close must NOT clobber new socket connected state');
+      assert.strictEqual(tracker.tcpPort, portB);
+    } finally {
+      tracker.destroy();
+      await new Promise((resolve) => srvA.close(resolve));
+      await new Promise((resolve) => srvB.close(resolve));
+    }
+  });
+
+  test('reconnectNow wakes tracker out of backoff and immediately connects to newly-bound local TCP server (Issue #405)', async () => {
+    const net = require('node:net');
+    // Reserve an ephemeral port then close it so initial connect gets ECONNREFUSED
+    const probeSrv = net.createServer();
+    await new Promise((resolve) => probeSrv.listen(0, '127.0.0.1', resolve));
+    const targetPort = probeSrv.address().port;
+    await new Promise((resolve) => probeSrv.close(resolve));
+
+    const tracker = new AdsbAirspaceTracker({ tcpHost: '127.0.0.1', tcpPort: targetPort, autoConnect: true, silent: true });
+    let lateSrv = null;
+    try {
+      // Wait briefly for initial ECONNREFUSED to arm reconnectTimer
+      await new Promise((r) => setTimeout(r, 120));
+      assert.strictEqual(tracker.connected, false);
+      assert.ok(tracker.reconnectTimer, 'Tracker should be in reconnect backoff after ECONNREFUSED');
+
+      // Now bind the local TCP server (simulating aalaapi-adsb emitting [ADSB_DAEMON_STARTED])
+      lateSrv = net.createServer();
+      await new Promise((resolve) => lateSrv.listen(targetPort, '127.0.0.1', resolve));
+
+      const connectedPromise = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('reconnectNow did not connect promptly')), 1000);
+        tracker.once('connected', () => { clearTimeout(timer); resolve(); });
+      });
+      tracker.reconnectNow();
+      await connectedPromise;
+      assert.strictEqual(tracker.connected, true);
+    } finally {
+      tracker.destroy();
+      if (lateSrv) await new Promise((resolve) => lateSrv.close(resolve));
+    }
+  });
 });

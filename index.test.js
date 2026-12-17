@@ -50113,6 +50113,53 @@ describe('Flight Log -> Flight Plan Converter & Waypoint Densification (Issue #4
     assert.ok(boxedDouble.layer.gridWidth >= 20 && boxedDouble.layer.gridHeight >= 20);
   });
 });
+
+describe('Local USB ADS-B 30003 Diagnostics State Consistency (v1.300.1 - Issue #405)', () => {
+  test('updateDiagnosticsUI shows Waiting (not Connected/ACTIVE) when SSE streamConnected is true but TCP feed st.connected is false', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevDoc = global.document;
+    const prevStream = AdsbAirspaceManager.streamConnected;
+    const prevCloud = AdsbAirspaceManager.externalWatchActive;
+    const prevAndroid = global.AndroidNativeBridge;
+
+    const activeSourceEl = { textContent: '', style: {} };
+    const streamEl = { textContent: '', style: {} };
+    const summaryEl = { textContent: '', style: {} };
+    const hwEl = { textContent: '', style: {} };
+    const tabDot = { className: '', title: '', classList: { add: (c) => { tabDot.className = (tabDot.className + ' ' + c).trim(); } } };
+    const elements = {
+      'adsb-active-source-val': activeSourceEl,
+      'adsb-stream-status': streamEl,
+      'adsb-diag-summary': summaryEl,
+      'adsb-hw-status': hwEl,
+      'adsb-tab-status-dot': tabDot
+    };
+
+    try {
+      global.AndroidNativeBridge = { isAdsbConnected: false };
+      global.document = { getElementById: (id) => elements[id] || null };
+      AdsbAirspaceManager.streamConnected = true;
+      AdsbAirspaceManager.externalWatchActive = false;
+
+      AdsbAirspaceManager.updateDiagnosticsUI({
+        connected: false,
+        tcpHost: '127.0.0.1',
+        tcpPort: 30003,
+        hardware: { detected: true, driverStatus: 'ready' }
+      });
+
+      assert.ok(activeSourceEl.textContent.includes('Waiting'), 'Active source should show Waiting');
+      assert.ok(streamEl.textContent.includes('Waiting on 127.0.0.1:30003'), `dump1090 Feed should show Waiting, got: ${streamEl.textContent}`);
+      assert.strictEqual(summaryEl.textContent, 'WAITING');
+      assert.ok(tabDot.className.includes('is-waiting'));
+    } finally {
+      global.document = prevDoc;
+      AdsbAirspaceManager.streamConnected = prevStream;
+      AdsbAirspaceManager.externalWatchActive = prevCloud;
+      if (prevAndroid === undefined) delete global.AndroidNativeBridge; else global.AndroidNativeBridge = prevAndroid;
+    }
+  });
+});
 });
 
 

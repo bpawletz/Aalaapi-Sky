@@ -597,12 +597,16 @@ adsbTracker.on('connected', ({ tcpHost, tcpPort, resolvedHost }) => {
   if (typeof mdnsService !== 'undefined' && mdnsService && typeof mdnsService.updateAdsbService === 'function') {
     mdnsService.updateAdsbService({ port: tcpPort, host: tcpHost, enabled: isLocalAdsbHost(tcpHost) });
   }
+  broadcastAirspaceStatus();
+  if (typeof dashboardInstance !== 'undefined' && dashboardInstance) dashboardInstance.draw();
 });
 
 adsbTracker.on('disconnected', () => {
   if (typeof mdnsService !== 'undefined' && mdnsService && typeof mdnsService.updateAdsbService === 'function') {
     mdnsService.updateAdsbService({ enabled: false });
   }
+  broadcastAirspaceStatus();
+  if (typeof dashboardInstance !== 'undefined' && dashboardInstance) dashboardInstance.draw();
 });
 
 if (!isNoMdns) {
@@ -1468,7 +1472,8 @@ function startRustAdsbDaemon() {
     const sbsPort = cfg.adsbPort || 30003;
     const args = ['rtlsdr', `--sbs-port=${sbsPort}`, '--avr-port=30002'];
     logStartupBreadcrumb('RUST_ADSB_SPAWN', `args=${args.join(' ')}`);
-    rustAdsbProc = spawn(rustBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const proc = spawn(rustBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    rustAdsbProc = proc;
     rustAdsbActive = true;
 
     // Point local tracker at the native Rust daemon when a local dongle is plugged in
@@ -1477,22 +1482,39 @@ function startRustAdsbDaemon() {
       adsbTracker.updateServerConfig({ tcpHost: '127.0.0.1', tcpPort: sbsPort });
     }
 
-    const rl = readline.createInterface({ input: rustAdsbProc.stdout });
+    const rl = readline.createInterface({ input: proc.stdout });
     rl.on('line', (line) => {
       if (line && line.startsWith('[ADSB_DAEMON_STARTED]')) {
         const m = line.match(/tuner=(\S+)/);
         if (m) rustAdsbTuner = m[1];
         logSuccess('[ADS-B RUST]', `Native Rust RTL-SDR ADS-B daemon active (tuner=${rustAdsbTuner || 'R82xx'}, SBS :${sbsPort})`);
+        if (adsbTracker && isLocalAdsbHost(adsbTracker.tcpHost) && typeof adsbTracker.reconnectNow === 'function') {
+          adsbTracker.reconnectNow();
+        }
+        broadcastAirspaceStatus();
         if (dashboardInstance) dashboardInstance.draw();
       }
     });
-    rustAdsbProc.on('exit', () => {
-      rustAdsbActive = false;
-      rustAdsbProc = null;
-      if (dashboardInstance) dashboardInstance.draw();
+    if (proc.stderr) {
+      const rlErr = readline.createInterface({ input: proc.stderr });
+      rlErr.on('line', (line) => {
+        if (line && line.trim()) {
+          logWarn('[ADS-B RUST]', line.trim());
+        }
+      });
+    }
+    proc.on('exit', () => {
+      if (rustAdsbProc === proc) {
+        rustAdsbActive = false;
+        rustAdsbProc = null;
+        broadcastAirspaceStatus();
+        if (dashboardInstance) dashboardInstance.draw();
+      }
     });
-    rustAdsbProc.on('error', (err) => {
-      rustAdsbActive = false;
+    proc.on('error', (err) => {
+      if (rustAdsbProc === proc) {
+        rustAdsbActive = false;
+      }
       logWarn('[ADS-B RUST]', `Rust ADS-B daemon error: ${err.message} (falling back to dump1090 TCP)`);
     });
     return true;
@@ -10194,19 +10216,15 @@ const handleHttpRequest = async (req, res) => {
           logSuccess('[ADS-B CONFIG]', `Server host/port set to ${saved.adsbHost}:${saved.adsbPort}${force ? ' (forced)' : ''}`);
           broadcastAirspaceStatus();
 
-          const status = adsbTracker ? adsbTracker.getStatus() : {};
+          const fullStatus = getAirspaceStatusPayload();
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
+          res.end(JSON.stringify(Object.assign({}, fullStatus, {
             success: true,
             adsbHost: saved.adsbHost,
             adsbPort: saved.adsbPort,
             adsbLocked: curConfig.adsbLocked,
-            rustAdsbActive: Boolean(rustAdsbActive || rustStarted),
-            tcpHost: status.tcpHost,
-            tcpPort: status.tcpPort,
-            connected: status.connected,
-            connecting: status.connecting
-          }));
+            rustAdsbActive: Boolean(rustAdsbActive || rustStarted)
+          })));
         } catch (e) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: false, error: e.message }));

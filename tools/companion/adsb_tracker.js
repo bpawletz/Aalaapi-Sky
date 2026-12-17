@@ -587,6 +587,7 @@ class AdsbAirspaceTracker extends EventEmitter {
     this.connected = false;
     this.connecting = false;
     this.socket = null;
+    this._connectGen = 0;
     this.reconnectTimer = null;
     this.dumpProcess = null;
     this.driverType = 'unknown'; // 'dump1090-tcp' | 'dump1090-proc' | 'simulated' | 'disconnected'
@@ -1457,10 +1458,12 @@ class AdsbAirspaceTracker extends EventEmitter {
     }
 
     this.lastWaitingLog = 0;
+    this._connectGen = (this._connectGen || 0) + 1;
 
     if (this.socket) {
-      try { this.socket.destroy(); } catch (e) {}
+      const oldSocket = this.socket;
       this.socket = null;
+      try { oldSocket.destroy(); } catch (e) {}
     }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -1571,32 +1574,38 @@ class AdsbAirspaceTracker extends EventEmitter {
   async connectTcp() {
     if (this.connected || this.connecting) return;
     this.connecting = true;
+    const connectGen = ++this._connectGen;
 
     try {
       const targetHost = await this.resolveTargetHost(this.tcpHost);
-      this.socket = new net.Socket();
-      if (this.socket.unref) this.socket.unref();
-      this.socket.setTimeout(2500);
+      // Abandon if updateServerConfig() or destroy() superseded this attempt while resolving
+      if (connectGen !== this._connectGen) return;
+
+      const sock = new net.Socket();
+      this.socket = sock;
+      if (sock.unref) sock.unref();
+      sock.setTimeout(2500);
       let buffer = '';
 
-      this.socket.on('timeout', () => {
+      sock.on('timeout', () => {
+        if (this.socket !== sock) return;
         const wasConnected = this.connected;
         this.connected = false;
         this.connecting = false;
-        if (this.socket) {
-          try { this.socket.destroy(); } catch (e) {}
-          this.socket = null;
-        }
+        this.socket = null;
+        try { sock.destroy(); } catch (e) {}
         if (wasConnected) {
-          this.log('[ADS-B TRACKER]', `Connection timeout to dump1090 on ${this.tcpHost}:${this.tcpPort}. Reconnecting in 10s...`);
+          this.log('[ADS-B TRACKER]', `Connection timeout to dump1090 on ${this.tcpHost}:${this.tcpPort}. Reconnecting...`);
         }
       });
 
-      this.socket.connect(this.tcpPort, targetHost, () => {
-        if (this.socket) {
-          this.socket.setTimeout(0);
-          if (this.socket.unref) this.socket.unref();
+      sock.connect(this.tcpPort, targetHost, () => {
+        if (this.socket !== sock || connectGen !== this._connectGen) {
+          try { sock.destroy(); } catch (e) {}
+          return;
         }
+        sock.setTimeout(0);
+        if (sock.unref) sock.unref();
         this.connected = true;
         this.connecting = false;
         this.driverType = 'dump1090-tcp';
@@ -1609,7 +1618,8 @@ class AdsbAirspaceTracker extends EventEmitter {
         this.emit('connected', { tcpHost: this.tcpHost, tcpPort: this.tcpPort, resolvedHost: targetHost });
       });
 
-      this.socket.on('data', (chunk) => {
+      sock.on('data', (chunk) => {
+        if (this.socket !== sock) return;
         buffer += chunk.toString('utf8');
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop(); // Keep incomplete tail
@@ -1628,7 +1638,8 @@ class AdsbAirspaceTracker extends EventEmitter {
         }
       });
 
-      this.socket.on('error', () => {
+      sock.on('error', () => {
+        if (this.socket !== sock) return;
         const wasConnected = this.connected;
         this.connected = false;
         this.connecting = false;
@@ -1637,31 +1648,54 @@ class AdsbAirspaceTracker extends EventEmitter {
         }
         const now = Date.now();
         if (wasConnected) {
-          this.log('[ADS-B TRACKER]', `Lost connection to dump1090 on ${this.tcpHost}:${this.tcpPort}. Reconnecting in 10s...`);
+          this.log('[ADS-B TRACKER]', `Lost connection to dump1090 on ${this.tcpHost}:${this.tcpPort}. Reconnecting...`);
         } else if (!this.lastWaitingLog || now - this.lastWaitingLog > 60000) {
           this.lastWaitingLog = now;
           this.log('[ADS-B TRACKER]', `Waiting for dump1090 daemon on ${this.tcpHost}:${this.tcpPort} (Ensure dump1090 is running with --net)...`);
         }
       });
 
-      this.socket.on('close', () => {
+      sock.on('close', () => {
+        if (this.socket !== sock) return;
+        const wasConnected = this.connected;
         this.connected = false;
         this.connecting = false;
+        this.socket = null;
+        if (wasConnected) {
+          this.emit('disconnected', { tcpHost: this.tcpHost, tcpPort: this.tcpPort });
+        }
         this.scheduleReconnect();
       });
     } catch (e) {
+      if (connectGen !== this._connectGen) return;
       this.connected = false;
       this.connecting = false;
       this.scheduleReconnect();
     }
   }
 
+  /**
+   * Cancels any pending reconnect backoff timer and immediately attempts to connect
+   * if not already connected or connecting (e.g., when a local ADS-B daemon signals ready).
+   */
+  reconnectNow() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (!this.connected && !this.connecting) {
+      this.connectTcp();
+    }
+  }
+
   scheduleReconnect() {
     if (this.reconnectTimer) return;
+    const isLocal = this.tcpHost === '127.0.0.1' || this.tcpHost === 'localhost' || this.tcpHost === '::1';
+    const delayMs = isLocal ? 2000 : 10000;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connectTcp();
-    }, 10000);
+    }, delayMs);
     if (this.reconnectTimer.unref) this.reconnectTimer.unref();
   }
 
@@ -1669,6 +1703,7 @@ class AdsbAirspaceTracker extends EventEmitter {
    * Shuts down any active socket or timer.
    */
   destroy() {
+    this._connectGen = (this._connectGen || 0) + 1;
     if (this.broadcastTimer) {
       clearTimeout(this.broadcastTimer);
       this.broadcastTimer = null;
@@ -1676,8 +1711,9 @@ class AdsbAirspaceTracker extends EventEmitter {
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.socket) {
-      this.socket.destroy();
+      const oldSocket = this.socket;
       this.socket = null;
+      try { oldSocket.destroy(); } catch (e) {}
     }
     if (this.dumpProcess) {
       try { this.dumpProcess.kill(); } catch (e) {}
