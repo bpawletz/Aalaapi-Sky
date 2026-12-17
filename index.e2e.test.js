@@ -13515,11 +13515,16 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         if (disc) disc.classList.add('hidden');
         const banner = document.getElementById('welcome-tour-banner');
         if (banner) banner.classList.add('hidden');
+        const adsbBanner = document.getElementById('adsb-alert-banner');
+        if (adsbBanner) adsbBanner.classList.add('hidden');
+        const ridHud = document.getElementById('remote-id-airspace-hud');
+        if (ridHud) ridHud.classList.add('hidden');
         const c = document.querySelector('.leaflet-control-layers');
         if (c) c.classList.remove('leaflet-control-layers-expanded');
       });
 
       const toggle = page.locator('.leaflet-control-layers-toggle');
+      await toggle.waitFor({ state: 'visible', timeout: 5000 });
       await toggle.hover();
       await page.waitForTimeout(150);
 
@@ -13530,7 +13535,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(isExpandedHover, false, 'Layers menu must NOT expand on hover');
 
       // Click to expand
-      await toggle.click({ force: true });
+      await toggle.waitFor({ state: 'visible', timeout: 5000 });
+      await toggle.click();
       await page.waitForFunction(() => {
         const c = document.querySelector('.leaflet-control-layers');
         return c && c.classList.contains('leaflet-control-layers-expanded');
@@ -13543,6 +13549,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
 
       // Click close button inside header
       const closeBtn = page.locator('.leaflet-control-layers-close-btn');
+      await closeBtn.waitFor({ state: 'visible', timeout: 5000 });
       await closeBtn.click();
       await page.waitForFunction(() => {
         const c = document.querySelector('.leaflet-control-layers');
@@ -13555,7 +13562,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(isExpandedClose, false, 'Layers menu MUST collapse when close button is clicked');
 
       // Reopen and test bottom footer done/close button
-      await toggle.click({ force: true });
+      await toggle.waitFor({ state: 'visible', timeout: 5000 });
+      await toggle.click();
       await page.waitForFunction(() => {
         const c = document.querySelector('.leaflet-control-layers');
         return c && c.classList.contains('leaflet-control-layers-expanded');
@@ -13567,6 +13575,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(isExpandedReopen, true, 'Layers menu must reopen on toggle click');
 
       const doneBtn = page.locator('.leaflet-control-layers-done-btn');
+      await doneBtn.waitFor({ state: 'visible', timeout: 5000 });
       await doneBtn.click();
       await page.waitForFunction(() => {
         const c = document.querySelector('.leaflet-control-layers');
@@ -13579,7 +13588,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(isExpandedDoneClose, false, 'Layers menu MUST collapse when footer done button is clicked');
 
       // Reopen and test Escape key collapse
-      await toggle.click({ force: true });
+      await toggle.waitFor({ state: 'visible', timeout: 5000 });
+      await toggle.click();
       await page.waitForFunction(() => {
         const c = document.querySelector('.leaflet-control-layers');
         return c && c.classList.contains('leaflet-control-layers-expanded');
