@@ -1,3 +1,12 @@
+## [1.298.4] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Under the Hood & Technical Details
+- **Automatic Local AI Provenance BOM Sync (`scratch/build.py`, `AGENTS.md`, Closes #395)**:
+  - Wired `scratch/build.py` to automatically run `node tools/provenance/provenance_bom.js sync` during local builds (skipped when `CI=true` or `--no-provenance` is passed) so commits bypassing `push.ps1`/`push.sh` no longer cause SPDX 3.0.1 / CycloneDX 1.6 hash drift in CI.
+  - Regenerated synchronized AI Provenance BOMs (`docs/ai_provenance.spdx.json`, `docs/ai_provenance.cdx.json`, `docs/AI_PROVENANCE.md`) and added a unit test in `index.test.js`.
+
 ## [1.298.3] - 2026-12-16
 
 ### 🐛 Fixed

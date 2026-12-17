@@ -88,7 +88,7 @@ def bundle(src_dir, banners=True):
 
     return b''.join(parts)
 
-def build(banners=True):
+def build(banners=True, sync_provenance=None):
     cwd = os.path.dirname(os.path.abspath(__file__))
     project_dir = os.path.dirname(cwd)
     src_dir = os.path.join(project_dir, 'src')
@@ -188,6 +188,19 @@ def build(banners=True):
     size_kb = len(modified) // 1024
     print(f"Build complete! ({size_kb} KB)")
 
+    if sync_provenance is None:
+        sync_provenance = not bool(os.environ.get('CI'))
+    if sync_provenance:
+        prov_script = os.path.join(project_dir, 'tools', 'provenance', 'provenance_bom.js')
+        if os.path.exists(prov_script):
+            import subprocess
+            try:
+                res = subprocess.run(['node', prov_script, 'sync'], cwd=project_dir, check=False)
+                if res.returncode != 0:
+                    print("Warning: provenance_bom.js sync exited with non-zero status.", file=sys.stderr)
+            except FileNotFoundError:
+                pass
+
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '--verify-identical':
         ref_file = sys.argv[2]
@@ -204,4 +217,5 @@ if __name__ == '__main__':
             print(f"VERIFICATION FAILED: Length bundled={len(bundled)}, ref={len(ref_bytes)}")
             sys.exit(1)
     else:
-        build()
+        skip_prov = '--no-provenance' in sys.argv[1:]
+        build(sync_provenance=(False if skip_prov else None))

@@ -49930,6 +49930,15 @@ describe('House Front & Overhangs (Holiday Lights / Eaves) Flight Pattern (v1.29
     assert.strictEqual(trans[0].y, prevLastWp.y, 'Climb-first waypoint must climb vertically at prevLastWp.y');
   });
 });
+
+describe('Automatic Local AI Provenance BOM Sync in scratch/build.py (v1.298.4, Closes #395)', () => {
+  test('scratch/build.py auto-syncs provenance_bom.js locally and skips when CI env var or --no-provenance is set', () => {
+    const buildPy = fs.readFileSync(path.join(__dirname, 'scratch/build.py'), 'utf8');
+    assert.ok(buildPy.includes('provenance_bom.js'), 'scratch/build.py must invoke provenance_bom.js sync');
+    assert.ok(buildPy.includes("os.environ.get('CI')"), 'scratch/build.py must skip auto-sync when CI env var is set');
+    assert.ok(buildPy.includes('--no-provenance'), 'scratch/build.py must support --no-provenance opt-out flag');
+  });
+});
 });
 
 
