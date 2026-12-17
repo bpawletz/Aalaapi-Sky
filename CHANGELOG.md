@@ -1,3 +1,25 @@
+## [1.301.0] - 2026-12-17
+
+Inspect reconnaissance flight logs in interactive 3D Orbit and Front Elevation (U–Z) views, generate obstacle-aware vertical Facade Fill-In plans strictly inside your verified safe envelope, and display `.glb`/`.obj`/`.ply` 3D building & tree models directly inside the 3D Flight Path Preview.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Orbit & Front Elevation (U–Z) Log Viewer (`#log-to-plan-modal`, Closes #406)**:
+  - Switch between **Top-Down (2D)**, **3D Orbit** (drag to rotate, scroll to zoom, altitude drop-lines, ground grid, camera sightline arrows, active 3D Exclusion Zone prisms, and loaded 3D object silhouettes), and **Front Elevation (U–Z)** (true-scale wall-facing horizontal span × altitude AGL meter grid).
+- **Obstacle-Aware `🧱 Facade Fill-In` Conversion Mode (`#ltp-mode-facade-btn`, Closes #406)**:
+  - Fits a best-fit vertical facade plane to your selected 3D recon log points via 2D horizontal PCA, auto-infers camera facing direction from logged yaw (with `⇄ Flip Cam`), and displays Plane Flatness RMS.
+  - Clips serpentine fill-in passes (`Horizontal Tiers Top-Down/Bottom-Up` or `Vertical Columns`) strictly inside your flown `(u, z)` safe envelope (`Elevation Convex Hull`, `Ordered Elevation Polygon` for concave tree/porch notches, or `Full Rectangle`), with **Inward Safety Margin (0–5 m)**, **Standoff Pull-Back (-5 to +15 m)**, and active 3D Exclusion Zone pruning.
+  - Outputs **Clipped 3D Facade Fill-In (`freeform`)**, **Parametric Vertical Facade (`vertical-facade`)**, or **House Front & Overhangs (`house-front-overhang`)**, plus an **`🧊 Open 3D Preview after creating`** option.
+- **3D Object Display (`.glb` / `.obj` / `.ply` + Flight Diagnostics Sync) in 3D Planner (`#preview-3d-modal`, Closes #406)**:
+  - Automatically syncs active **Flight Diagnostics AI Mesh / Rough 3D Point Cloud** into the **3D Flight Path Preview** and adds a **`📂 Load .glb/.obj/.ply`** button with live X/Y/Z offset, Yaw, Scale, and Opacity alignment controls.
+  - Projects a lightweight 3D silhouette of the loaded building/tree object directly into the Flight Log Converter's **3D Orbit** and **Front Elevation** views.
+
+#### Under the Hood & Technical Details
+- **`src/3d/SceneManager.js`**: Added zero-dependency `parseObjGeometryData()`, `parsePlyPointCloudData()`, `extractSilhouettePointsFromPositions()`, `Planner3dObjectManager`, and `getPlanner3dObjectSilhouettePoints()`.
+- **`src/import/FlightLogConverter.js`**: Added `fitVerticalFacadePlane()`, `computeElevationEnvelopeUZ()`, `clipScanlineToPolygon2D()`, `generateFacadeFillInWaypoints()`, `mode === 'facade'` in `buildLayerFromFlightLog()`, and Canvas 3D Orbit (`_renderPreview3D`) + Front Elevation (`_renderPreviewElevation`) renderers.
+- **`index.test.js` & `index.e2e.test.js`**: Added unit and Playwright E2E regression tests covering 3D facade plane fit, concave L-shaped tree-notch clipping, `.obj`/`.ply` parsing, 3D planner object transforms, and converter 3D/Elevation views.
+
 ## [1.300.1] - 2026-12-17
 
 ### 🐛 Fixed

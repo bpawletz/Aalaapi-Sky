@@ -50160,6 +50160,123 @@ describe('Local USB ADS-B 30003 Diagnostics State Consistency (v1.300.1 - Issue 
     }
   });
 });
+
+describe('3D Facade Fill-In & 3D Object Display in 3D Planner (v1.301.0 - Issue #406)', () => {
+  // Synthetic L-shaped front facade recon flight (upper-right tree cutout: u > 0 only goes up to z=8m, left side goes to z=16m)
+  const facadeReconTrack = [
+    { time: 0, timeStr: '00:00', lat: 41.32150, lon: -88.99515, alt: 4, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+    { time: 5, timeStr: '00:05', lat: 41.32150, lon: -88.99485, alt: 4, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+    { time: 10, timeStr: '00:10', lat: 41.32150, lon: -88.99485, alt: 8, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+    { time: 15, timeStr: '00:15', lat: 41.32150, lon: -88.99500, alt: 8, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+    { time: 20, timeStr: '00:20', lat: 41.32150, lon: -88.99500, alt: 16, pitch: -5, yaw: 0, speed: 3, isPhoto: true },
+    { time: 25, timeStr: '00:25', lat: 41.32150, lon: -88.99515, alt: 16, pitch: -5, yaw: 0, speed: 3, isPhoto: true }
+  ];
+
+  test('fitVerticalFacadePlane computes azimuth, flatness RMS, auto-infers camera heading from yaw, and flips 180°', () => {
+    const plane = fitVerticalFacadePlane(facadeReconTrack, false);
+    assert.ok(plane, 'Plane fit must succeed');
+    assert.ok(plane.widthMeters >= 20, `Expected >=20m width, got ${plane.widthMeters}`);
+    assert.strictEqual(plane.minAlt, 4);
+    assert.strictEqual(plane.maxAlt, 16);
+    assert.ok(plane.rmsDepthMeters < 0.2, `Collinear facade track should have near-zero RMS depth, got ${plane.rmsDepthMeters}`);
+    // Logged yaw = 0° (North), so cameraHeadingDeg should be near 0° (or 360°)
+    const errToNorth = Math.min(plane.cameraHeadingDeg, Math.abs(360 - plane.cameraHeadingDeg));
+    assert.ok(errToNorth < 5, `Expected camera facing North (~0°), got ${plane.cameraHeadingDeg}°`);
+
+    const flipped = fitVerticalFacadePlane(facadeReconTrack, true);
+    assert.ok(Math.abs(flipped.cameraHeadingDeg - 180) < 5, `Flipped camera should face South (~180°), got ${flipped.cameraHeadingDeg}°`);
+  });
+
+  test('computeElevationEnvelopeUZ and generateFacadeFillInWaypoints clip strictly inside concave L-shaped tree cutout', () => {
+    const plane = fitVerticalFacadePlane(facadeReconTrack, false);
+    const env = computeElevationEnvelopeUZ(plane.projected, 'ordered-polygon', 0.5);
+    assert.ok(env && env.safePoly.length === 6);
+    assert.ok(env.minZ >= 4, 'Inward inset must not drop below flown minZ');
+    assert.ok(env.maxZ <= 16, 'Inward inset must not exceed flown maxZ');
+
+    const wps = generateFacadeFillInWaypoints(plane, env, {
+      scanMode: 'horizontal-top-down',
+      tierSpacingMeters: 3,
+      photoSpacingMeters: 3,
+      pullBackMeters: 2,
+      gimbalPitch: 0
+    });
+    assert.ok(wps.length >= 6, `Expected >=6 fill-in waypoints, got ${wps.length}`);
+    assert.ok(wps.every(w => Number.isFinite(w.lat) && Number.isFinite(w.lon) && Number.isFinite(w.alt)));
+
+    // Verify NO waypoint enters the upper-right tree cutout (u > 1.0m AND alt > 9.5m)
+    const treeViolations = wps.filter(w => w.u > 1.0 && w.alt > 9.5);
+    assert.strictEqual(treeViolations.length, 0, `No fill-in waypoint may enter the upper-right tree cutout; found ${treeViolations.length}`);
+
+    // Verify pull-back shifted waypoints 2m South (away from North-facing wall)
+    assert.ok(wps[0].lat < facadeReconTrack[0].lat, 'Positive pullBackMeters must shift drone South away from North-facing wall');
+  });
+
+  test('buildLayerFromFlightLog mode=facade builds freeform, vertical-facade, and house-front-overhang layers', () => {
+    const telemetry = { flightId: 'Front_Facade_Recon.csv', points: facadeReconTrack };
+
+    const ff = buildLayerFromFlightLog(telemetry, facadeReconTrack, {
+      mode: 'facade',
+      facadeEnvelopeShape: 'convex-hull',
+      facadeOutputPattern: 'freeform',
+      facadeTierSpacingMeters: 4,
+      facadePhotoSpacingMeters: 4
+    });
+    assert.ok(ff && ff.layer && ff.layer.pattern === 'freeform');
+    assert.ok(ff.layer.freeformWaypoints.length >= 4);
+
+    const vf = buildLayerFromFlightLog(telemetry, facadeReconTrack, {
+      mode: 'facade',
+      facadeOutputPattern: 'vertical-facade',
+      facadePullBackMeters: 2
+    });
+    assert.ok(vf && vf.layer && vf.layer.pattern === 'vertical-facade');
+    assert.ok(vf.layer.facadeWidth >= 15 && vf.layer.facadeMaxAlt > vf.layer.facadeMinAlt);
+
+    const hf = buildLayerFromFlightLog(telemetry, facadeReconTrack, {
+      mode: 'facade',
+      facadeOutputPattern: 'house-front-overhang'
+    });
+    assert.ok(hf && hf.layer && hf.layer.pattern === 'house-front-overhang');
+    assert.ok(hf.layer.houseWidth >= 15 && hf.layer.housePeakAlt > hf.layer.houseEaveAlt);
+  });
+
+  test('parseObjGeometryData, parsePlyPointCloudData, and extractSilhouettePointsFromPositions parse cleanly without NaN', () => {
+    const objText = [
+      'v 0 0 0',
+      'v 10 0 0',
+      'v 10 8 0',
+      'v 0 8 0',
+      'f 1 2 3 4'
+    ].join('\n');
+    const obj = parseObjGeometryData(objText);
+    assert.ok(obj && obj.vertexCount === 4 && obj.faceCount === 1);
+    assert.strictEqual(obj.positions.length, 18, 'Quad must triangulate into 2 triangles (6 vertices * 3)');
+    assert.ok(Math.abs(obj.bounds.width - 10) < 1e-6 && Math.abs(obj.bounds.height - 8) < 1e-6);
+
+    const plyText = [
+      'ply',
+      'format ascii 1.0',
+      'element vertex 3',
+      'property float x',
+      'property float y',
+      'property float z',
+      'property uchar red',
+      'property uchar green',
+      'property uchar blue',
+      'end_header',
+      '0 0 0 255 128 0',
+      '6 4 2 0 255 0',
+      '-2 8 -4 0 128 255'
+    ].join('\n');
+    const ply = parsePlyPointCloudData(plyText);
+    assert.ok(ply && ply.pointCount === 3 && ply.colors && ply.colors.length === 9);
+
+    const sil = extractSilhouettePointsFromPositions(ply.positions, 100, { offsetX: 5, offsetY: 2, offsetZ: 1, scale: 1, rotationDeg: 0 });
+    assert.strictEqual(sil.length, 3);
+    assert.ok(sil.every(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)));
+  });
+});
 });
 
 

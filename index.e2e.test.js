@@ -17387,5 +17387,85 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(res.boxPattern, 'polygon-grid', 'Box In Area layer must be polygon-grid');
       assert.ok(res.boxVertCount >= 4, `Boxed polygon must have >=4 vertices, got ${res.boxVertCount}`);
     });
+
+    test('should support 3D Orbit & Front Elevation views, Facade Fill-In mode, and 3D Object loading in 3D Planner (Issue #406)', async () => {
+      const res = await page.evaluate(() => {
+        const facadeBtn = document.getElementById('ltp-mode-facade-btn');
+        const view3dBtn = document.getElementById('ltp-view-3d-btn');
+        const viewElevBtn = document.getElementById('ltp-view-elev-btn');
+        const flipBtn = document.getElementById('ltp-facade-flip-btn');
+        const objPanel = document.getElementById('three-custom-obj-panel');
+        if (!facadeBtn || !view3dBtn || !viewElevBtn || !flipBtn || !objPanel) return { missing: true };
+
+        // 1. Load a synthetic .obj building box into Planner3dObjectManager
+        const objLoaded = Planner3dObjectManager.loadFromText([
+          'v -8 0 0', 'v 8 0 0', 'v 8 10 0', 'v -8 10 0',
+          'v -8 0 -6', 'v 8 0 -6', 'v 8 10 -6', 'v -8 10 -6',
+          'f 1 2 3 4', 'f 5 6 7 8'
+        ].join('\n'), 'Test_Building.obj');
+        const panelVisibleAfterLoad = !objPanel.classList.contains('hidden');
+        const silCount = getPlanner3dObjectSilhouettePoints().length;
+
+        // 2. Open Flight Log Converter with 3D facade recon log & switch to Facade Fill-In mode
+        const facadeTelemetry = {
+          flightId: 'Facade_Recon_3D.csv',
+          durationSec: 30,
+          durationFormatted: '00:30',
+          points: [
+            { time: 0, timeStr: '00:00', lat: 41.32150, lon: -88.99515, alt: 4, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+            { time: 6, timeStr: '00:06', lat: 41.32150, lon: -88.99485, alt: 4, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+            { time: 12, timeStr: '00:12', lat: 41.32150, lon: -88.99485, alt: 8, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+            { time: 18, timeStr: '00:18', lat: 41.32150, lon: -88.99500, alt: 8, pitch: 0, yaw: 0, speed: 3, isPhoto: true },
+            { time: 24, timeStr: '00:24', lat: 41.32150, lon: -88.99500, alt: 16, pitch: -5, yaw: 0, speed: 3, isPhoto: true },
+            { time: 30, timeStr: '00:30', lat: 41.32150, lon: -88.99515, alt: 16, pitch: -5, yaw: 0, speed: 3, isPhoto: true }
+          ]
+        };
+
+        FlightLogConverter.openModal(facadeTelemetry);
+        facadeBtn.click();
+        const autoSwitchedTo3d = FlightLogConverter.viewMode === '3d';
+
+        const headingBeforeFlip = document.getElementById('ltp-facade-heading-badge').textContent;
+        flipBtn.click();
+        const headingAfterFlip = document.getElementById('ltp-facade-heading-badge').textContent;
+        flipBtn.click(); // flip back
+
+        viewElevBtn.click();
+        const elevModeActive = FlightLogConverter.viewMode === 'elevation';
+
+        const beforeCount = MissionStore.state.flightLayers.length;
+        document.getElementById('ltp-apply-btn').click();
+        const afterFacadeCount = MissionStore.state.flightLayers.length;
+        const createdLayer = MissionStore.state.flightLayers[afterFacadeCount - 1];
+
+        // Clean up loaded 3D object
+        Planner3dObjectManager.clear();
+
+        return {
+          objLoaded,
+          panelVisibleAfterLoad,
+          silCount,
+          autoSwitchedTo3d,
+          headingBeforeFlip,
+          headingAfterFlip,
+          elevModeActive,
+          beforeCount,
+          afterFacadeCount,
+          createdPattern: createdLayer ? createdLayer.pattern : null,
+          createdWpCount: createdLayer && createdLayer.freeformWaypoints ? createdLayer.freeformWaypoints.length : 0
+        };
+      });
+
+      assert.notStrictEqual(res.missing, true, 'All 3D Facade & 3D Object DOM elements must exist');
+      assert.strictEqual(res.objLoaded, true, 'OBJ 3D object must load into Planner3dObjectManager');
+      assert.strictEqual(res.panelVisibleAfterLoad, true, '3D Object transform panel must appear after loading');
+      assert.ok(res.silCount > 0, `Silhouette points must be extracted for converter overlay, got ${res.silCount}`);
+      assert.strictEqual(res.autoSwitchedTo3d, true, 'Selecting Facade Fill-In mode should auto-switch preview to 3D Orbit');
+      assert.notStrictEqual(res.headingBeforeFlip, res.headingAfterFlip, 'Flip Cam button must rotate facade camera heading 180°');
+      assert.strictEqual(res.elevModeActive, true, 'Front Elevation view button must switch viewMode to elevation');
+      assert.strictEqual(res.afterFacadeCount, res.beforeCount + 1, 'Facade Fill-In must create a new layer');
+      assert.strictEqual(res.createdPattern, 'freeform', 'Default Clipped 3D Facade Fill-In must emit freeform layer');
+      assert.ok(res.createdWpCount >= 6, `Created Facade Fill-In layer must have >=6 waypoints, got ${res.createdWpCount}`);
+    });
   });
 });

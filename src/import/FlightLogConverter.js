@@ -6,7 +6,7 @@
  */
 
 const FLIGHT_LOG_CONVERTER_DEFAULT_CONFIG = {
-  mode: 'exact',                 // 'exact' | 'box'
+  mode: 'exact',                 // 'exact' | 'box' | 'facade'
   trimStartPct: 0,               // 0..100
   trimEndPct: 100,               // 0..100
   extractionStrategy: 'rdp',     // 'rdp' | 'distance' | 'time' | 'photos' | 'all'
@@ -26,6 +26,18 @@ const FLIGHT_LOG_CONVERTER_DEFAULT_CONFIG = {
   enclosureShape: 'convex-hull', // 'convex-hull' | 'oriented-box' | 'axis-box' | 'ordered-polygon'
   enclosureBufferMeters: 0,      // -20..50 m
   boxPattern: 'polygon-grid',    // 'polygon-grid' | 'double' | 'single' | 'perimeter-patrol' | 'target-splat' | 'boundary-polygon'
+  // 3D Vertical Facade Fill-In options (Issue #406)
+  facadeEnvelopeShape: 'convex-hull', // 'convex-hull' | 'ordered-polygon' | 'rectangle'
+  facadeInsetMeters: 0.5,             // inward safety margin from flown perimeter (0..5 m)
+  facadePullBackMeters: 0,            // shift away from building along outward normal (-5..15 m)
+  facadeFlipCameraSide: false,        // flip camera facing normal 180°
+  facadeScanMode: 'horizontal-top-down', // 'horizontal-top-down' | 'horizontal-bottom-up' | 'vertical'
+  facadeTierSpacingMeters: 3,         // vertical tier / column spacing (m)
+  facadePhotoSpacingMeters: 3,        // horizontal / along-pass spacing (m)
+  facadePitchMode: 'logged',          // 'logged' | 'custom'
+  facadeCustomPitch: 0,               // -45..+30 deg
+  facadeOutputPattern: 'freeform',    // 'freeform' | 'vertical-facade' | 'house-front-overhang'
+  open3dAfterCreate: false,
   destination: 'new-layer',      // 'new-layer' | 'replace-active'
   layerName: ''
 };
@@ -109,7 +121,8 @@ function trimTelemetryPoints(points, startPct = 0, endPct = 100) {
 }
 
 /**
- * Ramer-Douglas-Peucker polyline simplification in local meters.
+ * 3D Ramer-Douglas-Peucker polyline simplification in local meters (x, y, z).
+ * Preserves both horizontal turns and vertical altitude corners (critical for facade recon logs).
  */
 function _rdpSimplifyLocal(ptsWithLocal, toleranceMeters) {
   const n = ptsWithLocal.length;
@@ -129,7 +142,8 @@ function _rdpSimplifyLocal(ptsWithLocal, toleranceMeters) {
     const b = ptsWithLocal[end];
     const dx = b._lx - a._lx;
     const dy = b._ly - a._ly;
-    const segLenSq = dx * dx + dy * dy;
+    const dz = b._lz - a._lz;
+    const segLenSq = dx * dx + dy * dy + dz * dz;
 
     let maxDistSq = -1;
     let maxIdx = -1;
@@ -140,14 +154,17 @@ function _rdpSimplifyLocal(ptsWithLocal, toleranceMeters) {
       if (segLenSq < 1e-9) {
         const px = p._lx - a._lx;
         const py = p._ly - a._ly;
-        dSq = px * px + py * py;
+        const pz = p._lz - a._lz;
+        dSq = px * px + py * py + pz * pz;
       } else {
-        const t = Math.max(0, Math.min(1, ((p._lx - a._lx) * dx + (p._ly - a._ly) * dy) / segLenSq));
+        const t = Math.max(0, Math.min(1, ((p._lx - a._lx) * dx + (p._ly - a._ly) * dy + (p._lz - a._lz) * dz) / segLenSq));
         const projX = a._lx + t * dx;
         const projY = a._ly + t * dy;
+        const projZ = a._lz + t * dz;
         const ex = p._lx - projX;
         const ey = p._ly - projY;
-        dSq = ex * ex + ey * ey;
+        const ez = p._lz - projZ;
+        dSq = ex * ex + ey * ey + ez * ez;
       }
       if (dSq > maxDistSq) {
         maxDistSq = dSq;
@@ -221,15 +238,15 @@ function extractLogKeyPoints(points, options = {}) {
     return result;
   }
 
-  // Default: Ramer-Douglas-Peucker simplification
+  // Default: 3D Ramer-Douglas-Peucker simplification (x, y, z)
   const tolerance = Math.max(0.5, _ltpFiniteNum(options.rdpToleranceMeters, 5));
   const refLat = valid[0].lat;
   const refLon = valid[0].lon;
   const withLocal = valid.map((p, i) => {
     const loc = _ltpGeoToLocal(p.lat, p.lon, refLat, refLon);
-    return { ...p, _origIdx: p._origIdx !== undefined ? p._origIdx : i, _lx: loc.x, _ly: loc.y };
+    return { ...p, _origIdx: p._origIdx !== undefined ? p._origIdx : i, _lx: loc.x, _ly: loc.y, _lz: _ltpFiniteNum(p.alt, 0) };
   });
-  return _rdpSimplifyLocal(withLocal, tolerance).map(({ _lx, _ly, ...rest }) => rest);
+  return _rdpSimplifyLocal(withLocal, tolerance).map(({ _lx, _ly, _lz, ...rest }) => rest);
 }
 
 /**
@@ -562,6 +579,361 @@ function computePolylineDistanceMeters(points) {
   return total;
 }
 
+// ============================================================================
+// 3D Vertical Facade Plane Fit, (U, Z) Elevation Clipping & Fill-In (Issue #406)
+// ============================================================================
+
+/**
+ * Fits a best-fit vertical facade plane to selected 3D log points via 2D horizontal PCA.
+ * Auto-infers camera facing direction from logged aircraft yaw (with manual 180° flip).
+ */
+function fitVerticalFacadePlane(points, flipCameraSide = false) {
+  const valid = (Array.isArray(points) ? points : [])
+    .filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)));
+  if (valid.length < 2) return null;
+
+  let sumLat = 0, sumLon = 0;
+  valid.forEach(p => { sumLat += Number(p.lat); sumLon += Number(p.lon); });
+  const centerLat = sumLat / valid.length;
+  const centerLon = sumLon / valid.length;
+
+  const locals = valid.map(p => {
+    const loc = _ltpGeoToLocal(Number(p.lat), Number(p.lon), centerLat, centerLon);
+    return {
+      x: loc.x,
+      y: loc.y,
+      z: Math.max(1, _ltpFiniteNum(p.alt, 15)),
+      yaw: p.heading !== undefined && p.heading !== null ? p.heading : p.yaw,
+      pitch: _ltpFiniteNum(p.pitch, 0),
+      raw: p
+    };
+  });
+
+  // 2x2 horizontal covariance matrix for principal tangent axis uHat = (ux, uy)
+  let sxx = 0, syy = 0, sxy = 0;
+  locals.forEach(p => {
+    sxx += p.x * p.x;
+    syy += p.y * p.y;
+    sxy += p.x * p.y;
+  });
+
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  let ux = Math.cos(theta);
+  let uy = Math.sin(theta);
+
+  // Perpendicular normal nHat = (-uy, ux) (90° CCW from uHat, i.e., "North" when uHat is "East")
+  let nx = -uy;
+  let ny = ux;
+
+  // Auto-infer which side of the plane the drone camera was facing using logged yaw
+  let sumYawX = 0, sumYawY = 0, yawCount = 0;
+  locals.forEach(p => {
+    if (p.yaw !== null && p.yaw !== undefined && Number.isFinite(Number(p.yaw))) {
+      const yRad = (Number(p.yaw) * Math.PI) / 180;
+      // Compass bearing: 0° = North (0, 1), 90° = East (1, 0)
+      sumYawX += Math.sin(yRad);
+      sumYawY += Math.cos(yRad);
+      yawCount++;
+    }
+  });
+  if (yawCount > 0 && Math.hypot(sumYawX, sumYawY) > 0.1) {
+    const dot = sumYawX * nx + sumYawY * ny;
+    if (dot < 0) {
+      // Flip both tangent and normal so nHat points toward the facade and uHat points left->right when facing it
+      ux = -ux; uy = -uy;
+      nx = -nx; ny = -ny;
+    }
+  }
+
+  if (flipCameraSide) {
+    ux = -ux; uy = -uy;
+    nx = -nx; ny = -ny;
+  }
+
+  // Project points onto (u, v, z)
+  let minU = Infinity, maxU = -Infinity, minZ = Infinity, maxZ = -Infinity, sumVSq = 0;
+  const projected = locals.map(p => {
+    const u = p.x * ux + p.y * uy;
+    const v = p.x * nx + p.y * ny;
+    const z = p.z;
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    sumVSq += v * v;
+    return { u, v, z, x: p.x, y: p.y, pitch: p.pitch, raw: p.raw };
+  });
+
+  // Shift u so 0 is at the horizontal midpoint of the facade span
+  const uMid = (minU + maxU) / 2;
+  const centerShiftGeo = _ltpLocalToGeo(uMid * ux, uMid * uy, centerLat, centerLon, 0);
+  projected.forEach(p => { p.u -= uMid; });
+  minU -= uMid;
+  maxU -= uMid;
+
+  // Compass heading of nHat (facing facade): atan2(East=nx, North=ny)
+  const cameraHeadingDeg = (((Math.atan2(nx, ny) * 180) / Math.PI) + 360) % 360;
+  // Aalaapi Sky gridRotation maps local +x (East) to uHat = (ux, uy) and local +y (North) to nHat = (nx, ny)
+  const gridRotation = (((Math.atan2(uy, ux) * 180) / Math.PI) + 360) % 360;
+
+  return {
+    centerLat: centerShiftGeo.lat,
+    centerLon: centerShiftGeo.lon,
+    ux,
+    uy,
+    nx,
+    ny,
+    cameraHeadingDeg: Math.round(cameraHeadingDeg * 10) / 10,
+    gridRotation: Math.round(gridRotation * 10) / 10,
+    minU,
+    maxU,
+    widthMeters: Math.max(4, Math.round((maxU - minU) * 10) / 10),
+    minAlt: Math.max(2, Math.round(minZ * 10) / 10),
+    maxAlt: Math.max(Math.round(minZ * 10) / 10 + 1, Math.round(maxZ * 10) / 10),
+    rmsDepthMeters: Math.round(Math.sqrt(sumVSq / locals.length) * 100) / 100,
+    projected
+  };
+}
+
+/**
+ * Computes a 2D convex hull in (u, z) elevation space.
+ */
+function _convexHull2DUZ(pts) {
+  if (!Array.isArray(pts) || pts.length < 3) return pts ? pts.slice() : [];
+  const sorted = pts.map(p => ({ u: p.u, z: p.z })).sort((a, b) => a.u === b.u ? a.z - b.z : a.u - b.u);
+  const cross = (o, a, b) => (a.u - o.u) * (b.z - o.z) - (a.z - o.z) * (b.u - o.u);
+  const lower = [];
+  for (let i = 0; i < sorted.length; i++) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], sorted[i]) <= 0) lower.pop();
+    lower.push(sorted[i]);
+  }
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], sorted[i]) <= 0) upper.pop();
+    upper.push(sorted[i]);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+/**
+ * Computes the safe 2D elevation envelope in (u, z) space and shrinks it inward by insetMeters.
+ */
+function computeElevationEnvelopeUZ(projectedPts, shape = 'convex-hull', insetMeters = 0.5) {
+  if (!Array.isArray(projectedPts) || projectedPts.length < 2) return null;
+  let minU = Infinity, maxU = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  projectedPts.forEach(p => {
+    if (p.u < minU) minU = p.u;
+    if (p.u > maxU) maxU = p.u;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  });
+
+  // Ensure minimum 1m height/width if recon points were on a single line
+  if (maxZ - minZ < 1) { maxZ = minZ + 4; }
+  if (maxU - minU < 2) { const m = (minU + maxU) / 2; minU = m - 2; maxU = m + 2; }
+
+  let rawPoly;
+  if (shape === 'rectangle' || projectedPts.length < 3) {
+    rawPoly = [
+      { u: minU, z: minZ },
+      { u: maxU, z: minZ },
+      { u: maxU, z: maxZ },
+      { u: minU, z: maxZ }
+    ];
+  } else if (shape === 'ordered-polygon') {
+    rawPoly = projectedPts.map(p => ({ u: p.u, z: p.z }));
+  } else {
+    const hull = _convexHull2DUZ(projectedPts);
+    rawPoly = hull.length >= 3 ? hull : [
+      { u: minU, z: minZ },
+      { u: maxU, z: minZ },
+      { u: maxU, z: maxZ },
+      { u: minU, z: maxZ }
+    ];
+  }
+
+  const inset = Math.max(0, _ltpFiniteNum(insetMeters, 0));
+  if (inset < 0.05) {
+    return { rawPoly, safePoly: rawPoly.map(p => ({ ...p })), minU, maxU, minZ, maxZ };
+  }
+
+  // Shrink inward toward centroid, clamped so vertices never cross the centroid
+  let cu = 0, cz = 0;
+  rawPoly.forEach(p => { cu += p.u; cz += p.z; });
+  cu /= rawPoly.length;
+  cz /= rawPoly.length;
+
+  const safePoly = rawPoly.map(p => {
+    const du = p.u - cu;
+    const dz = p.z - cz;
+    const len = Math.hypot(du, dz);
+    if (len < 0.5) return { u: p.u, z: p.z };
+    const clampedInset = Math.min(inset, len * 0.45);
+    const scale = (len - clampedInset) / len;
+    return { u: cu + du * scale, z: Math.max(2, cz + dz * scale) };
+  });
+
+  let sMinU = Infinity, sMaxU = -Infinity, sMinZ = Infinity, sMaxZ = -Infinity;
+  safePoly.forEach(p => {
+    if (p.u < sMinU) sMinU = p.u;
+    if (p.u > sMaxU) sMaxU = p.u;
+    if (p.z < sMinZ) sMinZ = p.z;
+    if (p.z > sMaxZ) sMaxZ = p.z;
+  });
+
+  return { rawPoly, safePoly, minU: sMinU, maxU: sMaxU, minZ: sMinZ, maxZ: sMaxZ };
+}
+
+/**
+ * Exact scanline-polygon intersection in (u, z) space.
+ * Returns sorted safe [a, b] intervals along the scanline (handles convex AND concave polygons).
+ */
+function clipScanlineToPolygon2D(coord, poly2D, isHorizontal = true) {
+  if (!Array.isArray(poly2D) || poly2D.length < 3) return [];
+  const hits = [];
+  const n = poly2D.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = poly2D[i];
+    const p2 = poly2D[(i + 1) % n];
+    const a1 = isHorizontal ? p1.z : p1.u;
+    const a2 = isHorizontal ? p2.z : p2.u;
+    const b1 = isHorizontal ? p1.u : p1.z;
+    const b2 = isHorizontal ? p2.u : p2.z;
+
+    // Half-open interval test avoids double-counting shared vertices
+    if ((a1 <= coord && a2 > coord) || (a2 <= coord && a1 > coord)) {
+      const t = (coord - a1) / (a2 - a1);
+      hits.push(b1 + t * (b2 - b1));
+    }
+  }
+  hits.sort((x, y) => x - y);
+  const intervals = [];
+  for (let i = 0; i + 1 < hits.length; i += 2) {
+    if (hits[i + 1] - hits[i] >= 0.25) {
+      intervals.push([hits[i], hits[i + 1]]);
+    }
+  }
+  return intervals;
+}
+
+/**
+ * Generates serpentine 3D facade fill-in waypoints strictly inside the safe (u, z) envelope,
+ * shifted away from the wall by pullBackMeters and optionally pruned against active 3D Exclusion Zones.
+ */
+function generateFacadeFillInWaypoints(plane, envelopeUZ, options = {}) {
+  if (!plane || !envelopeUZ || !Array.isArray(envelopeUZ.safePoly) || envelopeUZ.safePoly.length < 3) {
+    return [];
+  }
+
+  const scanMode = options.scanMode || 'horizontal-top-down';
+  const tierSpacing = Math.max(0.5, _ltpFiniteNum(options.tierSpacingMeters, 3));
+  const photoSpacing = Math.max(0.5, _ltpFiniteNum(options.photoSpacingMeters, 3));
+  const pullBack = _ltpFiniteNum(options.pullBackMeters, 0); // positive = pull away from wall (-nHat)
+  const pitch = Math.max(-90, Math.min(30, _ltpFiniteNum(options.gimbalPitch, 0)));
+  const heading = plane.cameraHeadingDeg;
+  const speed = Math.max(1, Math.min(15, _ltpFiniteNum(options.speed, 3)));
+  const activeExclusionZones = Array.isArray(options.exclusionZones) ? options.exclusionZones : [];
+
+  const isVertical = scanMode === 'vertical';
+  const isBottomUp = scanMode === 'horizontal-bottom-up';
+  const poly = envelopeUZ.safePoly;
+
+  const uzPoints = [];
+
+  if (!isVertical) {
+    const spanZ = Math.max(0.5, envelopeUZ.maxZ - envelopeUZ.minZ);
+    const nTiers = Math.max(2, Math.round(spanZ / tierSpacing) + 1);
+    const eps = Math.min(0.05, spanZ * 0.01);
+    for (let t = 0; t < nTiers; t++) {
+      const frac = nTiers === 1 ? 0.5 : t / (nTiers - 1);
+      let zVal = isBottomUp
+        ? (envelopeUZ.minZ + eps + frac * (spanZ - 2 * eps))
+        : (envelopeUZ.maxZ - eps - frac * (spanZ - 2 * eps));
+      const intervals = clipScanlineToPolygon2D(zVal, poly, true);
+      if (intervals.length === 0) continue;
+
+      const leftToRight = (t % 2 === 0);
+      const orderedIntervals = leftToRight ? intervals : intervals.slice().reverse();
+      orderedIntervals.forEach(([uStart, uEnd]) => {
+        const segLen = Math.max(0, uEnd - uStart);
+        const nSteps = Math.max(2, Math.round(segLen / photoSpacing) + 1);
+        for (let s = 0; s < nSteps; s++) {
+          const f = nSteps === 1 ? 0 : s / (nSteps - 1);
+          const uVal = leftToRight ? (uStart + f * segLen) : (uEnd - f * segLen);
+          uzPoints.push({ u: uVal, z: zVal, tierIndex: t });
+        }
+      });
+    }
+  } else {
+    const spanU = Math.max(0.5, envelopeUZ.maxU - envelopeUZ.minU);
+    const nCols = Math.max(2, Math.round(spanU / tierSpacing) + 1);
+    const eps = Math.min(0.05, spanU * 0.01);
+    for (let c = 0; c < nCols; c++) {
+      const frac = nCols === 1 ? 0.5 : c / (nCols - 1);
+      const uVal = envelopeUZ.minU + eps + frac * (spanU - 2 * eps);
+      const intervals = clipScanlineToPolygon2D(uVal, poly, false);
+      if (intervals.length === 0) continue;
+
+      const topToBottom = (c % 2 === 0);
+      const orderedIntervals = topToBottom ? intervals.slice().reverse() : intervals;
+      orderedIntervals.forEach(([zLow, zHigh]) => {
+        const segLen = Math.max(0, zHigh - zLow);
+        const nSteps = Math.max(2, Math.round(segLen / photoSpacing) + 1);
+        for (let s = 0; s < nSteps; s++) {
+          const f = nSteps === 1 ? 0 : s / (nSteps - 1);
+          const zVal = topToBottom ? (zHigh - f * segLen) : (zLow + f * segLen);
+          uzPoints.push({ u: uVal, z: zVal, tierIndex: c });
+        }
+      });
+    }
+  }
+
+  // Convert (u, z) on pulled-back plane into geodetic waypoints
+  const waypoints = [];
+  for (let i = 0; i < uzPoints.length; i++) {
+    const pt = uzPoints[i];
+    const lx = pt.u * plane.ux - pullBack * plane.nx;
+    const ly = pt.u * plane.uy - pullBack * plane.ny;
+    const geo = _ltpLocalToGeo(lx, ly, plane.centerLat, plane.centerLon, 0);
+    const alt = Math.max(2, Math.round(pt.z * 10) / 10);
+
+    const wp = {
+      lat: geo.lat,
+      lon: geo.lon,
+      x: Math.round(lx * 100) / 100,
+      y: Math.round(ly * 100) / 100,
+      u: Math.round(pt.u * 100) / 100,
+      alt,
+      pitch,
+      gimbalPitch: pitch,
+      heading,
+      yaw: heading,
+      headingMode: 'smoothTransition',
+      speed,
+      isPhoto: true,
+      tierIndex: pt.tierIndex
+    };
+
+    // Prune against active 3D exclusion zones (trees, poles, neighboring structures) if present
+    let blocked = false;
+    if (activeExclusionZones.length > 0 && typeof isPointInExclusionZone === 'function') {
+      for (let zIdx = 0; zIdx < activeExclusionZones.length; zIdx++) {
+        if (isPointInExclusionZone(wp, activeExclusionZones[zIdx], plane.centerLat, plane.centerLon)) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    if (!blocked) {
+      waypoints.push(wp);
+    }
+  }
+
+  return waypoints;
+}
+
 /**
  * Pure builder: converts selected anchor points + converter config into a ready-to-add
  * Aalaapi Sky flight layer object and summary stats.
@@ -588,6 +960,139 @@ function buildLayerFromFlightLog(telemetryData, selectedPoints, config = {}) {
   const colorIdx = (typeof MissionStore !== 'undefined' && Array.isArray(MissionStore.state.flightLayers))
     ? MissionStore.state.flightLayers.length
     : 0;
+
+  if (cfg.mode === 'facade') {
+    const plane = fitVerticalFacadePlane(pts, Boolean(cfg.facadeFlipCameraSide));
+    if (!plane) return null;
+    const envelopeUZ = computeElevationEnvelopeUZ(plane.projected, cfg.facadeEnvelopeShape, cfg.facadeInsetMeters);
+    if (!envelopeUZ) return null;
+
+    const facadePitch = cfg.facadePitchMode === 'custom'
+      ? Math.max(-90, Math.min(30, _ltpFiniteNum(cfg.facadeCustomPitch, 0)))
+      : avgPitch;
+
+    const activeExclusionZones = (typeof MissionStore !== 'undefined' && Array.isArray(MissionStore.state.flightLayers))
+      ? MissionStore.state.flightLayers.filter(l => l && l.enabled && (l.isExclusionZone || l.pattern === 'exclusion-box' || l.pattern === 'exclusion-freeform'))
+      : [];
+
+    const fillWps = generateFacadeFillInWaypoints(plane, envelopeUZ, {
+      scanMode: cfg.facadeScanMode,
+      tierSpacingMeters: cfg.facadeTierSpacingMeters,
+      photoSpacingMeters: cfg.facadePhotoSpacingMeters,
+      pullBackMeters: cfg.facadePullBackMeters,
+      gimbalPitch: facadePitch,
+      speed: avgSpeed,
+      exclusionZones: activeExclusionZones
+    });
+
+    const outPattern = cfg.facadeOutputPattern || 'freeform';
+    const layerName = (cfg.layerName && cfg.layerName.trim())
+      ? cfg.layerName.trim()
+      : `${flightLabel} (${outPattern === 'freeform' ? 'Facade Fill-In' : (typeof getPatternDisplayName === 'function' ? getPatternDisplayName(outPattern) : outPattern)})`;
+
+    const layer = (typeof createDefaultLayer === 'function')
+      ? createDefaultLayer(null, layerName, colorIdx, outPattern, plane.centerLat, plane.centerLon)
+      : {
+          id: `layer-${Date.now()}`,
+          name: layerName,
+          enabled: true,
+          pattern: outPattern,
+          centerLat: plane.centerLat,
+          centerLon: plane.centerLon
+        };
+
+    layer.centerLat = plane.centerLat;
+    layer.centerLon = plane.centerLon;
+    layer.gridRotation = plane.gridRotation;
+    layer.gimbalPitch = facadePitch;
+    layer.speed = avgSpeed;
+
+    if (outPattern === 'vertical-facade') {
+      const standoff = Math.max(3, Math.round(10 + Math.max(0, _ltpFiniteNum(cfg.facadePullBackMeters, 0))));
+      // Offset wall center forward along nHat so drone flight plane sits at the flown/pulled-back plane
+      const wallCenter = _ltpLocalToGeo(
+        (standoff - _ltpFiniteNum(cfg.facadePullBackMeters, 0)) * plane.nx,
+        (standoff - _ltpFiniteNum(cfg.facadePullBackMeters, 0)) * plane.ny,
+        plane.centerLat,
+        plane.centerLon,
+        0
+      );
+      layer.centerLat = wallCenter.lat;
+      layer.centerLon = wallCenter.lon;
+      layer.facadeWidth = Math.max(5, Math.round(envelopeUZ.maxU - envelopeUZ.minU));
+      layer.facadeMinAlt = Math.max(2, Math.round(envelopeUZ.minZ));
+      layer.facadeMaxAlt = Math.max(layer.facadeMinAlt + 2, Math.round(envelopeUZ.maxZ));
+      layer.facadeStandoff = standoff;
+      layer.facadeScanMode = cfg.facadeScanMode === 'vertical' ? 'vertical' : 'horizontal';
+      layer.facadeHeadingMode = 'perpendicular';
+      layer.altitude = Math.round((layer.facadeMinAlt + layer.facadeMaxAlt) / 2);
+    } else if (outPattern === 'house-front-overhang') {
+      const standoff = Math.max(4, Math.round(8 + Math.max(0, _ltpFiniteNum(cfg.facadePullBackMeters, 0))));
+      const wallCenter = _ltpLocalToGeo(
+        (standoff - _ltpFiniteNum(cfg.facadePullBackMeters, 0)) * plane.nx,
+        (standoff - _ltpFiniteNum(cfg.facadePullBackMeters, 0)) * plane.ny,
+        plane.centerLat,
+        plane.centerLon,
+        0
+      );
+      layer.centerLat = wallCenter.lat;
+      layer.centerLon = wallCenter.lon;
+      layer.houseWidth = Math.max(6, Math.round(envelopeUZ.maxU - envelopeUZ.minU));
+      layer.houseEaveAlt = Math.max(3, Math.round(envelopeUZ.minZ + (envelopeUZ.maxZ - envelopeUZ.minZ) * 0.65));
+      layer.housePeakAlt = Math.max(layer.houseEaveAlt + 2, Math.round(envelopeUZ.maxZ));
+      layer.houseStandoff = standoff;
+      layer.altitude = layer.houseEaveAlt;
+    } else {
+      // 'freeform': exact obstacle-clipped 3D serpentine facade fill-in
+      const builtWps = fillWps.map((w, idx) => ({
+        ...w,
+        idx,
+        isModified: true,
+        isRingStart: false,
+        ringIndex: null,
+        layerId: layer.id,
+        layerName: layer.name,
+        layerPattern: 'freeform',
+        layerHeadingMode: 'smoothTransition',
+        origLat: w.lat,
+        origLon: w.lon,
+        origX: w.x,
+        origY: w.y,
+        origAlt: w.alt,
+        origPitch: w.pitch,
+        origHeading: w.heading,
+        origIsRingStart: false,
+        origIsModified: true
+      }));
+      layer.headingMode = 'smoothTransition';
+      layer.altitude = Math.round((envelopeUZ.minZ + envelopeUZ.maxZ) / 2);
+      layer.freeformWaypoints = builtWps;
+      layer.freeformPhotos = builtWps.map(w => ({
+        lat: w.lat, lon: w.lon, x: w.x, y: w.y, alt: w.alt, pitch: w.pitch, heading: w.heading
+      }));
+      layer.waypoints = builtWps;
+    }
+
+    return {
+      layer,
+      centerLat: layer.centerLat,
+      centerLon: layer.centerLon,
+      enclosure: null,
+      facadePlane: plane,
+      facadeEnvelopeUZ: envelopeUZ,
+      waypoints: fillWps,
+      stats: {
+        anchorCount: pts.length,
+        finalWaypointCount: fillWps.length,
+        distanceMeters: Math.round(computePolylineDistanceMeters(fillWps)),
+        widthMeters: Math.round(envelopeUZ.maxU - envelopeUZ.minU),
+        heightMeters: Math.round(envelopeUZ.maxZ - envelopeUZ.minZ),
+        avgAlt: Math.round((envelopeUZ.minZ + envelopeUZ.maxZ) / 2),
+        rmsDepthMeters: plane.rmsDepthMeters,
+        cameraHeadingDeg: plane.cameraHeadingDeg
+      }
+    };
+  }
 
   if (cfg.mode === 'box') {
     const enclosure = computeEnclosureFromPoints(pts, cfg.enclosureShape, cfg.enclosureBufferMeters);
@@ -919,6 +1424,12 @@ const FlightLogConverter = {
   anchorPoints: [],
   excludedOrigIndices: new Set(),
   customAddedOrigIndices: new Set(),
+  viewMode: 'top',       // 'top' | '3d' | 'elevation'
+  orbitYawDeg: -35,
+  orbitPitchDeg: 26,
+  orbitZoom: 1.0,
+  _dragState: null,
+  _suppressNextClick: false,
   _canvasState: null,
   _initialized: false,
 
@@ -966,8 +1477,35 @@ const FlightLogConverter = {
     // Mode tabs
     const tabExact = document.getElementById('ltp-mode-exact-btn');
     const tabBox = document.getElementById('ltp-mode-box-btn');
+    const tabFacade = document.getElementById('ltp-mode-facade-btn');
     if (tabExact) tabExact.addEventListener('click', () => this.setMode('exact'));
     if (tabBox) tabBox.addEventListener('click', () => this.setMode('box'));
+    if (tabFacade) tabFacade.addEventListener('click', () => this.setMode('facade'));
+
+    // Preview View Mode switcher (Top-Down / 3D Orbit / Front Elevation)
+    const viewTopBtn = document.getElementById('ltp-view-top-btn');
+    const view3dBtn = document.getElementById('ltp-view-3d-btn');
+    const viewElevBtn = document.getElementById('ltp-view-elev-btn');
+    const viewResetBtn = document.getElementById('ltp-view-reset-btn');
+    if (viewTopBtn) viewTopBtn.addEventListener('click', () => this.setViewMode('top'));
+    if (view3dBtn) view3dBtn.addEventListener('click', () => this.setViewMode('3d'));
+    if (viewElevBtn) viewElevBtn.addEventListener('click', () => this.setViewMode('elevation'));
+    if (viewResetBtn) {
+      viewResetBtn.addEventListener('click', () => {
+        this.orbitYawDeg = -35;
+        this.orbitPitchDeg = 26;
+        this.orbitZoom = 1.0;
+        this.recomputeAndRender();
+      });
+    }
+
+    const flipBtn = document.getElementById('ltp-facade-flip-btn');
+    if (flipBtn) {
+      flipBtn.addEventListener('click', () => {
+        this.config.facadeFlipCameraSide = !this.config.facadeFlipCameraSide;
+        this.recomputeAndRender();
+      });
+    }
 
     // Bind reactive inputs
     const bindInput = (id, key, parser = (v) => v, onAfter = null) => {
@@ -1012,13 +1550,59 @@ const FlightLogConverter = {
     bindInput('ltp-enclosure-shape', 'enclosureShape', String);
     bindInput('ltp-enclosure-buffer', 'enclosureBufferMeters', Number);
     bindInput('ltp-box-pattern', 'boxPattern', String);
+    bindInput('ltp-facade-envelope', 'facadeEnvelopeShape', String);
+    bindInput('ltp-facade-inset', 'facadeInsetMeters', Number);
+    bindInput('ltp-facade-pullback', 'facadePullBackMeters', Number);
+    bindInput('ltp-facade-scan-mode', 'facadeScanMode', String);
+    bindInput('ltp-facade-tier-spacing', 'facadeTierSpacingMeters', Number);
+    bindInput('ltp-facade-photo-spacing', 'facadePhotoSpacingMeters', Number);
+    bindInput('ltp-facade-pitch-mode', 'facadePitchMode', String, () => this._syncConditionalControls());
+    bindInput('ltp-facade-custom-pitch', 'facadeCustomPitch', Number);
+    bindInput('ltp-facade-output-pattern', 'facadeOutputPattern', String);
+    bindInput('ltp-open-3d-after', 'open3dAfterCreate');
     bindInput('ltp-destination', 'destination', String);
     bindInput('ltp-layer-name', 'layerName', String);
 
-    // Interactive preview canvas click handling
+    // Interactive preview canvas click + 3D orbit drag & zoom handling
     const canvas = document.getElementById('ltp-preview-canvas');
     if (canvas) {
-      canvas.addEventListener('click', (e) => this._handleCanvasClick(e));
+      canvas.addEventListener('mousedown', (e) => {
+        if (this.viewMode !== '3d') return;
+        this._dragState = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, moved: false };
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!this._dragState || this.viewMode !== '3d') return;
+        const dx = e.clientX - this._dragState.x;
+        const dy = e.clientY - this._dragState.y;
+        if (Math.hypot(e.clientX - this._dragState.startX, e.clientY - this._dragState.startY) > 4) {
+          this._dragState.moved = true;
+        }
+        this._dragState.x = e.clientX;
+        this._dragState.y = e.clientY;
+        this.orbitYawDeg = (this.orbitYawDeg + dx * 0.65) % 360;
+        this.orbitPitchDeg = Math.max(-5, Math.min(85, this.orbitPitchDeg + dy * 0.55));
+        this.recomputeAndRender();
+      });
+      window.addEventListener('mouseup', () => {
+        if (this._dragState) {
+          if (this._dragState.moved) this._suppressNextClick = true;
+          this._dragState = null;
+        }
+      });
+      canvas.addEventListener('wheel', (e) => {
+        if (this.viewMode !== '3d') return;
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 0.9 : 1.11;
+        this.orbitZoom = Math.max(0.45, Math.min(3.0, this.orbitZoom * factor));
+        this.recomputeAndRender();
+      }, { passive: false });
+      canvas.addEventListener('click', (e) => {
+        if (this._suppressNextClick) {
+          this._suppressNextClick = false;
+          return;
+        }
+        this._handleCanvasClick(e);
+      });
     }
 
     // Close on Escape
@@ -1064,7 +1648,16 @@ const FlightLogConverter = {
   },
 
   setMode(mode) {
-    this.config.mode = mode === 'box' ? 'box' : 'exact';
+    this.config.mode = (mode === 'box' || mode === 'facade') ? mode : 'exact';
+    if (this.config.mode === 'facade' && this.viewMode === 'top') {
+      this.viewMode = '3d';
+    }
+    this._syncConditionalControls();
+    this.recomputeAndRender();
+  },
+
+  setViewMode(vm) {
+    this.viewMode = (vm === '3d' || vm === 'elevation') ? vm : 'top';
     this._syncConditionalControls();
     this.recomputeAndRender();
   },
@@ -1095,21 +1688,57 @@ const FlightLogConverter = {
     setVal('ltp-enclosure-shape', this.config.enclosureShape);
     setVal('ltp-enclosure-buffer', this.config.enclosureBufferMeters);
     setVal('ltp-box-pattern', this.config.boxPattern);
+    setVal('ltp-facade-envelope', this.config.facadeEnvelopeShape);
+    setVal('ltp-facade-inset', this.config.facadeInsetMeters);
+    setVal('ltp-facade-pullback', this.config.facadePullBackMeters);
+    setVal('ltp-facade-scan-mode', this.config.facadeScanMode);
+    setVal('ltp-facade-tier-spacing', this.config.facadeTierSpacingMeters);
+    setVal('ltp-facade-photo-spacing', this.config.facadePhotoSpacingMeters);
+    setVal('ltp-facade-pitch-mode', this.config.facadePitchMode);
+    setVal('ltp-facade-custom-pitch', this.config.facadeCustomPitch);
+    setVal('ltp-facade-output-pattern', this.config.facadeOutputPattern);
+    setVal('ltp-open-3d-after', this.config.open3dAfterCreate);
     setVal('ltp-destination', this.config.destination);
     setVal('ltp-layer-name', this.config.layerName);
   },
 
   _syncConditionalControls() {
-    const isBox = this.config.mode === 'box';
+    const mode = this.config.mode;
+    const isExact = mode === 'exact';
+    const isBox = mode === 'box';
+    const isFacade = mode === 'facade';
+
     const tabExact = document.getElementById('ltp-mode-exact-btn');
     const tabBox = document.getElementById('ltp-mode-box-btn');
+    const tabFacade = document.getElementById('ltp-mode-facade-btn');
     const exactSec = document.getElementById('ltp-exact-options');
     const boxSec = document.getElementById('ltp-box-options');
+    const facadeSec = document.getElementById('ltp-facade-options');
 
-    if (tabExact) tabExact.classList.toggle('active', !isBox);
+    if (tabExact) tabExact.classList.toggle('active', isExact);
     if (tabBox) tabBox.classList.toggle('active', isBox);
-    if (exactSec) exactSec.classList.toggle('hidden', isBox);
+    if (tabFacade) tabFacade.classList.toggle('active', isFacade);
+    if (exactSec) exactSec.classList.toggle('hidden', !isExact);
     if (boxSec) boxSec.classList.toggle('hidden', !isBox);
+    if (facadeSec) facadeSec.classList.toggle('hidden', !isFacade);
+
+    const vTop = document.getElementById('ltp-view-top-btn');
+    const v3d = document.getElementById('ltp-view-3d-btn');
+    const vElev = document.getElementById('ltp-view-elev-btn');
+    if (vTop) vTop.classList.toggle('active', this.viewMode === 'top');
+    if (v3d) v3d.classList.toggle('active', this.viewMode === '3d');
+    if (vElev) vElev.classList.toggle('active', this.viewMode === 'elevation');
+
+    const hintEl = document.getElementById('ltp-canvas-hint');
+    if (hintEl) {
+      if (this.viewMode === '3d') {
+        hintEl.textContent = 'Drag to orbit 3D view • Scroll to zoom • Click anchor dots to toggle points';
+      } else if (this.viewMode === 'elevation') {
+        hintEl.textContent = 'Front Facade Elevation (Width × Altitude AGL) • Click dots to toggle safe boundary';
+      } else {
+        hintEl.textContent = 'Click anchor dots to toggle included/excluded • Click track to pin extra points';
+      }
+    }
 
     const strat = this.config.extractionStrategy;
     const show = (id, cond) => {
@@ -1124,6 +1753,8 @@ const FlightLogConverter = {
     show('ltp-densify-spacing-row', dMode === 'spacing');
     show('ltp-densify-factor-row', dMode === 'subdivide');
     show('ltp-densify-count-row', dMode === 'count');
+
+    show('ltp-facade-custom-pitch-row', this.config.facadePitchMode === 'custom');
   },
 
   getActiveSelectedPoints() {
@@ -1176,6 +1807,18 @@ const FlightLogConverter = {
     setTxt('ltp-densify-spacing-val', `${this.config.densifySpacingMeters} m`);
     setTxt('ltp-densify-factor-val', `${this.config.densifySubdivideFactor}×`);
     setTxt('ltp-densify-count-val', `${this.config.densifyTargetCount} wps`);
+    setTxt('ltp-facade-inset-val', `${this.config.facadeInsetMeters} m`);
+    setTxt('ltp-facade-pullback-val', `${this.config.facadePullBackMeters >= 0 ? '+' : ''}${this.config.facadePullBackMeters} m`);
+    setTxt('ltp-facade-tier-val', `${this.config.facadeTierSpacingMeters} m`);
+    setTxt('ltp-facade-photo-val', `${this.config.facadePhotoSpacingMeters} m`);
+    setTxt('ltp-facade-pitch-val', `${this.config.facadeCustomPitch >= 0 ? '+' : ''}${this.config.facadeCustomPitch}°`);
+    if (previewBuild && previewBuild.facadePlane) {
+      setTxt('ltp-facade-heading-badge', `Cam ${previewBuild.facadePlane.cameraHeadingDeg}°`);
+      setTxt('ltp-facade-rms-badge', `Flatness ±${previewBuild.facadePlane.rmsDepthMeters}m`);
+    } else {
+      setTxt('ltp-facade-heading-badge', 'Cam --°');
+      setTxt('ltp-facade-rms-badge', 'Flatness --');
+    }
 
     if (this.trimmedPoints.length > 0) {
       const t0 = this.trimmedPoints[0].timeStr || `${this.config.trimStartPct}%`;
@@ -1195,7 +1838,7 @@ const FlightLogConverter = {
       if (applyBtn) applyBtn.disabled = false;
 
       if (warnEl) {
-        if (this.config.mode === 'exact' && previewBuild.stats.finalWaypointCount > 99) {
+        if ((this.config.mode === 'exact' || this.config.mode === 'facade') && previewBuild.stats.finalWaypointCount > 99) {
           warnEl.textContent = `⚠️ ${previewBuild.stats.finalWaypointCount} waypoints exceeds DJI Mini 4 Pro's 99-waypoint recommendation (still allowed for Matrice / M3E).`;
           warnEl.classList.remove('hidden');
         } else {
@@ -1239,7 +1882,19 @@ const FlightLogConverter = {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Background grid
+    // Delegate to 3D Orbit or Front Elevation (U-Z) renderer when selected
+    if (this.viewMode === '3d') {
+      this._renderPreview3D(ctx, cssW, cssH, allPts, activePts, previewBuild);
+      ctx.restore();
+      return;
+    }
+    if (this.viewMode === 'elevation') {
+      this._renderPreviewElevation(ctx, cssW, cssH, allPts, activePts, previewBuild);
+      ctx.restore();
+      return;
+    }
+
+    // Background grid (Top-Down 2D)
     ctx.fillStyle = '#0b1220';
     ctx.fillRect(0, 0, cssW, cssH);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
@@ -1392,6 +2047,430 @@ const FlightLogConverter = {
     ctx.restore();
   },
 
+  /**
+   * Interactive 3D Orbit Perspective Preview (Zero-WebGL Canvas 3D engine).
+   * Renders ground grid, altitude drop-lines, 3D track, translucent facade plane,
+   * camera sightline arrows, active 3D Exclusion Zones, and loaded 3D Object silhouettes.
+   */
+  _renderPreview3D(ctx, cssW, cssH, allPts, activePts, previewBuild) {
+    ctx.fillStyle = '#070d19';
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    // Reference center = mean of all log points
+    let sumLat = 0, sumLon = 0;
+    allPts.forEach(p => { sumLat += p.lat; sumLon += p.lon; });
+    const refLat = sumLat / allPts.length;
+    const refLon = sumLon / allPts.length;
+
+    const toLocal3 = (p) => {
+      const l = _ltpGeoToLocal(p.lat, p.lon, refLat, refLon);
+      return { x: l.x, y: l.y, z: Math.max(0, _ltpFiniteNum(p.alt, 15)) };
+    };
+
+    const allL = allPts.map(toLocal3);
+    let maxR = 10, maxZ = 10;
+    allL.forEach(p => {
+      maxR = Math.max(maxR, Math.hypot(p.x, p.y));
+      maxZ = Math.max(maxZ, p.z);
+    });
+    const sceneRadius = Math.max(12, maxR, maxZ * 0.8);
+    const midZ = maxZ * 0.45;
+
+    const yaw = (this.orbitYawDeg * Math.PI) / 180;
+    const pitch = (this.orbitPitchDeg * Math.PI) / 180;
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+    const camDist = sceneRadius * 2.8 / Math.max(0.4, this.orbitZoom);
+    const fovScale = Math.min(cssW, cssH) * 0.92;
+
+    const project3D = (lx, ly, lz) => {
+      // Shift Z around midZ so the flight sits centered vertically
+      const cz = lz - midZ;
+      // Rotate around vertical Z axis by yaw
+      const rx = lx * cosY - ly * sinY;
+      const ry = lx * sinY + ly * cosY;
+      // Pitch camera down toward origin
+      const py = cz * cosP - ry * sinP;
+      const depth = camDist + (cz * sinP + ry * cosP);
+      const safeDepth = Math.max(2, depth);
+      return {
+        sx: cssW / 2 + (rx / safeDepth) * fovScale,
+        sy: cssH / 2 - (py / safeDepth) * fovScale,
+        depth: safeDepth
+      };
+    };
+
+    // 1. Ground plane grid (z = 0)
+    const gridHalf = Math.ceil(sceneRadius / 10) * 10;
+    const gridStep = Math.max(5, Math.round(gridHalf / 4));
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    for (let g = -gridHalf; g <= gridHalf; g += gridStep) {
+      const a = project3D(g, -gridHalf, 0);
+      const b = project3D(g, gridHalf, 0);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      const c = project3D(-gridHalf, g, 0);
+      const d = project3D(gridHalf, g, 0);
+      ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.stroke();
+    }
+
+    // 2. Loaded 3D Object Silhouette (from SceneManager / Flight Diagnostics)
+    const silPts = (typeof getPlanner3dObjectSilhouettePoints === 'function') ? getPlanner3dObjectSilhouettePoints() : [];
+    if (silPts.length > 0) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
+      for (let i = 0; i < silPts.length; i++) {
+        const sp = project3D(silPts[i].x, silPts[i].y, silPts[i].z);
+        ctx.fillRect(sp.sx - 1.2, sp.sy - 1.2, 2.4, 2.4);
+      }
+    }
+
+    // 3. Active 3D Exclusion Zones as translucent crimson prisms
+    const layers = (typeof MissionStore !== 'undefined' && Array.isArray(MissionStore.state.flightLayers))
+      ? MissionStore.state.flightLayers
+      : [];
+    layers.forEach(zLayer => {
+      if (!zLayer || !zLayer.enabled || !(zLayer.isExclusionZone || zLayer.pattern === 'exclusion-box' || zLayer.pattern === 'exclusion-freeform')) return;
+      const verts = (Array.isArray(zLayer.polygonVertices) && zLayer.polygonVertices.length >= 3)
+        ? zLayer.polygonVertices
+        : null;
+      if (!verts) return;
+      const zMin = zLayer.allAltitudes ? 0 : Math.max(0, _ltpFiniteNum(zLayer.minAltitude, 0));
+      const zMax = zLayer.allAltitudes ? Math.max(20, maxZ) : Math.max(zMin + 2, _ltpFiniteNum(zLayer.maxAltitude, 30));
+      const basePts = verts.map(v => _ltpGeoToLocal(v.lat, v.lon, refLat, refLon));
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      ctx.lineWidth = 1.2;
+      // Top & bottom rings + vertical pillars
+      [zMin, zMax].forEach(zv => {
+        ctx.beginPath();
+        basePts.forEach((bp, i) => {
+          const sp = project3D(bp.x, bp.y, zv);
+          if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+      basePts.forEach(bp => {
+        const p0 = project3D(bp.x, bp.y, zMin);
+        const p1 = project3D(bp.x, bp.y, zMax);
+        ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+      });
+    });
+
+    // 4. Fitted Vertical Facade Plane & Camera Sightline Arrows (when in facade mode)
+    const plane = (previewBuild && previewBuild.facadePlane)
+      ? previewBuild.facadePlane
+      : (activePts.length >= 2 ? fitVerticalFacadePlane(activePts, Boolean(this.config.facadeFlipCameraSide)) : null);
+    if (plane && (this.config.mode === 'facade' || previewBuild?.facadeEnvelopeUZ)) {
+      const env = previewBuild?.facadeEnvelopeUZ || computeElevationEnvelopeUZ(plane.projected, this.config.facadeEnvelopeShape, this.config.facadeInsetMeters);
+      const planeOff = _ltpGeoToLocal(plane.centerLat, plane.centerLon, refLat, refLon);
+      const pull = _ltpFiniteNum(this.config.facadePullBackMeters, 0);
+      if (env && Array.isArray(env.safePoly) && env.safePoly.length >= 3) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        env.safePoly.forEach((v, i) => {
+          const lx = planeOff.x + v.u * plane.ux - pull * plane.nx;
+          const ly = planeOff.y + v.u * plane.uy - pull * plane.ny;
+          const sp = project3D(lx, ly, v.z);
+          if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Camera sightline arrow from facade center pointing toward building (+nHat)
+        const midAlt = (env.minZ + env.maxZ) / 2;
+        const cStart = project3D(planeOff.x - pull * plane.nx, planeOff.y - pull * plane.ny, midAlt);
+        const arrowLen = Math.max(4, plane.widthMeters * 0.25);
+        const cEnd = project3D(planeOff.x + (arrowLen - pull) * plane.nx, planeOff.y + (arrowLen - pull) * plane.ny, midAlt);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(cStart.sx, cStart.sy); ctx.lineTo(cEnd.sx, cEnd.sy); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(cEnd.sx, cEnd.sy, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '10px sans-serif';
+        ctx.fillText('CAM →', cEnd.sx + 5, cEnd.sy + 3);
+      }
+    }
+
+    // 5. Raw flown 3D track + trimmed track
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    allL.forEach((p, i) => {
+      const sp = project3D(p.x, p.y, p.z);
+      if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+    });
+    ctx.stroke();
+
+    if (this.trimmedPoints.length >= 2) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      this.trimmedPoints.forEach((p, i) => {
+        const l = toLocal3(p);
+        const sp = project3D(l.x, l.y, l.z);
+        if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+      });
+      ctx.stroke();
+    }
+
+    // 6. Generated 3D Waypoint Path (Exact Path or Facade Fill-In) or Box Enclosure
+    if (previewBuild && Array.isArray(previewBuild.waypoints) && previewBuild.waypoints.length >= 2) {
+      if (this.config.mode === 'box' && previewBuild.enclosure) {
+        const boxAlt = previewBuild.stats.avgAlt || 30;
+        ctx.strokeStyle = '#c084fc';
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        previewBuild.enclosure.vertices.forEach((v, i) => {
+          const l = _ltpGeoToLocal(v.lat, v.lon, refLat, refLon);
+          const sp = project3D(l.x, l.y, boxAlt);
+          if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        previewBuild.waypoints.forEach((w, i) => {
+          const l = toLocal3(w);
+          const sp = project3D(l.x, l.y, l.z);
+          if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#6ee7b7';
+        previewBuild.waypoints.forEach(w => {
+          const l = toLocal3(w);
+          const sp = project3D(l.x, l.y, l.z);
+          ctx.beginPath(); ctx.arc(sp.sx, sp.sy, 2.6, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+    }
+
+    // 7. Clickable 3D Anchor Points with vertical drop-lines to ground (z = 0)
+    const allAnchorsMap = new Map();
+    this.anchorPoints.forEach(p => allAnchorsMap.set(p._origIdx, p));
+    this.trimmedPoints.forEach(p => {
+      if (this.customAddedOrigIndices.has(p._origIdx)) allAnchorsMap.set(p._origIdx, p);
+    });
+    const drawnAnchors = Array.from(allAnchorsMap.values()).sort((a, b) => a._origIdx - b._origIdx);
+
+    const screenAnchors = [];
+    let activeNum = 0;
+    drawnAnchors.forEach(p => {
+      const l = toLocal3(p);
+      const sp = project3D(l.x, l.y, l.z);
+      const gp = project3D(l.x, l.y, 0);
+      const isExcluded = this.excludedOrigIndices.has(p._origIdx);
+      screenAnchors.push({ sx: sp.sx, sy: sp.sy, origIdx: p._origIdx, isExcluded });
+
+      // Drop-line to ground
+      ctx.strokeStyle = isExcluded ? 'rgba(148,163,184,0.18)' : 'rgba(245,158,11,0.32)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(sp.sx, sp.sy); ctx.lineTo(gp.sx, gp.sy); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(sp.sx, sp.sy, isExcluded ? 4.2 : 5.2, 0, Math.PI * 2);
+      if (isExcluded) {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.fill(); ctx.stroke();
+      } else {
+        activeNum++;
+        ctx.fillStyle = activeNum === 1 ? '#22c55e' : '#f59e0b';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.fill(); ctx.stroke();
+      }
+    });
+
+    this._canvasState = {
+      screenAnchors,
+      trimmedScreen: this.trimmedPoints.map(p => {
+        const l = toLocal3(p);
+        return { ...project3D(l.x, l.y, l.z), origIdx: p._origIdx };
+      })
+    };
+  },
+
+  /**
+   * Orthographic Front Facade Elevation View (U = horizontal along wall, Z = altitude AGL).
+   */
+  _renderPreviewElevation(ctx, cssW, cssH, allPts, activePts, previewBuild) {
+    ctx.fillStyle = '#08101e';
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    const plane = (previewBuild && previewBuild.facadePlane)
+      ? previewBuild.facadePlane
+      : fitVerticalFacadePlane(activePts.length >= 2 ? activePts : allPts, Boolean(this.config.facadeFlipCameraSide));
+    if (!plane) return;
+
+    const toUZ = (p) => {
+      const l = _ltpGeoToLocal(p.lat, p.lon, plane.centerLat, plane.centerLon);
+      return {
+        u: l.x * plane.ux + l.y * plane.uy,
+        z: Math.max(0, _ltpFiniteNum(p.alt, 15))
+      };
+    };
+
+    const allUZ = allPts.map(toUZ);
+    let minU = Infinity, maxU = -Infinity, minZ = 0, maxZ = 10;
+    allUZ.forEach(p => {
+      if (p.u < minU) minU = p.u;
+      if (p.u > maxU) maxU = p.u;
+      if (p.z > maxZ) maxZ = p.z;
+    });
+    const padL = 42, padR = 18, padT = 18, padB = 26;
+    const spanU = Math.max(6, maxU - minU);
+    const spanZ = Math.max(6, maxZ - minZ + 2);
+    const scale = Math.min((cssW - padL - padR) / spanU, (cssH - padT - padB) / spanZ);
+    const offX = padL + ((cssW - padL - padR) - spanU * scale) / 2;
+    const baseY = cssH - padB;
+
+    const toScreenUZ = (u, z) => ({
+      sx: offX + (u - minU) * scale,
+      sy: baseY - (z - minZ) * scale
+    });
+
+    // Altitude horizontal grid lines & meter labels
+    const zStep = spanZ > 40 ? 10 : (spanZ > 15 ? 5 : 2);
+    ctx.font = '10px monospace';
+    for (let z = 0; z <= maxZ + zStep; z += zStep) {
+      const { sy } = toScreenUZ(minU, z);
+      if (sy < padT - 4) break;
+      ctx.strokeStyle = z === 0 ? 'rgba(34, 197, 94, 0.45)' : 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = z === 0 ? 1.5 : 1;
+      ctx.beginPath(); ctx.moveTo(padL, sy); ctx.lineTo(cssW - padR, sy); ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(`${z}m`, 6, sy + 3);
+    }
+
+    // Loaded 3D Object Silhouette projected into (U, Z) elevation space
+    const silPts = (typeof getPlanner3dObjectSilhouettePoints === 'function') ? getPlanner3dObjectSilhouettePoints() : [];
+    if (silPts.length > 0) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      for (let i = 0; i < silPts.length; i++) {
+        const uVal = silPts[i].x * plane.ux + silPts[i].y * plane.uy;
+        const sp = toScreenUZ(uVal, silPts[i].z);
+        ctx.fillRect(sp.sx - 1.3, sp.sy - 1.3, 2.6, 2.6);
+      }
+    }
+
+    // Raw & safe elevation envelope polygons
+    const env = previewBuild?.facadeEnvelopeUZ || computeElevationEnvelopeUZ(plane.projected, this.config.facadeEnvelopeShape, this.config.facadeInsetMeters);
+    if (env && Array.isArray(env.rawPoly) && env.rawPoly.length >= 3) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      env.rawPoly.forEach((v, i) => {
+        const sp = toScreenUZ(v.u, v.z);
+        if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+      });
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (env && Array.isArray(env.safePoly) && env.safePoly.length >= 3) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      env.safePoly.forEach((v, i) => {
+        const sp = toScreenUZ(v.u, v.z);
+        if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Trimmed log trace in (U, Z)
+    if (this.trimmedPoints.length >= 2) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      this.trimmedPoints.forEach((p, i) => {
+        const uz = toUZ(p);
+        const sp = toScreenUZ(uz.u, uz.z);
+        if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+      });
+      ctx.stroke();
+    }
+
+    // Generated facade fill-in serpentine path
+    if (previewBuild && Array.isArray(previewBuild.waypoints) && previewBuild.waypoints.length >= 2 && this.config.mode !== 'box') {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      previewBuild.waypoints.forEach((w, i) => {
+        const uz = toUZ(w);
+        const sp = toScreenUZ(uz.u, uz.z);
+        if (i === 0) ctx.moveTo(sp.sx, sp.sy); else ctx.lineTo(sp.sx, sp.sy);
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = '#6ee7b7';
+      previewBuild.waypoints.forEach(w => {
+        const uz = toUZ(w);
+        const sp = toScreenUZ(uz.u, uz.z);
+        ctx.beginPath(); ctx.arc(sp.sx, sp.sy, 2.7, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+
+    // Clickable anchor points in (U, Z)
+    const allAnchorsMap = new Map();
+    this.anchorPoints.forEach(p => allAnchorsMap.set(p._origIdx, p));
+    this.trimmedPoints.forEach(p => {
+      if (this.customAddedOrigIndices.has(p._origIdx)) allAnchorsMap.set(p._origIdx, p);
+    });
+    const drawnAnchors = Array.from(allAnchorsMap.values()).sort((a, b) => a._origIdx - b._origIdx);
+
+    const screenAnchors = [];
+    let activeNum = 0;
+    drawnAnchors.forEach(p => {
+      const uz = toUZ(p);
+      const sp = toScreenUZ(uz.u, uz.z);
+      const isExcluded = this.excludedOrigIndices.has(p._origIdx);
+      screenAnchors.push({ sx: sp.sx, sy: sp.sy, origIdx: p._origIdx, isExcluded });
+
+      ctx.beginPath();
+      ctx.arc(sp.sx, sp.sy, isExcluded ? 4.2 : 5.2, 0, Math.PI * 2);
+      if (isExcluded) {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.fill(); ctx.stroke();
+      } else {
+        activeNum++;
+        ctx.fillStyle = activeNum === 1 ? '#22c55e' : '#f59e0b';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.fill(); ctx.stroke();
+      }
+    });
+
+    this._canvasState = {
+      screenAnchors,
+      trimmedScreen: this.trimmedPoints.map(p => {
+        const uz = toUZ(p);
+        return { ...toScreenUZ(uz.u, uz.z), origIdx: p._origIdx };
+      })
+    };
+  },
+
   _handleCanvasClick(e) {
     if (!this._canvasState) return;
     const canvas = e.currentTarget;
@@ -1502,8 +2581,18 @@ const FlightLogConverter = {
     if (typeof showToast === 'function') {
       const modeLabel = this.config.mode === 'box'
         ? `boxed ${built.layer.pattern} (${built.stats.widthMeters}×${built.stats.heightMeters}m)`
-        : `${built.stats.finalWaypointCount} waypoints (${built.stats.distanceMeters}m)`;
+        : (this.config.mode === 'facade'
+          ? `3D facade ${built.layer.pattern} (${built.stats.finalWaypointCount} wps, ${built.stats.widthMeters}×${built.stats.heightMeters}m)`
+          : `${built.stats.finalWaypointCount} waypoints (${built.stats.distanceMeters}m)`);
       showToast(`🗺️ Created "${built.layer.name}" — ${modeLabel}`, 'success');
+    }
+
+    // Optional: jump straight into WebGL 3D Flight Path Preview to inspect clearance
+    if (this.config.open3dAfterCreate && typeof document !== 'undefined') {
+      const preview3dBtn = document.getElementById('preview-3d-btn');
+      if (preview3dBtn && typeof preview3dBtn.click === 'function') {
+        setTimeout(() => preview3dBtn.click(), 60);
+      }
     }
 
     return built;
@@ -1516,6 +2605,10 @@ if (typeof window !== 'undefined') {
   window.extractLogKeyPoints = extractLogKeyPoints;
   window.densifyWaypoints = densifyWaypoints;
   window.computeEnclosureFromPoints = computeEnclosureFromPoints;
+  window.fitVerticalFacadePlane = fitVerticalFacadePlane;
+  window.computeElevationEnvelopeUZ = computeElevationEnvelopeUZ;
+  window.clipScanlineToPolygon2D = clipScanlineToPolygon2D;
+  window.generateFacadeFillInWaypoints = generateFacadeFillInWaypoints;
   window.buildLayerFromFlightLog = buildLayerFromFlightLog;
   window.densifyActiveFreeformLayer = densifyActiveFreeformLayer;
   window.parseFlightLogFileForConverter = parseFlightLogFileForConverter;
@@ -1528,6 +2621,10 @@ if (typeof global !== 'undefined') {
   global.extractLogKeyPoints = extractLogKeyPoints;
   global.densifyWaypoints = densifyWaypoints;
   global.computeEnclosureFromPoints = computeEnclosureFromPoints;
+  global.fitVerticalFacadePlane = fitVerticalFacadePlane;
+  global.computeElevationEnvelopeUZ = computeElevationEnvelopeUZ;
+  global.clipScanlineToPolygon2D = clipScanlineToPolygon2D;
+  global.generateFacadeFillInWaypoints = generateFacadeFillInWaypoints;
   global.buildLayerFromFlightLog = buildLayerFromFlightLog;
   global.densifyActiveFreeformLayer = densifyActiveFreeformLayer;
   global.parseFlightLogFileForConverter = parseFlightLogFileForConverter;
