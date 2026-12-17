@@ -4442,7 +4442,13 @@ async function pollCompanionStatus() {
 
 
 
-    if (headerRc2Badge) {
+    const hasNativeRc2Usb = Boolean(
+      (typeof AalaapiAndroidBridge !== 'undefined' && AalaapiAndroidBridge && AalaapiAndroidBridge.rc2Device) ||
+      (typeof window !== 'undefined' && window.AalaapiAndroidBridge && window.AalaapiAndroidBridge.rc2Device) ||
+      (typeof AndroidNativeBridge !== 'undefined' && AndroidNativeBridge && AndroidNativeBridge.rc2Device)
+    );
+
+    if (headerRc2Badge && !hasNativeRc2Usb) {
 
 
 
@@ -4482,7 +4488,7 @@ async function pollCompanionStatus() {
 
 
 
-    if (sidebarRc2Badge) {
+    if (sidebarRc2Badge && !hasNativeRc2Usb) {
 
 
 
@@ -4502,7 +4508,7 @@ async function pollCompanionStatus() {
 
 
 
-    if (sidebarQuickActions) sidebarQuickActions.style.display = 'none';
+    if (sidebarQuickActions && !hasNativeRc2Usb) sidebarQuickActions.style.display = 'none';
 
 
 

@@ -49938,6 +49938,12 @@ describe('Automatic Local AI Provenance BOM Sync in scratch/build.py (v1.298.4, 
     assert.ok(buildPy.includes("os.environ.get('CI')"), 'scratch/build.py must skip auto-sync when CI env var is set');
     assert.ok(buildPy.includes('--no-provenance'), 'scratch/build.py must support --no-provenance opt-out flag');
   });
+
+  test('pollCompanionStatus offline catch handler preserves native USB-C RC 2 badges and quick actions (v1.298.5)', () => {
+    const apiClient = fs.readFileSync(path.join(__dirname, 'src/bridge/ApiClient.js'), 'utf8');
+    assert.ok(apiClient.includes('const hasNativeRc2Usb = Boolean('), 'ApiClient.js must check for active native USB-C RC 2 connection');
+    assert.ok(apiClient.includes('if (sidebarQuickActions && !hasNativeRc2Usb)'), 'Offline companion poll must not hide #sidebar-rc2-quick-actions when native RC 2 USB is connected');
+  });
 });
 });
 

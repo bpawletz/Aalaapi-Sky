@@ -1,3 +1,11 @@
+## [1.298.5] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Native USB-C RC 2 Quick Actions Persistence (`src/bridge/ApiClient.js`, #395)**:
+  - Prevented background offline Companion Bridge polls from hiding `#sidebar-rc2-quick-actions` or resetting Top Nav / Sidebar RC 2 badges when a DJI RC 2 is actively connected via Android USB-C / WebUSB (`rc2Device`).
+
 ## [1.298.4] - 2026-12-16
 
 ### 🐛 Fixed
