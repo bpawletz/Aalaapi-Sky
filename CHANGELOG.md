@@ -1,3 +1,17 @@
+## [1.299.3] - 2026-12-17
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **RealityScan Dual-Pass Black-Model Prevention (`Flight Diagnostics`, Closes #402)**:
+  - Added **Blue Hour / Day Mesh + Night Texture (0.05 Fallback)** as the new default Dual-Pass mode (`inpImageColorsWeight=0.05` on the geometry pass, `1.0` on the nighttime pass) so nighttime holiday lights dominate (`20×` weight) while unlit regions or unmerged Day+Night components never render pure black.
+  - Added **Pause after Align for Control Points** (checked by default in Interactive GUI Handoff mode), which boosts cross-lighting SIFT features (`sfmMaxFeaturesPerImage=80000`), runs `-align` + `-save`, and pauses before meshing/texturing so pilots can verify both sets merged into `Component 1` (or drop 3–4 Control Points) first.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/realityscan_client.js`**: Added `'mesh-day-tex-night-fallback'` mode to `REALITYSCAN_DUAL_PASS_MODES`, emitted `-editInputSelection "inpImageColorsWeight=..."`, `-set "sfmMaxFeaturesPerImage=80000"`, and `dualPassPauseAfterAlign` early exit after `-align` + `-save`.
+- **`index_template.html` & `src/3d/DigitalTwin.js`**: Added `#diag-realityscan-dualpass-align-pause` checkbox and `mesh-day-tex-night-fallback` default option, forwarding `pauseAfterAlign` in `submitRealityScanJob()`.
+- **`tools/companion/realityscan_client.test.js` & `index.e2e.test.js`**: Added unit and Playwright E2E regression tests for `0.05` fallback texture weight and align-pause checkpoint.
+
 ## [1.299.2] - 2026-12-16
 
 ### 🐛 Fixed

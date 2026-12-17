@@ -13801,10 +13801,12 @@ const FlightDiagnostics = {
     const dualPassEnabled = Boolean(document.getElementById('diag-realityscan-dualpass-toggle')?.checked);
     const dualPassMission = document.getElementById('diag-realityscan-dualpass-mission')?.value || '';
     const dualPassFolder = document.getElementById('diag-realityscan-dualpass-folder')?.value?.trim() || '';
-    const dualPassMode = document.getElementById('diag-realityscan-dualpass-mode')?.value || 'mesh-day-tex-night';
+    const dualPassMode = document.getElementById('diag-realityscan-dualpass-mode')?.value || 'mesh-day-tex-night-fallback';
+    const dualPassPauseAfterAlign = Boolean(document.getElementById('diag-realityscan-dualpass-align-pause')?.checked);
     const dualPass = dualPassEnabled ? {
       enabled: true,
       mode: dualPassMode,
+      pauseAfterAlign: dualPassPauseAfterAlign,
       geometryMissionUuid: dualPassMission !== '__custom_folder__' ? dualPassMission : undefined,
       geometryFolderPath: dualPassMission === '__custom_folder__' ? dualPassFolder : undefined
     } : undefined;

@@ -17253,9 +17253,12 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const folderWrap = document.getElementById('diag-realityscan-dualpass-folder-wrap');
         const folderInput = document.getElementById('diag-realityscan-dualpass-folder');
         const modeSel = document.getElementById('diag-realityscan-dualpass-mode');
-        if (!toggle || !fields || !missionSel || !folderWrap || !folderInput || !modeSel) {
+        const pauseChk = document.getElementById('diag-realityscan-dualpass-align-pause');
+        if (!toggle || !fields || !missionSel || !folderWrap || !folderInput || !modeSel || !pauseChk) {
           return { missing: true };
         }
+        const defaultMode = modeSel.value;
+        const defaultPauseChecked = Boolean(pauseChk.checked);
         const initiallyHidden = fields.classList.contains('hidden');
         if (typeof FlightDiagnostics !== 'undefined' && typeof FlightDiagnostics.populateRealityScanDualPassMissions === 'function') {
           FlightDiagnostics.populateRealityScanDualPassMissions([
@@ -17278,6 +17281,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         toggle.dispatchEvent(new Event('change', { bubbles: true }));
 
         return {
+          defaultMode,
+          defaultPauseChecked,
           initiallyHidden,
           visibleAfterToggle,
           folderHiddenForMission,
@@ -17287,6 +17292,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       });
 
       assert.notStrictEqual(res.missing, true, 'All Dual-Pass RealityScan DOM elements must exist');
+      assert.strictEqual(res.defaultMode, 'mesh-day-tex-night-fallback', 'Default Dual-Pass mode should be 0.05 fallback to prevent black models');
+      assert.strictEqual(res.defaultPauseChecked, true, 'Pause after Align checkbox should default checked');
       assert.strictEqual(res.initiallyHidden, true, 'Dual-Pass fields must be hidden initially');
       assert.strictEqual(res.visibleAfterToggle, true, 'Enabling Dual-Pass toggle must reveal config fields');
       assert.strictEqual(res.selectedMission, 'mission_blue_hour_1745', 'Mission selector should default to first archived mission');

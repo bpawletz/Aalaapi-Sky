@@ -105,8 +105,17 @@ const REALITYSCAN_PRESETS = Object.freeze({
 });
 
 const REALITYSCAN_DUAL_PASS_MODES = Object.freeze({
+  'mesh-day-tex-night-fallback': {
+    label: 'Blue Hour / Day Mesh + Night Texture (0.05 Fallback — No Black Mesh)',
+    geoMeshing: true,
+    geoTexturing: true,
+    geoTextureWeight: 0.05,
+    activeMeshing: false,
+    activeTexturing: true,
+    activeTextureWeight: 1
+  },
   'mesh-day-tex-night': {
-    label: 'Blue Hour / Day Mesh + Night Texture (Recommended)',
+    label: 'Blue Hour / Day Mesh + Night Texture (Strict — No Geo Texture)',
     geoMeshing: true,
     geoTexturing: false,
     activeMeshing: false,
@@ -766,7 +775,7 @@ function resolveGeometryPassPhotos(dualPass = {}, options = {}) {
   if (!dualPass || !dualPass.enabled) {
     return { photos: [], sourceLabel: null, mode: null };
   }
-  const modeKey = REALITYSCAN_DUAL_PASS_MODES[dualPass.mode] ? dualPass.mode : 'mesh-day-tex-night';
+  const modeKey = REALITYSCAN_DUAL_PASS_MODES[dualPass.mode] ? dualPass.mode : 'mesh-day-tex-night-fallback';
   const excludePaths = new Set(
     (Array.isArray(options.activePhotos) ? options.activePhotos : [])
       .map(p => String(p?.filePath || '').trim().toLowerCase())
@@ -918,6 +927,9 @@ function buildRealityScanCommandList(opts = {}) {
     cmds.push('-selectAllImages');
     cmds.push(`-editInputSelection "inpMeshing=${dualPassCfg.geoMeshing ? 'true' : 'false'}"`);
     cmds.push(`-editInputSelection "inpTexturing=${dualPassCfg.geoTexturing ? 'true' : 'false'}"`);
+    if (dualPassCfg.geoTextureWeight !== undefined) {
+      cmds.push(`-editInputSelection "inpImageColorsWeight=${dualPassCfg.geoTextureWeight}"`);
+    }
     cmds.push('-deselectAllImages');
 
     // Pass B: Active mission pass (e.g. Nighttime Holiday Lights photos for crisp illuminated texturing)
@@ -930,6 +942,9 @@ function buildRealityScanCommandList(opts = {}) {
     }
     cmds.push(`-editInputSelection "inpMeshing=${dualPassCfg.activeMeshing ? 'true' : 'false'}"`);
     cmds.push(`-editInputSelection "inpTexturing=${dualPassCfg.activeTexturing ? 'true' : 'false'}"`);
+    if (dualPassCfg.activeTextureWeight !== undefined) {
+      cmds.push(`-editInputSelection "inpImageColorsWeight=${dualPassCfg.activeTextureWeight}"`);
+    }
     cmds.push('-deselectAllImages');
   } else {
     for (const ph of photos) {
@@ -943,10 +958,24 @@ function buildRealityScanCommandList(opts = {}) {
     cmds.push(`-importGroundControlPoints ${quoteCmdArg(opts.gcpCsvPath)} ${quoteCmdArg(opts.gcpXmlPath)}`);
   }
 
-  if (preset.align) {
+  const pauseAfterAlign = Boolean(dualPassCfg && opts.dualPassPauseAfterAlign && executionMode === 'interactive');
+
+  if (dualPassCfg) {
+    // Boost cross-lighting SIFT feature budget so daytime/twilight + nighttime sets align better (Issue #402)
+    cmds.push('-set "sfmMaxFeaturesPerImage=80000"');
+  }
+
+  if (preset.align || pauseAfterAlign) {
     cmds.push('-align');
     cmds.push('-selectMaximalComponent');
     cmds.push('-setReconstructionRegionAuto');
+  }
+
+  if (pauseAfterAlign) {
+    if (opts.projectFilePath) {
+      cmds.push(`-save ${quoteCmdArg(opts.projectFilePath)}`);
+    }
+    return cmds;
   }
 
   if (preset.modelDetail === 'preview') {
@@ -1338,6 +1367,7 @@ async function submitRealityScanTask(payload = {}, onProgress = null, onLog = nu
     photos: resolved.photos,
     geometryPhotos: dualPassResolved.photos,
     dualPassMode: dualPassResolved.mode,
+    dualPassPauseAfterAlign: Boolean(payload.dualPass && payload.dualPass.enabled && payload.dualPass.pauseAfterAlign),
     deltaPhotos,
     resumeProjectPath: resumable ? resumable.projectPath : null,
     resumeAction,

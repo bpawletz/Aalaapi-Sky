@@ -3,23 +3,23 @@
   "@graph": [
     {
       "type": "SpdxDocument",
-      "spdxId": "urn:aalaapi-sky:spdx-doc:aalaapi-sky@1.299.2",
+      "spdxId": "urn:aalaapi-sky:spdx-doc:aalaapi-sky@1.299.3",
       "creationInfo": "_:ci_doc",
-      "name": "aalaapi-sky-1.299.2-ai-provenance",
+      "name": "aalaapi-sky-1.299.3-ai-provenance",
       "profileConformance": [
         "core",
         "software",
         "simpleLicensing"
       ],
       "rootElement": [
-        "urn:aalaapi-sky:package:aalaapi-sky@1.299.2"
+        "urn:aalaapi-sky:package:aalaapi-sky@1.299.3"
       ]
     },
     {
       "type": "CreationInfo",
       "@id": "_:ci_doc",
       "specVersion": "3.0.1",
-      "created": "2026-12-17T04:38:20Z",
+      "created": "2026-12-17T05:16:38Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -49,7 +49,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_ai-coding-agent",
       "specVersion": "3.0.1",
-      "created": "2026-12-17T04:38:20Z",
+      "created": "2026-12-17T05:16:38Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -67,7 +67,7 @@
       "type": "CreationInfo",
       "@id": "_:ci_tool_antigravity",
       "specVersion": "3.0.1",
-      "created": "2026-12-17T04:38:20Z",
+      "created": "2026-12-17T05:16:38Z",
       "createdBy": [
         "urn:aalaapi-sky:org:contributors"
       ],
@@ -83,10 +83,10 @@
     },
     {
       "type": "software_Package",
-      "spdxId": "urn:aalaapi-sky:package:aalaapi-sky@1.299.2",
+      "spdxId": "urn:aalaapi-sky:package:aalaapi-sky@1.299.3",
       "creationInfo": "_:ci_doc",
       "name": "aalaapi-sky",
-      "software_packageVersion": "1.299.2",
+      "software_packageVersion": "1.299.3",
       "software_primaryPurpose": "application",
       "software_copyrightText": "Copyright (c) Aalaapi Sky Contributors"
     },
@@ -95,7 +95,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-declared-license",
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasDeclaredLicense",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.2",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.3",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -105,7 +105,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-concluded-license",
       "creationInfo": "_:ci_doc",
       "relationshipType": "hasConcludedLicense",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.2",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.3",
       "to": [
         "urn:aalaapi-sky:license:AGPL-3.0-only"
       ]
@@ -121,7 +121,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "681330e0037dee98b512918ba1ddf1d98b29d31d55916738f83f85c6709e5179"
+          "hashValue": "b43d4a9902baab009de3296bad6bbbb2c0f158f45295ead0c407a80ffeb71e82"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -733,7 +733,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "adfe9e1cc4ac0d0fa78babcccd8edd7d597d1a0716f248d637044820a8eabb4d"
+          "hashValue": "b2e8bbc514f8014fd0304415c26d9f10a94a81d0caa16406a8ded099be89de43"
         }
       ],
       "comment": "AI-Origin: ai-generated; AI-Tool: Antigravity; Source: git-trailer"
@@ -801,7 +801,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "e4b7975b312e24b86789e2b93a4a2c20c75847a442494eed858686911bfab62d"
+          "hashValue": "6f410ed3c4fa6a7d2fa9f972d86c77ddc6023c6e875ea31f93d08314f8f87c34"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: default"
@@ -903,7 +903,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "9cb8b31d63a30f087ec2f5ff80376a4845a28cbcbf2963b04bf263bbd399c79e"
+          "hashValue": "9ab80ffd6d644b9cdacd06dff6c2f6ad7b1a570c8eaf2ae77a41d83f1786eae6"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -4609,7 +4609,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "f1f2c06ae963ca4b0bf1ee3d74447c0382ba4c67b2a04b45d51e8dd35aa566ba"
+          "hashValue": "241d0dc155b4a8b40b5b911a933804a47d88e22165be0b3b75ea9813fbf0721e"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -4643,7 +4643,7 @@
         {
           "type": "Hash",
           "algorithm": "sha256",
-          "hashValue": "c800a1d4c671e40fae7763b99bb842bf3f1bdfd6a47693ad17bf1aad81c347da"
+          "hashValue": "35571c670e2ec0a7b883feaa3041da9355e363457e69861065960e5aad121b01"
         }
       ],
       "comment": "AI-Origin: ai-assisted; AI-Tool: AI-Coding-Agent; Source: override"
@@ -6847,7 +6847,7 @@
       "spdxId": "urn:aalaapi-sky:rel:pkg-contains",
       "creationInfo": "_:ci_doc",
       "relationshipType": "contains",
-      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.2",
+      "from": "urn:aalaapi-sky:package:aalaapi-sky@1.299.3",
       "to": [
         "urn:aalaapi-sky:file:android/app/build.gradle.kts",
         "urn:aalaapi-sky:file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",

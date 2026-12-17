@@ -482,4 +482,23 @@ describe('RealityScan Client (Issue #377)', () => {
     );
     assert.equal(resolvedRootFolder.photos.length, 2, 'Custom folder mode must auto-descend into photos/raw/');
   });
+
+  it('buildRealityScanCommandList emits 0.05 fallback inpImageColorsWeight and stops after -align/-save when dualPassPauseAfterAlign is enabled (Issue #402)', () => {
+    const cmds = rsClient.buildRealityScanCommandList({
+      preset: 'normal-glb-ortho',
+      executionMode: 'interactive',
+      photos: [{ filename: 'NIGHT_001.JPG', filePath: 'C:/night/NIGHT_001.JPG' }],
+      geometryPhotos: [{ filename: 'DAY_001.JPG', filePath: 'C:/day/DAY_001.JPG' }],
+      dualPassMode: 'mesh-day-tex-night-fallback',
+      dualPassPauseAfterAlign: true,
+      projectFilePath: 'C:/out/project.rsproj'
+    });
+    assert.ok(cmds.includes('-editInputSelection "inpImageColorsWeight=0.05"'), 'Geometry pass must use 0.05 fallback texture weight');
+    assert.ok(cmds.includes('-editInputSelection "inpImageColorsWeight=1"'), 'Night pass must use 1.0 primary texture weight');
+    assert.ok(cmds.includes('-set "sfmMaxFeaturesPerImage=80000"'), 'Dual-Pass must boost SIFT feature budget');
+    assert.ok(cmds.includes('-align'), 'Must run -align before pausing');
+    assert.ok(cmds.includes('-save "C:/out/project.rsproj"'), 'Must save project before pausing');
+    assert.equal(cmds.includes('-calculateNormalModel'), false, 'Pause after align must stop before meshing');
+    assert.equal(cmds.includes('-calculateTexture'), false, 'Pause after align must stop before texturing');
+  });
 });
