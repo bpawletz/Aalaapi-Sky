@@ -49945,6 +49945,71 @@ describe('Automatic Local AI Provenance BOM Sync in scratch/build.py (v1.298.4, 
     assert.ok(apiClient.includes('if (sidebarQuickActions && !hasNativeRc2Usb)'), 'Offline companion poll must not hide #sidebar-rc2-quick-actions when native RC 2 USB is connected');
   });
 });
+
+describe('TTS Long-Advisory Cutoff Fix: Watchdog & Local-Voice Heartbeat (v1.299.2 - Issue #401)', () => {
+  test('Version consistency: v1.299.2 across all version files', () => {
+    assertVersionConsistency('1.299.2');
+  });
+
+  test('estimateTtsWatchdogMs allocates generous time for callsigns, numbers, commas, and 500ft buffer ETA', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const longPhrase = 'Traffic alert! UAL452, 1.5 miles, East South East, 1850 feet, 500 foot buffer in 32 seconds.';
+    const ms = AdsbAirspaceManager.estimateTtsWatchdogMs(longPhrase, 1.05);
+    assert.ok(ms >= 18000 && ms <= 45000, `Expected generous watchdog >= 18000ms for long advisory, got ${ms}ms`);
+
+    const shortPhrase = 'Traffic alert! 1 mile North.';
+    assert.ok(AdsbAirspaceManager.estimateTtsWatchdogMs(shortPhrase, 1.05) >= 15000, 'Minimum floor must be >= 15000ms');
+  });
+
+  test('playVoiceAdvisory skips pause/resume heartbeat on local Windows voices and wires onboundary watchdog refresh', async () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevWin = global.window;
+    let pauseCalls = 0;
+    let spokenUtterance = null;
+    try {
+      class MockUtterance {
+        constructor(t) { this.text = t; this.rate = 1.0; this.pitch = 1.0; this.volume = 1.0; }
+      }
+      global.window = {
+        SpeechSynthesisUtterance: MockUtterance,
+        speechSynthesis: {
+          speaking: false,
+          pending: false,
+          paused: false,
+          getVoices: () => [{ name: 'Microsoft David', lang: 'en-US', localService: true, default: true }],
+          pause: () => { pauseCalls++; },
+          resume: () => {},
+          cancel: () => {},
+          speak: (u) => {
+            spokenUtterance = u;
+            global.window.speechSynthesis.speaking = true;
+            if (typeof u.onstart === 'function') u.onstart();
+          }
+        }
+      };
+
+      AdsbAirspaceManager.playVoiceAdvisory({
+        callsign: 'UAL452',
+        aircraftType: 'B738',
+        category: 'A3',
+        distanceMiles: 1.5,
+        distanceMeters: 2414,
+        altitude: 1850,
+        speed: 220,
+        offBoresightDeg: 45,
+        bearingCardinal: 'ESE'
+      }, 'breached');
+
+      assert.ok(spokenUtterance, 'Must dispatch utterance');
+      assert.strictEqual(typeof spokenUtterance.onboundary, 'function', 'Must wire onboundary stall watchdog refresh');
+      await new Promise(r => setTimeout(r, 600));
+      assert.strictEqual(pauseCalls, 0, 'Must NOT call speechSynthesis.pause() on localService: true voices');
+      if (typeof spokenUtterance.onend === 'function') spokenUtterance.onend();
+    } finally {
+      if (prevWin === undefined) delete global.window; else global.window = prevWin;
+    }
+  });
+});
 });
 
 

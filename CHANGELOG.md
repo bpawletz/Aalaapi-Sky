@@ -1,3 +1,19 @@
+## [1.299.2] - 2026-12-16
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **TTS Cutting Off 500 ft Buffer ETA Phrase Midway (Closes #401)**:
+  - Fixed voice advisories getting truncated mid-sentence during `"500 foot buffer in ..."` when multiple spoken fields (`Distance`, `Direction`, `Altitude`, `500ft Buffer ETA`, with or without `Callsign`) were enabled.
+
+#### Under the Hood & Technical Details
+- **Client TTS Watchdog & Heartbeat (`src/bridge/ApiClient.js`)**:
+  - Added `estimateTtsWatchdogMs(text, rate)` accounting for character length, punctuation pauses, and digit/callsign expansion (`15 s`–`45 s`) instead of `wordCount * 650 ms`.
+  - Wired `utterance.onboundary` to refresh the stall watchdog (`8 s`) while speech is actively advancing so live utterances are never cancelled mid-sentence.
+  - Skipped the `pause()`/`resume()` heartbeat on local offline voices (`localService === true`) and increased the cloud-voice keepalive interval from `500 ms` to `10,000 ms`.
+- **Tests (`index.test.js`)**:
+  - Added unit tests asserting generous watchdog estimation for long advisories, `onboundary` wiring, and zero `speechSynthesis.pause()` calls on local Windows voices.
+
 ## [1.299.1] - 2026-12-16
 
 ### 🐛 Fixed
