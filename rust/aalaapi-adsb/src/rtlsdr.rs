@@ -247,8 +247,7 @@ impl RtlSdr {
         Ok(())
     }
 
-    fn i2c_read_reg(&self, i2c_addr: u16, reg: u8) -> Result<u8, String> {
-        self.i2c_write(i2c_addr, &[reg])?;
+    fn i2c_read_byte(&self, i2c_addr: u16) -> Result<u8, String> {
         let index = BLOCK_IIC << 8;
         let res = block_on(self.iface.control_in(ControlIn {
             control_type: ControlType::Vendor,
@@ -261,6 +260,17 @@ impl RtlSdr {
         .into_result()
         .map_err(|e| format!("I2C read(0x{i2c_addr:02X}) failed: {e}"))?;
         Ok(res.first().copied().unwrap_or(0))
+    }
+
+    fn i2c_read_reg(&self, i2c_addr: u16, reg: u8) -> Result<u8, String> {
+        // R82xx tuners always read sequentially starting from register 0x00 without a preceding write.
+        if reg == 0x00 {
+            if let Ok(val) = self.i2c_read_byte(i2c_addr) {
+                return Ok(val);
+            }
+        }
+        self.i2c_write(i2c_addr, &[reg])?;
+        self.i2c_read_byte(i2c_addr)
     }
 
     fn r82xx_write_reg(&mut self, reg: u8, val: u8) -> Result<(), String> {
@@ -277,14 +287,14 @@ impl RtlSdr {
     }
 
     fn init_baseband(&self) -> Result<(), String> {
-        // Initialize USB interface & bulk endpoint
+        // Initialize USB interface & bulk endpoint (matches osmocom librtlsdr)
         self.write_reg(BLOCK_USB, 0x2000, 0x09, 1)?; // USB_SYSCTL
-        self.write_reg(BLOCK_USB, 0x2148, 0x0002, 2)?; // USB_EPA_MAXPKT (512 bytes)
-        self.write_reg(BLOCK_USB, 0x2144, 0x1002, 2)?; // USB_EPA_CTL
+        self.write_reg(BLOCK_USB, 0x2158, 0x0002, 2)?; // USB_EPA_MAXPKT (512 bytes)
+        self.write_reg(BLOCK_USB, 0x2148, 0x1002, 2)?; // USB_EPA_CTL (stall + FIFO reset)
 
-        // Power on demodulator
-        self.write_reg(BLOCK_SYS, 0x3000, 0x09, 1)?; // SYS_DEMOD_CTL_1
-        self.write_reg(BLOCK_SYS, 0x300B, 0xE8, 1)?; // SYS_DEMOD_CTL
+        // Power on demodulator (matches osmocom librtlsdr: DEMOD_CTL_1=0x300B, DEMOD_CTL=0x3000)
+        self.write_reg(BLOCK_SYS, 0x300B, 0x22, 1)?; // SYS_DEMOD_CTL_1
+        self.write_reg(BLOCK_SYS, 0x3000, 0xE8, 1)?; // SYS_DEMOD_CTL
 
         // Reset demodulator
         self.demod_write_reg(1, 0x01, 0x14, 1)?;
@@ -361,7 +371,13 @@ impl RtlSdr {
             Ok(())
         })();
         let _ = self.set_i2c_repeater(false);
-        res
+        res?;
+
+        // Configure RTL2832U demodulator for R820T/R820T2/R828D low-IF operation (matches librtlsdr)
+        self.demod_write_reg(1, 0xB1, 0x1A, 1)?; // Disable zero-IF mode
+        self.demod_write_reg(0, 0x08, 0x4D, 1)?; // Enable In-phase ADC input only
+        self.demod_write_reg(1, 0x15, 0x01, 1)?; // Enable spectrum inversion
+        Ok(())
     }
 
     fn set_sample_rate(&self, rate_hz: u32) -> Result<(), String> {
@@ -415,12 +431,18 @@ impl RtlSdr {
             Ok(())
         })();
         let _ = self.set_i2c_repeater(false);
-        res
+        res?;
+
+        // Configure RTL2832U demodulator for R820T/R820T2/R828D low-IF operation (matches librtlsdr)
+        self.demod_write_reg(1, 0xB1, 0x1A, 1)?; // Disable zero-IF mode
+        self.demod_write_reg(0, 0x08, 0x4D, 1)?; // Enable In-phase ADC input only
+        self.demod_write_reg(1, 0x15, 0x01, 1)?; // Enable spectrum inversion
+        Ok(())
     }
 
     fn reset_buffer(&self) -> Result<(), String> {
-        self.write_reg(BLOCK_USB, 0x2144, 0x1002, 2)?;
-        self.write_reg(BLOCK_USB, 0x2144, 0x0000, 2)?;
+        self.write_reg(BLOCK_USB, 0x2148, 0x1002, 2)?; // USB_EPA_CTL: stall + reset FIFO
+        self.write_reg(BLOCK_USB, 0x2148, 0x0000, 2)?; // USB_EPA_CTL: release endpoint
         Ok(())
     }
 

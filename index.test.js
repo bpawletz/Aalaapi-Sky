@@ -50149,9 +50149,79 @@ describe('Local USB ADS-B 30003 Diagnostics State Consistency (v1.300.1 - Issue 
       });
 
       assert.ok(activeSourceEl.textContent.includes('Waiting'), 'Active source should show Waiting');
-      assert.ok(streamEl.textContent.includes('Waiting on 127.0.0.1:30003'), `dump1090 Feed should show Waiting, got: ${streamEl.textContent}`);
+      assert.ok(streamEl.textContent.includes('Waiting on 127.0.0.1:30003'), `ADS-B Feed should show Waiting, got: ${streamEl.textContent}`);
       assert.strictEqual(summaryEl.textContent, 'WAITING');
       assert.ok(tabDot.className.includes('is-waiting'));
+    } finally {
+      global.document = prevDoc;
+      AdsbAirspaceManager.streamConnected = prevStream;
+      AdsbAirspaceManager.externalWatchActive = prevCloud;
+      if (prevAndroid === undefined) delete global.AndroidNativeBridge; else global.AndroidNativeBridge = prevAndroid;
+    }
+  });
+
+  test('updateDiagnosticsUI surfaces rustAdsbError, Built-in USB SDR connected label, and no-dump1090-needed tip (v1.301.1 - Issue #407)', () => {
+    const { AdsbAirspaceManager } = require('./src/bridge/ApiClient.js');
+    const prevDoc = global.document;
+    const prevStream = AdsbAirspaceManager.streamConnected;
+    const prevCloud = AdsbAirspaceManager.externalWatchActive;
+    const prevAndroid = global.AndroidNativeBridge;
+
+    const activeSourceEl = { textContent: '', style: {} };
+    const streamEl = { textContent: '', style: {} };
+    const summaryEl = { textContent: '', style: {} };
+    const hwEl = { textContent: '', style: {} };
+    const tipEl = { innerHTML: '', style: { display: 'none' } };
+    const elements = {
+      'adsb-active-source-val': activeSourceEl,
+      'adsb-stream-status': streamEl,
+      'adsb-diag-summary': summaryEl,
+      'adsb-hw-status': hwEl,
+      'adsb-diag-tip': tipEl
+    };
+
+    try {
+      global.AndroidNativeBridge = { isAdsbConnected: false };
+      global.document = { getElementById: (id) => elements[id] || null };
+      AdsbAirspaceManager.streamConnected = true;
+      AdsbAirspaceManager.externalWatchActive = false;
+
+      // 1. Daemon error surfaced clearly instead of misleading dump1090 prompt
+      AdsbAirspaceManager.updateDiagnosticsUI({
+        connected: false,
+        tcpHost: '127.0.0.1',
+        tcpPort: 30003,
+        rustAdsbActive: false,
+        rustAdsbError: 'USB endpoint STALL condition',
+        hardware: { detected: true, driverStatus: 'ready' }
+      });
+      assert.strictEqual(tipEl.style.display, 'block');
+      assert.ok(tipEl.innerHTML.includes('Built-in USB SDR Error'), `Expected USB SDR error tip, got: ${tipEl.innerHTML}`);
+      assert.ok(tipEl.innerHTML.includes('USB endpoint STALL condition'));
+
+      // 2. Built-in USB SDR starting shows automatic startup message (no dump1090 needed)
+      AdsbAirspaceManager.updateDiagnosticsUI({
+        connected: false,
+        tcpHost: '127.0.0.1',
+        tcpPort: 30003,
+        rustAdsbActive: true,
+        rustAdsbError: null,
+        hardware: { detected: true, driverStatus: 'ready' }
+      });
+      assert.ok(tipEl.innerHTML.includes('Starting Built-in USB SDR'));
+      assert.ok(tipEl.innerHTML.includes('no external dump1090 needed'));
+
+      // 3. Connected via Built-in USB SDR labels feed clearly
+      AdsbAirspaceManager.updateDiagnosticsUI({
+        connected: true,
+        tcpHost: '127.0.0.1',
+        tcpPort: 30003,
+        rustAdsbActive: true,
+        rustAdsbError: null,
+        hardware: { detected: true, driverStatus: 'ready' }
+      });
+      assert.strictEqual(streamEl.textContent, 'Built-in USB SDR (127.0.0.1:30003)');
+      assert.strictEqual(tipEl.style.display, 'none');
     } finally {
       global.document = prevDoc;
       AdsbAirspaceManager.streamConnected = prevStream;

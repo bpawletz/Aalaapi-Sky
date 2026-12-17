@@ -1,3 +1,18 @@
+## [1.301.1] - 2026-12-17
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Built-In Rust RTL-SDR USB `:30003` Daemon Startup & Clearer Diagnostics Messaging (Closes #407)**:
+  - Fixed two swapped RTL2832U USB register mappings in the built-in Rust ADS-B daemon (`aalaapi-adsb`) that caused USB endpoint STALL crashes before port `:30003` could open (`SYS_DEMOD_CTL`/`SYS_DEMOD_CTL_1` baseband power-on and `USB_EPA_CTL`/`USB_EPA_MAXPKT` bulk endpoint reset). Plugged-in WinUSB RTL-SDR dongles now automatically start the built-in `127.0.0.1:30003` SBS-1 server with no external `dump1090` required.
+  - Updated Receiver Diagnostics to label the feed row **ADS-B Feed** (`Built-in USB SDR (127.0.0.1:30003)` when active) and display context-aware built-in USB SDR startup status or exact daemon errors instead of a misleading `Waiting for dump1090` message.
+
+#### Under the Hood & Technical Details
+- **`rust/aalaapi-adsb/src/rtlsdr.rs`**: Fixed `init_baseband()` (`SYS_DEMOD_CTL_1 = 0x300B -> 0x22`, `SYS_DEMOD_CTL = 0x3000 -> 0xE8`, `USB_EPA_MAXPKT = 0x2158 -> 0x0002`, `USB_EPA_CTL = 0x2148 -> 0x1002`), fixed `reset_buffer()` (`0x2148 -> 0x1002 / 0x0000`), added direct R82xx I2C register-0 read, and added R820T/R820T2/R828D low-IF demodulator registers (`0xB1 = 0x1A`, `0x08 = 0x4D`, `0x15 = 0x01`).
+- **`tools/companion/server.js`**: Tracked and exposed `rustAdsbError` and `rustAdsbTuner` in `getAirspaceStatusPayload()` and broadcast SSE status on daemon stderr/error events.
+- **`src/bridge/ApiClient.js` & `index_template.html`**: Renamed `dump1090 Feed:` → `ADS-B Feed:`, added `Built-in USB SDR (127.0.0.1:30003)` connected label, and added context-aware USB SDR error/starting/ready tips in `AdsbAirspaceManager.updateDiagnosticsUI()`.
+- **`index.test.js`**: Added regression unit test verifying `rustAdsbError`, starting tip, and `Built-in USB SDR` connected labels.
+
 ## [1.301.0] - 2026-12-17
 
 Inspect reconnaissance flight logs in interactive 3D Orbit and Front Elevation (U–Z) views, generate obstacle-aware vertical Facade Fill-In plans strictly inside your verified safe envelope, and display `.glb`/`.obj`/`.ply` 3D building & tree models directly inside the 3D Flight Path Preview.

@@ -17321,6 +17321,8 @@ const AdsbAirspaceManager = {
           streamEl.textContent = 'Connected (Online Cloud Feed adsb.lol)';
         } else if (isAndroidConnected) {
           streamEl.textContent = `Connected (${targetHost}:${targetPort})`;
+        } else if (!isRemoteHost && st && st.rustAdsbActive) {
+          streamEl.textContent = `Built-in USB SDR (${hostPortStr})`;
         } else {
           streamEl.textContent = `Connected (${hostPortStr})`;
         }
@@ -17357,7 +17359,19 @@ const AdsbAirspaceManager = {
 
       if (tipEl && (!st || !st.hardware || (st.hardware.driverStatus !== 'needs_zadig' && st.hardware.driverStatus !== 'needs_permission' && !(st.hardware.platform === 'android' && st.hardware.detected)))) {
         tipEl.style.display = 'block';
-        tipEl.innerHTML = `💡 <strong>Waiting for dump1090:</strong> Ensure dump1090 or your SBS feed is running on <code>${hostPortStr}</code>.`;
+        const hasLocalUsb = !isRemoteHost && Boolean(st && st.hardware && st.hardware.detected);
+        const safeErr = (st && st.rustAdsbError)
+          ? String(st.rustAdsbError).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          : '';
+        if (hasLocalUsb && safeErr) {
+          tipEl.innerHTML = `⚠️ <strong>Built-in USB SDR Error:</strong> ${safeErr} <span style="opacity: 0.85;">(You can also run an external SBS feed on <code>${hostPortStr}</code>.)</span>`;
+        } else if (hasLocalUsb && st && st.rustAdsbActive) {
+          tipEl.innerHTML = `🔌 <strong>Starting Built-in USB SDR:</strong> Launching local <code>${hostPortStr}</code> SBS-1 server automatically (no external dump1090 needed)...`;
+        } else if (hasLocalUsb) {
+          tipEl.innerHTML = `🔌 <strong>Local USB SDR Ready:</strong> Click <strong>🔌 Local USB</strong> to start the built-in <code>${hostPortStr}</code> SBS-1 server automatically (no external dump1090 needed).`;
+        } else {
+          tipEl.innerHTML = `💡 <strong>Waiting for ADS-B Feed:</strong> Ensure dump1090, readsb, or your SBS feed is running on <code>${hostPortStr}</code>.`;
+        }
       }
 
     }

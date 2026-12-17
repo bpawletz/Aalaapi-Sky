@@ -9970,7 +9970,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.301.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.301.1</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14893,7 +14893,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
                 <span id="adsb-hw-status" style="font-weight: 600; color: #94a3b8;">Checking...</span>
               </div>
               <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 3px;">
-                <span style="color: var(--text-muted);">dump1090 Feed:</span>
+                <span style="color: var(--text-muted);">ADS-B Feed:</span>
                 <span id="adsb-stream-status" style="font-weight: 600; color: #94a3b8;">Connecting (Port 30003)...</span>
               </div>
               <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 3px;">
@@ -18558,7 +18558,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.301.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.301.1</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18769,6 +18769,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.301.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Built-In Rust RTL-SDR USB :30003 Daemon Fix &amp; Clearer Diagnostics (Closes #407):</strong> Fixed swapped RTL2832U baseband power-on and USB bulk endpoint reset registers in <code>aalaapi-adsb</code> so Local USB automatically hosts <code>127.0.0.1:30003</code> with no external <code>dump1090</code> needed, and upgraded Receiver Diagnostics to surface live USB SDR status/errors.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.301.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>3D Orbit &amp; Elevation Log Viewer, Obstacle-Aware Facade Fill-In &amp; 3D Object Display (Closes #406):</strong> Added interactive <strong>3D Orbit</strong> and <strong>Front Elevation (U–Z)</strong> views + <strong>Facade Fill-In</strong> mode (vertical plane fit, concave tree/obstacle clipping, inward safety margin, standoff pull-back) in the Flight Log Converter, plus <code>.glb</code>/<code>.obj</code>/<code>.ply</code> 3D object loading and Flight Diagnostics mesh sync inside <strong>3D Flight Path Preview</strong>.</li>
@@ -86785,6 +86791,8 @@ const AdsbAirspaceManager = {
           streamEl.textContent = 'Connected (Online Cloud Feed adsb.lol)';
         } else if (isAndroidConnected) {
           streamEl.textContent = `Connected (${targetHost}:${targetPort})`;
+        } else if (!isRemoteHost && st && st.rustAdsbActive) {
+          streamEl.textContent = `Built-in USB SDR (${hostPortStr})`;
         } else {
           streamEl.textContent = `Connected (${hostPortStr})`;
         }
@@ -86821,7 +86829,19 @@ const AdsbAirspaceManager = {
 
       if (tipEl && (!st || !st.hardware || (st.hardware.driverStatus !== 'needs_zadig' && st.hardware.driverStatus !== 'needs_permission' && !(st.hardware.platform === 'android' && st.hardware.detected)))) {
         tipEl.style.display = 'block';
-        tipEl.innerHTML = `💡 <strong>Waiting for dump1090:</strong> Ensure dump1090 or your SBS feed is running on <code>${hostPortStr}</code>.`;
+        const hasLocalUsb = !isRemoteHost && Boolean(st && st.hardware && st.hardware.detected);
+        const safeErr = (st && st.rustAdsbError)
+          ? String(st.rustAdsbError).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          : '';
+        if (hasLocalUsb && safeErr) {
+          tipEl.innerHTML = `⚠️ <strong>Built-in USB SDR Error:</strong> ${safeErr} <span style="opacity: 0.85;">(You can also run an external SBS feed on <code>${hostPortStr}</code>.)</span>`;
+        } else if (hasLocalUsb && st && st.rustAdsbActive) {
+          tipEl.innerHTML = `🔌 <strong>Starting Built-in USB SDR:</strong> Launching local <code>${hostPortStr}</code> SBS-1 server automatically (no external dump1090 needed)...`;
+        } else if (hasLocalUsb) {
+          tipEl.innerHTML = `🔌 <strong>Local USB SDR Ready:</strong> Click <strong>🔌 Local USB</strong> to start the built-in <code>${hostPortStr}</code> SBS-1 server automatically (no external dump1090 needed).`;
+        } else {
+          tipEl.innerHTML = `💡 <strong>Waiting for ADS-B Feed:</strong> Ensure dump1090, readsb, or your SBS feed is running on <code>${hostPortStr}</code>.`;
+        }
       }
 
     }

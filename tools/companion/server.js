@@ -1260,6 +1260,8 @@ function getAirspaceStatusPayload() {
     adsbHost: cfg.adsbHost,
     adsbPort: cfg.adsbPort,
     rustAdsbActive: Boolean(rustAdsbActive),
+    rustAdsbTuner: rustAdsbTuner || null,
+    rustAdsbError: rustAdsbError || null,
     sseClients: sseAirspaceClients.size,
     externalFeed: lastExternalFeedCache ? {
       key: lastExternalFeedCache.key,
@@ -1414,6 +1416,7 @@ let totalWifiPackets = 0;
 let rustAdsbProc = null;
 let rustAdsbActive = false;
 let rustAdsbTuner = null;
+let rustAdsbError = null;
 
 function resolveRustAdsbBinary() {
   if (process.argv.includes('--external-dump1090') || process.env.AALAAPI_EXTERNAL_DUMP1090 === '1') {
@@ -1475,6 +1478,7 @@ function startRustAdsbDaemon() {
     const proc = spawn(rustBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     rustAdsbProc = proc;
     rustAdsbActive = true;
+    rustAdsbError = null;
 
     // Point local tracker at the native Rust daemon when a local dongle is plugged in
     const isLocal = cfg.adsbHost === '127.0.0.1' || cfg.adsbHost === 'localhost' || cfg.adsbHost === '::1';
@@ -1487,6 +1491,7 @@ function startRustAdsbDaemon() {
       if (line && line.startsWith('[ADSB_DAEMON_STARTED]')) {
         const m = line.match(/tuner=(\S+)/);
         if (m) rustAdsbTuner = m[1];
+        rustAdsbError = null;
         logSuccess('[ADS-B RUST]', `Native Rust RTL-SDR ADS-B daemon active (tuner=${rustAdsbTuner || 'R82xx'}, SBS :${sbsPort})`);
         if (adsbTracker && isLocalAdsbHost(adsbTracker.tcpHost) && typeof adsbTracker.reconnectNow === 'function') {
           adsbTracker.reconnectNow();
@@ -1499,7 +1504,15 @@ function startRustAdsbDaemon() {
       const rlErr = readline.createInterface({ input: proc.stderr });
       rlErr.on('line', (line) => {
         if (line && line.trim()) {
-          logWarn('[ADS-B RUST]', line.trim());
+          const cleanLine = line.trim();
+          const errMatch = cleanLine.match(/^\[ADSB_DAEMON_ERROR\]\s*(.+)$/);
+          if (errMatch) {
+            rustAdsbError = errMatch[1].trim();
+          } else if (!rustAdsbError) {
+            rustAdsbError = cleanLine;
+          }
+          logWarn('[ADS-B RUST]', cleanLine);
+          broadcastAirspaceStatus();
         }
       });
     }
@@ -1514,12 +1527,15 @@ function startRustAdsbDaemon() {
     proc.on('error', (err) => {
       if (rustAdsbProc === proc) {
         rustAdsbActive = false;
+        rustAdsbError = err && err.message ? err.message : String(err);
       }
       logWarn('[ADS-B RUST]', `Rust ADS-B daemon error: ${err.message} (falling back to dump1090 TCP)`);
+      broadcastAirspaceStatus();
     });
     return true;
   } catch (err) {
     rustAdsbActive = false;
+    rustAdsbError = err && err.message ? err.message : String(err);
     logWarn('[ADS-B RUST]', `Failed to start Rust ADS-B daemon: ${err.message}`);
     return false;
   }
