@@ -121,6 +121,18 @@ class ClientSyncManagerEngine {
     return data;
   }
 
+  async repairDatabases(db = 'all') {
+    const apiBase = this.getApiBase();
+    const res = await fetch(`${apiBase}/api/db/repair`, {
+      method: 'POST',
+      headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ db })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Repair failed (HTTP ${res.status})`);
+    return data;
+  }
+
   async fetchLanPeers(scan = true) {
     const apiBase = this.getApiBase();
     const res = await fetch(`${apiBase}/api/db/sync/peers?scan=${scan ? '1' : '0'}`, {
@@ -369,12 +381,19 @@ class ClientSyncManagerEngine {
       if (conflictBox) {
         const hasCloudWarn = Boolean(st.isCloudSynced);
         const conflicts = Array.isArray(st.conflictFiles) ? st.conflictFiles : [];
-        if (hasCloudWarn || conflicts.length > 0) {
+        const recoveries = Array.isArray(st.lastRecoveries) ? st.lastRecoveries : [];
+        if (hasCloudWarn || conflicts.length > 0 || recoveries.length > 0) {
           conflictBox.classList.remove('hidden');
           let html = '';
+          if (recoveries.length > 0) {
+            html += recoveries.map(r =>
+              `<div style="margin-bottom:6px; color:#fbbf24;">🛠️ <strong>Auto-Recovered ${r.dbName || 'SQLite DB'}:</strong> Quarantined corrupt file to <code>${r.quarantinedFile || ''}</code> and restored healthy schema (Integrity: ${r.integrityOk ? 'OK' : 'Check Needed'}).</div>`
+            ).join('');
+          }
           if (hasCloudWarn) {
-            html += `<div style="margin-bottom:6px;">⚠️ <strong>Cloud-Synced Directory Detected:</strong> Running SQLite inside OneDrive/Dropbox can cause sync conflict forks. Recommended local path: <code>${st.recommendedDataDir}</code>
-              <button type="button" id="db-btn-relocate-recommended" class="btn-secondary" style="margin-left:8px; padding:3px 8px; font-size:0.7rem;">📦 Relocate Outside OneDrive</button></div>`;
+            html += `<div style="margin-bottom:6px;">⚠️ <strong>Cloud-Synced Directory Detected:</strong> Running SQLite inside OneDrive/Dropbox can cause sync conflict forks (enforcing safe DELETE journal mode). Recommended local path: <code>${st.recommendedDataDir}</code>
+              <button type="button" id="db-btn-relocate-recommended" class="btn-secondary" style="margin-left:8px; padding:3px 8px; font-size:0.7rem;">📦 Relocate Outside OneDrive</button>
+              <button type="button" id="db-btn-repair-all" class="btn-secondary" style="margin-left:6px; padding:3px 8px; font-size:0.7rem;">🛠️ Verify &amp; Repair DBs</button></div>`;
           }
           if (conflicts.length > 0) {
             html += `<div style="margin-top:4px;">🔀 <strong>Conflict DB File(s) Detected:</strong> ` +
@@ -382,6 +401,24 @@ class ClientSyncManagerEngine {
               `</div>`;
           }
           conflictBox.innerHTML = html;
+
+          const repairBtn = document.getElementById('db-btn-repair-all');
+          if (repairBtn) {
+            repairBtn.addEventListener('click', async () => {
+              try {
+                this._setStatusBanner('Running SQLite integrity check & repair...', 'info');
+                const res = await this.repairDatabases('all');
+                if (res.repaired > 0) {
+                  this._setStatusBanner(`🛠️ Repaired ${res.repaired} corrupted database(s).`, 'success');
+                } else {
+                  this._setStatusBanner('✅ All Companion databases passed PRAGMA quick_check.', 'success');
+                }
+                await this.refreshModalUi();
+              } catch (err) {
+                this._setStatusBanner(`❌ Integrity check failed: ${err.message}`, 'error');
+              }
+            });
+          }
 
           const relocBtn = document.getElementById('db-btn-relocate-recommended');
           if (relocBtn) {

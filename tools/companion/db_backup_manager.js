@@ -26,6 +26,7 @@ const {
   formatBytes,
   isCloudSyncedPath
 } = require('./data_paths.js');
+const { isCorruptionError } = require('./sqlite_resilience.js');
 
 // ─── Minimal Zero-Dependency Standard PKZIP Writer & Reader ──────────────────
 
@@ -254,6 +255,12 @@ class DbBackupManager {
 
     const backups = this.listBackups();
 
+    const lastRecoveries = [
+      missionsStats.lastRecovery,
+      authStats.lastRecovery,
+      checklistStats.lastRecovery
+    ].filter(Boolean);
+
     return {
       nodeId: identity.nodeId,
       hostname: identity.hostname,
@@ -280,6 +287,7 @@ class DbBackupManager {
         full: { bytes: fullEstimate, formatted: formatBytes(fullEstimate) }
       },
       conflictFiles: conflicts,
+      lastRecoveries,
       backups
     };
   }
@@ -919,6 +927,48 @@ class DbBackupManager {
   }
 
   /**
+   * Checks SQLite integrity across Companion databases and automatically
+   * quarantines + repairs any malformed database.
+   */
+  repairDatabase(target = 'all') {
+    const entries = [
+      ['missions', this.diagDb],
+      ['checklist', this.checklistDb],
+      ['auth', this.authDb]
+    ].filter(([key, inst]) => inst && (target === 'all' || target === key));
+
+    const results = {};
+    let repairedCount = 0;
+
+    for (const [key, inst] of entries) {
+      const check = typeof inst.checkIntegrity === 'function' ? inst.checkIntegrity() : { ok: true, errors: [] };
+      if (check.ok) {
+        results[key] = { ok: true, repaired: false, recovery: inst.lastRecovery || null };
+      } else {
+        const reason = (check.errors && check.errors[0]) || 'PRAGMA quick_check failed';
+        const recovered = typeof inst.recoverFromCorruption === 'function' ? inst.recoverFromCorruption(reason) : false;
+        if (recovered) {
+          repairedCount++;
+          this.onEvent('db_corruption_recovered', { db: key, recovery: inst.lastRecovery });
+        }
+        results[key] = {
+          ok: Boolean(recovered),
+          repaired: Boolean(recovered),
+          reason,
+          recovery: inst.lastRecovery || null
+        };
+      }
+    }
+
+    return {
+      success: Object.values(results).every(r => r.ok),
+      checked: entries.length,
+      repaired: repairedCount,
+      results
+    };
+  }
+
+  /**
    * Relocates Companion SQLite databases safely to a new directory (e.g., outside OneDrive).
    */
   migrateDataDir(targetDir, { saveToConfig = true } = {}) {
@@ -939,7 +989,22 @@ class DbBackupManager {
       if (!dbInstance) return false;
       const destPath = path.join(resolvedTarget, filename);
       if (dbInstance.ensureDb()) {
-        dbInstance.vacuumInto(destPath);
+        if (typeof dbInstance.checkIntegrity === 'function') {
+          const preCheck = dbInstance.checkIntegrity();
+          if (!preCheck.ok && typeof dbInstance.recoverFromCorruption === 'function') {
+            dbInstance.recoverFromCorruption(preCheck.errors[0] || 'Pre-migration integrity check failed');
+          }
+        }
+        try {
+          dbInstance.vacuumInto(destPath);
+        } catch (vacErr) {
+          if (isCorruptionError(vacErr) && typeof dbInstance.recoverFromCorruption === 'function') {
+            dbInstance.recoverFromCorruption(vacErr.message);
+            dbInstance.vacuumInto(destPath);
+          } else {
+            throw vacErr;
+          }
+        }
         // Verify integrity
         const checkDb = new DatabaseSync(destPath, { readOnly: true });
         try {

@@ -6038,6 +6038,24 @@ const handleHttpRequest = async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/db/repair' && req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body || '{}');
+          const result = dbBackupManager.repairDatabase(payload.db || 'all');
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          logError('[DB REPAIR ERROR]', err.message);
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      return;
+    }
+
     if (pathname === '/api/db/backup' && req.method === 'POST') {
       let body = '';
       req.on('data', chunk => { body += chunk; });

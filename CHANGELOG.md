@@ -1,3 +1,19 @@
+## [1.299.4] - 2026-12-17
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **OneDrive SQLite Corruption Prevention & Self-Healing Recovery (Closes #403)**:
+  - Automatically switches Companion SQLite databases (`missions.db`, `auth.db`, `checklist.db`) from `WAL` to `DELETE` journal mode (`PRAGMA synchronous = FULL`) whenever running inside a cloud-synced directory (OneDrive, Dropbox, Google Drive, iCloud, Box) so `-wal`/`-shm` sidecars cannot desync during merge conflicts.
+  - Added automatic startup and runtime corruption detection (`PRAGMA quick_check` / `database disk image is malformed`) that safely quarantines malformed files (`*.db.corrupt.<timestamp>`), recreates a clean schema, salvages readable rows, non-destructively merges healthy conflict copies (keeping conflict files intact on disk), and restores `mission_archives/*_diag.json`.
+  - Added a **Verify & Repair DBs** action and auto-recovery status banner in the Companion Storage & Sync modal, and hardened **Relocate Outside OneDrive** (`migrateDataDir`) so relocation succeeds even on a previously malformed database.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/sqlite_resilience.js`**: Added shared zero-dependency resilience utilities (`isCorruptionError`, `configureJournalMode`, `checkDatabaseIntegrity`, `quarantineCorruptDatabase`, `salvageTableRows`, `findHealthyConflictFiles`).
+- **`tools/companion/diagnostics_db.js`, `auth_db.js`, `checklist_db.js`**: Integrated cloud-sync journal mode guard, startup `PRAGMA quick_check`, `recoverFromCorruption()`, runtime write recovery retry in `saveDiagnostic()`, and `integrityOk`/`journalMode`/`lastRecovery` telemetry in `getStats()`.
+- **`tools/companion/db_backup_manager.js`, `server.js`, `src/bridge/ClientSyncManager.js`**: Added `repairDatabase()`, `POST /api/db/repair`, `db_corruption_recovered` SSE event, pre-migration integrity auto-recovery in `migrateDataDir()`, and UI recovery banner.
+- **`tools/companion/db_backup_sync.test.js`**: Added unit regression tests for cloud-sync journal mode enforcement, startup auto-recovery with preserved conflict copies, and resilient relocation.
+
 ## [1.299.3] - 2026-12-17
 
 ### 🐛 Fixed

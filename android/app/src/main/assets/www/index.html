@@ -9678,7 +9678,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.299.3</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.299.4</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -18235,7 +18235,7 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.299.3</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.299.4</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18446,6 +18446,12 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.299.4):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>OneDrive SQLite Corruption Prevention &amp; Self-Healing Recovery (Closes #403):</strong> Automatically enforces <code>DELETE</code> journal mode + <code>FULL</code> sync on cloud-synced folders, detects malformed SQLite files via <code>PRAGMA quick_check</code>, safely quarantines corrupt files, salvages readable rows + healthy conflict copies (preserved on disk) + disk archives, and hardens <strong>Relocate Outside OneDrive</strong>.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.299.3):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>RealityScan Dual-Pass Black-Model Prevention (Closes #402):</strong> Added <code>0.05</code> Fallback Texture Weight mode (<code>inpImageColorsWeight=0.05</code>) as default so Day+Night reconstructions never render pure black, plus <strong>Pause after Align for Control Points</strong> with boosted SIFT features (<code>sfmMaxFeaturesPerImage=80000</code>) in Interactive GUI Handoff mode.</li>
@@ -97486,6 +97492,18 @@ class ClientSyncManagerEngine {
     return data;
   }
 
+  async repairDatabases(db = 'all') {
+    const apiBase = this.getApiBase();
+    const res = await fetch(`${apiBase}/api/db/repair`, {
+      method: 'POST',
+      headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ db })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Repair failed (HTTP ${res.status})`);
+    return data;
+  }
+
   async fetchLanPeers(scan = true) {
     const apiBase = this.getApiBase();
     const res = await fetch(`${apiBase}/api/db/sync/peers?scan=${scan ? '1' : '0'}`, {
@@ -97734,12 +97752,19 @@ class ClientSyncManagerEngine {
       if (conflictBox) {
         const hasCloudWarn = Boolean(st.isCloudSynced);
         const conflicts = Array.isArray(st.conflictFiles) ? st.conflictFiles : [];
-        if (hasCloudWarn || conflicts.length > 0) {
+        const recoveries = Array.isArray(st.lastRecoveries) ? st.lastRecoveries : [];
+        if (hasCloudWarn || conflicts.length > 0 || recoveries.length > 0) {
           conflictBox.classList.remove('hidden');
           let html = '';
+          if (recoveries.length > 0) {
+            html += recoveries.map(r =>
+              `<div style="margin-bottom:6px; color:#fbbf24;">🛠️ <strong>Auto-Recovered ${r.dbName || 'SQLite DB'}:</strong> Quarantined corrupt file to <code>${r.quarantinedFile || ''}</code> and restored healthy schema (Integrity: ${r.integrityOk ? 'OK' : 'Check Needed'}).</div>`
+            ).join('');
+          }
           if (hasCloudWarn) {
-            html += `<div style="margin-bottom:6px;">⚠️ <strong>Cloud-Synced Directory Detected:</strong> Running SQLite inside OneDrive/Dropbox can cause sync conflict forks. Recommended local path: <code>${st.recommendedDataDir}</code>
-              <button type="button" id="db-btn-relocate-recommended" class="btn-secondary" style="margin-left:8px; padding:3px 8px; font-size:0.7rem;">📦 Relocate Outside OneDrive</button></div>`;
+            html += `<div style="margin-bottom:6px;">⚠️ <strong>Cloud-Synced Directory Detected:</strong> Running SQLite inside OneDrive/Dropbox can cause sync conflict forks (enforcing safe DELETE journal mode). Recommended local path: <code>${st.recommendedDataDir}</code>
+              <button type="button" id="db-btn-relocate-recommended" class="btn-secondary" style="margin-left:8px; padding:3px 8px; font-size:0.7rem;">📦 Relocate Outside OneDrive</button>
+              <button type="button" id="db-btn-repair-all" class="btn-secondary" style="margin-left:6px; padding:3px 8px; font-size:0.7rem;">🛠️ Verify &amp; Repair DBs</button></div>`;
           }
           if (conflicts.length > 0) {
             html += `<div style="margin-top:4px;">🔀 <strong>Conflict DB File(s) Detected:</strong> ` +
@@ -97747,6 +97772,24 @@ class ClientSyncManagerEngine {
               `</div>`;
           }
           conflictBox.innerHTML = html;
+
+          const repairBtn = document.getElementById('db-btn-repair-all');
+          if (repairBtn) {
+            repairBtn.addEventListener('click', async () => {
+              try {
+                this._setStatusBanner('Running SQLite integrity check & repair...', 'info');
+                const res = await this.repairDatabases('all');
+                if (res.repaired > 0) {
+                  this._setStatusBanner(`🛠️ Repaired ${res.repaired} corrupted database(s).`, 'success');
+                } else {
+                  this._setStatusBanner('✅ All Companion databases passed PRAGMA quick_check.', 'success');
+                }
+                await this.refreshModalUi();
+              } catch (err) {
+                this._setStatusBanner(`❌ Integrity check failed: ${err.message}`, 'error');
+              }
+            });
+          }
 
           const relocBtn = document.getElementById('db-btn-relocate-recommended');
           if (relocBtn) {

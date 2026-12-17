@@ -24,17 +24,30 @@ function sleepSync(ms) {
 }
 
 const { getCompanionPaths, getOrCreateNodeIdentity, getSqliteFileSize } = require('./data_paths.js');
+const {
+  isCorruptionError,
+  configureJournalMode,
+  checkDatabaseIntegrity,
+  quarantineCorruptDatabase,
+  salvageTableRows,
+  findHealthyConflictFiles
+} = require('./sqlite_resilience.js');
 const DEFAULT_DB_PATH = getCompanionPaths().missionsDbPath;
 
 class DiagnosticsDatabase {
   constructor(dbPath = getCompanionPaths().missionsDbPath, options = {}) {
     this.dbPath = dbPath;
     this.nodeId = options.nodeId || getOrCreateNodeIdentity(path.dirname(dbPath)).nodeId;
+    this.autoMergeConflictsOnRecovery = options.autoMergeConflictsOnRecovery !== false;
     this.db = null;
+    this.journalMode = null;
+    this.integrityOk = true;
+    this.lastRecovery = null;
+    this._recovering = false;
     this.init();
   }
 
-  init() {
+  init(initOptions = {}) {
     if (!DatabaseSync) {
       console.warn('[DIAG DB] node:sqlite is not available in this Node runtime. Fallback mode active.');
       return false;
@@ -71,18 +84,24 @@ class DiagnosticsDatabase {
         this.db.exec('PRAGMA busy_timeout = 5000;');
       } catch (_) {}
 
-      // Attempt WAL journal mode; fallback to DELETE if WAL / shared memory is blocked (e.g., OneDrive sync locks)
-      try {
-        this.db.exec('PRAGMA journal_mode = WAL;');
-      } catch (walErr) {
-        try {
-          this.db.exec('PRAGMA journal_mode = DELETE;');
-        } catch (_) {}
+      // Avoid WAL mode inside cloud-synced folders (OneDrive/Dropbox/etc.) to prevent -wal/-shm fork corruption
+      const journalCfg = configureJournalMode(this.db, this.dbPath);
+      this.journalMode = journalCfg.journalMode;
+      if (journalCfg.cloudSynced && !initOptions.skipRecovery) {
+        console.warn(`[DIAG DB] Cloud-synced path detected (${dir}); enforcing journal_mode=${journalCfg.journalMode} / synchronous=${journalCfg.synchronous} to prevent WAL corruption.`);
       }
 
-      try {
-        this.db.exec('PRAGMA synchronous = NORMAL;');
-      } catch (_) {}
+      // Verify SQLite B-tree integrity before running migrations or archive restores
+      const integrity = checkDatabaseIntegrity(this.db, 5);
+      this.integrityOk = integrity.ok;
+      if (!integrity.ok) {
+        const reason = integrity.errors[0] || 'PRAGMA quick_check failed';
+        if (!initOptions.skipRecovery && !this._recovering) {
+          console.error(`[DIAG DB] Integrity check failed for ${this.dbPath}: ${reason}. Initiating automatic recovery...`);
+          return this.recoverFromCorruption(reason);
+        }
+        throw new Error(`database disk image is malformed (${reason})`);
+      }
 
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS mission_diagnostics (
@@ -349,20 +368,168 @@ class DiagnosticsDatabase {
       } catch (migrationErr) {}
 
       // Auto-restore any missing mission exports from disk backups if using the active dataDir database
-      try {
-        const activePaths = getCompanionPaths();
-        if (path.resolve(this.dbPath) === path.resolve(activePaths.missionsDbPath)) {
-          if (fs.existsSync(activePaths.archivesDir)) {
-            this.restoreFromDiskArchives(activePaths.archivesDir);
+      if (!initOptions.skipArchiveRestore) {
+        try {
+          const activePaths = getCompanionPaths();
+          if (path.resolve(this.dbPath) === path.resolve(activePaths.missionsDbPath)) {
+            if (fs.existsSync(activePaths.archivesDir)) {
+              this.restoreFromDiskArchives(activePaths.archivesDir);
+            }
           }
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
       return true;
     } catch (err) {
+      if (!initOptions.skipRecovery && !this._recovering && isCorruptionError(err)) {
+        console.error(`[DIAG DB] Corruption detected during init (${err.message}). Initiating automatic recovery...`);
+        return this.recoverFromCorruption(err.message);
+      }
       console.error('[DIAG DB ERROR] Failed to initialize SQLite database:', err.message);
       this.db = null;
       return false;
     }
+  }
+
+  _mergeSalvagedRowsFromSqlite(sourceDbPath) {
+    const counts = { missions: 0, photos: 0, environmentalReplays: 0, syncCursors: 0, skipped: 0 };
+    if (!this.db || !sourceDbPath || !fs.existsSync(sourceDbPath)) return counts;
+
+    const mergeTable = (tableName, uniqueKey) => {
+      const { rows, skipped } = salvageTableRows(sourceDbPath, tableName);
+      counts.skipped += skipped;
+      if (!rows.length) return 0;
+
+      const targetCols = this.db
+        .prepare(`PRAGMA table_info(${tableName})`)
+        .all()
+        .map(c => c.name)
+        .filter(name => name !== 'id');
+      const targetColSet = new Set(targetCols);
+      let inserted = 0;
+
+      const existingUpdatedStmt = uniqueKey && targetColSet.has('updated_at')
+        ? this.db.prepare(`SELECT updated_at FROM ${tableName} WHERE ${uniqueKey} = ?`)
+        : null;
+
+      for (const row of rows) {
+        const cols = Object.keys(row).filter(k => targetColSet.has(k));
+        if (!cols.length) continue;
+
+        if (uniqueKey && row[uniqueKey] !== undefined && row[uniqueKey] !== null && existingUpdatedStmt) {
+          const existing = existingUpdatedStmt.get(row[uniqueKey]);
+          const incomingUpdated = row.updated_at || row.created_at || '';
+          if (existing && existing.updated_at && incomingUpdated && String(existing.updated_at) >= String(incomingUpdated)) {
+            continue;
+          }
+        }
+
+        const placeholders = cols.map(() => '?').join(', ');
+        const values = cols.map(c => row[c]);
+        try {
+          if (uniqueKey && cols.includes(uniqueKey)) {
+            const updateCols = cols.filter(c => c !== uniqueKey);
+            const sql = updateCols.length > 0
+              ? `INSERT INTO ${tableName} (${cols.join(', ')}) VALUES (${placeholders}) ON CONFLICT(${uniqueKey}) DO UPDATE SET ${updateCols.map(c => `${c} = COALESCE(excluded.${c}, ${tableName}.${c})`).join(', ')}`
+              : `INSERT OR IGNORE INTO ${tableName} (${cols.join(', ')}) VALUES (${placeholders})`;
+            this.db.prepare(sql).run(...values);
+          } else {
+            this.db.prepare(`INSERT OR IGNORE INTO ${tableName} (${cols.join(', ')}) VALUES (${placeholders})`).run(...values);
+          }
+          inserted++;
+        } catch (_) {
+          counts.skipped++;
+        }
+      }
+      return inserted;
+    };
+
+    counts.missions = mergeTable('mission_diagnostics', 'archive_id');
+    counts.photos = mergeTable('photo_records', 'photo_id');
+    counts.environmentalReplays = mergeTable('environmental_replay', 'mission_uuid');
+    counts.syncCursors = mergeTable('sync_cursors', 'peer_node_id');
+    return counts;
+  }
+
+  /**
+   * Automatically recovers from SQLite corruption ('database disk image is malformed'):
+   * 1. Quarantines the corrupted DB and -wal/-shm sidecars to <dbPath>.corrupt.<timestamp>
+   * 2. Recreates a fresh, clean database with full schema
+   * 3. Salvages all readable rows from the quarantined DB
+   * 4. Non-destructively merges any healthy conflict copies in the same directory (keeping conflict files intact)
+   * 5. Restores any mission JSON files from mission_archives/
+   */
+  recoverFromCorruption(reason = 'database disk image is malformed') {
+    if (this._recovering) return false;
+    this._recovering = true;
+    try {
+      this.close();
+      const { quarantinedPath, movedSidecars } = quarantineCorruptDatabase(this.dbPath);
+
+      const rebuilt = this.init({ skipRecovery: true, skipArchiveRestore: true });
+      if (!rebuilt || !this.db) {
+        this.integrityOk = false;
+        return false;
+      }
+
+      const salvaged = this._mergeSalvagedRowsFromSqlite(quarantinedPath);
+      const mergedConflictFiles = [];
+
+      if (this.autoMergeConflictsOnRecovery) {
+        const dir = path.dirname(this.dbPath);
+        const healthyConflicts = findHealthyConflictFiles(dir, 'missions');
+        for (const conflict of healthyConflicts) {
+          if (path.resolve(conflict.path) === path.resolve(this.dbPath)) continue;
+          const m = this._mergeSalvagedRowsFromSqlite(conflict.path);
+          mergedConflictFiles.push({
+            filename: conflict.filename,
+            missions: m.missions,
+            photos: m.photos,
+            environmentalReplays: m.environmentalReplays
+          });
+        }
+      }
+
+      let restoredArchives = 0;
+      const localArchivesDir = path.join(path.dirname(this.dbPath), 'mission_archives');
+      if (fs.existsSync(localArchivesDir)) {
+        restoredArchives = this.restoreFromDiskArchives(localArchivesDir);
+      }
+
+      const postCheck = checkDatabaseIntegrity(this.db, 5);
+      this.integrityOk = postCheck.ok;
+      this.lastRecovery = {
+        dbName: 'missions.db',
+        timestamp: new Date().toISOString(),
+        reason: String(reason || 'database disk image is malformed'),
+        quarantinedFile: path.basename(quarantinedPath),
+        quarantinedPath,
+        movedSidecars: movedSidecars.map(p => path.basename(p)),
+        salvagedRows: salvaged,
+        mergedConflictFiles,
+        restoredArchives,
+        integrityOk: postCheck.ok
+      };
+
+      console.warn(
+        `[DIAG DB RECOVERY] Quarantined corrupt DB to ${path.basename(quarantinedPath)}. ` +
+        `Salvaged ${salvaged.missions} missions, merged ${mergedConflictFiles.length} healthy conflict copy(s) (preserved on disk), ` +
+        `restored ${restoredArchives} disk archive(s). Integrity OK: ${postCheck.ok}`
+      );
+      return postCheck.ok;
+    } catch (recErr) {
+      console.error('[DIAG DB RECOVERY ERROR]', recErr.message);
+      this.integrityOk = false;
+      return false;
+    } finally {
+      this._recovering = false;
+    }
+  }
+
+  checkIntegrity() {
+    this.ensureDb();
+    const res = checkDatabaseIntegrity(this.db, 10);
+    this.integrityOk = res.ok;
+    return res;
   }
 
   ensureDb() {
@@ -374,7 +541,7 @@ class DiagnosticsDatabase {
     return Boolean(this.db);
   }
 
-  saveDiagnostic(payload = {}) {
+  saveDiagnostic(payload = {}, _retried = false) {
     this.ensureDb();
     if (!this.db) return { success: false, error: 'Database not initialized' };
 
@@ -498,6 +665,12 @@ class DiagnosticsDatabase {
 
       return { success: true, uuid, archiveId };
     } catch (err) {
+      if (!_retried && isCorruptionError(err)) {
+        console.warn(`[DIAG DB] Runtime corruption detected during saveDiagnostic (${err.message}); attempting self-healing recovery...`);
+        if (this.recoverFromCorruption(err.message)) {
+          return this.saveDiagnostic(payload, true);
+        }
+      }
       console.error('[DIAG DB ERROR] Failed to save diagnostic:', err.message);
       return { success: false, error: err.message };
     }
@@ -1050,6 +1223,9 @@ class DiagnosticsDatabase {
     return {
       name: 'missions.db',
       ...fileStats,
+      journalMode: this.journalMode,
+      integrityOk: this.integrityOk,
+      lastRecovery: this.lastRecovery,
       counts
     };
   }

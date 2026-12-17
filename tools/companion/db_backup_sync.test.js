@@ -310,4 +310,130 @@ describe('Companion DB Portability, Size Telemetry, Backup/Restore & Sync (Issue
     assert.equal(stats.counts.pendingOutbox, 1);
     assert.ok(stats.estimatedBytes > 0);
   });
+
+  it('enforces DELETE journal mode on cloud-synced paths and WAL on local paths (Issue #403)', () => {
+    const tmpRoot = makeTempDir('aalaapi-journal-');
+    const oneDriveDir = path.join(tmpRoot, 'OneDrive', 'AalaapiSky');
+    const localDir = path.join(tmpRoot, 'LocalAppData', 'AalaapiSky');
+    fs.mkdirSync(oneDriveDir, { recursive: true });
+    fs.mkdirSync(localDir, { recursive: true });
+
+    const cloudDb = new DiagnosticsDatabase(path.join(oneDriveDir, 'missions.db'));
+    const localDb = new DiagnosticsDatabase(path.join(localDir, 'missions.db'));
+    try {
+      assert.equal(cloudDb.journalMode, 'DELETE');
+      assert.equal(localDb.journalMode, 'WAL');
+      assert.equal(cloudDb.getStats().integrityOk, true);
+      assert.equal(localDb.getStats().integrityOk, true);
+    } finally {
+      try { cloudDb.close(); } catch (_) {}
+      try { localDb.close(); } catch (_) {}
+      try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  it('auto-recovers malformed missions.db on startup, preserves conflict copies, and restores archives (Issue #403)', () => {
+    const dir = makeTempDir('aalaapi-corrupt-startup-');
+    try {
+      // Create a healthy OneDrive conflict copy in the same directory
+      const conflictPath = path.join(dir, 'missions-TUF-laptop.db');
+      const conflictDb = new DiagnosticsDatabase(conflictPath);
+      conflictDb.saveDiagnostic({
+        archive_id: 'arc_conflict_001',
+        uuid: 'mission_conflict_001',
+        filename: 'mission_conflict_001.kmz',
+        createdAt: '2026-12-16T10:00:00.000Z',
+        flightPattern: 'grid',
+        altitude: 55
+      });
+      conflictDb.close();
+
+      // Create a disk archive JSON
+      const archivesDir = path.join(dir, 'mission_archives');
+      fs.mkdirSync(archivesDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(archivesDir, 'mission_arc_002_diag.json'),
+        JSON.stringify({
+          archive_id: 'arc_disk_002',
+          uuid: 'mission_arc_002',
+          filename: 'mission_arc_002.kmz',
+          createdAt: '2026-12-16T11:00:00.000Z',
+          flightPattern: 'orbit',
+          altitude: 42
+        }),
+        'utf8'
+      );
+
+      // Write corrupted bytes to primary missions.db + stale -wal sidecar
+      const primaryPath = path.join(dir, 'missions.db');
+      fs.writeFileSync(primaryPath, Buffer.from('NOT_A_VALID_SQLITE_HEADER_CORRUPT_ONEDRIVE_MERGE'));
+      fs.writeFileSync(`${primaryPath}-wal`, Buffer.from('STALE_WAL_BYTES'));
+
+      // Initializing DiagnosticsDatabase must automatically quarantine, rebuild, merge conflict copy, and restore archive
+      const recoveredDb = new DiagnosticsDatabase(primaryPath);
+      try {
+        const stats = recoveredDb.getStats();
+        assert.equal(stats.integrityOk, true);
+        assert.ok(stats.lastRecovery, 'Expected lastRecovery metadata');
+        assert.equal(stats.lastRecovery.integrityOk, true);
+        assert.equal(stats.counts.missions, 2);
+
+        // Quarantined corrupt file must exist
+        assert.ok(fs.existsSync(stats.lastRecovery.quarantinedPath), 'Quarantined corrupt DB must be preserved');
+
+        // Conflict copy MUST remain intact on disk
+        assert.ok(fs.existsSync(conflictPath), 'Conflict copy must be preserved untouched on disk');
+
+        // Subsequent writes must succeed cleanly
+        const writeRes = recoveredDb.saveDiagnostic({
+          archive_id: 'arc_post_recovery',
+          uuid: 'mission_post_recovery',
+          createdAt: '2026-12-17T01:00:00.000Z',
+          altitude: 60
+        });
+        assert.equal(writeRes.success, true);
+        assert.equal(recoveredDb.getStats().counts.missions, 3);
+      } finally {
+        recoveredDb.close();
+      }
+    } finally {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  it('auto-recovers malformed auth.db and checklist.db and supports resilient migrateDataDir (Issue #403)', () => {
+    const srcDir = makeTempDir('aalaapi-corrupt-migrate-src-');
+    const dstDir = makeTempDir('aalaapi-corrupt-migrate-dst-');
+    try {
+      fs.writeFileSync(path.join(srcDir, 'missions.db'), Buffer.from('CORRUPT_MISSIONS_BYTES'));
+      fs.writeFileSync(path.join(srcDir, 'auth.db'), Buffer.from('CORRUPT_AUTH_BYTES'));
+      fs.writeFileSync(path.join(srcDir, 'checklist.db'), Buffer.from('CORRUPT_CHECKLIST_BYTES'));
+
+      const node = createNodeCluster(srcDir);
+      try {
+        assert.equal(node.diagDb.getStats().integrityOk, true);
+        assert.equal(node.authDb.getStats().integrityOk, true);
+        assert.equal(node.checklistDb.getStats().integrityOk, true);
+
+        const status = node.backupMgr.getStorageStatus();
+        assert.equal(status.lastRecoveries.length, 3);
+
+        const repairRes = node.backupMgr.repairDatabase('all');
+        assert.equal(repairRes.success, true);
+        assert.equal(repairRes.checked, 3);
+
+        const migRes = node.backupMgr.migrateDataDir(dstDir, { saveToConfig: false });
+        assert.equal(migRes.success, true);
+        assert.equal(migRes.dataDir, dstDir);
+        assert.ok(fs.existsSync(path.join(dstDir, 'missions.db')));
+        assert.ok(fs.existsSync(path.join(dstDir, 'auth.db')));
+        assert.ok(fs.existsSync(path.join(dstDir, 'checklist.db')));
+      } finally {
+        closeNodeCluster(node);
+      }
+    } finally {
+      try { fs.rmSync(srcDir, { recursive: true, force: true }); } catch (_) {}
+      try { fs.rmSync(dstDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
 });
