@@ -418,3 +418,13 @@ Active flight layers automatically display interactive resize and rotate handles
 | `cinematic-reveal` | End handle → `cinematic-end-dist` | `cinematic-azimuth` (compass CW) |
 
 *Vertex-based patterns (`freeform`, `corridor`, `road-following`, `hyperlapse`, `light-art`, `boundary-polygon`, `fiducial-markers`, `exclusion-freeform`) and `photo-sphere` do not show transform handles; drag individual waypoints or nodes directly.*
+
+---
+
+## Adjusting Altitude & Speed Directly on the 2D Map (Flight Height & Speed HUD)
+
+Active flight layers also expose a compact, draggable **Flight Height & Speed HUD** docked on the 2D map (toggle with the **`↕`** map button below `⤡` or the **`H`** hotkey). Every slider, `−`/`+` nudge button (hold **`Shift`** for fine-step precision), and click-to-type value readout drives the same underlying Section 2 sidebar inputs with full Metric/Imperial conversion, mission-ceiling warning highlights, live flight-time/distance/waypoint telemetry, and single-step undo (`Ctrl+Z`).
+
+- **Standard flight patterns** (`single`, `double`, `orbit`, `multi-orbit`, combos, `target-splat`, `corridor`, `polygon-grid`, `perimeter-patrol`, `sar-search`, `star-pass`, `freeform`, `hyperlapse`, `light-art`): displays **Altitude (H)** (`#altitude`) and **Flight Speed** (`#speed`).
+- **Dual-altitude patterns**: automatically adapts to **Min / Max** or **Start / End** altitude sliders (`tower`, `vertical-facade`, `continuous-helix`, `cinematic-reveal`, `house-front-overhang`, `exclusion-box`, `exclusion-freeform`) alongside **Flight Speed** (omitted for non-flight exclusion volumes).
+- **Reference layers** (`boundary-polygon`, `fiducial-markers`): automatically hides the HUD and dims the `↕` toggle.

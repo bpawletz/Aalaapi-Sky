@@ -838,6 +838,9 @@ function updateStatsPanel(stats) {
   if (dockWaypointSummary) {
     dockWaypointSummary.textContent = summaryStr;
   }
+  if (typeof refreshMapFlightHud === 'function') {
+    refreshMapFlightHud();
+  }
 
   // Warnings display
   if (warningsEl) {

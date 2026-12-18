@@ -50479,6 +50479,66 @@ describe('2D Map Transform Handles (v1.302.0 - Issue #408)', () => {
     assert.strictEqual(centerRes.values.gridWidth, 20);
   });
 });
+
+describe('2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)', () => {
+  test('getMapFlightHudSpec resolves single-altitude, dual-altitude, exclusion, and unsupported layers', () => {
+    const doubleSpec = getMapFlightHudSpec({ pattern: 'double' });
+    assert.strictEqual(doubleSpec.supported, true);
+    assert.deepStrictEqual(doubleSpec.altitudeControls.map(c => c.inputId), ['altitude']);
+    assert.strictEqual(doubleSpec.speedControl.inputId, 'speed');
+
+    const towerSpec = getMapFlightHudSpec({ pattern: 'tower' });
+    assert.strictEqual(towerSpec.supported, true);
+    assert.deepStrictEqual(towerSpec.altitudeControls.map(c => c.inputId), ['tower-min-height', 'tower-max-height']);
+    assert.strictEqual(towerSpec.speedControl.inputId, 'speed');
+
+    const helixSpec = getMapFlightHudSpec({ pattern: 'continuous-helix' });
+    assert.deepStrictEqual(helixSpec.altitudeControls.map(c => c.inputId), ['helix-alt-start', 'helix-alt-end']);
+
+    const facadeSpec = getMapFlightHudSpec({ pattern: 'vertical-facade' });
+    assert.deepStrictEqual(facadeSpec.altitudeControls.map(c => c.inputId), ['facade-min-alt', 'facade-max-alt']);
+
+    const cinematicSpec = getMapFlightHudSpec({ pattern: 'cinematic-reveal' });
+    assert.deepStrictEqual(cinematicSpec.altitudeControls.map(c => c.inputId), ['cinematic-start-alt', 'cinematic-end-alt']);
+
+    const exclSpec = getMapFlightHudSpec({ pattern: 'exclusion-box' });
+    assert.strictEqual(exclSpec.supported, true);
+    assert.deepStrictEqual(exclSpec.altitudeControls.map(c => c.inputId), ['exclusion-min-alt', 'exclusion-max-alt']);
+    assert.strictEqual(exclSpec.speedControl, null);
+
+    assert.strictEqual(getMapFlightHudSpec({ pattern: 'boundary-polygon' }).supported, false);
+    assert.strictEqual(getMapFlightHudSpec({ pattern: 'fiducial-markers' }).supported, false);
+  });
+
+  test('formatMapFlightHudAltitude and formatMapFlightHudSpeed format metric and imperial accurately', () => {
+    assert.strictEqual(formatMapFlightHudAltitude(50, 'metric', 1).text, '50 m');
+    assert.strictEqual(formatMapFlightHudAltitude(50, 'imperial', 1).text, '164 ft');
+    assert.strictEqual(formatMapFlightHudAltitude(6.5, 'metric', 0.5).text, '6.5 m');
+
+    assert.strictEqual(formatMapFlightHudSpeed(4, 'metric').text, '4 m/s');
+    assert.strictEqual(formatMapFlightHudSpeed(4.5, 'metric').text, '4.5 m/s');
+    assert.strictEqual(formatMapFlightHudSpeed(4, 'imperial').text, '8.9 mph');
+  });
+
+  test('stepMapFlightHudValue and parseMapFlightHudUserInput clamp, round, and convert units cleanly', () => {
+    assert.strictEqual(stepMapFlightHudValue(50, 5, 10, 120, 1), 55);
+    assert.strictEqual(stepMapFlightHudValue(118, 5, 10, 120, 1), 120);
+    assert.strictEqual(stepMapFlightHudValue(12, -5, 10, 120, 1), 10);
+    assert.strictEqual(stepMapFlightHudValue(4.0, 0.1, 0.1, 15, 0.1), 4.1);
+
+    assert.strictEqual(parseMapFlightHudUserInput('164', 'altitude', 'imperial', 10, 120, 1), 50);
+    assert.strictEqual(parseMapFlightHudUserInput('8.9', 'speed', 'imperial', 0.1, 15, 0.1), 4);
+    assert.strictEqual(parseMapFlightHudUserInput('999', 'altitude', 'metric', 10, 120, 1), 120);
+    assert.strictEqual(parseMapFlightHudUserInput('abc', 'altitude', 'metric', 10, 120, 1), null);
+  });
+
+  test('index_template.html contains #map-flight-hud with accessible region and controls', () => {
+    const tpl = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
+    assert.ok(tpl.includes('id="map-flight-hud"'), 'Expected #map-flight-hud container in index_template.html');
+    assert.ok(tpl.includes('aria-label="2D Map Flight Height and Speed HUD"'), 'Expected accessible aria-label on #map-flight-hud');
+    assert.ok(tpl.includes('id="map-flight-hud-body"'), 'Expected #map-flight-hud-body in index_template.html');
+  });
+});
 });
 
 

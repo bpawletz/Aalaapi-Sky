@@ -650,6 +650,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   if (isTargetTracingActive) {
     updateStatsPanel(null);
     if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+    if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
     return;
   }
 
@@ -657,6 +658,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   if (activeLayer && (activeLayer.pattern === 'boundary-polygon' || activeLayer.isDrawingLayer)) {
     updateStatsPanel(null);
     if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+    if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
     return;
   }
 
@@ -1211,6 +1213,10 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   // 9. Refresh 2D Map Transform Handles (Resize & Rotate) (v1.302.0 - Issue #408)
   if (typeof refreshTransformHandles === 'function') {
     refreshTransformHandles();
+  }
+  // 10. Refresh 2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)
+  if (typeof refreshMapFlightHud === 'function') {
+    refreshMapFlightHud();
   }
 }
 

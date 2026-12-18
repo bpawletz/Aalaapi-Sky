@@ -4,13 +4,13 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-18T13:16:25Z",
+    "timestamp": "2026-12-18T14:48:41Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "aalaapi-provenance-bom",
-          "version": "1.302.1"
+          "version": "1.303.0"
         },
         {
           "type": "application",
@@ -29,9 +29,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/aalaapi-sky@1.302.1",
+      "bom-ref": "pkg:generic/aalaapi-sky@1.303.0",
       "name": "aalaapi-sky",
-      "version": "1.302.1",
+      "version": "1.303.0",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
       "licenses": [
         {
@@ -54,7 +54,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "403f956fda730f362d183e12a1805566ed01af12bfc79582785383fb3b1ff485"
+          "content": "4b461d6ce2b8b6ed94dbc40cf64f06f7e9b412f7da2c0623cc8339b011843273"
         }
       ],
       "properties": [
@@ -439,7 +439,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a80364ff3067dd390213dc93ba2a82c8008d6912cd2349273036a684d115076b"
+          "content": "daaeed3721d1a6102b59667cd4979b6d801a52c9c383f0e48cec596a5a7773f4"
         }
       ],
       "properties": [
@@ -684,7 +684,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3fdec4f0a72dae7353dd52ad5008ae0c0aac215732a0b13426042ac300e01e95"
+          "content": "73a119194d0651995a098e6f9d865dcae9928621e96b283484e1eb71891e7d58"
         }
       ],
       "properties": [
@@ -719,7 +719,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "391a80a5e5b438efa0a4c73ade6ce998353cc8a4d2198ac51572987ab71a09db"
+          "content": "c7145d103d8b7f4ea46c090c50d6e8341efe0b3593b1e0b6b04321fa5c0794f7"
         }
       ],
       "properties": [
@@ -754,7 +754,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a9d799bc475e46d5e9ce609640c9c1a3291ce230f68714c3618d892274788a3b"
+          "content": "ab2a040f8b552dbee45e546fbddf55f59f4b3c285253a1d3d705057c20f9f57b"
         }
       ],
       "properties": [
@@ -789,7 +789,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "328ab63ce2097ebc9a0ddc140fae7764cc09ceeca552d4838e9b3f869491ffe9"
+          "content": "1d85625322604c4fefe998b567d1295b55e872877e07ad3028a8392a8e1c88d8"
         }
       ],
       "properties": [
@@ -1839,7 +1839,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f806d9db7a5ca5e34da9ab02d10ff648772d4ff90e304db3c3d2ff499fb1b22d"
+          "content": "7f0d0c6bad2c5c76e611b42cd5314ae625a4f51f14f3b7d3c78ab39ccb8161f5"
         }
       ],
       "properties": [
@@ -2084,7 +2084,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8fd7f725df313ce51559634294c6ce795d160a950f60d6392d1d6589a759576c"
+          "content": "163b2c514e303ea5165c69cd5ee0fa333ab4f7538b3fe6149f42b77ed6672064"
         }
       ],
       "properties": [
@@ -2120,6 +2120,41 @@
         {
           "alg": "SHA-256",
           "content": "ef2b19f8269dcc1d17d17cec8c0da0c5418fe4c51c846d607041dcd7a7005d96"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:src/map/MapFlightHud.js",
+      "name": "src/map/MapFlightHud.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f2d9cca749578fb827694532f43fdbc533131ec7d3e94729798e0eead75dbc72"
         }
       ],
       "properties": [
@@ -2714,7 +2749,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "40eb522c38c1cfb540d9d9b954bb0eca58ab9f3994c32d20357141d2434887ef"
+          "content": "0b90b085521f999f295f31976ae5e03ab816b9e5293ce82ba57e0713d0f914c7"
         }
       ],
       "properties": [
@@ -2854,7 +2889,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "41fd293b3358d5d14c19b1f27e40e8fe8d745c921db7abcf90b741609836d90b"
+          "content": "95b9eeb672574e498b42f8a5eadfb255e931dcf629f1a17bc862677ece979021"
         }
       ],
       "properties": [
@@ -2889,7 +2924,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f172c74db44217b2222baf6c73e24499824bbda43856a114e9efdd04c49ed051"
+          "content": "ecae8b6790ac8c8bd0aca9349d9619beb3a56d56d46acf581f68cf5332945e14"
         }
       ],
       "properties": [
@@ -7079,7 +7114,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/aalaapi-sky@1.302.1",
+      "ref": "pkg:generic/aalaapi-sky@1.303.0",
       "dependsOn": [
         "file:android/app/build.gradle.kts",
         "file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",
@@ -7141,6 +7176,7 @@
         "file:src/layers/LayerManager.js",
         "file:src/main.js",
         "file:src/map/MapEngine.js",
+        "file:src/map/MapFlightHud.js",
         "file:src/map/MapInteraction.js",
         "file:src/map/OfflineFieldPackager.js",
         "file:src/map/TransformHandles.js",

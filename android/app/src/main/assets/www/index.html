@@ -10038,6 +10038,472 @@ body.transform-dragging .transform-handle {
   box-shadow: inset 0 0 0 1.5px #d97706;
 }
 
+/* ============================================================================
+   2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)
+   ============================================================================ */
+.map-flight-hud {
+  position: absolute;
+  top: 50px;
+  right: 12px;
+  z-index: 1000;
+  width: 248px;
+  max-width: calc(100vw - 24px);
+  background: rgba(15, 23, 42, 0.90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  color: var(--text-main, #f8fafc);
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  font-size: 0.74rem;
+}
+
+.map-flight-hud.hidden {
+  display: none !important;
+}
+
+.map-flight-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px 6px 10px;
+  background: rgba(30, 41, 59, 0.65);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-flight-hud.modal-dragging .map-flight-hud-header {
+  cursor: grabbing;
+}
+
+.map-flight-hud-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.map-flight-hud-icon {
+  color: #38bdf8;
+  font-weight: 800;
+  font-size: 0.88rem;
+  line-height: 1;
+}
+
+.map-flight-hud-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.map-flight-hud-layer-badge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 112px;
+}
+
+.map-flight-hud-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font-size: 0.72rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.map-flight-hud-close-btn:hover {
+  background: rgba(148, 163, 184, 0.18);
+  color: #f8fafc;
+}
+
+.map-flight-hud-close-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.map-flight-hud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.map-flight-hud-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.map-flight-hud-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.map-flight-hud-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  letter-spacing: 0.01em;
+}
+
+.map-flight-hud-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.7);
+  color: #38bdf8;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.map-flight-hud-row--speed .map-flight-hud-value {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+.map-flight-hud-value:hover {
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.map-flight-hud-row--speed .map-flight-hud-value:hover {
+  border-color: rgba(245, 158, 11, 0.8);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.map-flight-hud-value.is-ceiling-warn {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.map-flight-hud-unit {
+  font-size: 0.64rem;
+  opacity: 0.85;
+}
+
+.map-flight-hud-inline-input {
+  width: 54px;
+  padding: 0 4px;
+  border: 1px solid #38bdf8;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+}
+
+.map-flight-hud-control-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-flight-hud-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.map-flight-hud-step-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #ffffff;
+}
+
+.map-flight-hud-row--speed .map-flight-hud-step-btn:hover {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.map-flight-hud-step-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* Native accessible range slider (modern-web-guidance: separate WebKit & Firefox rules + progress() fallback) */
+input[type="range"].map-flight-hud-slider {
+  --slider-track-size: 6px;
+  --slider-thumb-size: 14px;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: rgba(148, 163, 184, 0.32);
+  --slider-fill-color: #06b6d4;
+  --slider-thumb-color: #38bdf8;
+  --slider-direction: to right;
+  --attr-min: 0;
+  --attr-max: 100;
+  --control-value: 50;
+  --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
+
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1;
+  min-width: 0;
+  inline-size: 100%;
+  block-size: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].map-flight-hud-slider--speed {
+  --slider-fill-color: #f59e0b;
+  --slider-thumb-color: #fbbf24;
+}
+
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type="range"].map-flight-hud-slider {
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+      max(0.0001, var(--attr-max) - var(--attr-min)) * 100%
+    );
+  }
+}
+
+/* WebKit / Blink */
+input[type="range"].map-flight-hud-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].map-flight-hud-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 2px solid #0f172a;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 0 0 1px rgba(248, 250, 252, 0.7), 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* Firefox */
+input[type="range"].map-flight-hud-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].map-flight-hud-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].map-flight-hud-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid #0f172a;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 0 0 1px rgba(248, 250, 252, 0.7), 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+input[type="range"].map-flight-hud-slider:focus-visible {
+  outline: 2px solid var(--slider-fill-color);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.map-flight-hud-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.66rem;
+  color: var(--text-muted, #94a3b8);
+}
+
+.map-flight-hud-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.map-flight-hud-stat strong {
+  color: #e2e8f0;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-weight: 700;
+}
+
+/* Leaflet topleft toggle button matching #map-transform-toggle */
+.map-flight-hud-toggle-wrap a#map-flight-hud-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  line-height: 30px;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.88);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.map-flight-hud-toggle-wrap a#map-flight-hud-toggle:hover {
+  background: rgba(30, 41, 59, 0.96);
+  color: #f8fafc;
+}
+
+.map-flight-hud-toggle-wrap a#map-flight-hud-toggle.active {
+  background: rgba(6, 182, 212, 0.25);
+  color: #38bdf8;
+  box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.78);
+}
+
+.map-flight-hud-toggle-wrap a#map-flight-hud-toggle.unsupported {
+  opacity: 0.45;
+}
+
+/* Light theme overrides */
+[data-theme="light"] .map-flight-hud {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(14, 116, 144, 0.35);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+
+[data-theme="light"] .map-flight-hud-header {
+  background: rgba(241, 245, 249, 0.9);
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="light"] .map-flight-hud-title,
+[data-theme="light"] .map-flight-hud-label,
+[data-theme="light"] .map-flight-hud-stat strong {
+  color: #1e293b;
+}
+
+[data-theme="light"] .map-flight-hud-layer-badge {
+  color: #0e7490;
+  background: rgba(6, 182, 212, 0.12);
+  border-color: rgba(14, 116, 144, 0.3);
+}
+
+[data-theme="light"] .map-flight-hud-value {
+  background: #f8fafc;
+  color: #0e7490;
+  border-color: rgba(14, 116, 144, 0.35);
+}
+
+[data-theme="light"] .map-flight-hud-row--speed .map-flight-hud-value {
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+[data-theme="light"] .map-flight-hud-value.is-ceiling-warn {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #dc2626;
+}
+
+[data-theme="light"] .map-flight-hud-inline-input {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+[data-theme="light"] .map-flight-hud-step-btn {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #1e293b;
+}
+
+[data-theme="light"] input[type="range"].map-flight-hud-slider {
+  --slider-track-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] .map-flight-hud-footer {
+  background: rgba(241, 245, 249, 0.8);
+  border-top-color: rgba(15, 23, 42, 0.1);
+  color: #475569;
+}
+
+[data-theme="light"] .map-flight-hud-toggle-wrap a#map-flight-hud-toggle {
+  background: #ffffff;
+  color: #334155;
+}
+
+[data-theme="light"] .map-flight-hud-toggle-wrap a#map-flight-hud-toggle.active {
+  background: #e0f2fe;
+  color: #0369a1;
+  box-shadow: inset 0 0 0 1.5px #0284c7;
+}
+
+@media (max-width: 640px) {
+  .map-flight-hud {
+    width: 216px;
+    top: 48px;
+    right: 8px;
+  }
+}
+
 </style>
   
   <!-- App Icon & Favicon -->
@@ -10114,7 +10580,7 @@ body.transform-dragging .transform-handle {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.302.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.303.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -13785,6 +14251,24 @@ body.transform-dragging .transform-handle {
   <span id="map-zoom-level-badge" class="map-zoom-level-badge" title="Current Map Zoom Level">Z17</span>
 </div>
 
+<!-- Floating 2D Map Flight Height & Speed HUD (v1.303.0, Issue #410) -->
+<div id="map-flight-hud" class="map-flight-hud" data-draggable-modal="true" role="region" aria-label="2D Map Flight Height and Speed HUD">
+  <div class="map-flight-hud-header" data-modal-drag-handle="true" title="Drag to reposition Flight Height &amp; Speed HUD">
+    <div class="map-flight-hud-title-group">
+      <span class="map-flight-hud-icon" aria-hidden="true">↕</span>
+      <span class="map-flight-hud-title">Flight HUD</span>
+      <span id="map-flight-hud-layer-badge" class="map-flight-hud-layer-badge">Double Grid</span>
+    </div>
+    <button id="map-flight-hud-close-btn" type="button" class="map-flight-hud-close-btn" title="Hide Flight Height &amp; Speed HUD (H)" aria-label="Hide Flight Height and Speed HUD">✕</button>
+  </div>
+  <div id="map-flight-hud-body" class="map-flight-hud-body"></div>
+  <div class="map-flight-hud-footer" aria-live="polite">
+    <span class="map-flight-hud-stat" title="Estimated Mission Flight Time">⏱ <strong id="map-flight-hud-stat-time">-</strong></span>
+    <span class="map-flight-hud-stat" title="Total Mission Path Distance">📏 <strong id="map-flight-hud-stat-dist">-</strong></span>
+    <span class="map-flight-hud-stat" title="Total Mission Waypoints">📍 <strong id="map-flight-hud-stat-wps">-</strong></span>
+  </div>
+</div>
+
 <!-- Floating Stitched Orthomosaic Map Control Pill (v1.250.1, Issue #312) -->
 <div id="map-ortho-overlay-pill" class="map-floating-ortho-pill hidden" style="position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 1000; background: rgba(11, 16, 27, 0.94); border: 1px solid rgba(16, 185, 129, 0.5); border-radius: 999px; padding: 6px 14px; display: none; align-items: center; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.55); backdrop-filter: blur(8px); pointer-events: auto;">
   <span style="font-size: 0.8rem; font-weight: 700; color: #34d399; display: flex; align-items: center; gap: 5px;">
@@ -15432,6 +15916,15 @@ body.transform-dragging .transform-handle {
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(6, 182, 212, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>↕</span>
+              2D Map Flight Height &amp; Speed HUD (v1.303.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Adjust the active flight layer's <strong>Flight Altitude (H)</strong> and <strong>Flight Speed</strong> directly on the 2D map with a draggable floating HUD—no sidebar scrolling needed. Supports Metric/Imperial units, click-to-type exact values, <strong>Shift</strong> fine-stepping on <code>−</code>/<code>+</code> buttons, dual Min/Max altitudes for Tower/Facade/Helix/Cinematic/Exclusion layers, single-step undo, and the <strong>↕</strong> / <strong>H</strong> toggle.
+            </p>
+          </div>
           <div style="background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #fbbf24; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>⤡</span>
@@ -18714,7 +19207,7 @@ body.transform-dragging .transform-handle {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.302.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.303.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -18925,6 +19418,12 @@ body.transform-dragging .transform-handle {
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.303.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>2D Map Flight Height &amp; Speed HUD (Closes #410):</strong> Added a toggleable, draggable Flight Height &amp; Speed HUD directly on the 2D map (<code>↕</code> button / <code>H</code> hotkey) with pattern-aware single and dual Min/Max altitude sliders, speed control, <code>−</code>/<code>+</code> nudge buttons (Shift for fine step), click-to-type exact entry, ceiling warning indicator, Metric/Imperial sync, live flight-time/distance/waypoint footer, and single-step undo.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.302.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>CI AI Provenance BOM Sync &amp; Node.js 24 GitHub Actions Upgrade (Closes #409):</strong> Regenerated synchronized SPDX 3.0.1 and CycloneDX 1.6 AI Provenance BOMs to fix <code>index.e2e.test.js</code> SHA-256 drift and upgraded all GitHub Actions workflows to Node.js 24-compatible action versions.</li>
@@ -36517,7 +37016,7 @@ function initAllModalsDraggable() {
   if (typeof document === 'undefined') return;
 
   const dialogs = document.querySelectorAll(
-    '.modal-overlay, [data-draggable-modal], #fpv-editor-panel, #video-cast-panel, #elevation-profile-drawer, #replay-2d-bar, #diag-mesh-splat-panel, #bridge-status-popover, #telemetry-weather-popover, #mission-time-popover, #adsb-control-drawer, #remote-id-calibration-panel, #stats-panel, #three-hud-legend, #three-hud-controls, #three-instructions, #diag-hud-overlay, #diag-hud-controls, #diag-path-legend, #map-mission-legend, #airspace-legend-container, #wp-heading-help-popover'
+    '.modal-overlay, [data-draggable-modal], #fpv-editor-panel, #video-cast-panel, #elevation-profile-drawer, #replay-2d-bar, #diag-mesh-splat-panel, #bridge-status-popover, #telemetry-weather-popover, #mission-time-popover, #adsb-control-drawer, #remote-id-calibration-panel, #stats-panel, #three-hud-legend, #three-hud-controls, #three-instructions, #diag-hud-overlay, #diag-hud-controls, #diag-path-legend, #map-mission-legend, #airspace-legend-container, #wp-heading-help-popover, #map-flight-hud'
   );
   dialogs.forEach(dialog => {
     initModalDraggable(dialog);
@@ -36548,7 +37047,7 @@ function resetModalPosition(modalOverlayOrId) {
 if (typeof window !== 'undefined') {
   window.addEventListener('resize', () => {
     const dialogs = document.querySelectorAll(
-      '.modal-overlay:not(.hidden), [data-draggable-modal]:not(.hidden), #fpv-editor-panel:not(.hidden), #video-cast-panel:not(.hidden), #elevation-profile-drawer:not(.hidden), #replay-2d-bar:not(.hidden), #diag-mesh-splat-panel:not(.hidden), #bridge-status-popover:not(.hidden), #telemetry-weather-popover:not(.hidden), #mission-time-popover:not(.hidden), #adsb-control-drawer:not(.hidden), #remote-id-calibration-panel:not(.hidden), #stats-panel:not(.hidden), #three-hud-legend:not(.hidden), #three-hud-controls:not(.hidden), #three-instructions:not(.hidden), #diag-hud-overlay:not(.hidden), #diag-hud-controls:not(.hidden), #diag-path-legend:not(.hidden), #map-mission-legend:not(.hidden), #airspace-legend-container:not(.hidden), #wp-heading-help-popover:not([style*="display: none"])'
+      '.modal-overlay:not(.hidden), [data-draggable-modal]:not(.hidden), #fpv-editor-panel:not(.hidden), #video-cast-panel:not(.hidden), #elevation-profile-drawer:not(.hidden), #replay-2d-bar:not(.hidden), #diag-mesh-splat-panel:not(.hidden), #bridge-status-popover:not(.hidden), #telemetry-weather-popover:not(.hidden), #mission-time-popover:not(.hidden), #adsb-control-drawer:not(.hidden), #remote-id-calibration-panel:not(.hidden), #stats-panel:not(.hidden), #three-hud-legend:not(.hidden), #three-hud-controls:not(.hidden), #three-instructions:not(.hidden), #diag-hud-overlay:not(.hidden), #diag-hud-controls:not(.hidden), #diag-path-legend:not(.hidden), #map-mission-legend:not(.hidden), #airspace-legend-container:not(.hidden), #wp-heading-help-popover:not([style*="display: none"]), #map-flight-hud:not(.hidden)'
     );
     dialogs.forEach(dialog => {
       const modal = dialog.querySelector('.modal') || dialog;
@@ -52395,6 +52894,9 @@ function syncDisplayValues() {
   if (typeof updateAcousticAdvisorUI === 'function') {
     updateAcousticAdvisorUI();
   }
+  if (typeof refreshMapFlightHud === 'function') {
+    refreshMapFlightHud();
+  }
 }
 
 // ============================================================================
@@ -55913,6 +56415,696 @@ if (typeof window !== 'undefined') {
   window.transformPolygonVertices = transformPolygonVertices;
   window.transformSarSquareGeometry = transformSarSquareGeometry;
   window.TRANSFORM_GUIDE_OVERLAY_PATTERNS = TRANSFORM_GUIDE_OVERLAY_PATTERNS;
+}
+// -------------------- src/map/MapFlightHud.js --------------------
+// Aalaapi Sky - 2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)
+//
+// Compact, toggleable, draggable 2D map HUD for direct manipulation of the active
+// flight layer's Altitude (H) and Flight Speed without scrolling the sidebar.
+//
+// Modeled after src/map/TransformHandles.js:
+//   - Single source of truth: drives existing sidebar inputs (#altitude / pattern
+//     min-max altitude inputs and #speed) via their standard `input` and `change`
+//     events so 3-Tier Cascade (Global -> Layer -> Waypoint), Target Splat auto-fit,
+//     telemetry stats, 3D preview, WPML export, and Undo/Redo stay 100% in sync.
+//   - Toggleable via Leaflet topleft button (#map-flight-hud-toggle) or `H` hotkey.
+//   - Unit-aware (Metric m / m/s and Imperial ft / mph) and theme-aware (Dark / Light / NVG).
+
+const MAP_FLIGHT_HUD_STORAGE_KEY = 'aalaapi_sky_flight_hud_enabled';
+const MAP_FLIGHT_HUD_THROTTLE_MS = 65;
+
+const MAP_FLIGHT_HUD_CTRL = {
+  altitude: { inputId: 'altitude', prop: 'altitude', label: 'Altitude (H)', shortLabel: 'ALT', min: 10, max: 120, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  speed: { inputId: 'speed', prop: 'speed', label: 'Flight Speed', shortLabel: 'SPD', min: 0.1, max: 15, step: 0.1, nudge: 0.5, fineNudge: 0.1, kind: 'speed' },
+  towerMin: { inputId: 'tower-min-height', prop: 'towerMinHeight', label: 'Min Height', shortLabel: 'MIN', min: 5, max: 300, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  towerMax: { inputId: 'tower-max-height', prop: 'towerMaxHeight', label: 'Max Height', shortLabel: 'MAX', min: 10, max: 400, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  facadeMin: { inputId: 'facade-min-alt', prop: 'facadeMinAlt', label: 'Min Alt', shortLabel: 'MIN', min: 2, max: 150, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  facadeMax: { inputId: 'facade-max-alt', prop: 'facadeMaxAlt', label: 'Max Alt', shortLabel: 'MAX', min: 5, max: 300, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  helixStart: { inputId: 'helix-alt-start', prop: 'helixAltStart', label: 'Start Alt', shortLabel: 'START', min: 5, max: 200, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  helixEnd: { inputId: 'helix-alt-end', prop: 'helixAltEnd', label: 'End Alt', shortLabel: 'END', min: 10, max: 300, step: 1, nudge: 5, fineNudge: 1, kind: 'altitude' },
+  cinematicStart: { inputId: 'cinematic-start-alt', prop: 'cinematicStartAlt', label: 'Start Alt', shortLabel: 'START', min: 2, max: 50, step: 2, nudge: 4, fineNudge: 2, kind: 'altitude' },
+  cinematicEnd: { inputId: 'cinematic-end-alt', prop: 'cinematicEndAlt', label: 'End Alt', shortLabel: 'END', min: 10, max: 100, step: 5, nudge: 5, fineNudge: 5, kind: 'altitude' },
+  houseEave: { inputId: 'house-eave-alt', prop: 'houseEaveAlt', label: 'Eave Alt', shortLabel: 'EAVE', min: 2, max: 20, step: 0.5, nudge: 1, fineNudge: 0.5, kind: 'altitude' },
+  housePeak: { inputId: 'house-peak-alt', prop: 'housePeakAlt', label: 'Peak Alt', shortLabel: 'PEAK', min: 3, max: 30, step: 0.5, nudge: 1, fineNudge: 0.5, kind: 'altitude' },
+  domeBase: { inputId: 'dome-base-alt', prop: 'domeBaseAlt', label: 'Base Alt', shortLabel: 'BASE', min: 0, max: 100, step: 2, nudge: 4, fineNudge: 2, kind: 'altitude' },
+  exclusionMin: { inputId: 'exclusion-min-alt', prop: 'exclusionMinAlt', label: 'Min Alt', shortLabel: 'MIN', min: 0, max: 300, step: 5, nudge: 5, fineNudge: 5, kind: 'altitude' },
+  exclusionMax: { inputId: 'exclusion-max-alt', prop: 'exclusionMaxAlt', label: 'Max Alt', shortLabel: 'MAX', min: 5, max: 500, step: 5, nudge: 5, fineNudge: 5, kind: 'altitude' }
+};
+
+let mapFlightHudEnabledFlag = true;
+let mapFlightHudDomInitDone = false;
+let mapFlightHudToggleInitDone = false;
+let mapFlightHudToggleControlEl = null;
+let mapFlightHudActiveInputId = null;
+let mapFlightHudThrottleTimer = null;
+let mapFlightHudPendingDispatch = null;
+let mapFlightHudLastDispatchTs = 0;
+
+// ---------------------------------------------------------------------------
+// Pure helpers (unit-tested)
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns which altitude and speed controls the 2D Map HUD should expose for a layer.
+ * Pure function (no DOM/map access).
+ */
+function getMapFlightHudSpec(layer) {
+  const C = MAP_FLIGHT_HUD_CTRL;
+  if (!layer || !layer.pattern) {
+    return { supported: true, altitudeControls: [C.altitude], speedControl: C.speed };
+  }
+  const p = layer.pattern;
+  if (p === 'boundary-polygon' || p === 'fiducial-markers' || layer.isDrawingLayer) {
+    return { supported: false, altitudeControls: [], speedControl: null };
+  }
+  if (p === 'exclusion-box' || p === 'exclusion-freeform') {
+    return { supported: true, altitudeControls: [C.exclusionMin, C.exclusionMax], speedControl: null };
+  }
+  switch (p) {
+    case 'tower':
+      return { supported: true, altitudeControls: [C.towerMin, C.towerMax], speedControl: C.speed };
+    case 'vertical-facade':
+      return { supported: true, altitudeControls: [C.facadeMin, C.facadeMax], speedControl: C.speed };
+    case 'continuous-helix':
+      return { supported: true, altitudeControls: [C.helixStart, C.helixEnd], speedControl: C.speed };
+    case 'cinematic-reveal':
+      return { supported: true, altitudeControls: [C.cinematicStart, C.cinematicEnd], speedControl: C.speed };
+    case 'house-front-overhang':
+      return { supported: true, altitudeControls: [C.houseEave, C.housePeak], speedControl: C.speed };
+    case 'dome-shell':
+      return { supported: true, altitudeControls: [C.domeBase], speedControl: C.speed };
+    default:
+      return { supported: true, altitudeControls: [C.altitude], speedControl: C.speed };
+  }
+}
+
+function mapFlightHudGetMToFt() {
+  return (typeof M_TO_FT === 'number' && isFinite(M_TO_FT)) ? M_TO_FT : 3.2808399;
+}
+
+function mapFlightHudGetMpsToMph() {
+  return (typeof MPS_TO_MPH === 'number' && isFinite(MPS_TO_MPH)) ? MPS_TO_MPH : 2.23693629;
+}
+
+function formatMapFlightHudAltitude(meters, unit, step) {
+  const m = Number(meters);
+  if (!isFinite(m)) return { num: '--', unit: unit === 'imperial' ? 'ft' : 'm', text: '--' };
+  if (unit === 'imperial') {
+    const ft = Math.round(m * mapFlightHudGetMToFt());
+    return { num: String(ft), unit: 'ft', text: `${ft} ft` };
+  }
+  const hasFrac = (Number(step) > 0 && Number(step) < 1) || (Math.abs(m - Math.round(m)) > 1e-6);
+  const rounded = hasFrac ? (Math.round(m * 10) / 10).toFixed(1) : String(Math.round(m));
+  return { num: rounded, unit: 'm', text: `${rounded} m` };
+}
+
+function formatMapFlightHudSpeed(mps, unit) {
+  const s = Number(mps);
+  if (!isFinite(s)) return { num: '--', unit: unit === 'imperial' ? 'mph' : 'm/s', text: '--' };
+  if (unit === 'imperial') {
+    const mph = (s * mapFlightHudGetMpsToMph()).toFixed(1);
+    return { num: mph, unit: 'mph', text: `${mph} mph` };
+  }
+  const rounded = Math.round(s * 10) / 10;
+  const numStr = (rounded % 1 !== 0) ? rounded.toFixed(1) : String(rounded);
+  return { num: numStr, unit: 'm/s', text: `${numStr} m/s` };
+}
+
+function stepMapFlightHudValue(current, delta, min, max, step) {
+  const lo = isFinite(Number(min)) ? Number(min) : 0;
+  const hi = isFinite(Number(max)) ? Number(max) : 500;
+  const st = (isFinite(Number(step)) && Number(step) > 0) ? Number(step) : 1;
+  let next = (isFinite(Number(current)) ? Number(current) : lo) + (Number(delta) || 0);
+  next = Math.round(next / st) * st;
+  next = Math.min(hi, Math.max(lo, next));
+  return Math.round(next * 1000) / 1000;
+}
+
+function parseMapFlightHudUserInput(rawValue, kind, unit, min, max, step) {
+  const parsed = parseFloat(String(rawValue).trim());
+  if (!isFinite(parsed)) return null;
+  let metric = parsed;
+  if (unit === 'imperial') {
+    if (kind === 'altitude') metric = parsed / mapFlightHudGetMToFt();
+    else if (kind === 'speed') metric = parsed / mapFlightHudGetMpsToMph();
+  }
+  return stepMapFlightHudValue(metric, 0, min, max, step);
+}
+
+// ---------------------------------------------------------------------------
+// DOM helpers & state sync
+// ---------------------------------------------------------------------------
+
+function mapFlightHudGetActiveLayerSafe() {
+  if (typeof getActiveLayer === 'function') {
+    try { return getActiveLayer(); } catch (e) { return null; }
+  }
+  return null;
+}
+
+function mapFlightHudGetUnitSafe() {
+  return (typeof getUnitSystem === 'function') ? getUnitSystem() : 'metric';
+}
+
+function mapFlightHudGetPatternDisplayName(layer) {
+  if (!layer) return 'Flight Layer';
+  if (layer.name && String(layer.name).trim()) return String(layer.name).trim();
+  const sel = (typeof document !== 'undefined') ? document.getElementById('grid-type') : null;
+  if (sel && sel.options && sel.selectedIndex >= 0) {
+    const txt = sel.options[sel.selectedIndex].textContent || '';
+    return txt.replace(/^[^\w]+/, '').trim() || layer.pattern || 'Flight Layer';
+  }
+  return layer.pattern || 'Flight Layer';
+}
+
+function mapFlightHudSyncSliderCssVars(sliderEl) {
+  if (!sliderEl || !sliderEl.style) return;
+  const min = (sliderEl.min !== '' && isFinite(parseFloat(sliderEl.min))) ? sliderEl.min : '0';
+  const max = (sliderEl.max !== '' && isFinite(parseFloat(sliderEl.max))) ? sliderEl.max : '100';
+  sliderEl.style.setProperty('--attr-min', min);
+  sliderEl.style.setProperty('--attr-max', max);
+  sliderEl.style.setProperty('--control-value', sliderEl.value);
+}
+
+function mapFlightHudReadSidebarCtrl(ctrl) {
+  const sidebarEl = (typeof document !== 'undefined') ? document.getElementById(ctrl.inputId) : null;
+  const min = (sidebarEl && sidebarEl.min !== '' && isFinite(parseFloat(sidebarEl.min))) ? parseFloat(sidebarEl.min) : ctrl.min;
+  const max = (sidebarEl && sidebarEl.max !== '' && isFinite(parseFloat(sidebarEl.max))) ? parseFloat(sidebarEl.max) : ctrl.max;
+  const step = (sidebarEl && sidebarEl.step !== '' && isFinite(parseFloat(sidebarEl.step))) ? parseFloat(sidebarEl.step) : ctrl.step;
+  const val = (sidebarEl && isFinite(parseFloat(sidebarEl.value))) ? parseFloat(sidebarEl.value) : min;
+  return { sidebarEl, min, max, step, val };
+}
+
+function mapFlightHudDispatchToSidebar(ctrl, value, evtType, isFinal) {
+  if (typeof document === 'undefined') return;
+  const sidebarEl = document.getElementById(ctrl.inputId);
+  if (!sidebarEl) return;
+
+  const curMax = parseFloat(sidebarEl.max);
+  if (isFinite(curMax) && value > curMax) {
+    sidebarEl.max = String(value);
+  }
+  const curMin = parseFloat(sidebarEl.min);
+  if (isFinite(curMin) && value < curMin) {
+    sidebarEl.min = String(value);
+  }
+  sidebarEl.value = String(value);
+
+  const activeLayer = mapFlightHudGetActiveLayerSafe();
+  if (activeLayer && ctrl.prop) {
+    activeLayer[ctrl.prop] = value;
+  }
+
+  const EvtCtor = (typeof Event === 'function') ? Event : null;
+  if (EvtCtor && typeof sidebarEl.dispatchEvent === 'function') {
+    sidebarEl.dispatchEvent(new EvtCtor(evtType, { bubbles: true }));
+  }
+  if (isFinal) {
+    sidebarEl._undoBaselineValue = sidebarEl.value;
+  }
+}
+
+function mapFlightHudScheduleInputDispatch(ctrl, value) {
+  if (ctrl.kind === 'speed') {
+    // Speed updates are fast (no waypoint geometry regeneration) -> dispatch immediately
+    mapFlightHudDispatchToSidebar(ctrl, value, 'input', false);
+    return;
+  }
+  mapFlightHudPendingDispatch = { ctrl, value };
+  const now = Date.now();
+  const wait = MAP_FLIGHT_HUD_THROTTLE_MS - (now - mapFlightHudLastDispatchTs);
+  if (wait <= 0) {
+    if (mapFlightHudThrottleTimer) {
+      clearTimeout(mapFlightHudThrottleTimer);
+      mapFlightHudThrottleTimer = null;
+    }
+    mapFlightHudLastDispatchTs = now;
+    const job = mapFlightHudPendingDispatch;
+    mapFlightHudPendingDispatch = null;
+    if (job) mapFlightHudDispatchToSidebar(job.ctrl, job.value, 'input', false);
+  } else if (!mapFlightHudThrottleTimer) {
+    mapFlightHudThrottleTimer = setTimeout(() => {
+      mapFlightHudThrottleTimer = null;
+      mapFlightHudLastDispatchTs = Date.now();
+      const job = mapFlightHudPendingDispatch;
+      mapFlightHudPendingDispatch = null;
+      if (job) mapFlightHudDispatchToSidebar(job.ctrl, job.value, 'input', false);
+    }, wait);
+  }
+}
+
+function mapFlightHudFlushPendingDispatch() {
+  if (mapFlightHudThrottleTimer) {
+    clearTimeout(mapFlightHudThrottleTimer);
+    mapFlightHudThrottleTimer = null;
+  }
+  const job = mapFlightHudPendingDispatch;
+  mapFlightHudPendingDispatch = null;
+  if (job) {
+    mapFlightHudLastDispatchTs = Date.now();
+    mapFlightHudDispatchToSidebar(job.ctrl, job.value, 'input', false);
+  }
+}
+
+function mapFlightHudCommitValue(ctrl, value) {
+  if (typeof document === 'undefined') return;
+  const sidebarEl = document.getElementById(ctrl.inputId);
+  if (!sidebarEl) return;
+
+  const prevValue = sidebarEl.value;
+  if (String(value) === String(prevValue)) {
+    refreshMapFlightHud();
+    return;
+  }
+
+  if (typeof cancelPendingPropertySnapshot === 'function') cancelPendingPropertySnapshot();
+  if (!(typeof isRestoringUndoState !== 'undefined' && isRestoringUndoState) && typeof pushUndoSnapshot === 'function') {
+    pushUndoSnapshot(`Change ${ctrl.label}`);
+  }
+  mapFlightHudDispatchToSidebar(ctrl, value, 'input', false);
+  sidebarEl._undoBaselineValue = sidebarEl.value;
+  mapFlightHudDispatchToSidebar(ctrl, value, 'change', true);
+  refreshMapFlightHud();
+}
+
+function mapFlightHudBeginSliderSession(ctrl) {
+  if (typeof document === 'undefined') return;
+  const sidebarEl = document.getElementById(ctrl.inputId);
+  if (!sidebarEl) return;
+  mapFlightHudActiveInputId = ctrl.inputId;
+  if (typeof cancelPendingPropertySnapshot === 'function') cancelPendingPropertySnapshot();
+  if (!(typeof isRestoringUndoState !== 'undefined' && isRestoringUndoState) && typeof pushUndoSnapshot === 'function') {
+    pushUndoSnapshot(`Change ${ctrl.label}`);
+  }
+}
+
+function mapFlightHudEndSliderSession(ctrl, value) {
+  mapFlightHudFlushPendingDispatch();
+  const sidebarEl = (typeof document !== 'undefined') ? document.getElementById(ctrl.inputId) : null;
+  mapFlightHudDispatchToSidebar(ctrl, value, 'input', false);
+  if (sidebarEl) sidebarEl._undoBaselineValue = sidebarEl.value;
+  mapFlightHudDispatchToSidebar(ctrl, value, 'change', true);
+  mapFlightHudActiveInputId = null;
+  refreshMapFlightHud();
+}
+
+function mapFlightHudOpenInlineEditor(valBtnEl, ctrl) {
+  if (!valBtnEl || valBtnEl.querySelector('input')) return;
+  const unit = mapFlightHudGetUnitSafe();
+  const { min, max, step, val } = mapFlightHudReadSidebarCtrl(ctrl);
+  const formatted = ctrl.kind === 'speed'
+    ? formatMapFlightHudSpeed(val, unit)
+    : formatMapFlightHudAltitude(val, unit, step);
+
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.className = 'map-flight-hud-inline-input';
+  input.step = ctrl.kind === 'speed' ? '0.1' : (unit === 'imperial' ? '1' : String(step));
+  input.value = formatted.num;
+  input.setAttribute('aria-label', `Enter ${ctrl.label} in ${formatted.unit}`);
+
+  const originalHtml = valBtnEl.innerHTML;
+  valBtnEl.innerHTML = '';
+  valBtnEl.appendChild(input);
+  input.focus();
+  input.select();
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    const raw = input.value;
+    valBtnEl.innerHTML = originalHtml;
+    if (commit) {
+      const nextMetric = parseMapFlightHudUserInput(raw, ctrl.kind, unit, min, max, step);
+      if (nextMetric !== null) {
+        mapFlightHudCommitValue(ctrl, nextMetric);
+        return;
+      }
+    }
+    refreshMapFlightHud();
+  };
+
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finish(false);
+    }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+function mapFlightHudRenderControlRow(ctrl, slotKey, unit, ceilingMeters) {
+  const { min, max, step, val } = mapFlightHudReadSidebarCtrl(ctrl);
+  const formatted = ctrl.kind === 'speed'
+    ? formatMapFlightHudSpeed(val, unit)
+    : formatMapFlightHudAltitude(val, unit, step);
+  const isCeilingWarn = ctrl.kind === 'altitude' && isFinite(ceilingMeters) && val > ceilingMeters;
+
+  const row = document.createElement('div');
+  row.className = `map-flight-hud-row map-flight-hud-row--${ctrl.kind}`;
+  row.dataset.hudSlot = slotKey;
+  row.dataset.inputId = ctrl.inputId;
+
+  const top = document.createElement('div');
+  top.className = 'map-flight-hud-row-head';
+
+  const labelEl = document.createElement('label');
+  const sliderId = `map-flight-hud-slider-${slotKey}`;
+  labelEl.htmlFor = sliderId;
+  labelEl.className = 'map-flight-hud-label';
+  labelEl.textContent = ctrl.label;
+
+  const valBtn = document.createElement('button');
+  valBtn.type = 'button';
+  valBtn.id = `map-flight-hud-val-${slotKey}`;
+  valBtn.className = `map-flight-hud-value${isCeilingWarn ? ' is-ceiling-warn' : ''}`;
+  valBtn.title = isCeilingWarn
+    ? `Exceeds max flight ceiling (${formatMapFlightHudAltitude(ceilingMeters, unit, 1).text}) — click to type exact value`
+    : 'Click to type exact value';
+  valBtn.innerHTML = `<span class="map-flight-hud-num">${formatted.num}</span><span class="map-flight-hud-unit">${formatted.unit}</span>`;
+  valBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    mapFlightHudOpenInlineEditor(valBtn, ctrl);
+  });
+
+  top.appendChild(labelEl);
+  top.appendChild(valBtn);
+
+  const ctrlBar = document.createElement('div');
+  ctrlBar.className = 'map-flight-hud-control-bar';
+
+  const decBtn = document.createElement('button');
+  decBtn.type = 'button';
+  decBtn.id = `map-flight-hud-dec-${slotKey}`;
+  decBtn.className = 'map-flight-hud-step-btn';
+  decBtn.textContent = '−';
+  decBtn.setAttribute('aria-label', `Decrease ${ctrl.label}`);
+  decBtn.title = `Decrease ${ctrl.label} (Hold Shift for fine step)`;
+  decBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = mapFlightHudReadSidebarCtrl(ctrl);
+    const delta = e.shiftKey ? -ctrl.fineNudge : -ctrl.nudge;
+    const next = stepMapFlightHudValue(cur.val, delta, cur.min, cur.max, cur.step);
+    mapFlightHudCommitValue(ctrl, next);
+  });
+
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.id = sliderId;
+  slider.className = `map-flight-hud-slider map-flight-hud-slider--${ctrl.kind}`;
+  slider.min = String(min);
+  slider.max = String(max);
+  slider.step = String(step);
+  slider.value = String(val);
+  slider.setAttribute('aria-label', ctrl.label);
+  slider.setAttribute('aria-valuetext', formatted.text);
+  mapFlightHudSyncSliderCssVars(slider);
+
+  const onStart = () => {
+    if (mapFlightHudActiveInputId !== ctrl.inputId) {
+      mapFlightHudBeginSliderSession(ctrl);
+    }
+  };
+  slider.addEventListener('pointerdown', onStart);
+  slider.addEventListener('mousedown', onStart);
+  slider.addEventListener('touchstart', onStart, { passive: true });
+  slider.addEventListener('keydown', onStart);
+
+  slider.addEventListener('input', () => {
+    if (mapFlightHudActiveInputId !== ctrl.inputId) {
+      mapFlightHudBeginSliderSession(ctrl);
+    }
+    const v = parseFloat(slider.value);
+    const curUnit = mapFlightHudGetUnitSafe();
+    const fmt = ctrl.kind === 'speed'
+      ? formatMapFlightHudSpeed(v, curUnit)
+      : formatMapFlightHudAltitude(v, curUnit, step);
+    mapFlightHudSyncSliderCssVars(slider);
+    slider.setAttribute('aria-valuetext', fmt.text);
+    const numEl = valBtn.querySelector('.map-flight-hud-num');
+    const unitEl = valBtn.querySelector('.map-flight-hud-unit');
+    if (numEl) numEl.textContent = fmt.num;
+    if (unitEl) unitEl.textContent = fmt.unit;
+    const ceilEl = document.getElementById('max-flight-height');
+    const ceilM = ceilEl ? parseFloat(ceilEl.value) : NaN;
+    valBtn.classList.toggle('is-ceiling-warn', ctrl.kind === 'altitude' && isFinite(ceilM) && v > ceilM);
+    mapFlightHudScheduleInputDispatch(ctrl, v);
+  });
+
+  slider.addEventListener('change', () => {
+    const v = parseFloat(slider.value);
+    mapFlightHudEndSliderSession(ctrl, v);
+  });
+
+  const incBtn = document.createElement('button');
+  incBtn.type = 'button';
+  incBtn.id = `map-flight-hud-inc-${slotKey}`;
+  incBtn.className = 'map-flight-hud-step-btn';
+  incBtn.textContent = '+';
+  incBtn.setAttribute('aria-label', `Increase ${ctrl.label}`);
+  incBtn.title = `Increase ${ctrl.label} (Hold Shift for fine step)`;
+  incBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = mapFlightHudReadSidebarCtrl(ctrl);
+    const delta = e.shiftKey ? ctrl.fineNudge : ctrl.nudge;
+    const next = stepMapFlightHudValue(cur.val, delta, cur.min, cur.max, cur.step);
+    mapFlightHudCommitValue(ctrl, next);
+  });
+
+  ctrlBar.appendChild(decBtn);
+  ctrlBar.appendChild(slider);
+  ctrlBar.appendChild(incBtn);
+
+  row.appendChild(top);
+  row.appendChild(ctrlBar);
+  return row;
+}
+
+function mapFlightHudSyncExistingRow(rowEl, ctrl, unit, ceilingMeters) {
+  if (!rowEl) return;
+  const slider = rowEl.querySelector('.map-flight-hud-slider');
+  const valBtn = rowEl.querySelector('.map-flight-hud-value');
+  if (!slider || !valBtn) return;
+  // Do not clobber while user is actively typing inline or dragging this exact slider
+  if (valBtn.querySelector('input')) return;
+
+  const { min, max, step, val } = mapFlightHudReadSidebarCtrl(ctrl);
+  if (mapFlightHudActiveInputId !== ctrl.inputId) {
+    slider.min = String(min);
+    slider.max = String(max);
+    slider.step = String(step);
+    slider.value = String(val);
+    mapFlightHudSyncSliderCssVars(slider);
+  }
+  const formatted = ctrl.kind === 'speed'
+    ? formatMapFlightHudSpeed(val, unit)
+    : formatMapFlightHudAltitude(val, unit, step);
+  slider.setAttribute('aria-valuetext', formatted.text);
+  const numEl = valBtn.querySelector('.map-flight-hud-num');
+  const unitEl = valBtn.querySelector('.map-flight-hud-unit');
+  if (numEl) numEl.textContent = formatted.num;
+  if (unitEl) unitEl.textContent = formatted.unit;
+  const isCeilingWarn = ctrl.kind === 'altitude' && isFinite(ceilingMeters) && val > ceilingMeters;
+  valBtn.classList.toggle('is-ceiling-warn', isCeilingWarn);
+}
+
+function mapFlightHudUpdateFooter(hudEl) {
+  if (!hudEl || typeof hudEl.querySelector !== 'function' || typeof document === 'undefined') return;
+  const timeEl = hudEl.querySelector('#map-flight-hud-stat-time');
+  const distEl = hudEl.querySelector('#map-flight-hud-stat-dist');
+  const wpsEl = hudEl.querySelector('#map-flight-hud-stat-wps');
+  const srcTime = document.getElementById('stat-flight-time') || document.getElementById('pop-stat-time');
+  const srcDist = document.getElementById('stat-distance') || document.getElementById('pop-stat-distance');
+  const srcWps = document.getElementById('stat-waypoints') || document.getElementById('pop-stat-waypoints');
+  const timeTxt = (srcTime && srcTime.textContent) ? srcTime.textContent.trim() : '';
+  const distTxt = (srcDist && srcDist.textContent) ? srcDist.textContent.trim() : '';
+  const wpsTxt = (srcWps && srcWps.textContent) ? srcWps.textContent.trim() : '';
+  if (timeEl) timeEl.textContent = timeTxt || '-';
+  if (distEl) distEl.textContent = distTxt || '-';
+  if (wpsEl) wpsEl.textContent = wpsTxt || '-';
+}
+
+function mapFlightHudUpdateToggleUi(supported) {
+  if (!mapFlightHudToggleControlEl) return;
+  if (mapFlightHudToggleControlEl.classList && typeof mapFlightHudToggleControlEl.classList.toggle === 'function') {
+    mapFlightHudToggleControlEl.classList.toggle('active', mapFlightHudEnabledFlag);
+    mapFlightHudToggleControlEl.classList.toggle('unsupported', !supported);
+  }
+  if (typeof mapFlightHudToggleControlEl.setAttribute === 'function') {
+    mapFlightHudToggleControlEl.setAttribute('aria-pressed', mapFlightHudEnabledFlag ? 'true' : 'false');
+  }
+  mapFlightHudToggleControlEl.title = supported
+    ? `${mapFlightHudEnabledFlag ? 'Hide' : 'Show'} Flight Height & Speed HUD (H)`
+    : 'Flight Height & Speed HUD is not available for this layer type';
+}
+
+function refreshMapFlightHud() {
+  mapFlightHudEnsureInit();
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  const hudEl = document.getElementById('map-flight-hud');
+  const layer = mapFlightHudGetActiveLayerSafe();
+  const spec = getMapFlightHudSpec(layer);
+
+  mapFlightHudUpdateToggleUi(spec.supported);
+  if (!hudEl || typeof hudEl.querySelector !== 'function') return;
+
+  const shouldShow = Boolean(mapFlightHudEnabledFlag && spec.supported);
+  if (hudEl.classList && typeof hudEl.classList.toggle === 'function') {
+    hudEl.classList.toggle('hidden', !shouldShow);
+  }
+  if (typeof hudEl.setAttribute === 'function') {
+    hudEl.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
+  }
+  if (!shouldShow) return;
+
+  const badgeEl = hudEl.querySelector('#map-flight-hud-layer-badge');
+  if (badgeEl) {
+    badgeEl.textContent = mapFlightHudGetPatternDisplayName(layer);
+  }
+
+  const bodyEl = hudEl.querySelector('#map-flight-hud-body');
+  if (!bodyEl || !bodyEl.dataset || typeof bodyEl.querySelector !== 'function' || typeof document.createElement !== 'function') return;
+
+  const unit = mapFlightHudGetUnitSafe();
+  const ceilEl = document.getElementById('max-flight-height');
+  const ceilingMeters = ceilEl ? parseFloat(ceilEl.value) : NaN;
+
+  const controls = [];
+  spec.altitudeControls.forEach((c, idx) => {
+    controls.push({ ctrl: c, slotKey: idx === 0 ? 'alt' : 'alt2' });
+  });
+  if (spec.speedControl) {
+    controls.push({ ctrl: spec.speedControl, slotKey: 'speed' });
+  }
+
+  const signature = controls.map(x => `${x.slotKey}:${x.ctrl.inputId}`).join('|');
+  if (bodyEl.dataset.hudSignature !== signature) {
+    bodyEl.innerHTML = '';
+    bodyEl.dataset.hudSignature = signature;
+    controls.forEach(({ ctrl, slotKey }) => {
+      bodyEl.appendChild(mapFlightHudRenderControlRow(ctrl, slotKey, unit, ceilingMeters));
+    });
+  } else {
+    controls.forEach(({ ctrl, slotKey }) => {
+      const row = bodyEl.querySelector(`[data-hud-slot="${slotKey}"]`);
+      mapFlightHudSyncExistingRow(row, ctrl, unit, ceilingMeters);
+    });
+  }
+
+  mapFlightHudUpdateFooter(hudEl);
+}
+
+// ---------------------------------------------------------------------------
+// Toggle control, keyboard & init
+// ---------------------------------------------------------------------------
+
+function setMapFlightHudEnabled(enabled) {
+  mapFlightHudEnabledFlag = Boolean(enabled);
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage) {
+      localStorage.setItem(MAP_FLIGHT_HUD_STORAGE_KEY, mapFlightHudEnabledFlag ? 'true' : 'false');
+    }
+  } catch (e) {}
+  refreshMapFlightHud();
+}
+
+function toggleMapFlightHud() {
+  setMapFlightHudEnabled(!mapFlightHudEnabledFlag);
+}
+
+function isMapFlightHudEnabled() {
+  return mapFlightHudEnabledFlag;
+}
+
+function mapFlightHudEnsureInit() {
+  if (typeof document === 'undefined') return;
+  const hasMap = (typeof L !== 'undefined' && L && typeof map !== 'undefined' && map);
+  const hudEl = document.getElementById('map-flight-hud');
+
+  if (!mapFlightHudDomInitDone && (hudEl || hasMap)) {
+    mapFlightHudDomInitDone = true;
+
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        const saved = localStorage.getItem(MAP_FLIGHT_HUD_STORAGE_KEY);
+        if (saved === 'false') mapFlightHudEnabledFlag = false;
+      }
+    } catch (e) {}
+
+    if (hudEl && typeof hudEl.querySelector === 'function') {
+      const closeBtn = hudEl.querySelector('#map-flight-hud-close-btn');
+      if (closeBtn && typeof closeBtn.addEventListener === 'function') {
+        closeBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMapFlightHudEnabled(false);
+        });
+      }
+    }
+
+    // Hotkey `H` toggles the 2D Map Flight Height & Speed HUD
+    if (typeof document.addEventListener === 'function') {
+      const isTyping = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      document.addEventListener('keydown', (e) => {
+        if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) {
+          toggleMapFlightHud();
+        }
+      });
+    }
+  }
+
+  // Mount Leaflet topleft toggle right below Transform Handles (#map-transform-toggle)
+  if (!mapFlightHudToggleInitDone && hasMap && typeof L.control === 'function' && document.createElement) {
+    mapFlightHudToggleInitDone = true;
+    if (hudEl && L.DomEvent) {
+      if (typeof L.DomEvent.disableClickPropagation === 'function') L.DomEvent.disableClickPropagation(hudEl);
+      if (typeof L.DomEvent.disableScrollPropagation === 'function') L.DomEvent.disableScrollPropagation(hudEl);
+    }
+    try {
+      const ctl = L.control({ position: 'topleft' });
+      ctl.onAdd = function () {
+        const wrap = document.createElement('div');
+        wrap.className = 'leaflet-bar leaflet-control map-flight-hud-toggle-wrap';
+        const btn = document.createElement('a');
+        btn.id = 'map-flight-hud-toggle';
+        btn.href = '#';
+        btn.setAttribute('role', 'button');
+        btn.setAttribute('aria-label', 'Toggle Flight Height and Speed HUD');
+        btn.setAttribute('aria-pressed', mapFlightHudEnabledFlag ? 'true' : 'false');
+        btn.textContent = '↕';
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleMapFlightHud();
+        });
+        wrap.appendChild(btn);
+        if (L.DomEvent && typeof L.DomEvent.disableClickPropagation === 'function') {
+          L.DomEvent.disableClickPropagation(wrap);
+        }
+        mapFlightHudToggleControlEl = btn;
+        return wrap;
+      };
+      if (typeof ctl.addTo === 'function') ctl.addTo(map);
+    } catch (e) {}
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.refreshMapFlightHud = refreshMapFlightHud;
+  window.toggleMapFlightHud = toggleMapFlightHud;
+  window.setMapFlightHudEnabled = setMapFlightHudEnabled;
+  window.isMapFlightHudEnabled = isMapFlightHudEnabled;
+  window.getMapFlightHudSpec = getMapFlightHudSpec;
+  window.formatMapFlightHudAltitude = formatMapFlightHudAltitude;
+  window.formatMapFlightHudSpeed = formatMapFlightHudSpeed;
+  window.stepMapFlightHudValue = stepMapFlightHudValue;
+  window.parseMapFlightHudUserInput = parseMapFlightHudUserInput;
+  window.MAP_FLIGHT_HUD_CTRL = MAP_FLIGHT_HUD_CTRL;
 }
 // -------------------- src/map/OfflineFieldPackager.js --------------------
 /**
@@ -61232,6 +62424,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   if (isTargetTracingActive) {
     updateStatsPanel(null);
     if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+    if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
     return;
   }
 
@@ -61239,6 +62432,7 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   if (activeLayer && (activeLayer.pattern === 'boundary-polygon' || activeLayer.isDrawingLayer)) {
     updateStatsPanel(null);
     if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+    if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
     return;
   }
 
@@ -61793,6 +62987,10 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   // 9. Refresh 2D Map Transform Handles (Resize & Rotate) (v1.302.0 - Issue #408)
   if (typeof refreshTransformHandles === 'function') {
     refreshTransformHandles();
+  }
+  // 10. Refresh 2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)
+  if (typeof refreshMapFlightHud === 'function') {
+    refreshMapFlightHud();
   }
 }
 
@@ -67174,6 +68372,9 @@ function updateStatsPanel(stats) {
   }
   if (dockWaypointSummary) {
     dockWaypointSummary.textContent = summaryStr;
+  }
+  if (typeof refreshMapFlightHud === 'function') {
+    refreshMapFlightHud();
   }
 
   // Warnings display

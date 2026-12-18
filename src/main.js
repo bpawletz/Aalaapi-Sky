@@ -26,6 +26,7 @@ import './ui/EventBindings.js';
 import './ui/SidebarManager.js';
 import './map/MapInteraction.js';
 import './map/TransformHandles.js';
+import './map/MapFlightHud.js';
 import './map/OfflineFieldPackager.js';
 import './patterns/PatternGenerators.js';
 import './3d/GeometryBuilder.js';

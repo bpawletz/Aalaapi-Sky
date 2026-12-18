@@ -1,3 +1,22 @@
+## [1.303.0] - 2026-12-18
+
+Adjust the active flight layer's altitude and flight speed directly on the 2D Leaflet map with a compact, draggable, pattern-aware Flight Height & Speed HUD modeled after the 2D Map Transform Handles.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **2D Map Flight Height & Speed HUD (`#map-flight-hud`, `#map-flight-hud-toggle`, Closes #410)**:
+  - Compact, draggable floating HUD docked top-right below the `Plan / Airspace` zoom preset pills, displaying live **Altitude (H)** and **Flight Speed** sliders with `−`/`+` nudge buttons (hold **Shift** for fine-step precision) and click-to-type exact numeric entry.
+  - **Pattern-Aware Altitude Controls**: Drives `#altitude` + `#speed` for standard flight layers (`single`, `double`, `orbit`, `corridor`, `polygon-grid`, `target-splat`, `sar-search`, `star-pass`, `freeform`, etc.), automatically switches to dual **Min / Max** or **Start / End** altitude sliders for `tower`, `vertical-facade`, `continuous-helix`, `cinematic-reveal`, `house-front-overhang`, and `exclusion-box`/`exclusion-freeform`, and hides cleanly for non-flight reference layers (`boundary-polygon`, `fiducial-markers`).
+  - **Unit, Ceiling & Telemetry Sync**: Automatically formats readouts in **Metric (`m`, `m/s`)** or **Imperial (`ft`, `mph`)**, highlights values exceeding the mission flight ceiling (`#max-flight-height`), shows a live estimated flight-time / distance / waypoint footer, and records single-step undo (`Ctrl+Z`).
+  - **Toggle & Hotkey**: Toggle visibility anytime with the **`↕`** Leaflet map control (directly below `⤡`) or the **`H`** keyboard shortcut, persisted in `localStorage`.
+
+#### Under the Hood & Technical Details
+- **`src/map/MapFlightHud.js` & `src/main.js`**: Added self-contained 2D Map Flight HUD module (`getMapFlightHudSpec`, `formatMapFlightHudAltitude`, `formatMapFlightHudSpeed`, `stepMapFlightHudValue`, `parseMapFlightHudUserInput`, `refreshMapFlightHud`, `toggleMapFlightHud`, `setMapFlightHudEnabled`) driving existing sidebar inputs via `input`/`change` events with throttled altitude dispatch, immediate speed dispatch, and `_undoBaselineValue` / `preparePendingPropertySnapshot` / `commitPendingPropertySnapshot` synchronization.
+- **`src/geo/MathUtils.js`, `src/ui/SidebarManager.js` & `src/ui/ModalDragManager.js`**: Wired `refreshMapFlightHud()` into `drawFlightPath()` and `syncDisplayValues()`, and registered `#map-flight-hud` with `ModalDragManager` for draggable viewport clamping.
+- **`index.css`, `index_template.html` & `docs/FLIGHT_PLAN_DECISION_TREE_AND_SETTINGS_GUIDE.md`**: Added accessible native range slider styling (separate WebKit/Firefox pseudo-elements, `progress()` with `@supports not` `calc()` fallback, `:focus-visible`), dark/light theme styles, Intro Guide What's New highlight, and settings guide documentation.
+- **`index.test.js` & `index.e2e.test.js`**: Added unit tests for pattern specs, unit formatting, clamping/stepping, and user input parsing, plus Playwright E2E tests covering slider/nudge sync, single-step undo, Metric/Imperial switching, dual-altitude `tower` mode, `boundary-polygon` hiding, and `H` / `↕` toggle persistence.
+
 ## [1.302.1] - 2026-12-18
 
 ### 🐛 Fixed

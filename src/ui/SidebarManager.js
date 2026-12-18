@@ -2888,6 +2888,9 @@ function syncDisplayValues() {
   if (typeof updateAcousticAdvisorUI === 'function') {
     updateAcousticAdvisorUI();
   }
+  if (typeof refreshMapFlightHud === 'function') {
+    refreshMapFlightHud();
+  }
 }
 
 // ============================================================================

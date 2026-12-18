@@ -17635,4 +17635,112 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(res.countDuringTrace, 0, 'Target polygon edit mode must hide transform handles');
     });
   });
+
+  describe('2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)', () => {
+    test('renders on 2D map, syncs altitude/speed with sidebar & undo, adapts to units and patterns, and toggles via H / button', async () => {
+      await page.waitForSelector('#map-flight-hud', { state: 'visible', timeout: 10000 });
+      await page.waitForSelector('#map-flight-hud-toggle', { state: 'visible', timeout: 10000 });
+
+      // 1. Default Double Grid shows Altitude + Speed sliders synced with sidebar
+      const initial = await page.evaluate(() => ({
+        hudAlt: document.getElementById('map-flight-hud-slider-alt')?.value,
+        sidebarAlt: document.getElementById('altitude')?.value,
+        hudSpd: document.getElementById('map-flight-hud-slider-speed')?.value,
+        sidebarSpd: document.getElementById('speed')?.value,
+        altValText: document.getElementById('map-flight-hud-val-alt')?.textContent?.trim(),
+        spdValText: document.getElementById('map-flight-hud-val-speed')?.textContent?.trim()
+      }));
+      assert.strictEqual(initial.hudAlt, initial.sidebarAlt, 'HUD altitude slider must match sidebar #altitude');
+      assert.strictEqual(initial.hudSpd, initial.sidebarSpd, 'HUD speed slider must match sidebar #speed');
+
+      // 2. Click + nudge button on Altitude and Speed -> updates sidebar & active layer, and Ctrl+Z undoes cleanly
+      const altBefore = parseFloat(initial.sidebarAlt);
+      await page.click('#map-flight-hud-inc-alt');
+      const altAfterInc = await page.evaluate(() => ({
+        sidebarAlt: parseFloat(document.getElementById('altitude').value),
+        hudAlt: parseFloat(document.getElementById('map-flight-hud-slider-alt').value),
+        layerAlt: getActiveLayer()?.altitude
+      }));
+      assert.strictEqual(altAfterInc.sidebarAlt, altBefore + 5, `Expected altitude +5m, got ${altAfterInc.sidebarAlt}`);
+      assert.strictEqual(altAfterInc.hudAlt, altBefore + 5);
+      assert.strictEqual(altAfterInc.layerAlt, altBefore + 5);
+
+      // Single-step Undo restores previous altitude
+      await page.evaluate(() => { if (typeof undoLastAction === 'function') undoLastAction(); });
+      const altAfterUndo = await page.evaluate(() => parseFloat(document.getElementById('altitude').value));
+      assert.strictEqual(altAfterUndo, altBefore, `Expected undo to restore altitude ${altBefore}, got ${altAfterUndo}`);
+
+      // Speed nudge (+0.5 m/s)
+      const spdBefore = parseFloat(initial.sidebarSpd);
+      await page.click('#map-flight-hud-inc-speed');
+      const spdAfterInc = await page.evaluate(() => ({
+        sidebarSpd: parseFloat(document.getElementById('speed').value),
+        layerSpd: getActiveLayer()?.speed
+      }));
+      assert.strictEqual(spdAfterInc.sidebarSpd, Math.round((spdBefore + 0.5) * 10) / 10);
+      assert.strictEqual(spdAfterInc.layerSpd, Math.round((spdBefore + 0.5) * 10) / 10);
+
+      // 3. Unit switch Metric <-> Imperial updates HUD readout units
+      const unitCheck = await page.evaluate(() => {
+        const prev = typeof getUnitSystem === 'function' ? getUnitSystem() : 'metric';
+        const next = prev === 'metric' ? 'imperial' : 'metric';
+        if (typeof setUnitSystem === 'function') setUnitSystem(next);
+        else {
+          const btn = document.getElementById('header-unit-toggle-btn');
+          if (btn) btn.click();
+        }
+        const altTxt = document.getElementById('map-flight-hud-val-alt')?.textContent?.trim() || '';
+        const spdTxt = document.getElementById('map-flight-hud-val-speed')?.textContent?.trim() || '';
+        // Restore
+        if (typeof setUnitSystem === 'function') setUnitSystem(prev);
+        else {
+          const btn = document.getElementById('header-unit-toggle-btn');
+          if (btn) btn.click();
+        }
+        return { next, altTxt, spdTxt };
+      });
+      if (unitCheck.next === 'imperial') {
+        assert.ok(unitCheck.altTxt.includes('ft'), `Expected ft in imperial HUD, got "${unitCheck.altTxt}"`);
+        assert.ok(unitCheck.spdTxt.includes('mph'), `Expected mph in imperial HUD, got "${unitCheck.spdTxt}"`);
+      } else {
+        assert.ok(unitCheck.altTxt.includes('m'), `Expected m in metric HUD, got "${unitCheck.altTxt}"`);
+        assert.ok(unitCheck.spdTxt.includes('m/s'), `Expected m/s in metric HUD, got "${unitCheck.spdTxt}"`);
+      }
+
+      // 4. Dual-altitude pattern (tower) shows Min & Max altitude sliders; boundary-polygon hides HUD
+      const patternCheck = await page.evaluate(() => {
+        const sel = document.getElementById('grid-type');
+        sel.value = 'tower';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        const towerSlots = Array.from(document.querySelectorAll('#map-flight-hud-body .map-flight-hud-row')).map(r => r.dataset.inputId);
+
+        sel.value = 'boundary-polygon';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        const hiddenOnBoundary = document.getElementById('map-flight-hud').classList.contains('hidden');
+
+        sel.value = 'double';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        const visibleOnDouble = !document.getElementById('map-flight-hud').classList.contains('hidden');
+        return { towerSlots, hiddenOnBoundary, visibleOnDouble };
+      });
+      assert.deepStrictEqual(patternCheck.towerSlots, ['tower-min-height', 'tower-max-height', 'speed']);
+      assert.strictEqual(patternCheck.hiddenOnBoundary, true, 'HUD must hide on boundary-polygon reference layer');
+      assert.strictEqual(patternCheck.visibleOnDouble, true, 'HUD must reappear on double grid');
+
+      // 5. Toggle via H hotkey and #map-flight-hud-toggle button
+      const toggleCheck = await page.evaluate(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+        const hiddenAfterH = document.getElementById('map-flight-hud').classList.contains('hidden');
+        const storedFalse = localStorage.getItem('aalaapi_sky_flight_hud_enabled');
+        document.getElementById('map-flight-hud-toggle').click();
+        const visibleAfterBtn = !document.getElementById('map-flight-hud').classList.contains('hidden');
+        const storedTrue = localStorage.getItem('aalaapi_sky_flight_hud_enabled');
+        return { hiddenAfterH, storedFalse, visibleAfterBtn, storedTrue };
+      });
+      assert.strictEqual(toggleCheck.hiddenAfterH, true, 'Pressing H must hide the Flight HUD');
+      assert.strictEqual(toggleCheck.storedFalse, 'false');
+      assert.strictEqual(toggleCheck.visibleAfterBtn, true, 'Clicking ↕ toggle must restore the Flight HUD');
+      assert.strictEqual(toggleCheck.storedTrue, 'true');
+    });
+  });
 });
