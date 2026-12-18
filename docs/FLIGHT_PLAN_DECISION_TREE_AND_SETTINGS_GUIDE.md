@@ -421,10 +421,10 @@ Active flight layers automatically display interactive resize and rotate handles
 
 ---
 
-## Adjusting Altitude & Speed Directly on the 2D Map (Flight Height & Speed HUD)
+## Adjusting Altitude & Speed Directly on the 2D Map (Pattern-Anchored Grab Bars)
 
-Active flight layers also expose a compact, draggable **Flight Height & Speed HUD** docked on the 2D map (toggle with the **`↕`** map button below `⤡` or the **`H`** hotkey). Every slider, `−`/`+` nudge button (hold **`Shift`** for fine-step precision), and click-to-type value readout drives the same underlying Section 2 sidebar inputs with full Metric/Imperial conversion, mission-ceiling warning highlights, live flight-time/distance/waypoint telemetry, and single-step undo (`Ctrl+Z`).
+Active flight layers also display slim, transparent **Height & Speed Grab Bars** anchored directly beside the flight pattern on the 2D map (toggle with the **`↕`** map button below `⤡` or the **`H`** hotkey). Drag the cyan **Height** handle (elevation icon) or amber **Speed** handle (runner icon) vertically — hold **`Shift`** for fine-step precision, or click any readout pill to type an exact value. Every drag drives the same underlying Section 2 sidebar inputs with full Metric/Imperial conversion, mission-ceiling tick highlights, and single-step undo (`Ctrl+Z`).
 
-- **Standard flight patterns** (`single`, `double`, `orbit`, `multi-orbit`, combos, `target-splat`, `corridor`, `polygon-grid`, `perimeter-patrol`, `sar-search`, `star-pass`, `freeform`, `hyperlapse`, `light-art`): displays **Altitude (H)** (`#altitude`) and **Flight Speed** (`#speed`).
-- **Dual-altitude patterns**: automatically adapts to **Min / Max** or **Start / End** altitude sliders (`tower`, `vertical-facade`, `continuous-helix`, `cinematic-reveal`, `house-front-overhang`, `exclusion-box`, `exclusion-freeform`) alongside **Flight Speed** (omitted for non-flight exclusion volumes).
-- **Reference layers** (`boundary-polygon`, `fiducial-markers`): automatically hides the HUD and dims the `↕` toggle.
+- **Standard flight patterns** (`single`, `double`, `orbit`, `multi-orbit`, combos, `target-splat`, `corridor`, `polygon-grid`, `perimeter-patrol`, `sar-search`, `star-pass`, `freeform`, `hyperlapse`, `light-art`): cyan **Height** rail (`#altitude`) + amber **Speed** rail (`#speed`).
+- **Dual-altitude patterns**: places both **Min / Max** (or **Start / End**) grab handles on the same vertical Height rail connected by a cyan altitude band (`tower`, `vertical-facade`, `continuous-helix`, `cinematic-reveal`, `house-front-overhang`, `exclusion-box`, `exclusion-freeform`), alongside the amber **Speed** rail (omitted for non-flight exclusion volumes).
+- **Reference layers & edit modes** (`boundary-polygon`, `fiducial-markers`, polygon/corridor/boundary editing): automatically hides the grab bars and dims the `↕` toggle.

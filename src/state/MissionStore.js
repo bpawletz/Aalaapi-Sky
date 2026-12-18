@@ -324,6 +324,7 @@ function setTargetPolyEditMode(active) {
     }
   }
   if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+  if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
 }
 
 function setCorridorEditMode(active) {
@@ -377,6 +378,7 @@ function setCorridorEditMode(active) {
     renderCorridorNodeTable();
   }
   if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+  if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
 }
 
 if (typeof window !== 'undefined') {
@@ -436,6 +438,7 @@ function setLayerBoundaryEditMode(active) {
     }
   }
   if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
+  if (typeof refreshMapFlightHud === 'function') refreshMapFlightHud();
 }
 
 function addLayerBoundaryPoint(lat, lon) {

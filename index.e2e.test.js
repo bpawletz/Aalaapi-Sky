@@ -17636,110 +17636,125 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
     });
   });
 
-  describe('2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)', () => {
-    test('renders on 2D map, syncs altitude/speed with sidebar & undo, adapts to units and patterns, and toggles via H / button', async () => {
+  describe('2D Map Flight Height & Speed Grab Bars (v1.303.1 - Issue #411)', () => {
+    test('renders pattern-anchored grab bars on 2D map, syncs altitude/speed with sidebar & undo, adapts to units/patterns/edit-mode, and toggles via H / button', async () => {
+      // Ensure a flight layer is placed on the map so pattern-anchored grab bars appear
+      await page.evaluate(() => {
+        const sel = document.getElementById('grid-type');
+        if (sel && sel.value !== 'double') {
+          sel.value = 'double';
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (typeof map !== 'undefined' && map) {
+          map.fire('click', { latlng: L.latLng(41.3215, -88.9950) });
+        }
+      });
+
       await page.waitForSelector('#map-flight-hud', { state: 'visible', timeout: 10000 });
       await page.waitForSelector('#map-flight-hud-toggle', { state: 'visible', timeout: 10000 });
 
-      // 1. Default Double Grid shows Altitude + Speed sliders synced with sidebar
-      const initial = await page.evaluate(() => ({
-        hudAlt: document.getElementById('map-flight-hud-slider-alt')?.value,
-        sidebarAlt: document.getElementById('altitude')?.value,
-        hudSpd: document.getElementById('map-flight-hud-slider-speed')?.value,
-        sidebarSpd: document.getElementById('speed')?.value,
-        altValText: document.getElementById('map-flight-hud-val-alt')?.textContent?.trim(),
-        spdValText: document.getElementById('map-flight-hud-val-speed')?.textContent?.trim()
-      }));
-      assert.strictEqual(initial.hudAlt, initial.sidebarAlt, 'HUD altitude slider must match sidebar #altitude');
-      assert.strictEqual(initial.hudSpd, initial.sidebarSpd, 'HUD speed slider must match sidebar #speed');
+      // 1. Grab bars render inside the Leaflet marker pane (not a static pop-up card) with Height & Speed icon thumbs
+      const initial = await page.evaluate(() => {
+        const hud = document.getElementById('map-flight-hud');
+        return {
+          inMarkerPane: Boolean(hud && hud.closest('.leaflet-marker-pane')),
+          hasAltThumb: Boolean(document.getElementById('map-grab-thumb-alt')),
+          hasSpeedThumb: Boolean(document.getElementById('map-grab-thumb-speed')),
+          hasRunnerSvg: Boolean(document.querySelector('#map-grab-thumb-speed svg')),
+          hasHeightSvg: Boolean(document.querySelector('#map-grab-thumb-alt svg')),
+          sidebarAlt: parseFloat(document.getElementById('altitude').value),
+          sidebarSpd: parseFloat(document.getElementById('speed').value)
+        };
+      });
+      assert.strictEqual(initial.inMarkerPane, true, 'Grab bars must be anchored inside the Leaflet marker pane');
+      assert.strictEqual(initial.hasAltThumb, true, 'Must render cyan Height grab thumb');
+      assert.strictEqual(initial.hasSpeedThumb, true, 'Must render amber Speed grab thumb');
+      assert.strictEqual(initial.hasHeightSvg, true, 'Height grab thumb must include elevation SVG icon');
+      assert.strictEqual(initial.hasRunnerSvg, true, 'Speed grab thumb must include runner SVG icon');
 
-      // 2. Click + nudge button on Altitude and Speed -> updates sidebar & active layer, and Ctrl+Z undoes cleanly
-      const altBefore = parseFloat(initial.sidebarAlt);
-      await page.click('#map-flight-hud-inc-alt');
-      const altAfterInc = await page.evaluate(() => ({
-        sidebarAlt: parseFloat(document.getElementById('altitude').value),
-        hudAlt: parseFloat(document.getElementById('map-flight-hud-slider-alt').value),
-        layerAlt: getActiveLayer()?.altitude
-      }));
-      assert.strictEqual(altAfterInc.sidebarAlt, altBefore + 5, `Expected altitude +5m, got ${altAfterInc.sidebarAlt}`);
-      assert.strictEqual(altAfterInc.hudAlt, altBefore + 5);
-      assert.strictEqual(altAfterInc.layerAlt, altBefore + 5);
+      // 2. Drag Height grab bar to ~75% and verify sidebar, active layer, and single-step Undo
+      const dragAlt = await page.evaluate(() => {
+        const before = parseFloat(document.getElementById('altitude').value);
+        const applied = simulateMapFlightHudDrag('alt', 0.75);
+        const sidebarAfter = parseFloat(document.getElementById('altitude').value);
+        const layerAfter = getActiveLayer()?.altitude;
+        if (typeof undoLastAction === 'function') undoLastAction();
+        const sidebarAfterUndo = parseFloat(document.getElementById('altitude').value);
+        return { before, applied, sidebarAfter, layerAfter, sidebarAfterUndo };
+      });
+      assert.ok(dragAlt.applied > dragAlt.before, `Expected altitude to increase from ${dragAlt.before}, got ${dragAlt.applied}`);
+      assert.strictEqual(dragAlt.sidebarAfter, dragAlt.applied);
+      assert.strictEqual(dragAlt.layerAfter, dragAlt.applied);
+      assert.strictEqual(dragAlt.sidebarAfterUndo, dragAlt.before, `Expected single-step undo to restore ${dragAlt.before}, got ${dragAlt.sidebarAfterUndo}`);
 
-      // Single-step Undo restores previous altitude
-      await page.evaluate(() => { if (typeof undoLastAction === 'function') undoLastAction(); });
-      const altAfterUndo = await page.evaluate(() => parseFloat(document.getElementById('altitude').value));
-      assert.strictEqual(altAfterUndo, altBefore, `Expected undo to restore altitude ${altBefore}, got ${altAfterUndo}`);
+      // Drag Speed grab bar to 0.6 and verify sidebar & active layer
+      const dragSpd = await page.evaluate(() => {
+        const applied = simulateMapFlightHudDrag('speed', 0.6);
+        return {
+          applied,
+          sidebarAfter: parseFloat(document.getElementById('speed').value),
+          layerAfter: getActiveLayer()?.speed
+        };
+      });
+      assert.strictEqual(dragSpd.sidebarAfter, dragSpd.applied);
+      assert.strictEqual(dragSpd.layerAfter, dragSpd.applied);
 
-      // Speed nudge (+0.5 m/s)
-      const spdBefore = parseFloat(initial.sidebarSpd);
-      await page.click('#map-flight-hud-inc-speed');
-      const spdAfterInc = await page.evaluate(() => ({
-        sidebarSpd: parseFloat(document.getElementById('speed').value),
-        layerSpd: getActiveLayer()?.speed
-      }));
-      assert.strictEqual(spdAfterInc.sidebarSpd, Math.round((spdBefore + 0.5) * 10) / 10);
-      assert.strictEqual(spdAfterInc.layerSpd, Math.round((spdBefore + 0.5) * 10) / 10);
-
-      // 3. Unit switch Metric <-> Imperial updates HUD readout units
+      // 3. Unit switch Metric <-> Imperial updates grab-bar readout pills
       const unitCheck = await page.evaluate(() => {
         const prev = typeof getUnitSystem === 'function' ? getUnitSystem() : 'metric';
         const next = prev === 'metric' ? 'imperial' : 'metric';
         if (typeof setUnitSystem === 'function') setUnitSystem(next);
-        else {
-          const btn = document.getElementById('header-unit-toggle-btn');
-          if (btn) btn.click();
-        }
         const altTxt = document.getElementById('map-flight-hud-val-alt')?.textContent?.trim() || '';
         const spdTxt = document.getElementById('map-flight-hud-val-speed')?.textContent?.trim() || '';
-        // Restore
         if (typeof setUnitSystem === 'function') setUnitSystem(prev);
-        else {
-          const btn = document.getElementById('header-unit-toggle-btn');
-          if (btn) btn.click();
-        }
         return { next, altTxt, spdTxt };
       });
       if (unitCheck.next === 'imperial') {
-        assert.ok(unitCheck.altTxt.includes('ft'), `Expected ft in imperial HUD, got "${unitCheck.altTxt}"`);
-        assert.ok(unitCheck.spdTxt.includes('mph'), `Expected mph in imperial HUD, got "${unitCheck.spdTxt}"`);
+        assert.ok(unitCheck.altTxt.includes('ft'), `Expected ft in imperial pill, got "${unitCheck.altTxt}"`);
+        assert.ok(unitCheck.spdTxt.includes('mph'), `Expected mph in imperial pill, got "${unitCheck.spdTxt}"`);
       } else {
-        assert.ok(unitCheck.altTxt.includes('m'), `Expected m in metric HUD, got "${unitCheck.altTxt}"`);
-        assert.ok(unitCheck.spdTxt.includes('m/s'), `Expected m/s in metric HUD, got "${unitCheck.spdTxt}"`);
+        assert.ok(unitCheck.altTxt.includes('m'), `Expected m in metric pill, got "${unitCheck.altTxt}"`);
+        assert.ok(unitCheck.spdTxt.includes('m/s'), `Expected m/s in metric pill, got "${unitCheck.spdTxt}"`);
       }
 
-      // 4. Dual-altitude pattern (tower) shows Min & Max altitude sliders; boundary-polygon hides HUD
+      // 4. Dual-altitude pattern (tower) renders two thumbs on the Height rail; boundary-polygon & edit mode hide grab bars
       const patternCheck = await page.evaluate(() => {
         const sel = document.getElementById('grid-type');
         sel.value = 'tower';
         sel.dispatchEvent(new Event('change', { bubbles: true }));
-        const towerSlots = Array.from(document.querySelectorAll('#map-flight-hud-body .map-flight-hud-row')).map(r => r.dataset.inputId);
+        const towerSlots = Array.from(document.querySelectorAll('#map-flight-hud .map-grab-thumb')).map(el => el.dataset.inputId);
 
         sel.value = 'boundary-polygon';
         sel.dispatchEvent(new Event('change', { bubbles: true }));
-        const hiddenOnBoundary = document.getElementById('map-flight-hud').classList.contains('hidden');
+        const hiddenOnBoundary = !document.getElementById('map-flight-hud');
 
         sel.value = 'double';
         sel.dispatchEvent(new Event('change', { bubbles: true }));
-        const visibleOnDouble = !document.getElementById('map-flight-hud').classList.contains('hidden');
-        return { towerSlots, hiddenOnBoundary, visibleOnDouble };
+        const visibleOnDouble = Boolean(document.getElementById('map-flight-hud'));
+
+        setTargetPolyEditMode(true);
+        const hiddenDuringEdit = !document.getElementById('map-flight-hud');
+        setTargetPolyEditMode(false);
+        return { towerSlots, hiddenOnBoundary, visibleOnDouble, hiddenDuringEdit };
       });
       assert.deepStrictEqual(patternCheck.towerSlots, ['tower-min-height', 'tower-max-height', 'speed']);
-      assert.strictEqual(patternCheck.hiddenOnBoundary, true, 'HUD must hide on boundary-polygon reference layer');
-      assert.strictEqual(patternCheck.visibleOnDouble, true, 'HUD must reappear on double grid');
+      assert.strictEqual(patternCheck.hiddenOnBoundary, true, 'Grab bars must hide on boundary-polygon');
+      assert.strictEqual(patternCheck.visibleOnDouble, true, 'Grab bars must reappear on double grid');
+      assert.strictEqual(patternCheck.hiddenDuringEdit, true, 'Grab bars must hide during target-polygon edit mode');
 
       // 5. Toggle via H hotkey and #map-flight-hud-toggle button
       const toggleCheck = await page.evaluate(() => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
-        const hiddenAfterH = document.getElementById('map-flight-hud').classList.contains('hidden');
+        const hiddenAfterH = !document.getElementById('map-flight-hud');
         const storedFalse = localStorage.getItem('aalaapi_sky_flight_hud_enabled');
         document.getElementById('map-flight-hud-toggle').click();
-        const visibleAfterBtn = !document.getElementById('map-flight-hud').classList.contains('hidden');
+        const visibleAfterBtn = Boolean(document.getElementById('map-flight-hud'));
         const storedTrue = localStorage.getItem('aalaapi_sky_flight_hud_enabled');
         return { hiddenAfterH, storedFalse, visibleAfterBtn, storedTrue };
       });
-      assert.strictEqual(toggleCheck.hiddenAfterH, true, 'Pressing H must hide the Flight HUD');
+      assert.strictEqual(toggleCheck.hiddenAfterH, true, 'Pressing H must hide the grab bars');
       assert.strictEqual(toggleCheck.storedFalse, 'false');
-      assert.strictEqual(toggleCheck.visibleAfterBtn, true, 'Clicking ↕ toggle must restore the Flight HUD');
+      assert.strictEqual(toggleCheck.visibleAfterBtn, true, 'Clicking ↕ toggle must restore the grab bars');
       assert.strictEqual(toggleCheck.storedTrue, 'true');
     });
   });

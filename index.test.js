@@ -50532,11 +50532,17 @@ describe('2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)', () => {
     assert.strictEqual(parseMapFlightHudUserInput('abc', 'altitude', 'metric', 10, 120, 1), null);
   });
 
-  test('index_template.html contains #map-flight-hud with accessible region and controls', () => {
-    const tpl = fs.readFileSync(path.join(__dirname, 'index_template.html'), 'utf8');
-    assert.ok(tpl.includes('id="map-flight-hud"'), 'Expected #map-flight-hud container in index_template.html');
-    assert.ok(tpl.includes('aria-label="2D Map Flight Height and Speed HUD"'), 'Expected accessible aria-label on #map-flight-hud');
-    assert.ok(tpl.includes('id="map-flight-hud-body"'), 'Expected #map-flight-hud-body in index_template.html');
+  test('mapFlightHudValueToPercent and mapFlightHudPercentToValue scale and clamp rail positions cleanly', () => {
+    assert.strictEqual(mapFlightHudValueToPercent(10, 10, 120), 0);
+    assert.strictEqual(mapFlightHudValueToPercent(120, 10, 120), 100);
+    assert.strictEqual(mapFlightHudValueToPercent(65, 10, 120), 50);
+    assert.strictEqual(mapFlightHudValueToPercent(999, 10, 120), 100);
+    assert.strictEqual(mapFlightHudValueToPercent(-5, 10, 120), 0);
+
+    assert.strictEqual(mapFlightHudPercentToValue(0, 10, 120, 5), 10);
+    assert.strictEqual(mapFlightHudPercentToValue(1, 10, 120, 5), 120);
+    assert.strictEqual(mapFlightHudPercentToValue(0.5, 10, 120, 5), 65);
+    assert.strictEqual(mapFlightHudPercentToValue(0.5, 0.1, 15, 0.5), 7.5);
   });
 });
 });

@@ -1,3 +1,18 @@
+## [1.303.1] - 2026-12-18
+
+### 🚀 Changed
+
+#### Pilot & Operational Features
+- **Pattern-Anchored 2D Map Height & Speed Grab Bars (Closes #411)**:
+  - Replaced the floating Flight HUD pop-up card with slim, transparent vertical **Height** and **Speed** grab-bar rails anchored directly beside the active flight pattern on the 2D Leaflet map—zero window box or card chrome, panning and zooming naturally alongside the `⤡` Transform Handles.
+  - Added a crisp **altitude/elevation SVG icon** on the cyan Height grab handle (with a dashed red mission-ceiling tick and dual Min/Max handles on the same rail for `tower`, `vertical-facade`, `continuous-helix`, `cinematic-reveal`, `house-front-overhang`, and `exclusion-*` patterns) and a **runner SVG icon** on the amber Speed grab handle.
+  - Supports vertical pointer-capture dragging (**Shift** for fine precision), click-to-type exact numeric entry on the floating value pills, keyboard slider controls (`role="slider"`), automatic hiding during polygon/corridor/boundary edit modes, single-step Undo (`Ctrl+Z`), Metric/Imperial sync, and the `↕` / `H` toggle.
+
+#### Under the Hood & Technical Details
+- **`src/map/MapFlightHud.js` & `src/state/MissionStore.js`**: Rebuilt the Flight HUD renderer around a dedicated Leaflet `L.layerGroup` + transparent `L.divIcon` marker (`computeMapFlightHudAnchorLatLng`, `mapFlightHudValueToPercent`, `mapFlightHudPercentToValue`, `simulateMapFlightHudDrag`) anchored `38 px` east of the active layer footprint, with edit-mode hiding wired into `setTargetPolyEditMode`, `setCorridorEditMode`, and `setLayerBoundaryEditMode`.
+- **`index_template.html`, `index.css` & `src/ui/ModalDragManager.js`**: Removed the static `#map-flight-hud` pop-up card markup and modal drag registration, replacing it with transparent `.map-grab-hud` rail, icon knob, and floating pill styles for Dark and Light themes.
+- **`index.test.js` & `index.e2e.test.js`**: Updated unit and Playwright E2E suites to verify rail percentage scaling, pattern-anchored marker-pane rendering, programmatic grab-bar dragging, dual Min/Max thumbs, single-step undo, edit-mode hiding, and `H` / `↕` toggle persistence.
+
 ## [1.303.0] - 2026-12-18
 
 Adjust the active flight layer's altitude and flight speed directly on the 2D Leaflet map with a compact, draggable, pattern-aware Flight Height & Speed HUD modeled after the 2D Map Transform Handles.
