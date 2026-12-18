@@ -9876,3 +9876,147 @@ html[data-map-filter="red-nvg"] .aalaapi-base-tile-layer.aalaapi-base-satellite 
   border-top: 1px solid var(--border-color);
   background: rgba(15, 23, 42, 0.65);
 }
+
+/* ============================================================================
+   2D Map Transform Handles (Resize & Rotate) (v1.302.0 - Issue #408)
+   ============================================================================ */
+.transform-handle-wrapper {
+  background: transparent !important;
+  border: none !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.transform-handle {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  background: #f59e0b;
+  border: 2px solid #0f172a;
+  box-shadow: 0 0 0 1.5px rgba(248, 250, 252, 0.9), 0 2px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.transform-handle--edge {
+  border-radius: 3px;
+  width: 13px;
+  height: 13px;
+}
+
+.transform-handle--corner {
+  border-radius: 3px;
+  width: 14px;
+  height: 14px;
+  background: #fbbf24;
+}
+
+.transform-handle--radius {
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  background: #38bdf8;
+}
+
+.transform-handle--rotate {
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  background: #0f172a;
+  border: 2px solid #f59e0b;
+  color: #fbbf24;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.transform-handle-wrapper:hover .transform-handle,
+body.transform-dragging .transform-handle {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px #f8fafc, 0 0 12px rgba(245, 158, 11, 0.75);
+}
+
+.transform-handle-wrapper:hover .transform-handle--rotate {
+  background: #f59e0b;
+  color: #0f172a;
+}
+
+.leaflet-tooltip.transform-readout {
+  background: rgba(15, 23, 42, 0.92);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  padding: 3px 7px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.leaflet-tooltip.transform-readout::before {
+  border-top-color: rgba(245, 158, 11, 0.6);
+}
+
+.map-transform-toggle-wrap a#map-transform-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  line-height: 30px;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.88);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.map-transform-toggle-wrap a#map-transform-toggle:hover {
+  background: rgba(30, 41, 59, 0.96);
+  color: #f8fafc;
+}
+
+.map-transform-toggle-wrap a#map-transform-toggle.active {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fbbf24;
+  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.75);
+}
+
+.map-transform-toggle-wrap a#map-transform-toggle.unsupported {
+  opacity: 0.45;
+}
+
+[data-theme="light"] .transform-handle {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 1.5px rgba(15, 23, 42, 0.45), 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="light"] .transform-handle--rotate {
+  background: #ffffff;
+  border-color: #d97706;
+  color: #d97706;
+}
+
+[data-theme="light"] .leaflet-tooltip.transform-readout {
+  background: rgba(255, 255, 255, 0.96);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.65);
+}
+
+[data-theme="light"] .map-transform-toggle-wrap a#map-transform-toggle {
+  background: #ffffff;
+  color: #334155;
+}
+
+[data-theme="light"] .map-transform-toggle-wrap a#map-transform-toggle.active {
+  background: #fef3c7;
+  color: #b45309;
+  box-shadow: inset 0 0 0 1.5px #d97706;
+}

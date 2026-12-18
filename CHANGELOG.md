@@ -1,3 +1,23 @@
+## [1.302.0] - 2026-12-17
+
+Resize and rotate active flight plans directly on the 2D Leaflet map with draggable edge, corner, radius, and rotation handles that stay in sync with sidebar sliders, undo history, 3D preview, and WPML export.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **2D Map Resize & Rotate Transform Handles (`#map-transform-toggle`, Closes #408)**:
+  - Drag **edge and corner handles** on rectangular patterns (`single`, `double`, `target-splat`, `exclusion-box`) to change width/height symmetrically about the layer center, or hold **Alt** to anchor the opposite edge and shift the center.
+  - Drag the **rotation knob** above the footprint to rotate the flight direction; hold **Shift** to snap to 15° increments.
+  - Pattern-specific direct manipulation across **Orbit / Multi-Orbit / Grid+Orbit Combos** (radius + rotation), **Tower** (tower radius), **Continuous Helix** (independent start & end radii), **Dome Shell** (dome radius), **Star Pass** (radius + rotation), **SAR Search** (expanding-square track spacing / sector radius + compass entry bearing), **Vertical Facade & House Front Overhang** (span width + rotation), **Cinematic Reveal** (end distance + compass azimuth), and **Polygon Grid / Perimeter Patrol** (scales and rotates the flight layer's own vertex copy without altering any source Boundary/Parcel layer).
+  - Toggle handle visibility anytime with the **`⤡`** map button or the **`R`** keyboard shortcut; handles automatically hide during polygon/corridor/boundary edit modes, FPV mode, or imported missions.
+  - Each drag records a single undo step (`Ctrl+Z`), displays a live readout tooltip (`120 m × 80 m`, `45°`, etc.), and clamps to 500 m (or the control's max) unless the starting value is already larger.
+
+#### Under the Hood & Technical Details
+- **`src/map/TransformHandles.js` & `src/main.js`**: Added data-driven transform-handle engine (`getTransformHandleSpec`, `buildTransformContext`, `computeTransformDragResult`, `transformToLayerFrame`, `transformClampValue`, `transformAngleFromPointer`, `transformPolygonVertices`, `refreshTransformHandles`, `simulateTransformHandleDrag`) using dedicated `transformHandlesGroup` / `transformGuidesGroup` Leaflet layer groups that survive throttled (~8 Hz) mid-drag regenerations and drive existing sidebar sliders via `input`/`change` events with `_undoBaselineValue` synchronization.
+- **`src/geo/MathUtils.js` & `src/state/MissionStore.js`**: Wired `refreshTransformHandles()` into `drawFlightPath()` and `setTargetPolyEditMode` / `setCorridorEditMode` / `setLayerBoundaryEditMode`, and replaced misleading generic `gridWidth` boxes for helix, dome, star-pass, SAR, facade, house, cinematic, and polygon patterns with pattern-accurate guide overlays.
+- **`index.css`, `index_template.html` & `docs/FLIGHT_PLAN_DECISION_TREE_AND_SETTINGS_GUIDE.md`**: Added dark/light transform handle & readout CSS, sidebar tip, Intro Guide What's New card, and settings guide documentation.
+- **`index.test.js` & `index.e2e.test.js`**: Added unit tests for frame inversion, clamp rule, math vs. compass rotation, polygon affine transforms, and pattern spec resolution, plus Playwright E2E tests covering Double Grid, Tower, Helix, SAR, Perimeter Patrol, Freeform, `R` toggle, single-step undo, and target-polygon edit-mode hiding.
+
 ## [1.301.1] - 2026-12-17
 
 ### 🐛 Fixed

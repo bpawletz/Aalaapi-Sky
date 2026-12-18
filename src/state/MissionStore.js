@@ -323,6 +323,7 @@ function setTargetPolyEditMode(active) {
       }
     }
   }
+  if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
 }
 
 function setCorridorEditMode(active) {
@@ -375,6 +376,7 @@ function setCorridorEditMode(active) {
   if (typeof renderCorridorNodeTable === 'function') {
     renderCorridorNodeTable();
   }
+  if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
 }
 
 if (typeof window !== 'undefined') {
@@ -433,6 +435,7 @@ function setLayerBoundaryEditMode(active) {
       badge.style.color = '#38bdf8';
     }
   }
+  if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
 }
 
 function addLayerBoundaryPoint(lat, lon) {

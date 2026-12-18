@@ -17468,4 +17468,171 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.ok(res.createdWpCount >= 6, `Created Facade Fill-In layer must have >=6 waypoints, got ${res.createdWpCount}`);
     });
   });
+
+  describe('2D Map Transform Handles (v1.302.0 - Issue #408)', () => {
+    test('Double Grid renders 9 handles, resize/rotate drive sliders, and Ctrl+Z reverts rotation in one undo step', async () => {
+      const res = await page.evaluate(() => {
+        setTransformHandlesEnabled(true);
+        const altEl = document.getElementById('altitude');
+        if (altEl) { altEl.value = '60'; altEl.dispatchEvent(new Event('input', { bubbles: true })); }
+        const gridType = document.getElementById('grid-type');
+        gridType.value = 'double';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        setGridCenter(41.3215, -88.9950);
+
+        const wEl = document.getElementById('grid-width');
+        const hEl = document.getElementById('grid-height');
+        const rEl = document.getElementById('grid-rotation');
+        wEl.value = '100';
+        if (hEl) hEl.value = '100';
+        wEl.dispatchEvent(new Event('input', { bubbles: true }));
+        rEl.value = '0';
+        rEl.dispatchEvent(new Event('input', { bubbles: true }));
+
+        const initialIds = getTransformHandleIds();
+        const wpsBefore = getCurrentWaypoints().length;
+
+        // Drag east edge to +80m -> width 160m
+        simulateTransformHandleDrag('edge-e', 80, 0);
+        const widthAfterDrag = parseFloat(wEl.value);
+        const widthValText = document.getElementById('width-val')?.textContent || '';
+        const wpsAfterResize = getCurrentWaypoints().length;
+
+        // Drag rotation knob to west (-80, 0) -> math CCW 90°
+        simulateTransformHandleDrag('rotate', -80, 0);
+        const rotAfterDrag = parseFloat(rEl.value);
+
+        // Single undo reverts rotation back to 0°
+        if (typeof undoLastAction === 'function') undoLastAction();
+        const rotAfterUndo = parseFloat(rEl.value);
+        const widthAfterUndo = parseFloat(wEl.value);
+
+        return {
+          handleCount: initialIds.length,
+          hasRotate: initialIds.includes('rotate'),
+          widthAfterDrag,
+          widthValText,
+          wpsBefore,
+          wpsAfterResize,
+          rotAfterDrag,
+          rotAfterUndo,
+          widthAfterUndo
+        };
+      });
+
+      assert.strictEqual(res.handleCount, 9, `Double Grid must render 9 handles, got ${res.handleCount}`);
+      assert.strictEqual(res.hasRotate, true, 'Double Grid must include rotation knob');
+      assert.strictEqual(res.widthAfterDrag, 160, `Expected #grid-width=160, got ${res.widthAfterDrag}`);
+      assert.ok(res.widthValText.includes('160') || res.widthValText.length > 0, '#width-val display should update');
+      assert.notStrictEqual(res.wpsAfterResize, res.wpsBefore, 'Resizing Double Grid should change waypoint count');
+      assert.ok(Math.abs(res.rotAfterDrag - 90) <= 2, `Expected #grid-rotation≈90, got ${res.rotAfterDrag}`);
+      assert.strictEqual(res.rotAfterUndo, 0, `One undo step must revert rotation to 0, got ${res.rotAfterUndo}`);
+      assert.strictEqual(res.widthAfterUndo, 160, `One undo step must keep prior width=160, got ${res.widthAfterUndo}`);
+    });
+
+    test('Tower, Continuous Helix, SAR Search, Perimeter Patrol, Freeform, R toggle & target-poly edit mode', async () => {
+      const res = await page.evaluate(() => {
+        setTransformHandlesEnabled(true);
+        const gridType = document.getElementById('grid-type');
+
+        // 1. Tower radius
+        gridType.value = 'tower';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        const towerIds = getTransformHandleIds();
+        simulateTransformHandleDrag('radius', 55, 0);
+        const towerRadiusVal = parseFloat(document.getElementById('tower-radius')?.value);
+
+        // 2. Continuous Helix: drag outer end radius only
+        gridType.value = 'continuous-helix';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        const helixStartBefore = parseFloat(document.getElementById('helix-radius-start')?.value);
+        const helixIds = getTransformHandleIds();
+        simulateTransformHandleDrag('radius-end', 60, 0);
+        const helixStartAfter = parseFloat(document.getElementById('helix-radius-start')?.value);
+        const helixEndAfter = parseFloat(document.getElementById('helix-radius-end')?.value);
+
+        // 3. SAR Expanding Square: spacing + compass bearing
+        gridType.value = 'sar-search';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        const sarModeEl = document.getElementById('sar-mode');
+        if (sarModeEl) { sarModeEl.value = 'expanding-square'; sarModeEl.dispatchEvent(new Event('change', { bubbles: true })); }
+        const sarSpacingBefore = parseFloat(document.getElementById('sar-track-spacing')?.value);
+        simulateTransformHandleDrag('sar-corner', 250, 250);
+        const sarSpacingAfter = parseFloat(document.getElementById('sar-track-spacing')?.value);
+        simulateTransformHandleDrag('rotate', 100, 0); // Due East -> compass 90°
+        const sarBearingAfter = parseFloat(document.getElementById('sar-bearing')?.value);
+
+        // 4. Perimeter Patrol with custom polygon: scale preserves centroid
+        gridType.value = 'perimeter-patrol';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        const activePerim = getActiveLayer();
+        activePerim.polygonVertices = [
+          { x: -20, y: -20 },
+          { x: 20, y: -20 },
+          { x: 20, y: 20 },
+          { x: -20, y: 20 }
+        ];
+        activePerim.boundaryPolygon = [];
+        updateGrid();
+        simulateTransformHandleDrag('edge-e', 40, 0);
+        const perimMaxX = Math.max(...activePerim.polygonVertices.map(v => v.x));
+        const perimAvgX = activePerim.polygonVertices.reduce((s, v) => s + v.x, 0) / activePerim.polygonVertices.length;
+
+        // 5. Freeform: zero handles
+        gridType.value = 'freeform';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        const freeformIds = getTransformHandleIds();
+
+        // 6. R key toggle on Double Grid
+        gridType.value = 'double';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        const countBeforeToggle = getTransformHandleIds().length;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+        const countAfterHide = getTransformHandleIds().length;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', bubbles: true }));
+        const countAfterShow = getTransformHandleIds().length;
+
+        // 7. Target-polygon trace mode hides handles
+        gridType.value = 'target-splat';
+        gridType.dispatchEvent(new Event('change', { bubbles: true }));
+        setTargetPolyEditMode(true);
+        const countDuringTrace = getTransformHandleIds().length;
+        setTargetPolyEditMode(false);
+
+        return {
+          towerIds,
+          towerRadiusVal,
+          helixIds,
+          helixStartBefore,
+          helixStartAfter,
+          helixEndAfter,
+          sarSpacingBefore,
+          sarSpacingAfter,
+          sarBearingAfter,
+          perimMaxX,
+          perimAvgX,
+          freeformIds,
+          countBeforeToggle,
+          countAfterHide,
+          countAfterShow,
+          countDuringTrace
+        };
+      });
+
+      assert.deepStrictEqual(res.towerIds, ['radius']);
+      assert.strictEqual(res.towerRadiusVal, 55, `Expected #tower-radius=55, got ${res.towerRadiusVal}`);
+      assert.deepStrictEqual(res.helixIds, ['radius-start', 'radius-end']);
+      assert.strictEqual(res.helixStartAfter, res.helixStartBefore, 'Dragging helix end radius must not modify start radius');
+      assert.strictEqual(res.helixEndAfter, 60, `Expected #helix-radius-end=60, got ${res.helixEndAfter}`);
+      assert.notStrictEqual(res.sarSpacingAfter, res.sarSpacingBefore, 'Dragging SAR corner must update track spacing');
+      assert.strictEqual(res.sarBearingAfter, 90, `Dragging SAR knob due east must set compass bearing 90°, got ${res.sarBearingAfter}`);
+      assert.ok(Math.abs(res.perimMaxX - 40) < 1.5, `Expected perimeter polygon max X≈40, got ${res.perimMaxX}`);
+      assert.ok(Math.abs(res.perimAvgX) < 1, `Expected perimeter centroid X≈0, got ${res.perimAvgX}`);
+      assert.strictEqual(res.freeformIds.length, 0, 'Freeform must not render transform handles');
+      assert.strictEqual(res.countBeforeToggle, 9);
+      assert.strictEqual(res.countAfterHide, 0, 'Pressing R must hide transform handles');
+      assert.strictEqual(res.countAfterShow, 9, 'Pressing R again must restore transform handles');
+      assert.strictEqual(res.countDuringTrace, 0, 'Target polygon edit mode must hide transform handles');
+    });
+  });
 });

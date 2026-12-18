@@ -649,12 +649,14 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
 
   if (isTargetTracingActive) {
     updateStatsPanel(null);
+    if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
     return;
   }
 
   // If active layer is a pure drawing / parcel layer, update stats with null and return early
   if (activeLayer && (activeLayer.pattern === 'boundary-polygon' || activeLayer.isDrawingLayer)) {
     updateStatsPanel(null);
+    if (typeof refreshTransformHandles === 'function') refreshTransformHandles();
     return;
   }
 
@@ -712,6 +714,8 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
         fillOpacity: 0.04
       }).addTo(map);
     }
+  } else if (typeof TRANSFORM_GUIDE_OVERLAY_PATTERNS !== 'undefined' && Array.isArray(TRANSFORM_GUIDE_OVERLAY_PATTERNS) && TRANSFORM_GUIDE_OVERLAY_PATTERNS.includes(gridType)) {
+    // Dedicated geometry guide overlay is drawn by TransformHandles for these patterns
   } else {
     // Draw rotated bounding box
     const halfW = gridWidth / 2.0;
@@ -1202,6 +1206,11 @@ function drawFlightPath(waypoints, photoLocations, centerLat, centerLon, gridWid
   }
   if (typeof renderAcousticOverlay2D === 'function') {
     renderAcousticOverlay2D(waypoints, activeCenterLat, activeCenterLon);
+  }
+
+  // 9. Refresh 2D Map Transform Handles (Resize & Rotate) (v1.302.0 - Issue #408)
+  if (typeof refreshTransformHandles === 'function') {
+    refreshTransformHandles();
   }
 }
 

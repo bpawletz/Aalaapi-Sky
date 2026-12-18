@@ -50347,6 +50347,109 @@ describe('3D Facade Fill-In & 3D Object Display in 3D Planner (v1.301.0 - Issue 
     assert.ok(sil.every(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)));
   });
 });
+
+describe('2D Map Transform Handles (v1.302.0 - Issue #408)', () => {
+  test('transformToLayerFrame inverts CCW rotation so 90° east pointer maps to -Y', () => {
+    const centerLat = 41.3215;
+    const centerLon = -88.9950;
+    const eastPt = localToGeodetic(60, 0, centerLat, centerLon, 0);
+
+    const frame0 = transformToLayerFrame(eastPt.lat, eastPt.lon, { centerLat, centerLon, rotationDeg: 0 });
+    assert.ok(Math.abs(frame0.lx - 60) < 0.2, `At 0°, east 60m should map to lx≈60, got ${frame0.lx}`);
+    assert.ok(Math.abs(frame0.ly) < 0.2, `At 0°, east 60m should map to ly≈0, got ${frame0.ly}`);
+
+    const frame90 = transformToLayerFrame(eastPt.lat, eastPt.lon, { centerLat, centerLon, rotationDeg: 90 });
+    assert.ok(Math.abs(frame90.lx) < 0.2, `At 90°, east 60m should map to lx≈0, got ${frame90.lx}`);
+    assert.ok(Math.abs(frame90.ly + 60) < 0.2, `At 90°, east 60m should map to ly≈-60, got ${frame90.ly}`);
+  });
+
+  test('transformClampValue honors 500m cap unless startValue is already larger, plus min/step/NaN safety', () => {
+    assert.strictEqual(transformClampValue(620, { min: 20, max: 500, step: 5, startValue: 300 }), 500);
+    assert.strictEqual(transformClampValue(720, { min: 20, max: 500, step: 5, startValue: 750 }), 720);
+    assert.strictEqual(transformClampValue(900, { min: 20, max: 500, step: 5, startValue: 750 }), 750);
+    assert.strictEqual(transformClampValue(3, { min: 20, max: 500, step: 5, startValue: 100 }), 20);
+    assert.strictEqual(transformClampValue(103, { min: 20, max: 500, step: 5, startValue: 100 }), 105);
+    assert.strictEqual(transformClampValue(NaN, { min: 20, max: 500, step: 5, startValue: 100 }), 20);
+  });
+
+  test('transformAngleFromPointer handles math CCW vs compass CW, Shift 15° snap, and center degenerate point', () => {
+    assert.strictEqual(transformAngleFromPointer(0, 50, 'math', 1), 0);
+    assert.strictEqual(transformAngleFromPointer(-50, 0, 'math', 1), 90);
+    assert.strictEqual(transformAngleFromPointer(50, 0, 'compass', 1), 90);
+    assert.strictEqual(transformAngleFromPointer(0, -50, 'compass', 1), 180);
+    // 20° east of north in compass -> snaps to 15° with 15° snap
+    const rad20 = 20 * Math.PI / 180;
+    assert.strictEqual(transformAngleFromPointer(50 * Math.sin(rad20), 50 * Math.cos(rad20), 'compass', 15), 15);
+    // Degenerate center point must not return NaN
+    assert.strictEqual(transformAngleFromPointer(0, 0, 'math', 1), 0);
+    assert.strictEqual(transformAngleFromPointer(NaN, NaN, 'compass', 5), 0);
+  });
+
+  test('transformPolygonVertices scales about centroid, rotates 90°, and keeps lat/lon and x/y consistent', () => {
+    const cLat = 41.3215;
+    const cLon = -88.9950;
+    const mkPt = (x, y) => {
+      const g = localToGeodetic(x, y, cLat, cLon, 0);
+      return { lat: g.lat, lon: g.lon, x, y };
+    };
+    const sq = [mkPt(0, 0), mkPt(20, 0), mkPt(20, 20), mkPt(0, 20)];
+    // Centroid is (10, 10). Scale 2x about (10, 10) -> [-10..30]
+    const scaled = transformPolygonVertices(sq, { anchorX: 10, anchorY: 10, sx: 2, sy: 2, dRotDeg: 0 }, cLat, cLon, 0);
+    const avgX = scaled.reduce((s, p) => s + p.x, 0) / scaled.length;
+    const avgY = scaled.reduce((s, p) => s + p.y, 0) / scaled.length;
+    assert.ok(Math.abs(avgX - 10) < 1e-3 && Math.abs(avgY - 10) < 1e-3, 'Scaling about centroid must preserve centroid');
+    assert.ok(Math.abs(scaled[1].x - 30) < 1e-3 && Math.abs(scaled[0].x + 10) < 1e-3, 'Width must double around centroid');
+
+    // Rotate (10, 0) by +90° CCW about (0, 0) -> (0, 10)
+    const rotPts = transformPolygonVertices([mkPt(10, 0)], { anchorX: 0, anchorY: 0, sx: 1, sy: 1, dRotDeg: 90 }, cLat, cLon, 0);
+    assert.ok(Math.abs(rotPts[0].x) < 1e-3 && Math.abs(rotPts[0].y - 10) < 1e-3, `Expected (0,10), got (${rotPts[0].x}, ${rotPts[0].y})`);
+    const backEnu = geodeticToLocal(rotPts[0].lat, rotPts[0].lon, cLat, cLon);
+    assert.ok(Math.abs(backEnu.x - rotPts[0].x) < 0.2 && Math.abs(backEnu.y - rotPts[0].y) < 0.2, 'lat/lon and x/y must stay synchronized');
+  });
+
+  test('getTransformHandleSpec returns accurate handle sets across all pattern families', () => {
+    const ids = (layer) => getTransformHandleSpec(layer).map(h => h.id);
+    assert.strictEqual(ids({ pattern: 'double' }).length, 9, 'Double grid has 4 edges + 4 corners + rotate');
+    assert.deepStrictEqual(ids({ pattern: 'tower' }), ['radius']);
+    assert.deepStrictEqual(ids({ pattern: 'continuous-helix' }), ['radius-start', 'radius-end']);
+    assert.deepStrictEqual(ids({ pattern: 'dome-shell' }), ['radius']);
+    assert.deepStrictEqual(ids({ pattern: 'star-pass' }), ['radius', 'rotate']);
+    assert.deepStrictEqual(ids({ pattern: 'sar-search', sarMode: 'expanding-square' }), ['sar-corner', 'rotate']);
+    assert.deepStrictEqual(ids({ pattern: 'sar-search', sarMode: 'sector-search' }), ['radius', 'rotate']);
+    assert.deepStrictEqual(ids({ pattern: 'vertical-facade' }), ['end-e', 'end-w', 'rotate']);
+    assert.deepStrictEqual(ids({ pattern: 'house-front-overhang' }), ['end-e', 'end-w', 'rotate']);
+    assert.deepStrictEqual(ids({ pattern: 'cinematic-reveal' }), ['ray-end']);
+    assert.strictEqual(ids({ pattern: 'perimeter-patrol', polygonVertices: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }).length, 9);
+    assert.deepStrictEqual(ids({ pattern: 'freeform' }), []);
+    assert.deepStrictEqual(ids({ pattern: 'corridor' }), []);
+    assert.deepStrictEqual(ids({ pattern: 'photo-sphere' }), []);
+  });
+
+  test('computeTransformDragResult handles symmetric vs Alt-anchored resize and center-point safety', () => {
+    const cLat = 41.3215;
+    const cLon = -88.9950;
+    const layer = { pattern: 'double', centerLat: cLat, centerLon: cLon, gridWidth: 100, gridHeight: 80, gridRotation: 0 };
+    const ctx = buildTransformContext(layer);
+    const eastHandle = getTransformHandleSpec(layer).find(h => h.id === 'edge-e');
+
+    // Drag east edge to +75m -> symmetric width = 150m, center unchanged
+    const ptr = localToGeodetic(75, 0, cLat, cLon, 0);
+    const sym = computeTransformDragResult(eastHandle, ctx, ptr.lat, ptr.lon, { alt: false, shift: false });
+    assert.strictEqual(sym.values.gridWidth, 150);
+    assert.strictEqual(sym.center, null);
+
+    // Hold Alt -> west edge stays at -50m, width = 125m, center shifts east by +12.5m
+    const altRes = computeTransformDragResult(eastHandle, ctx, ptr.lat, ptr.lon, { alt: true, shift: false });
+    assert.strictEqual(altRes.values.gridWidth, 125);
+    assert.ok(altRes.center && Number.isFinite(altRes.center.lat) && Number.isFinite(altRes.center.lon));
+    const shift = geodeticToLocal(altRes.center.lat, altRes.center.lon, cLat, cLon);
+    assert.ok(Math.abs(shift.x - 12.5) < 0.3, `Expected +12.5m east center shift, got ${shift.x}`);
+
+    // Degenerate pointer exactly at center produces finite clamped min width (20m)
+    const centerRes = computeTransformDragResult(eastHandle, ctx, cLat, cLon, { alt: false, shift: false });
+    assert.strictEqual(centerRes.values.gridWidth, 20);
+  });
+});
 });
 
 

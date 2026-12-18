@@ -396,3 +396,25 @@ flowchart TD
 4. **360° Panoramas, Hyperlapse & Night Light Art (Hugin, Pannellum, FFmpeg, Darktable, Kdenlive, GIMP)**:
    - `photo-sphere` exports Google `GPano` XMP metadata sidecars automatically for instant interactive playback in Pannellum and Marzipano.
    - `hyperlapse` interpolates smooth Catmull-Rom yaw and pitch curves to minimize jitter before optical-flow stabilization in FFmpeg or Kdenlive.
+
+---
+
+## Editing Geometry Directly on the 2D Map (Transform Handles)
+
+Active flight layers automatically display interactive resize and rotate handles on the 2D map (toggle with the **`⤡`** map button or **`R`** key). Dragging drives the same underlying sliders and parameters as Section 2, with single-step undo (`Ctrl+Z`), **`Shift`** for 15° rotation snap, and **`Alt`** to anchor the opposite edge during rectangular or polygon resizes.
+
+| Pattern | Resize Handle(s) → Parameter | Rotate Knob → Parameter |
+|---|---|---|
+| `single`, `double`, `target-splat`, `exclusion-box` | 4 edges + 4 corners → `grid-width` / `grid-height` | `grid-rotation` (CCW) |
+| `orbit`, `multi-orbit` | Radius handle → `grid-width` | — |
+| `grid-orbit-combo`, `grid-multi-orbit-combo` | Radius handle → `grid-width` | `grid-rotation` (CCW) |
+| `tower` | Radius handle → `tower-radius` | — |
+| `continuous-helix` | 2 radius handles → `helix-radius-start`, `helix-radius-end` | — |
+| `dome-shell` | Radius handle → `dome-radius` | — |
+| `star-pass` | Radius handle → `star-pass-radius` | `grid-rotation` (CCW) |
+| `sar-search` | Expanding: corner → `sar-track-spacing` / Sector: radius → `sarRadius` | `sar-bearing` (compass CW) |
+| `vertical-facade`, `house-front-overhang` | 2 end handles → `facade-width` / `house-width` | `grid-rotation` (CCW) |
+| `polygon-grid`, `perimeter-patrol` | 4 edges + 4 corners → scales flight layer's own vertices | Rotates flight layer's own vertices |
+| `cinematic-reveal` | End handle → `cinematic-end-dist` | `cinematic-azimuth` (compass CW) |
+
+*Vertex-based patterns (`freeform`, `corridor`, `road-following`, `hyperlapse`, `light-art`, `boundary-polygon`, `fiducial-markers`, `exclusion-freeform`) and `photo-sphere` do not show transform handles; drag individual waypoints or nodes directly.*
