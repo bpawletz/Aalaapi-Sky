@@ -1,3 +1,12 @@
+## [1.302.1] - 2026-12-18
+
+### 🐛 Fixed
+
+#### Under the Hood & Technical Details
+- **AI Provenance BOM Synchronization (`docs/ai_provenance.spdx.json`, `docs/ai_provenance.cdx.json`, `docs/AI_PROVENANCE.md`, Closes #409)**: Regenerated synchronized SPDX 3.0.1 and CycloneDX 1.6 AI Provenance BOMs to resolve SHA-256 hash drift for `index.e2e.test.js` in CI.
+- **GitHub Actions Node.js 24 Upgrade (`.github/workflows/ci-tests.yml`, `android-build.yml`, `build-and-commit.yml`, `deploy-pages.yml`, Closes #409)**: Upgraded deprecated Node.js 20-targeted GitHub Actions to verified Node.js 24-compatible major versions (`actions/checkout@v6`, `actions/setup-python@v6`, `actions/setup-node@v6`, `actions/cache@v5`, `actions/setup-java@v5`, `gradle/actions/setup-gradle@v5`, `actions/upload-artifact@v6`, `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`).
+- **`index.test.js`**: Added regression unit test ensuring `.github/workflows/*.yml` workflows do not reference deprecated Node.js 20 action major tags.
+
 ## [1.302.0] - 2026-12-17
 
 Resize and rotate active flight plans directly on the 2D Leaflet map with draggable edge, corner, radius, and rotation handles that stay in sync with sidebar sliders, undo history, 3D preview, and WPML export.

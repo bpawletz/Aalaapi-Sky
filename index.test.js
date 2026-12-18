@@ -5312,6 +5312,35 @@ describe('GitHub Pages and Actions .nojekyll Compliance Tests (v1.48.2)', () => 
     const deployPagesContent = fs.readFileSync(deployPagesWorkflowPath, 'utf-8');
     assert.ok(deployPagesContent.includes('.nojekyll'), 'deploy-pages.yml must ensure .nojekyll is present');
   });
+
+  test('GitHub Actions workflows use Node.js 24-compatible action versions (no deprecated Node.js 20 tags)', () => {
+    const workflowsDir = path.resolve(__dirname, '.github/workflows');
+    const workflowFiles = fs.readdirSync(workflowsDir).filter(f => f.endsWith('.yml') || f.endsWith('.yaml'));
+    assert.ok(workflowFiles.length >= 4, 'Expected at least 4 GitHub Actions workflow files');
+
+    const deprecatedNode20Tags = [
+      'actions/checkout@v4',
+      'actions/setup-node@v4',
+      'actions/setup-python@v5',
+      'actions/cache@v4',
+      'actions/setup-java@v4',
+      'actions/upload-artifact@v4',
+      'gradle/actions/setup-gradle@v4',
+      'actions/configure-pages@v5',
+      'actions/upload-pages-artifact@v3',
+      'actions/deploy-pages@v4'
+    ];
+
+    for (const file of workflowFiles) {
+      const content = fs.readFileSync(path.join(workflowsDir, file), 'utf-8');
+      for (const badTag of deprecatedNode20Tags) {
+        assert.ok(
+          !content.includes(badTag),
+          `${file} must not reference deprecated Node.js 20 action ${badTag}`
+        );
+      }
+    }
+  });
 });
 
 // ─── Weather Observation Station Display & Map Marker Tests (v1.48.3) ─────────
@@ -40929,11 +40958,11 @@ describe('Issue #236 & v1.222.0: Automated Zero-Cost Android APK Cloud Compilati
     const content = fs.readFileSync(workflowPath, 'utf8');
 
     assert.ok(content.includes('workflow_dispatch:'), 'Must support manual workflow_dispatch trigger');
-    assert.ok(content.includes('actions/setup-java@v4'), 'Must setup Java 17');
+    assert.ok(/actions\/setup-java@v[5-9]/.test(content), 'Must setup Java 17');
     assert.ok(content.includes('local.properties'), 'Must configure sdk.dir in local.properties');
-    assert.ok(content.includes('gradle/actions/setup-gradle@v4'), 'Must setup Gradle 8.9');
+    assert.ok(/gradle\/actions\/setup-gradle@v[5-9]/.test(content), 'Must setup Gradle 8.9');
     assert.ok(content.includes('gradle assembleDebug'), 'Must execute assembleDebug');
-    assert.ok(content.includes('actions/upload-artifact@v4'), 'Must upload APK artifact');
+    assert.ok(/actions\/upload-artifact@v[6-9]/.test(content), 'Must upload APK artifact');
     assert.ok(content.includes('app-debug.apk'), 'Must capture app-debug.apk');
   });
 
@@ -40964,8 +40993,8 @@ describe('Issue #237 & v1.222.1: GitHub Actions Android Cloud Build sdkmanager E
 
     assert.ok(!content.includes('android-actions/setup-android'), 'Must not include problematic setup-android action');
     assert.ok(content.includes('local.properties'), 'Must configure sdk.dir in local.properties');
-    assert.ok(content.includes('actions/setup-java@v4'), 'Must setup JDK 17');
-    assert.ok(content.includes('gradle/actions/setup-gradle@v4'), 'Must setup Gradle 8.9');
+    assert.ok(/actions\/setup-java@v[5-9]/.test(content), 'Must setup JDK 17');
+    assert.ok(/gradle\/actions\/setup-gradle@v[5-9]/.test(content), 'Must setup Gradle 8.9');
   });
 });
 
