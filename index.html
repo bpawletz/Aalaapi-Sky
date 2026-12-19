@@ -10466,7 +10466,7 @@ body.map-grab-dragging {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.303.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.303.2</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -19075,7 +19075,7 @@ body.map-grab-dragging {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.303.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.303.2</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -19286,6 +19286,12 @@ body.map-grab-dragging {
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.303.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Startup Null-Coordinate Guard in 2D Map Grab Bars (Closes #412):</strong> Fixed <code>computeMapFlightHudAnchorLatLng()</code> treating <code>null</code> layer center coordinates as finite during initial <code>DOMContentLoaded</code> before a pattern is placed, restoring clean FPV 3D nudge/save listener initialization.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.303.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>Pattern-Anchored 2D Map Height &amp; Speed Grab Bars (Closes #411):</strong> Replaced the floating Flight HUD pop-up card with slim, transparent vertical grab-bar rails anchored directly beside the active flight pattern on the 2D map, featuring a cyan elevation-icon Height grab bar (with dual Min/Max thumbs on vertical patterns) and an amber runner-icon Speed grab bar.</li>
@@ -56594,21 +56600,28 @@ function mapFlightHudCommitValue(ctrl, value) {
 // Pattern-anchored Leaflet positioning
 // ---------------------------------------------------------------------------
 
+function mapFlightHudIsValidCoord(v) {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
 function computeMapFlightHudAnchorLatLng(layer) {
   if (typeof map === 'undefined' || !map || typeof map.latLngToLayerPoint !== 'function' || typeof map.layerPointToLatLng !== 'function') {
     return null;
   }
+  if (map._loaded === false) return null;
+  if (typeof map.getZoom === 'function' && !Number.isFinite(map.getZoom())) return null;
+
   const pts = [];
   if (layer && Array.isArray(layer.waypoints)) {
     layer.waypoints.forEach(wp => {
-      if (wp && isFinite(wp.lat) && isFinite(wp.lon)) pts.push([wp.lat, wp.lon]);
+      if (wp && mapFlightHudIsValidCoord(wp.lat) && mapFlightHudIsValidCoord(wp.lon)) pts.push([wp.lat, wp.lon]);
     });
   }
   if (pts.length === 0 && typeof getCurrentWaypoints === 'function') {
     const cur = getCurrentWaypoints();
     if (Array.isArray(cur)) {
       cur.forEach(wp => {
-        if (!wp || !isFinite(wp.lat) || !isFinite(wp.lon)) return;
+        if (!wp || !mapFlightHudIsValidCoord(wp.lat) || !mapFlightHudIsValidCoord(wp.lon)) return;
         if (!layer || !wp.layerId || wp.layerId === layer.id) pts.push([wp.lat, wp.lon]);
       });
     }
@@ -56616,45 +56629,49 @@ function computeMapFlightHudAnchorLatLng(layer) {
   if (pts.length === 0 && layer && Array.isArray(layer.boundaryPolygon)) {
     layer.boundaryPolygon.forEach(p => {
       const lon = (p && p.lon !== undefined) ? p.lon : (p ? p.lng : NaN);
-      if (p && isFinite(p.lat) && isFinite(lon)) pts.push([p.lat, lon]);
+      if (p && mapFlightHudIsValidCoord(p.lat) && mapFlightHudIsValidCoord(lon)) pts.push([p.lat, lon]);
     });
   }
   if (pts.length === 0) {
-    let cLat = (layer && isFinite(layer.centerLat)) ? layer.centerLat : NaN;
-    let cLon = (layer && isFinite(layer.centerLon)) ? layer.centerLon : NaN;
-    if ((!isFinite(cLat) || !isFinite(cLon)) && typeof centerMarker !== 'undefined' && centerMarker && typeof centerMarker.getLatLng === 'function') {
+    let cLat = (layer && mapFlightHudIsValidCoord(layer.centerLat)) ? layer.centerLat : NaN;
+    let cLon = (layer && mapFlightHudIsValidCoord(layer.centerLon)) ? layer.centerLon : NaN;
+    if ((!mapFlightHudIsValidCoord(cLat) || !mapFlightHudIsValidCoord(cLon)) && typeof centerMarker !== 'undefined' && centerMarker && typeof centerMarker.getLatLng === 'function') {
       const ll = centerMarker.getLatLng();
-      if (ll && isFinite(ll.lat) && isFinite(ll.lng)) {
+      if (ll && mapFlightHudIsValidCoord(ll.lat) && mapFlightHudIsValidCoord(ll.lng)) {
         cLat = ll.lat;
         cLon = ll.lng;
       }
     }
-    if (!isFinite(cLat) || !isFinite(cLon)) return null;
+    if (!mapFlightHudIsValidCoord(cLat) || !mapFlightHudIsValidCoord(cLon)) return null;
     pts.push([cLat, cLon]);
     if (typeof localToGeodetic === 'function' && layer) {
       const halfSpan = Math.max(10, Number(layer.gridWidth) / 2 || Number(layer.towerRadius) || Number(layer.domeRadius) || 35);
       const east = localToGeodetic(halfSpan, 0, cLat, cLon, 0);
-      if (east && isFinite(east.lat) && isFinite(east.lon)) pts.push([east.lat, east.lon]);
+      if (east && mapFlightHudIsValidCoord(east.lat) && mapFlightHudIsValidCoord(east.lon)) pts.push([east.lat, east.lon]);
     }
   }
 
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const p = map.latLngToLayerPoint(pts[i]);
-    if (!p || !isFinite(p.x) || !isFinite(p.y)) continue;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-  if (!isFinite(maxX) || !isFinite(minY) || !isFinite(maxY)) return null;
+  try {
+    for (let i = 0; i < pts.length; i++) {
+      const p = map.latLngToLayerPoint(pts[i]);
+      if (!p || !mapFlightHudIsValidCoord(p.x) || !mapFlightHudIsValidCoord(p.y)) continue;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (!Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) return null;
 
-  const anchorPt = (typeof L !== 'undefined' && L && typeof L.point === 'function')
-    ? L.point(maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, (minY + maxY) / 2)
-    : { x: maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, y: (minY + maxY) / 2 };
-  const ll = map.layerPointToLatLng(anchorPt);
-  return (ll && isFinite(ll.lat) && isFinite(ll.lng)) ? ll : null;
+    const anchorPt = (typeof L !== 'undefined' && L && typeof L.point === 'function')
+      ? L.point(maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, (minY + maxY) / 2)
+      : { x: maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, y: (minY + maxY) / 2 };
+    const ll = map.layerPointToLatLng(anchorPt);
+    return (ll && mapFlightHudIsValidCoord(ll.lat) && mapFlightHudIsValidCoord(ll.lng)) ? ll : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -57280,6 +57297,7 @@ if (typeof window !== 'undefined') {
   window.parseMapFlightHudUserInput = parseMapFlightHudUserInput;
   window.mapFlightHudValueToPercent = mapFlightHudValueToPercent;
   window.mapFlightHudPercentToValue = mapFlightHudPercentToValue;
+  window.computeMapFlightHudAnchorLatLng = computeMapFlightHudAnchorLatLng;
   window.simulateMapFlightHudDrag = simulateMapFlightHudDrag;
   window.MAP_FLIGHT_HUD_CTRL = MAP_FLIGHT_HUD_CTRL;
 }

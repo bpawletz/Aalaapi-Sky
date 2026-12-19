@@ -298,21 +298,28 @@ function mapFlightHudCommitValue(ctrl, value) {
 // Pattern-anchored Leaflet positioning
 // ---------------------------------------------------------------------------
 
+function mapFlightHudIsValidCoord(v) {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
 function computeMapFlightHudAnchorLatLng(layer) {
   if (typeof map === 'undefined' || !map || typeof map.latLngToLayerPoint !== 'function' || typeof map.layerPointToLatLng !== 'function') {
     return null;
   }
+  if (map._loaded === false) return null;
+  if (typeof map.getZoom === 'function' && !Number.isFinite(map.getZoom())) return null;
+
   const pts = [];
   if (layer && Array.isArray(layer.waypoints)) {
     layer.waypoints.forEach(wp => {
-      if (wp && isFinite(wp.lat) && isFinite(wp.lon)) pts.push([wp.lat, wp.lon]);
+      if (wp && mapFlightHudIsValidCoord(wp.lat) && mapFlightHudIsValidCoord(wp.lon)) pts.push([wp.lat, wp.lon]);
     });
   }
   if (pts.length === 0 && typeof getCurrentWaypoints === 'function') {
     const cur = getCurrentWaypoints();
     if (Array.isArray(cur)) {
       cur.forEach(wp => {
-        if (!wp || !isFinite(wp.lat) || !isFinite(wp.lon)) return;
+        if (!wp || !mapFlightHudIsValidCoord(wp.lat) || !mapFlightHudIsValidCoord(wp.lon)) return;
         if (!layer || !wp.layerId || wp.layerId === layer.id) pts.push([wp.lat, wp.lon]);
       });
     }
@@ -320,45 +327,49 @@ function computeMapFlightHudAnchorLatLng(layer) {
   if (pts.length === 0 && layer && Array.isArray(layer.boundaryPolygon)) {
     layer.boundaryPolygon.forEach(p => {
       const lon = (p && p.lon !== undefined) ? p.lon : (p ? p.lng : NaN);
-      if (p && isFinite(p.lat) && isFinite(lon)) pts.push([p.lat, lon]);
+      if (p && mapFlightHudIsValidCoord(p.lat) && mapFlightHudIsValidCoord(lon)) pts.push([p.lat, lon]);
     });
   }
   if (pts.length === 0) {
-    let cLat = (layer && isFinite(layer.centerLat)) ? layer.centerLat : NaN;
-    let cLon = (layer && isFinite(layer.centerLon)) ? layer.centerLon : NaN;
-    if ((!isFinite(cLat) || !isFinite(cLon)) && typeof centerMarker !== 'undefined' && centerMarker && typeof centerMarker.getLatLng === 'function') {
+    let cLat = (layer && mapFlightHudIsValidCoord(layer.centerLat)) ? layer.centerLat : NaN;
+    let cLon = (layer && mapFlightHudIsValidCoord(layer.centerLon)) ? layer.centerLon : NaN;
+    if ((!mapFlightHudIsValidCoord(cLat) || !mapFlightHudIsValidCoord(cLon)) && typeof centerMarker !== 'undefined' && centerMarker && typeof centerMarker.getLatLng === 'function') {
       const ll = centerMarker.getLatLng();
-      if (ll && isFinite(ll.lat) && isFinite(ll.lng)) {
+      if (ll && mapFlightHudIsValidCoord(ll.lat) && mapFlightHudIsValidCoord(ll.lng)) {
         cLat = ll.lat;
         cLon = ll.lng;
       }
     }
-    if (!isFinite(cLat) || !isFinite(cLon)) return null;
+    if (!mapFlightHudIsValidCoord(cLat) || !mapFlightHudIsValidCoord(cLon)) return null;
     pts.push([cLat, cLon]);
     if (typeof localToGeodetic === 'function' && layer) {
       const halfSpan = Math.max(10, Number(layer.gridWidth) / 2 || Number(layer.towerRadius) || Number(layer.domeRadius) || 35);
       const east = localToGeodetic(halfSpan, 0, cLat, cLon, 0);
-      if (east && isFinite(east.lat) && isFinite(east.lon)) pts.push([east.lat, east.lon]);
+      if (east && mapFlightHudIsValidCoord(east.lat) && mapFlightHudIsValidCoord(east.lon)) pts.push([east.lat, east.lon]);
     }
   }
 
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const p = map.latLngToLayerPoint(pts[i]);
-    if (!p || !isFinite(p.x) || !isFinite(p.y)) continue;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-  if (!isFinite(maxX) || !isFinite(minY) || !isFinite(maxY)) return null;
+  try {
+    for (let i = 0; i < pts.length; i++) {
+      const p = map.latLngToLayerPoint(pts[i]);
+      if (!p || !mapFlightHudIsValidCoord(p.x) || !mapFlightHudIsValidCoord(p.y)) continue;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (!Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) return null;
 
-  const anchorPt = (typeof L !== 'undefined' && L && typeof L.point === 'function')
-    ? L.point(maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, (minY + maxY) / 2)
-    : { x: maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, y: (minY + maxY) / 2 };
-  const ll = map.layerPointToLatLng(anchorPt);
-  return (ll && isFinite(ll.lat) && isFinite(ll.lng)) ? ll : null;
+    const anchorPt = (typeof L !== 'undefined' && L && typeof L.point === 'function')
+      ? L.point(maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, (minY + maxY) / 2)
+      : { x: maxX + MAP_FLIGHT_HUD_ANCHOR_OFFSET_PX, y: (minY + maxY) / 2 };
+    const ll = map.layerPointToLatLng(anchorPt);
+    return (ll && mapFlightHudIsValidCoord(ll.lat) && mapFlightHudIsValidCoord(ll.lng)) ? ll : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -984,6 +995,7 @@ if (typeof window !== 'undefined') {
   window.parseMapFlightHudUserInput = parseMapFlightHudUserInput;
   window.mapFlightHudValueToPercent = mapFlightHudValueToPercent;
   window.mapFlightHudPercentToValue = mapFlightHudPercentToValue;
+  window.computeMapFlightHudAnchorLatLng = computeMapFlightHudAnchorLatLng;
   window.simulateMapFlightHudDrag = simulateMapFlightHudDrag;
   window.MAP_FLIGHT_HUD_CTRL = MAP_FLIGHT_HUD_CTRL;
 }

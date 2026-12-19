@@ -50544,6 +50544,17 @@ describe('2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)', () => {
     assert.strictEqual(mapFlightHudPercentToValue(0.5, 10, 120, 5), 65);
     assert.strictEqual(mapFlightHudPercentToValue(0.5, 0.1, 15, 0.5), 7.5);
   });
+
+  test('computeMapFlightHudAnchorLatLng ignores null/non-numeric layer coordinates without throwing (Issue #412)', () => {
+    const nullLayer = {
+      pattern: 'double',
+      centerLat: null,
+      centerLon: null,
+      waypoints: [{ lat: null, lon: null }, { lat: undefined, lon: '' }]
+    };
+    assert.strictEqual(computeMapFlightHudAnchorLatLng(nullLayer), null);
+    assert.strictEqual(computeMapFlightHudAnchorLatLng(null), null);
+  });
 });
 });
 

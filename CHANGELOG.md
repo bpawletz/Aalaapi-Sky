@@ -1,3 +1,11 @@
+## [1.303.2] - 2026-12-18
+
+### 🐛 Fixed
+
+#### Under the Hood & Technical Details
+- **`src/map/MapFlightHud.js` (Closes #412)**: Replaced global `isFinite(...)` checks in `computeMapFlightHudAnchorLatLng()` with strict `typeof v === 'number' && Number.isFinite(v)` validation, added Leaflet map readiness checks, and wrapped projection calls in `try / catch`. Prevents `isFinite(null) === true` from passing `[null, null]` into `map.latLngToLayerPoint()` during `DOMContentLoaded` before a layer center is placed (which aborted subsequent FPV 3D nudge/save listener bindings in CI).
+- **`index.test.js`**: Added regression unit test confirming `computeMapFlightHudAnchorLatLng()` returns `null` safely for `null` / non-numeric coordinates.
+
 ## [1.303.1] - 2026-12-18
 
 ### 🚀 Changed
