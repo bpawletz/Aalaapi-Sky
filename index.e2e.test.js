@@ -17802,6 +17802,14 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           winSel.value = '3';
           winSel.dispatchEvent(new Event('change', { bubbles: true }));
         }
+        const winRectChk = document.getElementById('print-3mf-window-rect');
+        const winRectDefaultChecked = Boolean(winRectChk && winRectChk.checked);
+        if (winRectChk) {
+          winRectChk.checked = false;
+          winRectChk.dispatchEvent(new Event('change', { bubbles: true }));
+          winRectChk.checked = true;
+          winRectChk.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         const flattenSel = document.getElementById('print-3mf-flatten-strength');
         if (flattenSel) {
           flattenSel.value = '0.85';
@@ -17881,7 +17889,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const buffersReleased = Print3mfExporter._rawMesh === null && Print3mfExporter._solidMesh === null;
 
         return {
-          modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel,
+          modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel, winRectDefaultChecked,
           keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
           elevPalette, maxMmVal, topDownActive, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased
@@ -17894,6 +17902,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.ok(result.slot0Name.length > 2, `Slot 1 must display human-readable color name, got: ${result.slot0Name}`);
       assert.strictEqual(result.surfPanelVisible, true, 'Surface Angle Rules panel must appear in surface_angle mode');
       assert.ok(result.surfVertLabel.includes('Slot 1:'), `Surface rule dropdown must show color name, got: ${result.surfVertLabel}`);
+      assert.strictEqual(result.winRectDefaultChecked, true, 'Rectangular Windows checkbox must exist and default to checked');
       assert.strictEqual(result.keepBtnExists, true, '1-Click Keep Object button must exist');
       assert.strictEqual(result.keepFoundObj, true, 'Keep Object must detect central building polygon');
       assert.strictEqual(result.keepWatertight, true, 'Keep Object isolated mesh must remain Watertight Manifold');

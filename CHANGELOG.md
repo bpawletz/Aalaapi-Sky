@@ -1,3 +1,17 @@
+## [1.308.1] - 2026-12-22
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3D Print Auto Windows: Wall-Corner Shadow Exclusion & Rectangular Window Snapping (Closes #423)**:
+  - Fixed **Auto Windows (Walls)** falsely detecting dark inside (concave) corners where two perpendicular walls meet as windows on OpenDroneMap / RealityScan photogrammetry meshes.
+  - Added **▭ Rectangular Windows (Filter & Snap)** (`#print-3mf-window-rect`, enabled by default) to reject irregular non-rectangular shadow blobs and snap detected wall windows into crisp, wall-aligned rectangular panes (trimming jagged photogrammetry tendrils and filling small inner glare holes).
+  - Added per-wall local brightness baselines so shaded walls no longer false-trigger against sunlit facades while preserving window detection on shaded walls.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Upgraded `detectWallWindows()` with coplanar wall-plane segmentation, sharp + filleted wall-to-wall corner seam detection (with signed concave vs. convex classification and tight spatial concave-zone dilation), normal-coherence and corner-hugging boundary checks, and 2D wall-plane `(u, z)` rectangularity filtering + histogram-trimmed rectangular snapping.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#print-3mf-window-rect` checkbox and unit/Playwright E2E regression tests covering concave/filleted corners, convex-corner-adjacent framed windows, non-rectangular shadow blobs, ragged window snapping, and sunlit vs. shaded walls.
+
 ## [1.308.0] - 2026-12-22
 
 Adds **Remove Ground / Lawn Apron (`Building Only`)** with **`0–30 mm` Base Sizing**, **House-Hugging Bush & Foliage Removal**, and **Overhang Cleanup** (`Clean Jagged Eaves` & `Support-Free Solid`) to the 4-Color 3D Print Studio.

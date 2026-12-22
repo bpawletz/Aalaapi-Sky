@@ -50990,6 +50990,151 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(winCount, 8, `Auto window detector must find the exact 8-tri window pane and ignore the 1-tri speck, got ${winCount}`);
   });
 
+  test('Issue #423: detectWallWindows excludes concave wall-to-wall corner shadows (sharp & filleted), rejects irregular blobs, snaps ragged windows to clean rectangles, and uses per-wall brightness', () => {
+    assert.ok(Print3mfExporter, 'Print3mfExporter must be available');
+
+    function buildPolylineWallMesh(ptsXY, rows, zStep, colorFn) {
+      const cols = ptsXY.length - 1;
+      const positions = new Float32Array((rows + 1) * (cols + 1) * 3);
+      for (let rz = 0; rz <= rows; rz++) {
+        for (let cx = 0; cx <= cols; cx++) {
+          const vi = (rz * (cols + 1) + cx) * 3;
+          positions[vi] = ptsXY[cx][0];
+          positions[vi + 1] = ptsXY[cx][1];
+          positions[vi + 2] = rz * zStep;
+        }
+      }
+      const indices = new Uint32Array(rows * cols * 6);
+      const triColors = new Float32Array(rows * cols * 6);
+      let ip = 0, ti = 0;
+      for (let rz = 0; rz < rows; rz++) {
+        for (let cx = 0; cx < cols; cx++) {
+          const a = rz * (cols + 1) + cx;
+          const b = a + 1;
+          const c = a + (cols + 1);
+          const d = c + 1;
+          indices[ip++] = a; indices[ip++] = b; indices[ip++] = d;
+          const col0 = colorFn(cx, rz, 0);
+          triColors[ti * 3] = col0[0]; triColors[ti * 3 + 1] = col0[1]; triColors[ti * 3 + 2] = col0[2];
+          ti++;
+
+          indices[ip++] = a; indices[ip++] = d; indices[ip++] = c;
+          const col1 = colorFn(cx, rz, 1);
+          triColors[ti * 3] = col1[0]; triColors[ti * 3 + 1] = col1[1]; triColors[ti * 3 + 2] = col1[2];
+          ti++;
+        }
+      }
+      return { positions, indices, triColors, topTriCount: ti, cols, rows };
+    }
+
+    const LIGHT_WALL = [0.86, 0.86, 0.84];
+    const SHADED_WALL = [0.56, 0.56, 0.58];
+    const DARK_GLASS = [0.08, 0.10, 0.14];
+
+    // 1. Sharp 90-deg CONCAVE (inside) L-corner + sunlit vs shaded wall faces
+    const concavePts = [];
+    for (let i = 0; i <= 8; i++) concavePts.push([80 - i * 10, 0]);
+    for (let i = 1; i <= 8; i++) concavePts.push([0, i * 10]);
+
+    const concaveMesh = buildPolylineWallMesh(concavePts, 8, 10, (cx, rz) => {
+      const isCornerShadow = cx >= 6 && cx <= 9 && rz >= 1 && rz <= 7;
+      const isRealWinB = cx >= 2 && cx <= 3 && rz >= 3 && rz <= 4;
+      const isRealWinA = cx >= 11 && cx <= 12 && rz >= 3 && rz <= 4;
+      if (isCornerShadow || isRealWinB || isRealWinA) return DARK_GLASS;
+      return cx >= 8 ? SHADED_WALL : LIGHT_WALL;
+    });
+
+    const concaveMask = Print3mfExporter.detectWallWindows(concaveMesh, { wallMinDeg: 65, sensitivity: 'med', rectWindows: true });
+    let cornerShadowHits = 0, realWinHits = 0, totalHits = 0;
+    for (let rz = 0; rz < 8; rz++) {
+      for (let cx = 0; cx < 16; cx++) {
+        for (let half = 0; half < 2; half++) {
+          const ti = (rz * 16 + cx) * 2 + half;
+          if (!concaveMask[ti]) continue;
+          totalHits++;
+          if (cx >= 6 && cx <= 9) cornerShadowHits++;
+          if ((cx >= 2 && cx <= 3 && rz >= 3 && rz <= 4) || (cx >= 11 && cx <= 12 && rz >= 3 && rz <= 4)) realWinHits++;
+        }
+      }
+    }
+    assert.strictEqual(cornerShadowHits, 0, `Concave wall-to-wall corner shadow must NEVER be detected as a window, got ${cornerShadowHits} hits`);
+    assert.strictEqual(realWinHits, 16, `Both real 2x2 windows (8 tris on sunlit wall + 8 tris on shaded wall) must be detected, got ${realWinHits}`);
+    assert.strictEqual(totalHits, 16, `Total detected window triangles must be exactly 16, got ${totalHits}`);
+
+    // 2. Filleted (rounded 45-deg photogrammetry) concave corner
+    const filletedPts = [];
+    for (let i = 0; i <= 7; i++) filletedPts.push([80 - i * 10, 0]);
+    filletedPts.push([5, 5]);
+    for (let i = 1; i <= 7; i++) filletedPts.push([0, 10 + (i - 1) * 10]);
+    const filletedMesh = buildPolylineWallMesh(filletedPts, 8, 10, (cx, rz) => {
+      const isCornerShadow = cx >= 6 && cx <= 8 && rz >= 1 && rz <= 7;
+      const isRealWin = cx >= 2 && cx <= 3 && rz >= 3 && rz <= 4;
+      return (isCornerShadow || isRealWin) ? DARK_GLASS : LIGHT_WALL;
+    });
+    const filletedMask = Print3mfExporter.detectWallWindows(filletedMesh, { wallMinDeg: 65, sensitivity: 'med', rectWindows: true });
+    let filletCornerHits = 0, filletWinHits = 0;
+    for (let rz = 0; rz < 8; rz++) {
+      for (let cx = 0; cx < filletedMesh.cols; cx++) {
+        for (let half = 0; half < 2; half++) {
+          const ti = (rz * filletedMesh.cols + cx) * 2 + half;
+          if (!filletedMask[ti]) continue;
+          if (cx >= 6 && cx <= 8) filletCornerHits++;
+          if (cx >= 2 && cx <= 3 && rz >= 3 && rz <= 4) filletWinHits++;
+        }
+      }
+    }
+    assert.strictEqual(filletCornerHits, 0, `Filleted concave corner shadow must be excluded, got ${filletCornerHits}`);
+    assert.strictEqual(filletWinHits, 8, `Real window beside filleted corner must still be detected, got ${filletWinHits}`);
+
+    // 3. Convex (outside) 90-deg corner with a real framed window nearby
+    const convexPts = [];
+    for (let i = 0; i <= 8; i++) convexPts.push([0, 80 - i * 10]);
+    for (let i = 1; i <= 8; i++) convexPts.push([i * 10, 0]);
+    const convexMesh = buildPolylineWallMesh(convexPts, 8, 10, (cx, rz) => {
+      const isNearCornerWin = cx >= 5 && cx <= 6 && rz >= 3 && rz <= 4;
+      return isNearCornerWin ? DARK_GLASS : LIGHT_WALL;
+    });
+    const convexMask = Print3mfExporter.detectWallWindows(convexMesh, { wallMinDeg: 65, sensitivity: 'med', rectWindows: true });
+    let convexWinHits = 0;
+    for (let t = 0; t < convexMesh.topTriCount; t++) if (convexMask[t]) convexWinHits++;
+    assert.strictEqual(convexWinHits, 8, `Framed window near an outer convex corner must still be detected, got ${convexWinHits}`);
+
+    // 4. Non-rectangular edge-connected L-shaped shadow blob -> rejected when rectWindows=true
+    const flatPts = [];
+    for (let i = 0; i <= 12; i++) flatPts.push([i * 10, 0]);
+    const blobMesh = buildPolylineWallMesh(flatPts, 10, 10, (cx, rz) => {
+      const isLShadow = (cx === 2 && rz >= 2 && rz <= 7) || (rz === 2 && cx >= 2 && cx <= 7);
+      return isLShadow ? DARK_GLASS : LIGHT_WALL;
+    });
+    const blobMask = Print3mfExporter.detectWallWindows(blobMesh, { wallMinDeg: 65, sensitivity: 'med', rectWindows: true });
+    let blobHits = 0;
+    for (let t = 0; t < blobMesh.topTriCount; t++) if (blobMask[t]) blobHits++;
+    assert.strictEqual(blobHits, 0, `L-shaped non-rectangular shadow blob must be rejected when rectWindows=true, got ${blobHits}`);
+
+    // 5. Ragged window snapping: 3x3 dark window with 1-tri inner glare hole + 1-tri outer tendril -> crisp 3x3 (18 tris)
+    const raggedMesh = buildPolylineWallMesh(flatPts, 10, 10, (cx, rz, half) => {
+      const inCore = cx >= 4 && cx <= 6 && rz >= 3 && rz <= 5;
+      const isCenterGlare = cx === 5 && rz === 4 && half === 0;
+      const isTendril = cx === 7 && rz === 5 && half === 0;
+      if ((inCore && !isCenterGlare) || isTendril) return DARK_GLASS;
+      return LIGHT_WALL;
+    });
+    const snappedMask = Print3mfExporter.detectWallWindows(raggedMesh, { wallMinDeg: 65, sensitivity: 'med', rectWindows: true });
+    let coreHits = 0, tendrilHits = 0;
+    for (let rz = 0; rz < 10; rz++) {
+      for (let cx = 0; cx < 12; cx++) {
+        for (let half = 0; half < 2; half++) {
+          const ti = (rz * 12 + cx) * 2 + half;
+          if (!snappedMask[ti]) continue;
+          if (cx >= 4 && cx <= 6 && rz >= 3 && rz <= 5) coreHits++;
+          if (cx === 7 && rz === 5 && half === 0) tendrilHits++;
+        }
+      }
+    }
+    assert.strictEqual(coreHits, 18, `Rectangular snap must fill the 1-tri glare hole inside the 3x3 window (18 tris), got ${coreHits}`);
+    assert.strictEqual(tendrilHits, 0, `Rectangular snap must trim the 1-tri ragged tendril outside the window, got ${tendrilHits}`);
+  });
+
   test('Issue #421: solidifyHeightfieldMesh never flips cut 3D ODM buildings inside-out, closes pinched edges to 0 open edges, and flattenWallsAndRoofs prevents foldovers', () => {
     // 1. Outward-wound 3D house box with slightly wider underside base (global sumNz < 0, yet 100% outward-wound!)
     const boxPos = new Float32Array([

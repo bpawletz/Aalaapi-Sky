@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.308.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.308.1</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5420,7 +5420,7 @@
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.308.0)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.308.1)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
               Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes <strong>1-Click Keep Object</strong> smart building isolation &amp; Top-Down Polygon Cut, <strong>Remove Ground / Lawn Apron</strong> with <code>0–30 mm</code> base sizing, <strong>House-Hugging Bush Removal</strong>, <strong>Overhang Cleanup</strong> (Clean Jagged Eaves &amp; Support-Free Solid), <strong>Planar Wall &amp; Roof Flattening</strong>, auto-named filament slots, and <strong>Surface Angle Coloring + Auto Windows</strong>.
@@ -8717,7 +8717,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.308.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.308.1</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8928,7 +8928,13 @@
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
-                                <strong style="color: var(--text-main);">Changelog (v1.308.0):</strong>
+                                <strong style="color: var(--text-main);">Changelog (v1.308.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D Print Auto Windows: Wall-Corner Exclusion &amp; Rectangular Snapping (Closes #423):</strong> Fixed <strong>Auto Windows (Walls)</strong> falsely selecting dark inside (concave) wall-to-wall corners as windows, added per-wall local brightness contrast, and added <strong>▭ Rectangular Windows (Filter &amp; Snap)</strong> to reject irregular shadow blobs and snap detected windows to clean wall-aligned rectangles.</li>
+                </ul>
+                </li>
+                <li style="margin-bottom: 8px;">
+                <strong style="color: var(--text-main);">v1.308.0:</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>4-Color 3D Print Studio: Ground Removal &amp; 0mm Base Sizing, Bush/Foliage Removal &amp; Overhang Cleanup (Closes #422):</strong> Added <strong>✂️ Remove Ground / Lawn Apron (Building Only)</strong> horizontal Z-plane slicing with <code>Base (mm)</code> down to <code>0 mm</code> (flat ear-clipped <code>Z=0</code> watertight bottom cap), <strong>🌿 Remove House-Hugging Bushes / Foliage</strong> (excess-green vegetation &amp; low lumpy clump collapse), and <strong>Cleanup Overhangs</strong> (<code>Clean Jagged Eaves</code> + <code>Support-Free Solid (Fill Caves)</code> 2.5D envelope projection for zero-support FDM printing).</li>
                 </ul>
@@ -17914,6 +17920,10 @@
                   <option value="med" selected>Medium (Balanced)</option>
                   <option value="high">High (More Openings)</option>
                 </select>
+              </label>
+              <label class="print-3mf-check" style="grid-column: span 2; display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 2px 0;" title="Filter out irregular shadow blobs and snap detected wall windows to clean wall-aligned rectangles">
+                <input id="print-3mf-window-rect" type="checkbox" checked style="width: auto; margin: 0;" />
+                <span>▭ Rectangular Windows (Filter &amp; Snap)</span>
               </label>
               <div style="grid-column: span 2; display: flex; align-items: center; gap: 8px; font-size: 0.62rem; color: var(--text-muted); padding-top: 2px;">
                 <span>Flat ≤ <input id="print-3mf-surf-flat-deg" type="number" min="5" max="40" step="5" value="20" style="width:40px; padding:1px 3px; font-size:0.62rem; background:rgba(0,0,0,0.4); border:1px solid var(--border-color); color:var(--text-main); border-radius:3px;" />°</span>

@@ -4,13 +4,13 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T06:09:22Z",
+    "timestamp": "2026-12-22T06:24:05Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "aalaapi-provenance-bom",
-          "version": "1.308.0"
+          "version": "1.308.1"
         },
         {
           "type": "application",
@@ -29,9 +29,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/aalaapi-sky@1.308.0",
+      "bom-ref": "pkg:generic/aalaapi-sky@1.308.1",
       "name": "aalaapi-sky",
-      "version": "1.308.0",
+      "version": "1.308.1",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
       "licenses": [
         {
@@ -54,7 +54,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ade15ef2385ede651fddcb44d858a7594c4591f45d864acae892f1f9d3b5bf18"
+          "content": "b82e1b494f8a864fe9886824f97d1001f0d5ae4aa03091926e93250d9f96eae1"
         }
       ],
       "properties": [
@@ -684,7 +684,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3afa2404e47cfa61d1edab9b96e921555aa8fcd68a6df7a8a94784e2571c994d"
+          "content": "db39d04a37a52f2f062e4a553cc1933fa26bb2d92e6c1be27779864ef5ab5fae"
         }
       ],
       "properties": [
@@ -754,7 +754,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "656483dec4c504a2dc30c8cbc4e7e956690008a89265bdfcf012a667d6a58f69"
+          "content": "6c3acbfaaf899ea0c7c8328d588e64f096a606762114db173e9862ba1cb72da2"
         }
       ],
       "properties": [
@@ -789,7 +789,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "860703e3f991d94e9f66ffc3d5fa885c7121a1eae1933a38ac0d9a2aa14ad14e"
+          "content": "73dd0918095ab5af8310d4004c564cd73cf56180b9d5ca8f26d430ca9de2a06a"
         }
       ],
       "properties": [
@@ -999,7 +999,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ddc80b5f8a0ca32a3b666451f34a0384af734ee881589326d9e43c38518a9d7a"
+          "content": "bbb2cb0844d7dc49a2c17283b6b59a0feef69390beeb74b3ee751ef71f1cec55"
         }
       ],
       "properties": [
@@ -7149,7 +7149,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/aalaapi-sky@1.308.0",
+      "ref": "pkg:generic/aalaapi-sky@1.308.1",
       "dependsOn": [
         "file:android/app/build.gradle.kts",
         "file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",

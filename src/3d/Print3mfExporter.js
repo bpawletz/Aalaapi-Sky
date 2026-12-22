@@ -2766,10 +2766,15 @@ const Print3mfExporter = {
   // ---------------------------------------------------------------------------
 
   /**
-   * Automatic Vertical-Wall Window Detection (Issue #420):
-   * Detects dark/glass window patches on vertical wall triangles using relative
-   * CIELAB Lightness contrast against median wall brightness + shadow-safe
-   * connected-patch size filtering (ignoring tiny specks and full shaded walls).
+   * Automatic Vertical-Wall Window Detection (Issues #420, #423):
+   * 1. Segments vertical walls into coplanar wall planes with per-wall local
+   *    median CIELAB lightness (preventing shaded walls from false-triggering).
+   * 2. Detects sharp and filleted wall-to-wall corner seams (distinguishing
+   *    concave inside corners from convex outer corners) and blocks candidate
+   *    patches from crossing or hugging wall-to-wall corners.
+   * 3. Projects candidate patches onto each wall's 2D (u, z) frame to filter
+   *    non-rectangular shadow blobs and optionally snap accepted windows to
+   *    crisp axis-aligned rectangles.
    */
   detectWallWindows(solidMesh, opts = {}) {
     const triCount = solidMesh && solidMesh.indices ? Math.floor(solidMesh.indices.length / 3) : 0;
@@ -2781,23 +2786,41 @@ const Print3mfExporter = {
     const cosWall = Math.cos((wallMinDeg * Math.PI) / 180);
     const sens = String(opts.sensitivity || 'med').toLowerCase();
     const darkDeltaL = sens === 'high' ? 8 : (sens === 'low' ? 18 : 12);
+    const rectWindows = opts.rectWindows !== false;
 
     const pos = solidMesh.positions;
     const idx = solidMesh.indices;
     const cols = solidMesh.triColors;
 
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
     let minZ = Infinity, maxZ = -Infinity;
     for (let t = 0; t < topCount; t++) {
-      const cz = (pos[idx[t * 3] * 3 + 2] + pos[idx[t * 3 + 1] * 3 + 2] + pos[idx[t * 3 + 2] * 3 + 2]) / 3;
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const cx = (pos[ia] + pos[ib] + pos[ic]) / 3;
+      const cy = (pos[ia + 1] + pos[ib + 1] + pos[ic + 1]) / 3;
+      const cz = (pos[ia + 2] + pos[ib + 2] + pos[ic + 2]) / 3;
+      if (cx < minX) minX = cx;
+      if (cx > maxX) maxX = cx;
+      if (cy < minY) minY = cy;
+      if (cy > maxY) maxY = cy;
       if (cz < minZ) minZ = cz;
       if (cz > maxZ) maxZ = cz;
     }
     const zSpan = Math.max(1e-6, maxZ - minZ);
+    const diagXY = Math.max(1e-6, Math.hypot(maxX - minX, maxY - minY));
     const minWindowZ = minZ + zSpan * 0.08;
 
     const isWall = new Uint8Array(topCount);
     const wallL = new Float32Array(topCount);
     const triAreas = new Float32Array(topCount);
+    const triHnx = new Float32Array(topCount);
+    const triHny = new Float32Array(topCount);
+    const triCx = new Float32Array(topCount);
+    const triCy = new Float32Array(topCount);
+    const triCz = new Float32Array(topCount);
     const wallLSamples = [];
     let totalWallArea = 0;
 
@@ -2816,7 +2839,14 @@ const Print3mfExporter = {
       const absNz = Math.abs(nz / len);
       const meanZ = (az + bz + cz) / 3;
       if (absNz <= cosWall && meanZ >= minWindowZ) {
+        const hLen = Math.hypot(nx, ny);
+        if (hLen < 1e-10) continue;
         isWall[t] = 1;
+        triHnx[t] = nx / hLen;
+        triHny[t] = ny / hLen;
+        triCx[t] = (ax + bx + cx) / 3;
+        triCy[t] = (ay + by + cy) / 3;
+        triCz[t] = meanZ;
         const area = len * 0.5;
         triAreas[t] = area;
         totalWallArea += area;
@@ -2830,19 +2860,7 @@ const Print3mfExporter = {
     wallLSamples.sort((a, b) => a - b);
     const wallMedianL = wallLSamples[Math.floor(wallLSamples.length * 0.5)];
 
-    const candidate = new Uint8Array(topCount);
-    let candCount = 0;
-    for (let t = 0; t < topCount; t++) {
-      if (!isWall[t]) continue;
-      const L = wallL[t];
-      if (L < wallMedianL - darkDeltaL || (L < 36 && wallMedianL > 44)) {
-        candidate[t] = 1;
-        candCount++;
-      }
-    }
-    if (candCount === 0) return out;
-
-    // Build flat triangle adjacency to group contiguous dark wall patches
+    // Build flat triangle adjacency for wall-plane segmentation, corner detection, and patch BFS
     const edgeTable = this._buildUndirectedEdgeTable(idx, topCount);
     const adj = new Int32Array(topCount * 3);
     adj.fill(-1);
@@ -2856,31 +2874,422 @@ const Print3mfExporter = {
       if (adjLen[t1] < 3) adj[t1 * 3 + adjLen[t1]++] = t0;
     }
 
-    const visited = new Uint8Array(topCount);
+    // 1. Segment contiguous coplanar vertical wall regions
+    const cosWallStep = Math.cos((22 * Math.PI) / 180);
+    const cosWallRegion = Math.cos((25 * Math.PI) / 180);
+    const maxWallPlaneOffset = Math.max(1.5, Math.min(6.0, diagXY * 0.03));
+    const wallRegId = new Int32Array(topCount); // 1-based region id
     const queue = new Int32Array(topCount);
-    const minPatchTris = topCount < 2000 ? 2 : 3;
-    const maxPatchArea = totalWallArea * 0.32; // Shadow-safe cap: ignore entire shaded wall faces
+    const regNx = [0];
+    const regNy = [0];
+    const regArea = [0];
+    const regCount = [0];
+    const regMedianL = [-1];
+    const regIsMajor = [0];
+    const regTriStart = [0];
+    const regTris = [];
 
     for (let start = 0; start < topCount; start++) {
-      if (!candidate[start] || visited[start]) continue;
+      if (!isWall[start] || wallRegId[start] !== 0) continue;
+      const rId = regNx.length;
       let head = 0, tail = 0;
-      let patchArea = 0;
-      visited[start] = 1;
+      wallRegId[start] = rId;
       queue[tail++] = start;
+
+      let sumA = 0;
+      let sumNx = 0, sumNy = 0;
+      let sumCx = 0, sumCy = 0;
+
       while (head < tail) {
         const cur = queue[head++];
-        patchArea += triAreas[cur];
+        const a = triAreas[cur];
+        sumA += a;
+        sumNx += triHnx[cur] * a;
+        sumNy += triHny[cur] * a;
+        sumCx += triCx[cur] * a;
+        sumCy += triCy[cur] * a;
+        const mLen = Math.hypot(sumNx, sumNy) || 1;
+        const mNx = sumNx / mLen;
+        const mNy = sumNy / mLen;
+        const mCx = sumCx / (sumA || 1);
+        const mCy = sumCy / (sumA || 1);
+
         const base = cur * 3;
         const len = adjLen[cur];
         for (let k = 0; k < len; k++) {
           const nb = adj[base + k];
-          if (candidate[nb] && !visited[nb]) {
-            visited[nb] = 1;
+          if (!isWall[nb] || wallRegId[nb] !== 0) continue;
+          const dotStep = triHnx[cur] * triHnx[nb] + triHny[cur] * triHny[nb];
+          if (dotStep < cosWallStep) continue;
+          const dotReg = triHnx[nb] * mNx + triHny[nb] * mNy;
+          if (dotReg < cosWallRegion) continue;
+          const planeDist = Math.abs((triCx[nb] - mCx) * mNx + (triCy[nb] - mCy) * mNy);
+          if (planeDist > maxWallPlaneOffset) continue;
+          wallRegId[nb] = rId;
+          queue[tail++] = nb;
+        }
+      }
+
+      const fLen = Math.hypot(sumNx, sumNy) || 1;
+      regNx.push(sumNx / fLen);
+      regNy.push(sumNy / fLen);
+      regArea.push(sumA);
+      regCount.push(tail);
+      const isMajor = (tail >= 6 && sumA >= totalWallArea * 0.015) ? 1 : 0;
+      regIsMajor.push(isMajor);
+
+      if (isMajor) {
+        const lBuf = new Float32Array(tail);
+        for (let q = 0; q < tail; q++) lBuf[q] = wallL[queue[q]];
+        lBuf.sort();
+        regMedianL.push(lBuf[Math.floor(tail * 0.5)]);
+      } else {
+        regMedianL.push(-1);
+      }
+
+      regTriStart.push(regTris.length);
+      for (let q = 0; q < tail; q++) regTris.push(queue[q]);
+    }
+    regTriStart.push(regTris.length);
+
+    // 2. Detect wall-to-wall corner seams (sharp dihedral edges + photogrammetry fillets)
+    // isCornerSeam: 0 = none, 1 = convex/general wall corner, 2 = concave (inside) wall corner
+    const cosCorner = Math.cos((35 * Math.PI) / 180);
+    const isCornerSeam = new Uint8Array(topCount);
+
+    // 2a. Sharp dihedral corners between adjacent vertical wall triangles
+    for (let t0 = 0; t0 < topCount; t0++) {
+      if (!isWall[t0]) continue;
+      const base = t0 * 3;
+      const len = adjLen[t0];
+      for (let k = 0; k < len; k++) {
+        const t1 = adj[base + k];
+        if (t1 <= t0 || !isWall[t1]) continue;
+        const dotH = triHnx[t0] * triHnx[t1] + triHny[t0] * triHny[t1];
+        if (dotH < cosCorner) {
+          const dx = triCx[t1] - triCx[t0];
+          const dy = triCy[t1] - triCy[t0];
+          // Positive when adjacent wall lies in front of outward normal (concave / inside corner)
+          const concaveScore = dx * (triHnx[t0] - triHnx[t1]) + dy * (triHny[t0] - triHny[t1]);
+          const mark = concaveScore > 1e-4 ? 2 : 1;
+          if (mark > isCornerSeam[t0]) isCornerSeam[t0] = mark;
+          if (mark > isCornerSeam[t1]) isCornerSeam[t1] = mark;
+        }
+      }
+    }
+
+    // 2b. Filleted / rounded photogrammetry corners bridging two Major Wall Regions
+    const filletVisited = new Uint8Array(topCount);
+    for (let start = 0; start < topCount; start++) {
+      if (!isWall[start] || filletVisited[start]) continue;
+      const r0 = wallRegId[start];
+      if (r0 > 0 && regIsMajor[r0]) continue;
+
+      let head = 0, tail = 0;
+      filletVisited[start] = 1;
+      queue[tail++] = start;
+      const touchedRegs = new Map(); // majorRegId -> { bx, by, count, tris: [] }
+
+      while (head < tail) {
+        const cur = queue[head++];
+        const base = cur * 3;
+        const len = adjLen[cur];
+        for (let k = 0; k < len; k++) {
+          const nb = adj[base + k];
+          if (!isWall[nb]) continue;
+          const rNb = wallRegId[nb];
+          if (rNb > 0 && regIsMajor[rNb]) {
+            let rec = touchedRegs.get(rNb);
+            if (!rec) {
+              rec = { bx: 0, by: 0, count: 0, tris: [] };
+              touchedRegs.set(rNb, rec);
+            }
+            rec.bx += triCx[nb];
+            rec.by += triCy[nb];
+            rec.count++;
+            rec.tris.push(nb);
+          } else if (!filletVisited[nb]) {
+            filletVisited[nb] = 1;
             queue[tail++] = nb;
           }
         }
       }
-      if (tail >= minPatchTris && patchArea <= maxPatchArea) {
+
+      if (touchedRegs.size >= 2) {
+        const regEntries = Array.from(touchedRegs.entries());
+        let bestMark = 0;
+        for (let i = 0; i < regEntries.length; i++) {
+          const [rA, recA] = regEntries[i];
+          const ax = recA.bx / recA.count, ay = recA.by / recA.count;
+          for (let j = i + 1; j < regEntries.length; j++) {
+            const [rB, recB] = regEntries[j];
+            const dotAB = regNx[rA] * regNx[rB] + regNy[rA] * regNy[rB];
+            if (dotAB < cosCorner) {
+              const concaveScore = (recB.bx / recB.count - ax) * (regNx[rA] - regNx[rB]) +
+                                   (recB.by / recB.count - ay) * (regNy[rA] - regNy[rB]);
+              const mark = concaveScore > 1e-4 ? 2 : 1;
+              if (mark > bestMark) bestMark = mark;
+              for (let m = 0; m < recA.tris.length; m++) {
+                const tr = recA.tris[m];
+                if (mark > isCornerSeam[tr]) isCornerSeam[tr] = mark;
+              }
+              for (let m = 0; m < recB.tris.length; m++) {
+                const tr = recB.tris[m];
+                if (mark > isCornerSeam[tr]) isCornerSeam[tr] = mark;
+              }
+            }
+          }
+        }
+        if (bestMark > 0) {
+          for (let q = 0; q < tail; q++) {
+            if (bestMark > isCornerSeam[queue[q]]) isCornerSeam[queue[q]] = bestMark;
+          }
+        }
+      }
+    }
+
+    // 2c. Tight spatial dilation around concave (inside) corner creases for pooled AO shadows
+    const isConcaveZone = new Uint8Array(topCount);
+    const concaveMarginMm = Math.max(1.0, Math.min(4.5, diagXY * 0.015));
+    const maxConcaveHops = topCount < 5000 ? 1 : 3;
+    const seedX = new Float32Array(topCount);
+    const seedY = new Float32Array(topCount);
+    const hopArr = new Uint8Array(topCount);
+    let cHead = 0, cTail = 0;
+    for (let t = 0; t < topCount; t++) {
+      if (isCornerSeam[t] === 2) {
+        isConcaveZone[t] = 1;
+        seedX[t] = triCx[t];
+        seedY[t] = triCy[t];
+        hopArr[t] = 0;
+        queue[cTail++] = t;
+      }
+    }
+    while (cHead < cTail) {
+      const cur = queue[cHead++];
+      const curHop = hopArr[cur];
+      if (curHop >= maxConcaveHops) continue;
+      const sx = seedX[cur], sy = seedY[cur];
+      const base = cur * 3;
+      const len = adjLen[cur];
+      for (let k = 0; k < len; k++) {
+        const nb = adj[base + k];
+        if (!isWall[nb] || isConcaveZone[nb]) continue;
+        if (Math.hypot(triCx[nb] - sx, triCy[nb] - sy) <= concaveMarginMm) {
+          isConcaveZone[nb] = 1;
+          seedX[nb] = sx;
+          seedY[nb] = sy;
+          hopArr[nb] = curHop + 1;
+          queue[cTail++] = nb;
+        }
+      }
+    }
+
+    // 3. Mark dark candidate triangles using per-wall local brightness (excluding concave corner seams)
+    const candidate = new Uint8Array(topCount);
+    let candCount = 0;
+    for (let t = 0; t < topCount; t++) {
+      if (!isWall[t] || isConcaveZone[t]) continue;
+      const r = wallRegId[t];
+      const refL = (r > 0 && regMedianL[r] >= 0) ? regMedianL[r] : wallMedianL;
+      const L = wallL[t];
+      if (L < refL - darkDeltaL || (L < 34 && refL > 44)) {
+        candidate[t] = 1;
+        candCount++;
+      }
+    }
+    if (candCount === 0) return out;
+
+    // 4. Group coplanar dark candidate patches, reject corner-hugging & non-rectangular blobs,
+    //    and optionally snap accepted windows to crisp wall-plane (u, z) rectangles
+    const visited = new Uint8Array(topCount);
+    const inPatchStamp = new Int32Array(topCount);
+    let patchStamp = 0;
+    const minPatchTris = topCount < 2000 ? 2 : 3;
+    const maxPatchArea = totalWallArea * 0.32;
+    const cosCandStep = Math.cos((32 * Math.PI) / 180);
+    const cosCandPatch = Math.cos((35 * Math.PI) / 180);
+    const minRectFill = sens === 'low' ? 0.52 : (sens === 'high' ? 0.36 : 0.44);
+    const maxAspect = sens === 'low' ? 3.5 : (sens === 'high' ? 5.0 : 4.2);
+    const minAspect = sens === 'low' ? 0.28 : (sens === 'high' ? 0.18 : 0.22);
+
+    const HIST_BINS = 16;
+    const histU = new Float32Array(HIST_BINS);
+    const histZ = new Float32Array(HIST_BINS);
+
+    for (let start = 0; start < topCount; start++) {
+      if (!candidate[start] || visited[start]) continue;
+      patchStamp++;
+      let head = 0, tail = 0;
+      let patchArea = 0;
+      let sumHnx = 0, sumHny = 0;
+      visited[start] = 1;
+      inPatchStamp[start] = patchStamp;
+      queue[tail++] = start;
+
+      while (head < tail) {
+        const cur = queue[head++];
+        const a = triAreas[cur];
+        patchArea += a;
+        sumHnx += triHnx[cur] * a;
+        sumHny += triHny[cur] * a;
+        const mLen = Math.hypot(sumHnx, sumHny) || 1;
+        const mNx = sumHnx / mLen;
+        const mNy = sumHny / mLen;
+
+        const base = cur * 3;
+        const len = adjLen[cur];
+        for (let k = 0; k < len; k++) {
+          const nb = adj[base + k];
+          if (!candidate[nb] || visited[nb]) continue;
+          const dotStep = triHnx[cur] * triHnx[nb] + triHny[cur] * triHny[nb];
+          if (dotStep < cosCandStep) continue;
+          const dotPatch = triHnx[nb] * mNx + triHny[nb] * mNy;
+          if (dotPatch < cosCandPatch) continue;
+          visited[nb] = 1;
+          inPatchStamp[nb] = patchStamp;
+          queue[tail++] = nb;
+        }
+      }
+
+      if (tail < minPatchTris || patchArea > maxPatchArea || patchArea < 1e-8) continue;
+
+      // 4a. Normal coherence check: reject patches wrapping around curved/multi-wall corners
+      const rLen = Math.hypot(sumHnx, sumHny);
+      const coherence = rLen / patchArea;
+      if (coherence < 0.88 || rLen < 1e-8) continue;
+      const pnx = sumHnx / rLen;
+      const pny = sumHny / rLen;
+
+      // 4b. Corner-hugging boundary check: reject shadow bands abutting wall-to-wall corners
+      let totalBndEdges = 0;
+      let cornerBndEdges = 0;
+      let concaveBndEdges = 0;
+      for (let q = 0; q < tail; q++) {
+        const cur = queue[q];
+        const base = cur * 3;
+        const len = adjLen[cur];
+        for (let k = 0; k < len; k++) {
+          const nb = adj[base + k];
+          if (inPatchStamp[nb] === patchStamp) continue;
+          totalBndEdges++;
+          if (isCornerSeam[nb] === 2 || isConcaveZone[nb]) {
+            concaveBndEdges++;
+            cornerBndEdges++;
+          } else if (isCornerSeam[nb] === 1 || (isWall[nb] && (triHnx[nb] * pnx + triHny[nb] * pny) < cosCorner)) {
+            cornerBndEdges++;
+          }
+        }
+      }
+      if (totalBndEdges > 0) {
+        if (concaveBndEdges / totalBndEdges >= 0.10) continue;
+        if (cornerBndEdges / totalBndEdges >= 0.22) continue;
+      }
+
+      // 4c. Project patch onto wall's local 2D (u, z) coordinate frame
+      const ux = -pny;
+      const uy = pnx;
+      let uMin = Infinity, uMax = -Infinity;
+      let zMin = Infinity, zMax = -Infinity;
+      let projArea = 0;
+      const regAreaVotes = new Map();
+
+      for (let q = 0; q < tail; q++) {
+        const t = queue[q];
+        const ia = idx[t * 3] * 3;
+        const ib = idx[t * 3 + 1] * 3;
+        const ic = idx[t * 3 + 2] * 3;
+        const ua = pos[ia] * ux + pos[ia + 1] * uy, za = pos[ia + 2];
+        const ub = pos[ib] * ux + pos[ib + 1] * uy, zb = pos[ib + 2];
+        const uc = pos[ic] * ux + pos[ic + 1] * uy, zc = pos[ic + 2];
+        if (ua < uMin) uMin = ua; if (ua > uMax) uMax = ua;
+        if (ub < uMin) uMin = ub; if (ub > uMax) uMax = ub;
+        if (uc < uMin) uMin = uc; if (uc > uMax) uMax = uc;
+        if (za < zMin) zMin = za; if (za > zMax) zMax = za;
+        if (zb < zMin) zMin = zb; if (zb > zMax) zMax = zb;
+        if (zc < zMin) zMin = zc; if (zc > zMax) zMax = zc;
+        projArea += 0.5 * Math.abs((ub - ua) * (zc - za) - (uc - ua) * (zb - za));
+        const r = wallRegId[t];
+        if (r > 0) regAreaVotes.set(r, (regAreaVotes.get(r) || 0) + triAreas[t]);
+      }
+
+      const w = uMax - uMin;
+      const h = zMax - zMin;
+      const bboxArea = w * h;
+      if (w < 1e-4 || h < 1e-4 || bboxArea < 1e-8) continue;
+
+      const rectFill = Math.min(1, projArea / bboxArea);
+      const aspect = h / w;
+
+      if (rectWindows) {
+        if (rectFill < minRectFill || aspect > maxAspect || aspect < minAspect) continue;
+
+        // 4d. Fit crisp axis-aligned (u, z) rectangle, trimming ragged photogrammetry tendrils
+        let u0 = uMin, u1 = uMax, z0 = zMin, z1 = zMax;
+        if (rectFill < 0.90) {
+          histU.fill(0);
+          histZ.fill(0);
+          for (let q = 0; q < tail; q++) {
+            const t = queue[q];
+            const cu = triCx[t] * ux + triCy[t] * uy;
+            const cz = triCz[t];
+            const bu = Math.max(0, Math.min(HIST_BINS - 1, Math.floor(((cu - uMin) / w) * HIST_BINS)));
+            const bz = Math.max(0, Math.min(HIST_BINS - 1, Math.floor(((cz - zMin) / h) * HIST_BINS)));
+            histU[bu] += triAreas[t];
+            histZ[bz] += triAreas[t];
+          }
+          let peakU = 0, peakZ = 0;
+          for (let b = 0; b < HIST_BINS; b++) {
+            if (histU[b] > peakU) peakU = histU[b];
+            if (histZ[b] > peakZ) peakZ = histZ[b];
+          }
+          const cutU = peakU * 0.25;
+          const cutZ = peakZ * 0.25;
+          let loU = 0, hiU = HIST_BINS - 1;
+          while (loU < hiU && histU[loU] < cutU) loU++;
+          while (hiU > loU && histU[hiU] < cutU) hiU--;
+          let loZ = 0, hiZ = HIST_BINS - 1;
+          while (loZ < hiZ && histZ[loZ] < cutZ) loZ++;
+          while (hiZ > loZ && histZ[hiZ] < cutZ) hiZ--;
+
+          const candU0 = uMin + (loU / HIST_BINS) * w;
+          const candU1 = uMin + ((hiU + 1) / HIST_BINS) * w;
+          const candZ0 = zMin + (loZ / HIST_BINS) * h;
+          const candZ1 = zMin + ((hiZ + 1) / HIST_BINS) * h;
+          if ((candU1 - candU0) >= w * 0.30 && (candZ1 - candZ0) >= h * 0.30) {
+            u0 = candU0; u1 = candU1; z0 = candZ0; z1 = candZ1;
+          }
+        }
+
+        // Dominant wall region for clean rectangular fill on the same wall plane
+        let domReg = 0, domArea = 0;
+        for (const [r, a] of regAreaVotes.entries()) {
+          if (a > domArea) { domArea = a; domReg = r; }
+        }
+
+        if (domReg > 0 && regCount[domReg] >= tail) {
+          const rStart = regTriStart[domReg];
+          const rEnd = regTriStart[domReg + 1];
+          for (let ri = rStart; ri < rEnd; ri++) {
+            const t = regTris[ri];
+            if (isCornerSeam[t] > 0 || isConcaveZone[t]) continue;
+            const cu = triCx[t] * ux + triCy[t] * uy;
+            const cz = triCz[t];
+            if (cu >= u0 && cu <= u1 && cz >= z0 && cz <= z1) {
+              out[t] = 1;
+            }
+          }
+        } else {
+          for (let q = 0; q < tail; q++) {
+            const t = queue[q];
+            const cu = triCx[t] * ux + triCy[t] * uy;
+            const cz = triCz[t];
+            if (cu >= u0 && cu <= u1 && cz >= z0 && cz <= z1) {
+              out[t] = 1;
+            }
+          }
+        }
+      } else {
         for (let q = 0; q < tail; q++) {
           out[queue[q]] = 1;
         }
@@ -3125,7 +3534,8 @@ const Print3mfExporter = {
     if (Number.isFinite(winSlotRaw) && winSlotRaw >= 0 && winSlotRaw <= 3) {
       const winMask = this.detectWallWindows(solidMesh, {
         wallMinDeg: opts.wallMinDeg ?? 65,
-        sensitivity: opts.windowSensitivity || 'med'
+        sensitivity: opts.windowSensitivity || 'med',
+        rectWindows: opts.windowRectSnap !== false
       });
       const winSlot = winSlotRaw | 0;
       for (let t = 0; t < topCount; t++) {
@@ -3557,6 +3967,7 @@ const Print3mfExporter = {
       'print-3mf-surf-vertical', 'print-3mf-surf-horizontal',
       'print-3mf-surf-slanted', 'print-3mf-surf-high-flat',
       'print-3mf-surf-windows', 'print-3mf-window-sens',
+      'print-3mf-window-rect',
       'print-3mf-surf-flat-deg', 'print-3mf-surf-wall-deg'
     ];
     surfRuleIds.forEach(id => {
@@ -4175,6 +4586,7 @@ const Print3mfExporter = {
       },
       windowSlot: num('print-3mf-surf-windows', -1),
       windowSensitivity: val('print-3mf-window-sens', 'med'),
+      windowRectSnap: chk('print-3mf-window-rect', true),
       flatMaxDeg: num('print-3mf-surf-flat-deg', 20),
       wallMinDeg: num('print-3mf-surf-wall-deg', 65),
       cropPolygonsRaw: this._appliedCropPolysRaw,
@@ -4254,6 +4666,7 @@ const Print3mfExporter = {
       surfaceSlots: opts.surfaceSlots,
       windowSlot: opts.colorMode === 'surface_angle' ? opts.windowSlot : -1,
       windowSensitivity: opts.windowSensitivity,
+      windowRectSnap: opts.windowRectSnap,
       flatMaxDeg: opts.flatMaxDeg,
       wallMinDeg: opts.wallMinDeg
     });
