@@ -17801,6 +17801,15 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         preset180.click();
         const maxMmVal = document.getElementById('print-3mf-max-mm').value;
 
+        // Verify Mesh Detail (Poly Budget) selector exists, defaults to 150000, and rebuilds cleanly (Issue #418)
+        const maxTrisSel = document.getElementById('print-3mf-max-tris');
+        const defaultMaxTris = maxTrisSel ? maxTrisSel.value : '';
+        if (maxTrisSel) {
+          maxTrisSel.value = '60000';
+          maxTrisSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const updatedMaxTris = maxTrisSel ? maxTrisSel.value : '';
+
         // Verify in-browser JSZip .3mf generation produces a non-empty Blob
         const blob = await Print3mfExporter.exportTo3mfArchive(
           Print3mfExporter._solidMesh,
@@ -17812,8 +17821,9 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
 
         Print3mfExporter.closeModal();
         const modalClosed = document.getElementById('print-3mf-modal').classList.contains('hidden');
+        const buffersReleased = Print3mfExporter._rawMesh === null && Print3mfExporter._solidMesh === null;
 
-        return { modalVisible, statsText, slot0Hex, elevPalette, maxMmVal, blobSize, modalClosed };
+        return { modalVisible, statsText, slot0Hex, elevPalette, maxMmVal, defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased };
       });
 
       assert.strictEqual(result.modalVisible, true, '4-Color 3D Print Studio modal must open');
@@ -17821,8 +17831,11 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.match(result.slot0Hex, /^#[0-9A-F]{6}$/, 'Slot 1 hex swatch must be populated');
       assert.strictEqual(result.elevPalette.length, 4, 'Elevation Bands mode must produce 4 filament slots');
       assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Max XY (mm)');
+      assert.strictEqual(result.defaultMaxTris, '150000', 'Mesh Detail budget must default to 150000');
+      assert.strictEqual(result.updatedMaxTris, '60000', 'Mesh Detail budget must update cleanly');
       assert.ok(result.blobSize > 500, `Generated .3mf blob must be non-empty, got ${result.blobSize} bytes`);
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');
+      assert.strictEqual(result.buffersReleased, true, 'closeModal must release retained mesh buffers');
     });
 
     test('Issue #416: ODM 3D Mesh (.GLB) alignment trim sliders, UTM Georef badge, and Reset button', async () => {

@@ -13,6 +13,9 @@ const Print3mfExporter = {
   DEFAULT_PALETTE: ['#e5e7eb', '#4d7c0f', '#92400e', '#475569'],
   SLOT_LABELS: ['Slot 1 (Base / Main)', 'Slot 2 (Accent A)', 'Slot 3 (Accent B)', 'Slot 4 (Accent C)'],
   PAINT_COLOR_CODES: ['4', '8', '0C', '1C'],
+  DEFAULT_MAX_TRIANGLES: 150000,
+  MAX_UNDO_SNAPSHOTS: 8,
+  MAX_UNDO_BYTES: 48 * 1024 * 1024,
 
   // Studio UI runtime state
   _uiBound: false,
@@ -116,6 +119,120 @@ const Print3mfExporter = {
   },
 
   // ---------------------------------------------------------------------------
+  // 1.5 Flat Typed-Array Hash Tables (Zero-String, Zero-GC Topology Helpers)
+  // ---------------------------------------------------------------------------
+
+  _nextPow2(n) {
+    let p = 16;
+    const target = Math.max(16, Math.ceil(n));
+    while (p < target && p < 0x40000000) p <<= 1;
+    return p;
+  },
+
+  _buildDirectedEdgeTable(indices, triCount) {
+    const edgeSlots = Math.max(16, Math.ceil(triCount * 3 * 1.55));
+    const cap = this._nextPow2(edgeSlots);
+    const mask = cap - 1;
+    const keyA = new Int32Array(cap);
+    keyA.fill(-1);
+    const keyB = new Int32Array(cap);
+    const tri = new Int32Array(cap);
+    const count = new Uint16Array(cap);
+
+    const insert = (a, b, t) => {
+      let h = ((Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0) & mask;
+      while (true) {
+        const ka = keyA[h];
+        if (ka === -1) {
+          keyA[h] = a;
+          keyB[h] = b;
+          tri[h] = t;
+          count[h] = 1;
+          return;
+        }
+        if (ka === a && keyB[h] === b) {
+          tri[h] = t;
+          if (count[h] < 65535) count[h]++;
+          return;
+        }
+        h = (h + 1) & mask;
+      }
+    };
+
+    for (let t = 0; t < triCount; t++) {
+      const base = t * 3;
+      const a = indices[base];
+      const b = indices[base + 1];
+      const c = indices[base + 2];
+      insert(a, b, t);
+      insert(b, c, t);
+      insert(c, a, t);
+    }
+
+    return { cap, mask, keyA, keyB, tri, count };
+  },
+
+  _findDirectedEdgeSlot(table, a, b) {
+    const { mask, keyA, keyB } = table;
+    let h = ((Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0) & mask;
+    while (true) {
+      const ka = keyA[h];
+      if (ka === -1) return -1;
+      if (ka === a && keyB[h] === b) return h;
+      h = (h + 1) & mask;
+    }
+  },
+
+  _buildUndirectedEdgeTable(indices, triCount) {
+    // Size conservatively so even completely disconnected triangle soups stay under ~0.68 load
+    const edgeSlots = Math.max(16, Math.ceil(triCount * 3 * 1.48));
+    const cap = this._nextPow2(edgeSlots);
+    const mask = cap - 1;
+    const keyU = new Int32Array(cap);
+    keyU.fill(-1);
+    const keyV = new Int32Array(cap);
+    const tri0 = new Int32Array(cap);
+    tri0.fill(-1);
+    const tri1 = new Int32Array(cap);
+    tri1.fill(-1);
+    const count = new Uint16Array(cap);
+
+    const insert = (a, b, t) => {
+      const u = a < b ? a : b;
+      const v = a < b ? b : a;
+      let h = ((Math.imul(u, 73856093) ^ Math.imul(v, 19349663)) >>> 0) & mask;
+      while (true) {
+        const ku = keyU[h];
+        if (ku === -1) {
+          keyU[h] = u;
+          keyV[h] = v;
+          tri0[h] = t;
+          count[h] = 1;
+          return;
+        }
+        if (ku === u && keyV[h] === v) {
+          if (count[h] === 1) tri1[h] = t;
+          if (count[h] < 65535) count[h]++;
+          return;
+        }
+        h = (h + 1) & mask;
+      }
+    };
+
+    for (let t = 0; t < triCount; t++) {
+      const base = t * 3;
+      const a = indices[base];
+      const b = indices[base + 1];
+      const c = indices[base + 2];
+      insert(a, b, t);
+      insert(b, c, t);
+      insert(c, a, t);
+    }
+
+    return { cap, mask, keyU, keyV, tri0, tri1, count };
+  },
+
+  // ---------------------------------------------------------------------------
   // 2. Mesh Extraction (THREE.Mesh / THREE.Group / Raw Buffer)
   // ---------------------------------------------------------------------------
 
@@ -136,6 +253,8 @@ const Print3mfExporter = {
       if (!ctx) return null;
       ctx.drawImage(texImage, 0, 0, cw, ch);
       const imgData = ctx.getImageData(0, 0, cw, ch);
+      canvas.width = 0;
+      canvas.height = 0;
       return { data: imgData.data, width: cw, height: ch };
     } catch (_) {
       return null;
@@ -183,15 +302,34 @@ const Print3mfExporter = {
       return { positions: pos, indices: idx, triColors, alreadyZUp: Boolean(source.alreadyZUp) };
     }
 
-    // THREE.Object3D / THREE.Group / THREE.Mesh path
-    const posOut = [];
-    const idxOut = [];
-    const triColOut = [];
-    let vertOffset = 0;
-
+    // THREE.Object3D / THREE.Group / THREE.Mesh path (two-pass exact typed-array allocation)
     if (typeof source.updateMatrixWorld === 'function') {
       source.updateMatrixWorld(true);
     }
+
+    let totalVerts = 0;
+    let totalTris = 0;
+    const countMesh = (obj) => {
+      if (!obj) return;
+      if (obj.isMesh && obj.geometry && obj.geometry.attributes && obj.geometry.attributes.position) {
+        const geom = obj.geometry;
+        const vCount = geom.attributes.position.count;
+        const indexAttr = geom.index || null;
+        totalVerts += vCount;
+        totalTris += indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(vCount / 3);
+      }
+      if (Array.isArray(obj.children)) {
+        for (let i = 0; i < obj.children.length; i++) countMesh(obj.children[i]);
+      }
+    };
+    countMesh(source);
+    if (totalTris < 1 || totalVerts < 3) return null;
+
+    const posOut = new Float32Array(totalVerts * 3);
+    const idxOut = new Uint32Array(totalTris * 3);
+    const triColOut = new Float32Array(totalTris * 3);
+    let vertOffset = 0;
+    let triOffset = 0;
 
     const collectMesh = (obj) => {
       if (!obj) return;
@@ -214,13 +352,15 @@ const Print3mfExporter = {
           const x = posAttr.getX(i);
           const y = posAttr.getY(i);
           const z = posAttr.getZ(i);
+          const pOff = (vertOffset + i) * 3;
           if (m) {
-            const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
-            const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
-            const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
-            posOut.push(wx, wy, wz);
+            posOut[pOff] = m[0] * x + m[4] * y + m[8] * z + m[12];
+            posOut[pOff + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+            posOut[pOff + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
           } else {
-            posOut.push(x, y, z);
+            posOut[pOff] = x;
+            posOut[pOff + 1] = y;
+            posOut[pOff + 2] = z;
           }
         }
 
@@ -229,7 +369,10 @@ const Print3mfExporter = {
           const a = indexAttr ? indexAttr.getX(t * 3) : t * 3;
           const b = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
           const c = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
-          idxOut.push(vertOffset + a, vertOffset + b, vertOffset + c);
+          const tOff = (triOffset + t) * 3;
+          idxOut[tOff] = vertOffset + a;
+          idxOut[tOff + 1] = vertOffset + b;
+          idxOut[tOff + 2] = vertOffset + c;
 
           let r = fallbackColor[0];
           let g = fallbackColor[1];
@@ -251,10 +394,13 @@ const Print3mfExporter = {
             g = (colAttr.getY(a) + colAttr.getY(b) + colAttr.getY(c)) / 3;
             bl = (colAttr.getZ(a) + colAttr.getZ(b) + colAttr.getZ(c)) / 3;
           }
-          triColOut.push(this.clamp01(r), this.clamp01(g), this.clamp01(bl));
+          triColOut[tOff] = this.clamp01(r);
+          triColOut[tOff + 1] = this.clamp01(g);
+          triColOut[tOff + 2] = this.clamp01(bl);
         }
 
         vertOffset += vCount;
+        triOffset += triCount;
       }
       if (Array.isArray(obj.children)) {
         for (let i = 0; i < obj.children.length; i++) collectMesh(obj.children[i]);
@@ -262,12 +408,11 @@ const Print3mfExporter = {
     };
 
     collectMesh(source);
-    if (idxOut.length < 3) return null;
 
     return {
-      positions: new Float32Array(posOut),
-      indices: new Uint32Array(idxOut),
-      triColors: new Float32Array(triColOut),
+      positions: posOut,
+      indices: idxOut,
+      triColors: triColOut,
       alreadyZUp: false
     };
   },
@@ -278,12 +423,14 @@ const Print3mfExporter = {
 
   _compactMesh(positions, indices, triColors) {
     const vCount = Math.floor(positions.length / 3);
+    const triCount = Math.floor(indices.length / 3);
     const remap = new Int32Array(vCount);
     remap.fill(-1);
-    const newPos = [];
-    const newIdx = [];
-    const newCol = [];
-    const triCount = Math.floor(indices.length / 3);
+    const newPos = new Float32Array(vCount * 3);
+    const newIdx = new Uint32Array(triCount * 3);
+    const newCol = new Float32Array(triCount * 3);
+    let outV = 0;
+    let outT = 0;
 
     for (let t = 0; t < triCount; t++) {
       const a = indices[t * 3];
@@ -304,23 +451,152 @@ const Print3mfExporter = {
       const nz = abx * acy - aby * acx;
       if (nx * nx + ny * ny + nz * nz < 1e-14) continue;
 
-      const verts = [a, b, c];
-      for (let k = 0; k < 3; k++) {
-        const oldV = verts[k];
-        if (remap[oldV] === -1) {
-          remap[oldV] = newPos.length / 3;
-          newPos.push(positions[oldV * 3], positions[oldV * 3 + 1], positions[oldV * 3 + 2]);
-        }
-        newIdx.push(remap[oldV]);
+      let ra = remap[a];
+      if (ra === -1) {
+        ra = outV++;
+        remap[a] = ra;
+        newPos[ra * 3] = ax;
+        newPos[ra * 3 + 1] = ay;
+        newPos[ra * 3 + 2] = az;
       }
-      newCol.push(triColors[t * 3], triColors[t * 3 + 1], triColors[t * 3 + 2]);
+      let rb = remap[b];
+      if (rb === -1) {
+        rb = outV++;
+        remap[b] = rb;
+        newPos[rb * 3] = bx;
+        newPos[rb * 3 + 1] = by;
+        newPos[rb * 3 + 2] = bz;
+      }
+      let rc = remap[c];
+      if (rc === -1) {
+        rc = outV++;
+        remap[c] = rc;
+        newPos[rc * 3] = cx;
+        newPos[rc * 3 + 1] = cy;
+        newPos[rc * 3 + 2] = cz;
+      }
+
+      const tOff = outT * 3;
+      newIdx[tOff] = ra;
+      newIdx[tOff + 1] = rb;
+      newIdx[tOff + 2] = rc;
+      newCol[tOff] = triColors[t * 3];
+      newCol[tOff + 1] = triColors[t * 3 + 1];
+      newCol[tOff + 2] = triColors[t * 3 + 2];
+      outT++;
     }
 
     return {
-      positions: new Float32Array(newPos),
-      indices: new Uint32Array(newIdx),
-      triColors: new Float32Array(newCol)
+      positions: newPos.slice(0, outV * 3),
+      indices: newIdx.slice(0, outT * 3),
+      triColors: newCol.slice(0, outT * 3)
     };
+  },
+
+  _clusterVerticesSpatial(positions, indices, triColors, cellSize, mode = 'first') {
+    const vCount = Math.floor(positions.length / 3);
+    const triCount = Math.floor(indices.length / 3);
+    if (vCount < 3 || triCount < 1) {
+      return { positions: new Float32Array(0), indices: new Uint32Array(0), triColors: new Float32Array(0) };
+    }
+
+    const invCell = 1 / Math.max(1e-6, cellSize);
+    const cap = this._nextPow2(Math.max(16, Math.ceil(vCount * 1.65)));
+    const mask = cap - 1;
+    const keyX = new Int32Array(cap);
+    const keyY = new Int32Array(cap);
+    const keyZ = new Int32Array(cap);
+    const cellId = new Int32Array(cap);
+    cellId.fill(-1);
+
+    const oldToNew = new Uint32Array(vCount);
+    const sumPos = new Float32Array(vCount * 3);
+    const isAvg = mode === 'average';
+    const vCounts = isAvg ? new Uint32Array(vCount) : null;
+    let uniqueCount = 0;
+
+    for (let i = 0; i < vCount; i++) {
+      const mx = positions[i * 3];
+      const my = positions[i * 3 + 1];
+      const mz = positions[i * 3 + 2];
+      const gx = Math.round(mx * invCell) | 0;
+      const gy = Math.round(my * invCell) | 0;
+      const gz = Math.round(mz * invCell) | 0;
+
+      let h = ((Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663) ^ Math.imul(gz, 83492791)) >>> 0) & mask;
+      let cid;
+      while (true) {
+        const existing = cellId[h];
+        if (existing === -1) {
+          cid = uniqueCount++;
+          cellId[h] = cid;
+          keyX[h] = gx;
+          keyY[h] = gy;
+          keyZ[h] = gz;
+          sumPos[cid * 3] = mx;
+          sumPos[cid * 3 + 1] = my;
+          sumPos[cid * 3 + 2] = mz;
+          if (isAvg) vCounts[cid] = 1;
+          break;
+        }
+        if (keyX[h] === gx && keyY[h] === gy && keyZ[h] === gz) {
+          cid = existing;
+          if (isAvg) {
+            sumPos[cid * 3] += mx;
+            sumPos[cid * 3 + 1] += my;
+            sumPos[cid * 3 + 2] += mz;
+            vCounts[cid]++;
+          }
+          break;
+        }
+        h = (h + 1) & mask;
+      }
+      oldToNew[i] = cid;
+    }
+
+    if (isAvg) {
+      for (let c = 0; c < uniqueCount; c++) {
+        const cnt = vCounts[c];
+        if (cnt > 1) {
+          const inv = 1 / cnt;
+          sumPos[c * 3] *= inv;
+          sumPos[c * 3 + 1] *= inv;
+          sumPos[c * 3 + 2] *= inv;
+        }
+      }
+    }
+
+    const remappedIdx = new Uint32Array(triCount * 3);
+    for (let i = 0; i < triCount * 3; i++) {
+      remappedIdx[i] = oldToNew[indices[i]];
+    }
+
+    return this._compactMesh(sumPos.subarray(0, uniqueCount * 3), remappedIdx, triColors);
+  },
+
+  decimateMeshSpatial(geom, maxTriangles = this.DEFAULT_MAX_TRIANGLES) {
+    if (!geom || !geom.positions || !geom.indices) return geom;
+    const limit = Number(maxTriangles);
+    if (!Number.isFinite(limit) || limit <= 0) return geom;
+    let cur = geom;
+    let triCount = Math.floor(cur.indices.length / 3);
+    if (triCount <= limit) return cur;
+
+    const b = this.computeBounds(cur.positions);
+    const areaProxy = Math.max(1e-3, b.sizeX * b.sizeY + 0.5 * (b.sizeX + b.sizeY) * b.sizeZ);
+    let cellMm = Math.max(0.05, Math.sqrt(areaProxy / (limit * 0.55)));
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const next = this._clusterVerticesSpatial(cur.positions, cur.indices, cur.triColors, cellMm, 'average');
+      if (next.indices.length >= 9) {
+        cur = next;
+      }
+      triCount = Math.floor(cur.indices.length / 3);
+      if (triCount <= limit * 1.15) break;
+      cellMm *= Math.max(1.18, Math.sqrt(triCount / limit) * 1.08);
+    }
+
+    return cur;
   },
 
   preparePrintGeometry(rawMesh, opts = {}) {
@@ -328,10 +604,12 @@ const Print3mfExporter = {
     const maxDimensionMm = Math.max(20, Math.min(500, Number(opts.maxDimensionMm) || 220));
     const zExaggeration = Math.max(0.25, Math.min(5.0, Number(opts.zExaggeration) || 1.0));
     const alreadyZUp = Boolean(rawMesh.alreadyZUp || opts.alreadyZUp);
+    const maxTriangles = opts.maxTriangles !== undefined ? Number(opts.maxTriangles) : this.DEFAULT_MAX_TRIANGLES;
 
     const srcPos = rawMesh.positions;
     const vCount = Math.floor(srcPos.length / 3);
-    const zUpPos = new Float32Array(vCount * 3);
+    const originalTriCount = Math.floor(rawMesh.indices.length / 3);
+    const mmPos = new Float32Array(vCount * 3);
 
     let minX = Infinity, maxX = -Infinity;
     let minY = Infinity, maxY = -Infinity;
@@ -345,9 +623,9 @@ const Print3mfExporter = {
       const px = sx;
       const py = alreadyZUp ? sy : -sz;
       const pz = alreadyZUp ? sz : sy;
-      zUpPos[i * 3] = px;
-      zUpPos[i * 3 + 1] = py;
-      zUpPos[i * 3 + 2] = pz;
+      mmPos[i * 3] = px;
+      mmPos[i * 3 + 1] = py;
+      mmPos[i * 3 + 2] = pz;
       if (px < minX) minX = px;
       if (px > maxX) maxX = px;
       if (py < minY) minY = py;
@@ -362,34 +640,34 @@ const Print3mfExporter = {
     const cx = (minX + maxX) * 0.5;
     const cy = (minY + maxY) * 0.5;
 
-    // Weld coincident vertices in millimeter space (0.01mm precision)
-    const weldMap = new Map();
-    const weldedPos = [];
-    const oldToNew = new Uint32Array(vCount);
-    const quant = 100; // 0.01 mm
-
     for (let i = 0; i < vCount; i++) {
-      const mx = (zUpPos[i * 3] - cx) * xyScale;
-      const my = (zUpPos[i * 3 + 1] - cy) * xyScale;
-      const mz = (zUpPos[i * 3 + 2] - minZ) * xyScale * zExaggeration;
-      const key = `${Math.round(mx * quant)},${Math.round(my * quant)},${Math.round(mz * quant)}`;
-      let mapped = weldMap.get(key);
-      if (mapped === undefined) {
-        mapped = weldedPos.length / 3;
-        weldMap.set(key, mapped);
-        weldedPos.push(mx, my, mz);
-      }
-      oldToNew[i] = mapped;
+      mmPos[i * 3] = (mmPos[i * 3] - cx) * xyScale;
+      mmPos[i * 3 + 1] = (mmPos[i * 3 + 1] - cy) * xyScale;
+      mmPos[i * 3 + 2] = (mmPos[i * 3 + 2] - minZ) * xyScale * zExaggeration;
     }
 
-    const triCount = Math.floor(rawMesh.indices.length / 3);
-    const remappedIdx = new Uint32Array(triCount * 3);
-    for (let i = 0; i < triCount * 3; i++) {
-      remappedIdx[i] = oldToNew[rawMesh.indices[i]];
+    let working = {
+      positions: mmPos,
+      indices: rawMesh.indices,
+      triColors: rawMesh.triColors
+    };
+
+    // Apply bounding-box crop BEFORE spatial decimation so cropped buildings preserve full detail
+    if (opts.crop) {
+      working = this.cropMeshBounds(working, opts.crop);
     }
 
-    const compacted = this._compactMesh(new Float32Array(weldedPos), remappedIdx, rawMesh.triColors);
-    return compacted;
+    const curTriCount = Math.floor(working.indices.length / 3);
+    let result;
+    if (Number.isFinite(maxTriangles) && maxTriangles > 0 && curTriCount > maxTriangles) {
+      result = this.decimateMeshSpatial(working, maxTriangles);
+    } else {
+      // Exact 0.01 mm vertex welding via zero-GC spatial hash table
+      result = this._clusterVerticesSpatial(working.positions, working.indices, working.triColors, 0.01, 'first');
+    }
+
+    result.originalTriCount = originalTriCount;
+    return result;
   },
 
   computeBounds(positions) {
@@ -455,26 +733,28 @@ const Print3mfExporter = {
     }
 
     const triCount = Math.floor(geom.indices.length / 3);
-    const keepIdx = [];
-    const keepCol = [];
+    const keepIdx = new Uint32Array(triCount * 3);
+    const keepCol = new Float32Array(triCount * 3);
+    let keepCount = 0;
     for (let t = 0; t < triCount; t++) {
       const a = geom.indices[t * 3];
       const bIdx = geom.indices[t * 3 + 1];
       const c = geom.indices[t * 3 + 2];
       const cx = (pos[a * 3] + pos[bIdx * 3] + pos[c * 3]) / 3;
       const cy = (pos[a * 3 + 1] + pos[bIdx * 3 + 1] + pos[c * 3 + 1]) / 3;
-      const cz = (pos[a * 3 + 2] + pos[bIdx * 3 + 2] + pos[c * 3 + 2]) / 3;
       if (cx < xLo || cx > xHi || cy < yLo || cy > yHi) continue;
-      if (zMinPct > 0 && cz <= zLo + 1e-6 &&
-          pos[a * 3 + 2] <= zLo + 1e-6 && pos[bIdx * 3 + 2] <= zLo + 1e-6 && pos[c * 3 + 2] <= zLo + 1e-6) {
-        // Keep ground-plane triangles so the building still has a solid floor inside the XY box
-      }
-      keepIdx.push(a, bIdx, c);
-      keepCol.push(geom.triColors[t * 3], geom.triColors[t * 3 + 1], geom.triColors[t * 3 + 2]);
+      const kOff = keepCount * 3;
+      keepIdx[kOff] = a;
+      keepIdx[kOff + 1] = bIdx;
+      keepIdx[kOff + 2] = c;
+      keepCol[kOff] = geom.triColors[t * 3];
+      keepCol[kOff + 1] = geom.triColors[t * 3 + 1];
+      keepCol[kOff + 2] = geom.triColors[t * 3 + 2];
+      keepCount++;
     }
 
-    if (keepIdx.length < 3) return geom;
-    const compacted = this._compactMesh(pos, new Uint32Array(keepIdx), new Float32Array(keepCol));
+    if (keepCount < 1) return geom;
+    const compacted = this._compactMesh(pos, keepIdx.subarray(0, keepCount * 3), keepCol.subarray(0, keepCount * 3));
     // Re-center XY and re-zero Z
     const nb = this.computeBounds(compacted.positions);
     const ncx = (nb.minX + nb.maxX) * 0.5;
@@ -495,11 +775,25 @@ const Print3mfExporter = {
     if (!geom || !geom.indices || geom.indices.length < 9) return geom;
     const vCount = Math.floor(geom.positions.length / 3);
     const triCount = Math.floor(geom.indices.length / 3);
-    const v2t = Array.from({ length: vCount }, () => []);
+
+    // Build flat CSR vertex -> triangles adjacency (zero JS array-of-arrays)
+    const vCounts = new Int32Array(vCount);
+    for (let i = 0; i < triCount * 3; i++) {
+      vCounts[geom.indices[i]]++;
+    }
+    const vOffsets = new Int32Array(vCount + 1);
+    for (let v = 0; v < vCount; v++) {
+      vOffsets[v + 1] = vOffsets[v] + vCounts[v];
+    }
+    const vTris = new Int32Array(triCount * 3);
+    const vCursor = new Int32Array(vOffsets.subarray(0, vCount));
     for (let t = 0; t < triCount; t++) {
-      v2t[geom.indices[t * 3]].push(t);
-      v2t[geom.indices[t * 3 + 1]].push(t);
-      v2t[geom.indices[t * 3 + 2]].push(t);
+      const a = geom.indices[t * 3];
+      const b = geom.indices[t * 3 + 1];
+      const c = geom.indices[t * 3 + 2];
+      vTris[vCursor[a]++] = t;
+      vTris[vCursor[b]++] = t;
+      vTris[vCursor[c]++] = t;
     }
 
     const compId = new Int32Array(triCount);
@@ -517,9 +811,11 @@ const Print3mfExporter = {
         const cur = queue[head++];
         const base = cur * 3;
         for (let k = 0; k < 3; k++) {
-          const list = v2t[geom.indices[base + k]];
-          for (let j = 0; j < list.length; j++) {
-            const nb = list[j];
+          const v = geom.indices[base + k];
+          const s = vOffsets[v];
+          const e = vOffsets[v + 1];
+          for (let j = s; j < e; j++) {
+            const nb = vTris[j];
             if (compId[nb] === -1) {
               compId[nb] = cid;
               queue[tail++] = nb;
@@ -536,16 +832,23 @@ const Print3mfExporter = {
       if (compSizes[i] > maxSize) maxSize = compSizes[i];
     }
     const threshold = Math.max(3, Math.floor(maxSize * Math.max(0.01, Math.min(0.99, minIslandRatio))));
-    const keepIdx = [];
-    const keepCol = [];
+    const keepIdx = new Uint32Array(triCount * 3);
+    const keepCol = new Float32Array(triCount * 3);
+    let keepCount = 0;
     for (let t = 0; t < triCount; t++) {
       if (compSizes[compId[t]] >= threshold) {
-        keepIdx.push(geom.indices[t * 3], geom.indices[t * 3 + 1], geom.indices[t * 3 + 2]);
-        keepCol.push(geom.triColors[t * 3], geom.triColors[t * 3 + 1], geom.triColors[t * 3 + 2]);
+        const kOff = keepCount * 3;
+        keepIdx[kOff] = geom.indices[t * 3];
+        keepIdx[kOff + 1] = geom.indices[t * 3 + 1];
+        keepIdx[kOff + 2] = geom.indices[t * 3 + 2];
+        keepCol[kOff] = geom.triColors[t * 3];
+        keepCol[kOff + 1] = geom.triColors[t * 3 + 1];
+        keepCol[kOff + 2] = geom.triColors[t * 3 + 2];
+        keepCount++;
       }
     }
-    if (keepIdx.length < 3 || keepIdx.length === geom.indices.length) return geom;
-    return this._compactMesh(geom.positions, new Uint32Array(keepIdx), new Float32Array(keepCol));
+    if (keepCount < 1 || keepCount === triCount) return geom;
+    return this._compactMesh(geom.positions, keepIdx.subarray(0, keepCount * 3), keepCol.subarray(0, keepCount * 3));
   },
 
   smoothMeshTaubin(geom, opts = {}) {
@@ -559,54 +862,44 @@ const Print3mfExporter = {
     const vCount = Math.floor(geom.positions.length / 3);
     const triCount = Math.floor(geom.indices.length / 3);
     const pos = new Float32Array(geom.positions);
-
-    // Build vertex neighbors and detect boundary / sharp-ridge vertices
-    const neighbors = Array.from({ length: vCount }, () => new Set());
-    const edgeTris = new Map();
     const triNormals = new Float32Array(triCount * 3);
 
     for (let t = 0; t < triCount; t++) {
       const a = geom.indices[t * 3];
       const b = geom.indices[t * 3 + 1];
       const c = geom.indices[t * 3 + 2];
-      neighbors[a].add(b); neighbors[a].add(c);
-      neighbors[b].add(a); neighbors[b].add(c);
-      neighbors[c].add(a); neighbors[c].add(b);
-
       const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
       const bx = pos[b * 3], by = pos[b * 3 + 1], bz = pos[b * 3 + 2];
       const cx = pos[c * 3], cy = pos[c * 3 + 1], cz = pos[c * 3 + 2];
-      let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
-      let ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-      let nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
       const len = Math.hypot(nx, ny, nz) || 1;
       triNormals[t * 3] = nx / len;
       triNormals[t * 3 + 1] = ny / len;
       triNormals[t * 3 + 2] = nz / len;
-
-      const edges = [[a, b], [b, c], [c, a]];
-      for (let e = 0; e < 3; e++) {
-        const u = Math.min(edges[e][0], edges[e][1]);
-        const v = Math.max(edges[e][0], edges[e][1]);
-        const key = `${u}_${v}`;
-        let list = edgeTris.get(key);
-        if (!list) { list = []; edgeTris.set(key, list); }
-        list.push(t);
-      }
     }
 
+    // Flat undirected edge hash table (zero Maps, zero Sets, zero strings)
+    const edgeTable = this._buildUndirectedEdgeTable(geom.indices, triCount);
+    const { cap, keyU, keyV, tri0, tri1, count } = edgeTable;
     const pinned = new Uint8Array(vCount);
-    edgeTris.forEach((list, key) => {
-      const parts = key.split('_');
-      const u = parseInt(parts[0], 10);
-      const v = parseInt(parts[1], 10);
-      if (list.length !== 2) {
-        // Boundary edge: pin to preserve clean perimeter
+    const deg = new Uint16Array(vCount);
+
+    for (let s = 0; s < cap; s++) {
+      const u = keyU[s];
+      if (u === -1) continue;
+      const v = keyV[s];
+      if (deg[u] < 65535) deg[u]++;
+      if (deg[v] < 65535) deg[v]++;
+
+      if (count[s] !== 2) {
+        // Boundary or non-manifold edge: pin to preserve clean perimeter
         pinned[u] = 1;
         pinned[v] = 1;
       } else {
-        const t0 = list[0] * 3;
-        const t1 = list[1] * 3;
+        const t0 = tri0[s] * 3;
+        const t1 = tri1[s] * 3;
         const dot = triNormals[t0] * triNormals[t1] + triNormals[t0 + 1] * triNormals[t1 + 1] + triNormals[t0 + 2] * triNormals[t1 + 2];
         if (dot < cosThreshold) {
           // Sharp roof ridge or wall corner: preserve crisp edge
@@ -614,30 +907,36 @@ const Print3mfExporter = {
           pinned[v] = 1;
         }
       }
-    });
+    }
 
-    const nbArrays = neighbors.map(s => Array.from(s));
-    const tmp = new Float32Array(pos.length);
-
+    const sumPos = new Float32Array(vCount * 3);
     const step = (factor) => {
-      tmp.set(pos);
-      for (let i = 0; i < vCount; i++) {
-        if (pinned[i]) continue;
-        const nbs = nbArrays[i];
-        if (nbs.length === 0) continue;
-        let sx = 0, sy = 0, sz = 0;
-        for (let k = 0; k < nbs.length; k++) {
-          const j = nbs[k] * 3;
-          sx += pos[j];
-          sy += pos[j + 1];
-          sz += pos[j + 2];
+      sumPos.fill(0);
+      for (let s = 0; s < cap; s++) {
+        const u = keyU[s];
+        if (u === -1) continue;
+        const v = keyV[s];
+        const u3 = u * 3;
+        const v3 = v * 3;
+        if (!pinned[u]) {
+          sumPos[u3] += pos[v3];
+          sumPos[u3 + 1] += pos[v3 + 1];
+          sumPos[u3 + 2] += pos[v3 + 2];
         }
-        const inv = 1 / nbs.length;
-        tmp[i * 3] = pos[i * 3] + factor * (sx * inv - pos[i * 3]);
-        tmp[i * 3 + 1] = pos[i * 3 + 1] + factor * (sy * inv - pos[i * 3 + 1]);
-        tmp[i * 3 + 2] = pos[i * 3 + 2] + factor * (sz * inv - pos[i * 3 + 2]);
+        if (!pinned[v]) {
+          sumPos[v3] += pos[u3];
+          sumPos[v3 + 1] += pos[u3 + 1];
+          sumPos[v3 + 2] += pos[u3 + 2];
+        }
       }
-      pos.set(tmp);
+      for (let i = 0; i < vCount; i++) {
+        if (pinned[i] || deg[i] === 0) continue;
+        const inv = 1 / deg[i];
+        const i3 = i * 3;
+        pos[i3] += factor * (sumPos[i3] * inv - pos[i3]);
+        pos[i3 + 1] += factor * (sumPos[i3 + 1] * inv - pos[i3 + 1]);
+        pos[i3 + 2] += factor * (sumPos[i3 + 2] * inv - pos[i3 + 2]);
+      }
     };
 
     for (let it = 0; it < iterations; it++) {
@@ -655,30 +954,23 @@ const Print3mfExporter = {
   fillSmallHoles(geom, maxLoopEdges = 24) {
     if (!geom || !geom.indices || geom.indices.length < 9) return geom;
     const triCount = Math.floor(geom.indices.length / 3);
-    const halfEdges = new Map(); // "a_b" -> triIdx
-    for (let t = 0; t < triCount; t++) {
-      const a = geom.indices[t * 3];
-      const b = geom.indices[t * 3 + 1];
-      const c = geom.indices[t * 3 + 2];
-      halfEdges.set(`${a}_${b}`, t);
-      halfEdges.set(`${b}_${c}`, t);
-      halfEdges.set(`${c}_${a}`, t);
-    }
+    const halfEdges = this._buildDirectedEdgeTable(geom.indices, triCount);
+    const { cap, keyA, keyB, tri } = halfEdges;
 
-    // Open directed boundary edges: (a -> b) where (b -> a) is missing.
-    // To close a hole with consistent winding, the new patch uses reversed loop (b -> a).
+    // Collect only open directed boundary edges (tiny subset of total edges)
     const nextMap = new Map();
     const edgeTriMap = new Map();
-    halfEdges.forEach((triIdx, key) => {
-      const sep = key.indexOf('_');
-      const a = parseInt(key.slice(0, sep), 10);
-      const b = parseInt(key.slice(sep + 1), 10);
-      if (!halfEdges.has(`${b}_${a}`)) {
-        if (!nextMap.has(a)) nextMap.set(a, []);
-        nextMap.get(a).push(b);
-        edgeTriMap.set(key, triIdx);
+    for (let s = 0; s < cap; s++) {
+      const a = keyA[s];
+      if (a === -1) continue;
+      const b = keyB[s];
+      if (this._findDirectedEdgeSlot(halfEdges, b, a) === -1) {
+        let arr = nextMap.get(a);
+        if (!arr) { arr = []; nextMap.set(a, arr); }
+        arr.push(b);
+        edgeTriMap.set(`${a}_${b}`, tri[s]);
       }
-    });
+    }
 
     if (nextMap.size === 0) return geom;
 
@@ -739,9 +1031,10 @@ const Print3mfExporter = {
       if (loops[i].perim > loops[maxPerimIdx].perim) maxPerimIdx = i;
     }
 
-    const posArr = Array.from(geom.positions);
-    const idxArr = Array.from(geom.indices);
-    const colArr = Array.from(geom.triColors);
+    const baseVCount = Math.floor(geom.positions.length / 3);
+    const addedPos = [];
+    const addedIdx = [];
+    const addedCol = [];
     let patchedCount = 0;
 
     for (let li = 0; li < loops.length; li++) {
@@ -765,8 +1058,8 @@ const Print3mfExporter = {
           cCount++;
         }
       }
-      const centerIdx = posArr.length / 3;
-      posArr.push(cx / loop.length, cy / loop.length, cz / loop.length);
+      const centerIdx = baseVCount + (addedPos.length / 3);
+      addedPos.push(cx / loop.length, cy / loop.length, cz / loop.length);
       const r = cCount > 0 ? cr / cCount : 0.7;
       const g = cCount > 0 ? cg / cCount : 0.7;
       const b = cCount > 0 ? cb / cCount : 0.7;
@@ -775,17 +1068,29 @@ const Print3mfExporter = {
       for (let i = 0; i < loop.length; i++) {
         const vi = loop[i];
         const nextV = loop[(i + 1) % loop.length];
-        idxArr.push(nextV, vi, centerIdx);
-        colArr.push(r, g, b);
+        addedIdx.push(nextV, vi, centerIdx);
+        addedCol.push(r, g, b);
       }
       patchedCount++;
     }
 
     if (patchedCount === 0) return geom;
+    const outPos = new Float32Array(geom.positions.length + addedPos.length);
+    outPos.set(geom.positions, 0);
+    outPos.set(addedPos, geom.positions.length);
+
+    const outIdx = new Uint32Array(geom.indices.length + addedIdx.length);
+    outIdx.set(geom.indices, 0);
+    outIdx.set(addedIdx, geom.indices.length);
+
+    const outCol = new Float32Array(geom.triColors.length + addedCol.length);
+    outCol.set(geom.triColors, 0);
+    outCol.set(addedCol, geom.triColors.length);
+
     return {
-      positions: new Float32Array(posArr),
-      indices: new Uint32Array(idxArr),
-      triColors: new Float32Array(colArr)
+      positions: outPos,
+      indices: outIdx,
+      triColors: outCol
     };
   },
 
@@ -795,26 +1100,21 @@ const Print3mfExporter = {
 
   inspectWatertight(indices) {
     const triCount = Math.floor(indices.length / 3);
-    const halfEdges = new Map();
-    for (let t = 0; t < triCount; t++) {
-      const a = indices[t * 3];
-      const b = indices[t * 3 + 1];
-      const c = indices[t * 3 + 2];
-      const keys = [`${a}_${b}`, `${b}_${c}`, `${c}_${a}`];
-      for (let k = 0; k < 3; k++) {
-        halfEdges.set(keys[k], (halfEdges.get(keys[k]) || 0) + 1);
+    if (triCount < 1) return { isWatertight: false, openEdgeCount: 0, triangleCount: 0 };
+    const halfEdges = this._buildDirectedEdgeTable(indices, triCount);
+    const { cap, keyA, keyB, count } = halfEdges;
+    let openEdgeCount = 0;
+    for (let s = 0; s < cap; s++) {
+      const a = keyA[s];
+      if (a === -1) continue;
+      const b = keyB[s];
+      const c = count[s];
+      const twinSlot = this._findDirectedEdgeSlot(halfEdges, b, a);
+      const twinCount = twinSlot !== -1 ? count[twinSlot] : 0;
+      if (c !== twinCount) {
+        openEdgeCount += Math.abs(c - twinCount);
       }
     }
-    let openEdgeCount = 0;
-    halfEdges.forEach((count, key) => {
-      const sep = key.indexOf('_');
-      const a = key.slice(0, sep);
-      const b = key.slice(sep + 1);
-      const twinCount = halfEdges.get(`${b}_${a}`) || 0;
-      if (count !== twinCount) {
-        openEdgeCount += Math.abs(count - twinCount);
-      }
-    });
     return { isWatertight: openEdgeCount === 0 && triCount >= 4, openEdgeCount, triangleCount: triCount };
   },
 
@@ -846,26 +1146,18 @@ const Print3mfExporter = {
       }
     }
 
-    // Find open boundary directed edges (a -> b) lacking twin (b -> a)
-    const halfEdgeTri = new Map();
-    for (let t = 0; t < topTriCount; t++) {
-      const a = topIndices[t * 3];
-      const b = topIndices[t * 3 + 1];
-      const c = topIndices[t * 3 + 2];
-      halfEdgeTri.set(`${a}_${b}`, t);
-      halfEdgeTri.set(`${b}_${c}`, t);
-      halfEdgeTri.set(`${c}_${a}`, t);
-    }
-
+    // Find open boundary directed edges (a -> b) lacking twin (b -> a) via flat hash table
+    const halfEdges = this._buildDirectedEdgeTable(topIndices, topTriCount);
+    const { cap, keyA, keyB, tri } = halfEdges;
     const boundaryEdges = [];
-    halfEdgeTri.forEach((triIdx, key) => {
-      const sep = key.indexOf('_');
-      const a = parseInt(key.slice(0, sep), 10);
-      const b = parseInt(key.slice(sep + 1), 10);
-      if (!halfEdgeTri.has(`${b}_${a}`)) {
-        boundaryEdges.push({ a, b, triIdx });
+    for (let s = 0; s < cap; s++) {
+      const a = keyA[s];
+      if (a === -1) continue;
+      const b = keyB[s];
+      if (this._findDirectedEdgeSlot(halfEdges, b, a) === -1) {
+        boundaryEdges.push({ a, b, triIdx: tri[s] });
       }
-    });
+    }
 
     // If mesh is already watertight or solidification disabled, sit at Z=0 as-is
     if (!solidify || boundaryEdges.length === 0) {
@@ -880,6 +1172,7 @@ const Print3mfExporter = {
         triColors: new Float32Array(geom.triColors),
         triRole: new Uint8Array(topTriCount), // 0 = top surface, 1 = skirt, 2 = bottom cap
         topTriCount,
+        topVCount,
         skirtSourceTri: new Int32Array(0),
         isWatertight: check.isWatertight,
         openEdgeCount: check.openEdgeCount,
@@ -975,6 +1268,7 @@ const Print3mfExporter = {
       triColors: outCol,
       triRole,
       topTriCount,
+      topVCount,
       skirtSourceTri,
       isWatertight: check.isWatertight,
       openEdgeCount: check.openEdgeCount,
@@ -1202,39 +1496,37 @@ const Print3mfExporter = {
   },
 
   _smoothTopSlotIslands(indices, slotIds, topCount, passes = 1) {
-    // Build edge-adjacent triangle neighbor lists for top surface
-    const edgeToTri = new Map();
-    const adj = Array.from({ length: topCount }, () => []);
-    for (let t = 0; t < topCount; t++) {
-      const a = indices[t * 3];
-      const b = indices[t * 3 + 1];
-      const c = indices[t * 3 + 2];
-      const edges = [[a, b], [b, c], [c, a]];
-      for (let e = 0; e < 3; e++) {
-        const u = Math.min(edges[e][0], edges[e][1]);
-        const v = Math.max(edges[e][0], edges[e][1]);
-        const key = `${u}_${v}`;
-        const prev = edgeToTri.get(key);
-        if (prev === undefined) {
-          edgeToTri.set(key, t);
-        } else {
-          adj[t].push(prev);
-          adj[prev].push(t);
-        }
-      }
+    // Build flat edge-adjacent triangle neighbor table (max 3 neighbors per triangle, zero Maps/strings)
+    const edgeTable = this._buildUndirectedEdgeTable(indices, topCount);
+    const { cap, keyU, tri0, tri1, count } = edgeTable;
+    const adj = new Int32Array(topCount * 3);
+    adj.fill(-1);
+    const adjLen = new Uint8Array(topCount);
+
+    for (let s = 0; s < cap; s++) {
+      if (keyU[s] === -1 || count[s] < 2) continue;
+      const t0 = tri0[s];
+      const t1 = tri1[s];
+      if (t0 === -1 || t1 === -1) continue;
+      if (adjLen[t0] < 3) adj[t0 * 3 + adjLen[t0]++] = t1;
+      if (adjLen[t1] < 3) adj[t1 * 3 + adjLen[t1]++] = t0;
     }
 
     const nextSlots = new Uint8Array(topCount);
+    const counts = new Uint8Array(4);
     for (let p = 0; p < passes; p++) {
       for (let t = 0; t < topCount; t++) {
-        const nbs = adj[t];
-        if (nbs.length < 2) {
+        const len = adjLen[t];
+        if (len < 2) {
           nextSlots[t] = slotIds[t];
           continue;
         }
-        const counts = [0, 0, 0, 0];
-        for (let i = 0; i < nbs.length; i++) counts[slotIds[nbs[i]]]++;
-        let best = slotIds[t];
+        counts[0] = 0; counts[1] = 0; counts[2] = 0; counts[3] = 0;
+        const base = t * 3;
+        for (let i = 0; i < len; i++) {
+          counts[slotIds[adj[base + i]] & 3]++;
+        }
+        let best = slotIds[t] & 3;
         let bestC = counts[best];
         for (let k = 0; k < 4; k++) {
           if (counts[k] > bestC && counts[k] >= 2) {
@@ -1244,7 +1536,7 @@ const Print3mfExporter = {
         }
         nextSlots[t] = best;
       }
-      for (let t = 0; t < topCount; t++) slotIds[t] = nextSlots[t];
+      slotIds.set(nextSlots, 0);
     }
   },
 
@@ -1272,31 +1564,41 @@ const Print3mfExporter = {
     const vCount = Math.floor(solidMesh.positions.length / 3);
     const triCount = Math.floor(solidMesh.indices.length / 3);
 
-    const parts = [];
-    parts.push('<?xml version="1.0" encoding="UTF-8"?>\n');
-    parts.push('<model unit="millimeter" xml:lang="en-US" ');
-    parts.push('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" ');
-    parts.push('xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06" ');
-    parts.push('xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">\n');
-    parts.push(`  <metadata name="Application">Aalaapi Sky 4-Color 3D Print Studio</metadata>\n`);
-    parts.push(`  <metadata name="Title">${modelName}</metadata>\n`);
-    parts.push('  <resources>\n');
-    parts.push('    <basematerials id="2">\n');
+    const chunks = [];
+    let batch = [];
+    const FLUSH_SIZE = 4096;
+    const flush = () => {
+      if (batch.length > 0) {
+        chunks.push(batch.join(''));
+        batch = [];
+      }
+    };
+
+    batch.push('<?xml version="1.0" encoding="UTF-8"?>\n');
+    batch.push('<model unit="millimeter" xml:lang="en-US" ');
+    batch.push('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" ');
+    batch.push('xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06" ');
+    batch.push('xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">\n');
+    batch.push(`  <metadata name="Application">Aalaapi Sky 4-Color 3D Print Studio</metadata>\n`);
+    batch.push(`  <metadata name="Title">${modelName}</metadata>\n`);
+    batch.push('  <resources>\n');
+    batch.push('    <basematerials id="2">\n');
     for (let k = 0; k < 4; k++) {
-      parts.push(`      <base name="Filament_Slot_${k + 1}" displaycolor="${safePalette[k]}" />\n`);
+      batch.push(`      <base name="Filament_Slot_${k + 1}" displaycolor="${safePalette[k]}" />\n`);
     }
-    parts.push('    </basematerials>\n');
-    parts.push(`    <object id="1" name="${modelName}" type="model" pid="2" pindex="0">\n`);
-    parts.push('      <mesh>\n');
-    parts.push('        <vertices>\n');
+    batch.push('    </basematerials>\n');
+    batch.push(`    <object id="1" name="${modelName}" type="model" pid="2" pindex="0">\n`);
+    batch.push('      <mesh>\n');
+    batch.push('        <vertices>\n');
     for (let i = 0; i < vCount; i++) {
       const x = solidMesh.positions[i * 3].toFixed(4);
       const y = solidMesh.positions[i * 3 + 1].toFixed(4);
       const z = solidMesh.positions[i * 3 + 2].toFixed(4);
-      parts.push(`          <vertex x="${x}" y="${y}" z="${z}" />\n`);
+      batch.push(`          <vertex x="${x}" y="${y}" z="${z}" />\n`);
+      if (batch.length >= FLUSH_SIZE) flush();
     }
-    parts.push('        </vertices>\n');
-    parts.push('        <triangles>\n');
+    batch.push('        </vertices>\n');
+    batch.push('        <triangles>\n');
     for (let t = 0; t < triCount; t++) {
       const v1 = solidMesh.indices[t * 3];
       const v2 = solidMesh.indices[t * 3 + 1];
@@ -1304,21 +1606,23 @@ const Print3mfExporter = {
       const slot = slotIds ? (slotIds[t] & 3) : 0;
       const paintCode = this.encodePaintColorNibble(slot);
       if (slot === 0) {
-        parts.push(`          <triangle v1="${v1}" v2="${v2}" v3="${v3}" pid="2" p1="0" paint_color="4" />\n`);
+        batch.push(`          <triangle v1="${v1}" v2="${v2}" v3="${v3}" pid="2" p1="0" paint_color="4" />\n`);
       } else {
-        parts.push(`          <triangle v1="${v1}" v2="${v2}" v3="${v3}" pid="2" p1="${slot}" paint_color="${paintCode}" slic3rpe:mmu_segmentation="${paintCode}" />\n`);
+        batch.push(`          <triangle v1="${v1}" v2="${v2}" v3="${v3}" pid="2" p1="${slot}" paint_color="${paintCode}" slic3rpe:mmu_segmentation="${paintCode}" />\n`);
       }
+      if (batch.length >= FLUSH_SIZE) flush();
     }
-    parts.push('        </triangles>\n');
-    parts.push('      </mesh>\n');
-    parts.push('    </object>\n');
-    parts.push('  </resources>\n');
-    parts.push('  <build>\n');
-    parts.push('    <item objectid="1" />\n');
-    parts.push('  </build>\n');
-    parts.push('</model>\n');
+    batch.push('        </triangles>\n');
+    batch.push('      </mesh>\n');
+    batch.push('    </object>\n');
+    batch.push('  </resources>\n');
+    batch.push('  <build>\n');
+    batch.push('    <item objectid="1" />\n');
+    batch.push('  </build>\n');
+    batch.push('</model>\n');
+    flush();
 
-    return parts.join('');
+    return chunks.join('');
   },
 
   build3mfConfigFiles(palette, options = {}) {
@@ -1531,7 +1835,7 @@ const Print3mfExporter = {
 
     // Pipeline parameter inputs
     const rebuildIds = [
-      'print-3mf-max-mm', 'print-3mf-base-mm', 'print-3mf-z-exag',
+      'print-3mf-max-mm', 'print-3mf-base-mm', 'print-3mf-z-exag', 'print-3mf-max-tris',
       'print-3mf-solidify', 'print-3mf-remove-debris', 'print-3mf-fill-holes',
       'print-3mf-smooth-iters', 'print-3mf-color-mode', 'print-3mf-island-cleanup',
       'print-3mf-base-color-mode',
@@ -1677,21 +1981,29 @@ const Print3mfExporter = {
       srcSelect.value = options.source;
     }
 
-    if (options.rawMesh) {
-      this._rawMesh = this.extractMeshData(options.rawMesh);
-      this._sourceLabel = options.label || 'Custom Mesh';
-      this._resetInteractiveEdits();
-      this.rebuildPipeline();
-    } else {
-      const resolved = this._resolveSourceMesh(options.source || (srcSelect ? srcSelect.value : 'auto'));
-      if (resolved) {
-        this.loadSourceObject(resolved.obj, resolved.label);
+    // Initialize WebGL preview renderer once before rebuilding so _renderPreviewMesh runs only once
+    this._initPreviewRenderer();
+
+    try {
+      if (options.rawMesh) {
+        this._rawMesh = this.extractMeshData(options.rawMesh);
+        this._sourceLabel = options.label || 'Custom Mesh';
+        this._resetInteractiveEdits();
+        this.rebuildPipeline();
       } else {
-        this._updateStatsUi('No 3D mesh loaded yet — reconstruct an AI 3D Mesh, load ODM .GLB, or click Upload .GLB/.OBJ.');
+        const resolved = this._resolveSourceMesh(options.source || (srcSelect ? srcSelect.value : 'auto'));
+        if (resolved) {
+          this.loadSourceObject(resolved.obj, resolved.label);
+        } else {
+          this._updateStatsUi('No 3D mesh loaded yet — reconstruct an AI 3D Mesh, load ODM .GLB, or click Upload .GLB/.OBJ.');
+        }
+      }
+    } catch (err) {
+      this._updateStatsUi(`3D Print Studio could not prepare mesh: ${err && err.message ? err.message : 'Memory limit reached. Try a lower Mesh Detail budget.'}`);
+      if (typeof showToast === 'function') {
+        showToast(`3D Print Studio error: ${err && err.message ? err.message : 'Out of memory'}`, 'error');
       }
     }
-    this._initPreviewRenderer();
-    this._renderPreviewMesh();
   },
 
   closeModal() {
@@ -1700,6 +2012,17 @@ const Print3mfExporter = {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    if (this._previewMesh) {
+      if (this._previewScene) this._previewScene.remove(this._previewMesh);
+      if (this._previewMesh.geometry) this._previewMesh.geometry.dispose();
+      if (this._previewMesh.material) this._previewMesh.material.dispose();
+      this._previewMesh = null;
+    }
+    // Release large mesh buffers immediately so closing the Studio returns RAM to the browser
+    this._rawMesh = null;
+    this._workingMesh = null;
+    this._solidMesh = null;
+    this._resetInteractiveEdits();
     if (typeof document === 'undefined') return;
     const modal = document.getElementById('print-3mf-modal');
     if (modal) {
@@ -1771,6 +2094,7 @@ const Print3mfExporter = {
       maxDimensionMm: num('print-3mf-max-mm', 220),
       baseThicknessMm: num('print-3mf-base-mm', 4.0),
       zExaggeration: num('print-3mf-z-exag', 1.0),
+      maxTriangles: num('print-3mf-max-tris', this.DEFAULT_MAX_TRIANGLES),
       solidify: chk('print-3mf-solidify', true),
       removeDebris: chk('print-3mf-remove-debris', true),
       fillHoles: chk('print-3mf-fill-holes', true),
@@ -1795,8 +2119,8 @@ const Print3mfExporter = {
 
     let geom = this.preparePrintGeometry(this._rawMesh, opts);
     if (!geom) return;
+    const originalTriCount = geom.originalTriCount || Math.floor(this._rawMesh.indices.length / 3);
 
-    geom = this.cropMeshBounds(geom, opts.crop);
     if (opts.removeDebris) {
       geom = this.removeFloatingIslands(geom, 0.05);
     }
@@ -1807,8 +2131,10 @@ const Print3mfExporter = {
       geom = this.smoothMeshTaubin(geom, { iterations: opts.smoothIters });
     }
 
-    this._workingMesh = geom;
-    this._solidMesh = this.solidifyHeightfieldMesh(geom, opts);
+    const solid = this.solidifyHeightfieldMesh(geom, opts);
+    if (solid) solid.originalTriCount = originalTriCount;
+    this._workingMesh = null; // topVCount is stored on _solidMesh; release duplicate geometry immediately
+    this._solidMesh = solid;
     this._recolorOnly();
   },
 
@@ -1863,13 +2189,18 @@ const Print3mfExporter = {
     if (!this._solidMesh) return;
     const d = this._solidMesh.dimensionsMm;
     const tris = Math.floor(this._solidMesh.indices.length / 3);
+    const origTris = this._solidMesh.originalTriCount || 0;
+    const topTris = this._solidMesh.topTriCount || tris;
+    const decimatedNote = (origTris > topTris * 1.15)
+      ? ` <span style="color:#94a3b8;font-size:0.64rem;">(auto-reduced from ${origTris.toLocaleString()})</span>`
+      : '';
     const badge = this._solidMesh.isWatertight
       ? '<span style="color:#34d399;font-weight:700;">✅ Watertight Manifold</span>'
       : `<span style="color:#fbbf24;font-weight:700;">⚠ ${this._solidMesh.openEdgeCount} Open Edges</span>`;
     statsEl.innerHTML =
       `<span><strong>${this._sourceLabel}</strong></span>` +
       `<span>📐 ${d.x.toFixed(1)} × ${d.y.toFixed(1)} × ${d.z.toFixed(1)} mm</span>` +
-      `<span>🔺 ${tris.toLocaleString()} tris</span>` +
+      `<span>🔺 ${tris.toLocaleString()} tris${decimatedNote}</span>` +
       badge;
   },
 
@@ -2054,11 +2385,17 @@ const Print3mfExporter = {
 
   _pushUndoSnapshot() {
     if (!this._solidMesh) return;
-    this._undoStack.push({
+    const snap = {
       positions: new Float32Array(this._solidMesh.positions),
       slotIds: new Uint8Array(this._solidMesh.slotIds)
-    });
-    if (this._undoStack.length > 15) this._undoStack.shift();
+    };
+    this._undoStack.push(snap);
+    const maxSnaps = this.MAX_UNDO_SNAPSHOTS || 8;
+    const maxBytes = this.MAX_UNDO_BYTES || (48 * 1024 * 1024);
+    const totalBytes = () => this._undoStack.reduce((sum, s) => sum + s.positions.byteLength + s.slotIds.byteLength, 0);
+    while (this._undoStack.length > maxSnaps || (this._undoStack.length > 1 && totalBytes() > maxBytes)) {
+      this._undoStack.shift();
+    }
     this._updateUndoButton();
   },
 
@@ -2129,7 +2466,7 @@ const Print3mfExporter = {
       // Erase flattens an unwanted bump/car/bush down to plinth base height;
       // Smooth averages local Z toward the neighborhood mean to fix rough roofs/walls.
       const baseMm = this._readUiOptions().baseThicknessMm;
-      const topVCount = this._workingMesh ? Math.floor(this._workingMesh.positions.length / 3) : Math.floor(pos.length / 3);
+      const topVCount = this._solidMesh.topVCount || Math.floor(pos.length / 3);
       let sumZ = 0, cnt = 0;
       const affected = [];
       for (let i = 0; i < topVCount; i++) {

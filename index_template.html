@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.305.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.305.2</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -8717,7 +8717,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.305.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.305.2</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8928,6 +8928,12 @@
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.305.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>4-Color 3D Print Studio Out-of-Memory Fix (Closes #418):</strong> Rebuilt the <code>Print3mfExporter</code> geometry &amp; topology pipeline with zero-string flat typed-array edge hash tables, CSR adjacency buffers, and automatic mm-space spatial vertex-clustering decimation (with a new <strong>Mesh Detail</strong> budget selector: <code>60K</code> / <code>150K</code> / <code>300K</code> / <code>600K</code> tris, applied after X/Y/Z crop), plus chunked <code>.3mf</code> XML assembly and full buffer disposal on modal close so high-poly ODM <code>.GLB</code> and AI 3D meshes open without crashing browser RAM.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.305.1):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>Section 4 Sidebar Action Buttons Layout Fix (Closes #417):</strong> Replaced the non-wrapping flex row in <strong>4. Actions &amp; Live Sync</strong> with a responsive balanced wrapping <code>.sidebar-action-buttons</code> container so <strong>Undo</strong>, <strong>Redo</strong>, <strong>Import KMZ</strong>, <strong>Log → Plan</strong>, and <strong>Clear Mission</strong> stay cleanly inside the sidebar in two single-line rows with zero right-edge clipping.</li>
@@ -17726,6 +17732,15 @@
               <label>Base (mm)<input id="print-3mf-base-mm" type="number" min="1" max="30" step="0.5" value="4" /></label>
               <label>Z Relief ×<input id="print-3mf-z-exag" type="number" min="0.5" max="3.0" step="0.1" value="1.0" /></label>
             </div>
+            <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted); margin-top: 6px;">
+              <span>Mesh Detail (Poly Budget):</span>
+              <select id="print-3mf-max-tris" style="background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.68rem; padding: 2px 5px;" title="Auto-decimate high-poly scans to prevent browser Out-of-Memory crashes and keep .3mf slicers fast">
+                <option value="60000">60K Fast (Draft / Small Bed)</option>
+                <option value="150000" selected>150K Standard (Recommended)</option>
+                <option value="300000">300K High Detail</option>
+                <option value="600000">600K Ultra (Desktop RAM)</option>
+              </select>
+            </label>
             <label class="print-3mf-check">
               <input id="print-3mf-solidify" type="checkbox" checked />
               <span>Solidify Open Shell (Watertight Skirt + Flat Z=0 Base)</span>

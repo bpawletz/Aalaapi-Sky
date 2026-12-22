@@ -1,3 +1,20 @@
+## [1.305.2] - 2026-12-21
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **4-Color 3D Print Studio Out-of-Memory (OOM) Crash Fix (Closes #418)**:
+  - Fixed a browser tab `Error code: Out of Memory` crash when clicking the **🖨️ 4-Color 3D Print (.3MF)** button on high-poly OpenDroneMap / RealityScan `.GLB` or dense AI 3D meshes.
+  - Added automatic millimeter-space **Mesh Detail (Poly Budget)** decimation (`#print-3mf-max-tris`: `60K Fast`, `150K Standard (Recommended)`, `300K High Detail`, `600K Ultra`) that runs *after* X/Y/Z crop so cropped buildings preserve maximum detail while preventing V8 heap exhaustion and keeping `.3mf` files fast in slicers.
+  - Stats bar now clearly indicates when auto-reduction is active (e.g., `auto-reduced from 1,420,000`), and closing the studio immediately frees mesh buffers and WebGL preview geometry.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**:
+  - Replaced all string-keyed `Map`s (`"${a}_${b}"`, `"${x},${y},${z}"`), per-vertex `Set`s, and per-vertex/triangle JS `Array`s across `preparePrintGeometry()`, `removeFloatingIslands()`, `smoothMeshTaubin()`, `fillSmallHoles()`, `solidifyHeightfieldMesh()`, `inspectWatertight()`, and `_smoothTopSlotIslands()` with zero-GC open-addressed flat typed-array hash tables (`_buildDirectedEdgeTable`, `_buildUndirectedEdgeTable`, `_clusterVerticesSpatial`) and flat CSR adjacency arrays.
+  - Refactored `extractMeshData()` to two-pass exact typed-array allocation, `_compactMesh()` and `cropMeshBounds()` to pre-allocated typed arrays, `build3mfModelXml()` to 4,096-line chunked string assembly, and `_pushUndoSnapshot()` to bounded memory/snapshot limits.
+  - Added `decimateMeshSpatial()`, eliminated duplicate `_renderPreviewMesh()` on modal open, dropped duplicate `_workingMesh` retention, and added full geometry/buffer disposal in `closeModal()`.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#print-3mf-max-tris` selector and unit/Playwright E2E regression tests for high-poly spatial decimation, flat typed-array topology passes, and modal memory cleanup.
+
 ## [1.305.1] - 2026-12-21
 
 ### 🐛 Fixed

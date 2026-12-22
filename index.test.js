@@ -50713,6 +50713,88 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.ok(stlBundle['filament_palette.txt'], 'Multi-STL ZIP must include filament_palette.txt');
   });
 
+  test('Issue #418: Print3mfExporter flat typed-array spatial decimation, hole patching, and modal cleanup prevent OOM on dense meshes', () => {
+    // Build a dense 120x120 terrain/building grid (~28,322 triangles)
+    const nx = 120, nz = 120;
+    const positions = new Float32Array(nx * nz * 3);
+    const colors = new Float32Array(nx * nz * 3);
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const idx = (iz * nx + ix) * 3;
+        const isHouse = ix >= 45 && ix <= 75 && iz >= 45 && iz <= 75;
+        positions[idx] = ix * 0.25;
+        positions[idx + 1] = isHouse ? 5.0 - Math.abs(ix - 60) * 0.12 : 0.0;
+        positions[idx + 2] = iz * 0.25;
+        colors[idx] = isHouse ? 0.72 : 0.22;
+        colors[idx + 1] = isHouse ? 0.28 : 0.56;
+        colors[idx + 2] = isHouse ? 0.18 : 0.20;
+      }
+    }
+    const indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let cursor = 0;
+    for (let iz = 0; iz < nz - 1; iz++) {
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const a = iz * nx + ix;
+        const b = a + 1;
+        const c = a + nx;
+        const d = c + 1;
+        indices[cursor++] = a; indices[cursor++] = b; indices[cursor++] = c;
+        indices[cursor++] = b; indices[cursor++] = d; indices[cursor++] = c;
+      }
+    }
+
+    const raw = Print3mfExporter.extractMeshData({ positions, indices, colors });
+    const rawTris = raw.indices.length / 3;
+    assert.strictEqual(rawTris, (nx - 1) * (nz - 1) * 2);
+
+    // Spatial decimation must reduce dense mesh to target budget without NaN
+    const decimated = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 220, maxTriangles: 4000 });
+    const decTris = decimated.indices.length / 3;
+    assert.strictEqual(decimated.originalTriCount, rawTris, 'originalTriCount must be tracked');
+    assert.ok(decTris > 200 && decTris <= 5200, `Decimated triangle count should be near 4000 budget, got ${decTris}`);
+    for (let i = 0; i < decimated.positions.length; i++) {
+      assert.ok(Number.isFinite(decimated.positions[i]), 'Decimated vertex positions must be finite');
+    }
+
+    // Flat typed-array solidification & watertight check must still produce a 0-open-edge manifold
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(decimated, { baseThicknessMm: 4.0, solidify: true });
+    assert.strictEqual(solid.isWatertight, true, 'Decimated solidified plinth must remain 100% watertight');
+    assert.strictEqual(solid.openEdgeCount, 0, 'Decimated solidified plinth must have 0 open edges');
+    assert.ok(solid.topVCount > 0, 'solidMesh must record topVCount so _workingMesh can be released');
+
+    // Verify flat directed-edge hole filler patches an interior missing quad cleanly
+    const small = Print3mfExporter.preparePrintGeometry(
+      Print3mfExporter.extractMeshData(buildSynthetic4ColorGridMesh()),
+      { maxDimensionMm: 200 }
+    );
+    // Remove 2 triangles forming 1 interior quad hole (center of 5x5 grid)
+    const holedIdx = [];
+    const holedCol = [];
+    const smallTris = small.indices.length / 3;
+    for (let t = 0; t < smallTris; t++) {
+      if (t === 10 || t === 11) continue; // punch 1 interior quad hole
+      holedIdx.push(small.indices[t * 3], small.indices[t * 3 + 1], small.indices[t * 3 + 2]);
+      holedCol.push(small.triColors[t * 3], small.triColors[t * 3 + 1], small.triColors[t * 3 + 2]);
+    }
+    const patched = Print3mfExporter.fillSmallHoles({
+      positions: small.positions,
+      indices: new Uint32Array(holedIdx),
+      triColors: new Float32Array(holedCol)
+    }, 24);
+    assert.ok(patched.indices.length / 3 > holedIdx.length / 3, 'fillSmallHoles must stitch fan triangles across interior hole');
+
+    // Verify closeModal() releases retained mesh buffers
+    Print3mfExporter._rawMesh = raw;
+    Print3mfExporter._solidMesh = solid;
+    Print3mfExporter._workingMesh = decimated;
+    Print3mfExporter._undoStack = [{ positions: new Float32Array(3), slotIds: new Uint8Array(1) }];
+    Print3mfExporter.closeModal();
+    assert.strictEqual(Print3mfExporter._rawMesh, null, 'closeModal must release _rawMesh');
+    assert.strictEqual(Print3mfExporter._solidMesh, null, 'closeModal must release _solidMesh');
+    assert.strictEqual(Print3mfExporter._workingMesh, null, 'closeModal must release _workingMesh');
+    assert.strictEqual(Print3mfExporter._undoStack.length, 0, 'closeModal must clear _undoStack');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');
