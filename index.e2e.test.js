@@ -17789,9 +17789,16 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const modalVisible = !document.getElementById('print-3mf-modal').classList.contains('hidden');
         const statsText = document.getElementById('print-3mf-stats-bar').textContent || '';
         const slot0Hex = document.getElementById('print-3mf-slot-hex-0').textContent || '';
+        const slot0Name = document.getElementById('print-3mf-slot-name-0').value || '';
+
+        // Switch to Surface Angle Rules (Issue #419) and verify rules panel & named slot options
+        const modeSel = document.getElementById('print-3mf-color-mode');
+        modeSel.value = 'surface_angle';
+        modeSel.dispatchEvent(new Event('change', { bubbles: true }));
+        const surfPanelVisible = document.getElementById('print-3mf-surface-rules-panel').style.display !== 'none';
+        const surfVertLabel = document.getElementById('print-3mf-surf-vertical').options[0].textContent || '';
 
         // Switch to Elevation Bands mode
-        const modeSel = document.getElementById('print-3mf-color-mode');
         modeSel.value = 'elevation';
         modeSel.dispatchEvent(new Event('change', { bubbles: true }));
         const elevPalette = Print3mfExporter._palette.slice();
@@ -17800,6 +17807,19 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const preset180 = document.querySelector('[data-print-bed-mm="180"]');
         preset180.click();
         const maxMmVal = document.getElementById('print-3mf-max-mm').value;
+
+        // Test Top-Down Polygon Cut (Issue #419): activate Cut -> Top View engages -> drop W×L Box -> Cut Outside
+        document.getElementById('btn-print-3mf-tool-polycut').click();
+        const topDownActive = Print3mfExporter._topDownMode;
+        document.getElementById('btn-print-3mf-poly-box').click();
+        document.getElementById('btn-print-3mf-poly-apply').click();
+        const postCutWatertight = Boolean(Print3mfExporter._solidMesh && Print3mfExporter._solidMesh.isWatertight);
+
+        // Verify zoomed-in camera radius does NOT snap out on _renderPreviewMesh(false) (Issue #419)
+        Print3mfExporter._setTopDownView(false);
+        Print3mfExporter._previewOrbit.radius = 55;
+        Print3mfExporter._renderPreviewMesh(false);
+        const radiusPreserved = Print3mfExporter._previewOrbit.radius;
 
         // Verify Mesh Detail (Poly Budget) selector exists, defaults to 150000, and rebuilds cleanly (Issue #418)
         const maxTrisSel = document.getElementById('print-3mf-max-tris');
@@ -17815,7 +17835,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           Print3mfExporter._solidMesh,
           Print3mfExporter._solidMesh.slotIds,
           Print3mfExporter._palette,
-          { modelName: 'Utica_Test_Building', outputType: 'blob' }
+          { modelName: 'Utica_Test_Building', slotNames: Print3mfExporter._slotNames, outputType: 'blob' }
         );
         const blobSize = blob ? blob.size : 0;
 
@@ -17823,14 +17843,24 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const modalClosed = document.getElementById('print-3mf-modal').classList.contains('hidden');
         const buffersReleased = Print3mfExporter._rawMesh === null && Print3mfExporter._solidMesh === null;
 
-        return { modalVisible, statsText, slot0Hex, elevPalette, maxMmVal, defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased };
+        return {
+          modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel,
+          elevPalette, maxMmVal, topDownActive, postCutWatertight, radiusPreserved,
+          defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased
+        };
       });
 
       assert.strictEqual(result.modalVisible, true, '4-Color 3D Print Studio modal must open');
       assert.ok(result.statsText.includes('Watertight Manifold'), `Stats must report Watertight Manifold, got: ${result.statsText}`);
       assert.match(result.slot0Hex, /^#[0-9A-F]{6}$/, 'Slot 1 hex swatch must be populated');
+      assert.ok(result.slot0Name.length > 2, `Slot 1 must display human-readable color name, got: ${result.slot0Name}`);
+      assert.strictEqual(result.surfPanelVisible, true, 'Surface Angle Rules panel must appear in surface_angle mode');
+      assert.ok(result.surfVertLabel.includes('Slot 1:'), `Surface rule dropdown must show color name, got: ${result.surfVertLabel}`);
       assert.strictEqual(result.elevPalette.length, 4, 'Elevation Bands mode must produce 4 filament slots');
-      assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Max XY (mm)');
+      assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Width X (mm)');
+      assert.strictEqual(result.topDownActive, true, 'Activating Cut tool must engage Orthographic Top-Down view');
+      assert.strictEqual(result.postCutWatertight, true, 'Polygon-cut mesh must remain 100% Watertight Manifold');
+      assert.strictEqual(result.radiusPreserved, 55, 'Zoomed-in camera radius must stay 55mm on non-autoFrame updates');
       assert.strictEqual(result.defaultMaxTris, '150000', 'Mesh Detail budget must default to 150000');
       assert.strictEqual(result.updatedMaxTris, '60000', 'Mesh Detail budget must update cleanly');
       assert.ok(result.blobSize > 500, `Generated .3mf blob must be non-empty, got ${result.blobSize} bytes`);

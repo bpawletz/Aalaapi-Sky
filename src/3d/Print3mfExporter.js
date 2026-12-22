@@ -16,6 +16,25 @@ const Print3mfExporter = {
   DEFAULT_MAX_TRIANGLES: 150000,
   MAX_UNDO_SNAPSHOTS: 8,
   MAX_UNDO_BYTES: 48 * 1024 * 1024,
+  FILAMENT_COLOR_DICTIONARY: [
+    ['Pure White', '#FFFFFF'], ['Matte White', '#F8FAFC'], ['Warm White', '#FEFCE8'],
+    ['Ivory / Bone', '#F5F0E1'], ['Light Gray', '#E5E7EB'], ['Silver Gray', '#CBD5E1'],
+    ['Cool Gray', '#94A3B8'], ['Medium Gray', '#64748B'], ['Slate Gray', '#475569'],
+    ['Charcoal', '#334155'], ['Graphite', '#1E293B'], ['Jet Black', '#111827'],
+    ['Warm Sand', '#D6C7B2'], ['Beige', '#D6D3D1'], ['Desert Tan', '#C2A684'],
+    ['Taupe', '#8C7B6B'], ['Light Brown', '#A16207'], ['Chestnut Brown', '#7C3F1D'],
+    ['Chocolate Brown', '#5C3A21'], ['Terracotta', '#92400E'], ['Brick Red', '#B91C1C'],
+    ['Crimson Red', '#DC2626'], ['Coral Red', '#F87171'], ['Rust Orange', '#C2410C'],
+    ['Amber Orange', '#EA580C'], ['Tangerine', '#F97316'], ['Ochre Gold', '#CA8A04'],
+    ['Sunburst Yellow', '#EAB308'], ['Pale Yellow', '#FEF08A'], ['Lime Green', '#65A30D'],
+    ['Grass Green', '#338A2E'], ['Olive / Moss', '#4D7C0F'], ['Sage Green', '#6B8E6B'],
+    ['Forest Green', '#166534'], ['Pine Green', '#14532D'], ['Mint Green', '#6EE7B7'],
+    ['Teal', '#0D9488'], ['Cyan', '#06B6D4'], ['Sky Blue', '#38BDF8'],
+    ['Steel Blue', '#4682B4'], ['Cobalt Blue', '#2563EB'], ['Navy Blue', '#1E3A8A'],
+    ['Indigo', '#4F46E5'], ['Lavender', '#A78BFA'], ['Purple', '#7E22CE'],
+    ['Magenta', '#DB2777'], ['Rose Pink', '#F472B6']
+  ],
+  _filamentLabCache: null,
 
   // Studio UI runtime state
   _uiBound: false,
@@ -25,21 +44,34 @@ const Print3mfExporter = {
   _workingMesh: null,
   _solidMesh: null,
   _palette: ['#e5e7eb', '#4d7c0f', '#92400e', '#475569'],
+  _slotNames: ['Light Gray', 'Olive / Moss', 'Terracotta', 'Slate Gray'],
+  _customSlotNames: [false, false, false, false],
   _slotCounts: [0, 0, 0, 0],
   _customPaletteActive: false,
   _manualSlotOverrides: null,
   _undoStack: [],
   _erasedTriangles: null,
   _vertexOffsets: null,
-  _activeTool: 'orbit', // 'orbit' | 'paint' | 'erase' | 'smooth'
+  _activeTool: 'orbit', // 'orbit' | 'polycut' | 'paint' | 'erase' | 'smooth'
   _activeBrushSlot: 0,
   _brushRadiusMm: 12,
+  _topDownMode: false,
+  _orthoCamera: null,
+  _orthoHalfExtent: 155,
+  _draftCropPoly: [],
+  _draftHoverPt: null,
+  _appliedCropPolysRaw: [],
+  _lastScaleTransform: null,
+  _sizeDriver: 'max', // 'max' | 'width' | 'length'
+  _polyOverlayGroup: null,
+  _brushCursorRing: null,
   _previewScene: null,
   _previewCamera: null,
   _previewRenderer: null,
   _previewMesh: null,
   _previewOrbit: { theta: 0.72, phi: 0.92, radius: 320, targetX: 0, targetY: 0, targetZ: 0 },
   _isPointerDown: false,
+  _pointerMode: 'tool', // 'tool' | 'orbit' | 'pan'
   _lastPointer: { x: 0, y: 0 },
   _rafId: null,
 
@@ -116,6 +148,35 @@ const Print3mfExporter = {
   encodePaintColorNibble(slotIndex) {
     const idx = Math.max(0, Math.min(3, Math.floor(Number(slotIndex) || 0)));
     return this.PAINT_COLOR_CODES[idx];
+  },
+
+  getColorName(hex) {
+    if (!this._filamentLabCache) {
+      this._filamentLabCache = this.FILAMENT_COLOR_DICTIONARY.map(([name, h]) => {
+        const rgb = this.hexToRgb(h);
+        return { name, lab: this.rgbToLab(rgb[0], rgb[1], rgb[2]) };
+      });
+    }
+    const rgb = this.hexToRgb(hex);
+    const lab = this.rgbToLab(rgb[0], rgb[1], rgb[2]);
+    let bestName = 'Custom Filament';
+    let bestDist = Infinity;
+    for (let i = 0; i < this._filamentLabCache.length; i++) {
+      const d = this.labDistSq(lab, this._filamentLabCache[i].lab);
+      if (d < bestDist) {
+        bestDist = d;
+        bestName = this._filamentLabCache[i].name;
+      }
+    }
+    return bestName;
+  },
+
+  _refreshAutoSlotNames() {
+    for (let k = 0; k < 4; k++) {
+      if (!this._customSlotNames[k]) {
+        this._slotNames[k] = this.getColorName(this._palette[k]);
+      }
+    }
   },
 
   // ---------------------------------------------------------------------------
@@ -599,9 +660,248 @@ const Print3mfExporter = {
     return cur;
   },
 
+  _polygonSignedArea2D(pts) {
+    let area = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      area += a.x * b.y - b.x * a.y;
+    }
+    return area * 0.5;
+  },
+
+  _pointInTri2D(px, py, ax, ay, bx, by, cx, cy) {
+    const c1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    const c2 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    const c3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    return c1 >= -1e-7 && c2 >= -1e-7 && c3 >= -1e-7;
+  },
+
+  _triangulatePolygon2D(rawPts) {
+    if (!Array.isArray(rawPts) || rawPts.length < 3) return [];
+    const pts = [];
+    for (let i = 0; i < rawPts.length; i++) {
+      const p = rawPts[i];
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      const prev = pts.length > 0 ? pts[pts.length - 1] : null;
+      if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 1e-5) {
+        pts.push({ x: p.x, y: p.y });
+      }
+    }
+    if (pts.length >= 2 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) <= 1e-5) {
+      pts.pop();
+    }
+    if (pts.length < 3) return [];
+    if (this._polygonSignedArea2D(pts) < 0) pts.reverse();
+    if (pts.length === 3) return [[pts[0], pts[1], pts[2]]];
+
+    const indices = [];
+    for (let i = 0; i < pts.length; i++) indices.push(i);
+    const tris = [];
+    let guard = pts.length * pts.length + 16;
+
+    while (indices.length > 3 && guard-- > 0) {
+      let earFound = false;
+      const m = indices.length;
+      for (let i = 0; i < m; i++) {
+        const prevIdx = indices[(i + m - 1) % m];
+        const currIdx = indices[i];
+        const nextIdx = indices[(i + 1) % m];
+        const a = pts[prevIdx];
+        const b = pts[currIdx];
+        const c = pts[nextIdx];
+        const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if (cross <= 1e-9) continue;
+
+        let containsOther = false;
+        for (let j = 0; j < m; j++) {
+          const vi = indices[j];
+          if (vi === prevIdx || vi === currIdx || vi === nextIdx) continue;
+          const p = pts[vi];
+          if (this._pointInTri2D(p.x, p.y, a.x, a.y, b.x, b.y, c.x, c.y)) {
+            containsOther = true;
+            break;
+          }
+        }
+        if (!containsOther) {
+          tris.push([a, b, c]);
+          indices.splice(i, 1);
+          earFound = true;
+          break;
+        }
+      }
+      if (!earFound) break;
+    }
+
+    if (indices.length === 3) {
+      tris.push([pts[indices[0]], pts[indices[1]], pts[indices[2]]]);
+    } else if (tris.length === 0) {
+      // Fallback fan for degenerate self-intersecting input
+      for (let i = 1; i < pts.length - 1; i++) {
+        tris.push([pts[0], pts[i], pts[i + 1]]);
+      }
+    }
+    return tris;
+  },
+
+  _clipTriangleToConvexTri2D(ax, ay, az, bx, by, bz, cx, cy, cz, clipTri) {
+    let poly = [[ax, ay, az], [bx, by, bz], [cx, cy, cz]];
+    for (let e = 0; e < 3; e++) {
+      const p0 = clipTri[e];
+      const p1 = clipTri[(e + 1) % 3];
+      const ex = p1.x - p0.x;
+      const ey = p1.y - p0.y;
+      const out = [];
+      const n = poly.length;
+      if (n < 3) return null;
+
+      let prev = poly[n - 1];
+      let prevD = ex * (prev[1] - p0.y) - ey * (prev[0] - p0.x);
+      let prevIn = prevD >= -1e-7;
+
+      for (let i = 0; i < n; i++) {
+        const cur = poly[i];
+        const curD = ex * (cur[1] - p0.y) - ey * (cur[0] - p0.x);
+        const curIn = curD >= -1e-7;
+
+        if (curIn) {
+          if (!prevIn) {
+            const denom = prevD - curD;
+            const t = Math.abs(denom) > 1e-12 ? (prevD / denom) : 0;
+            out.push([
+              prev[0] + t * (cur[0] - prev[0]),
+              prev[1] + t * (cur[1] - prev[1]),
+              prev[2] + t * (cur[2] - prev[2])
+            ]);
+          }
+          out.push(cur);
+        } else if (prevIn) {
+          const denom = prevD - curD;
+          const t = Math.abs(denom) > 1e-12 ? (prevD / denom) : 0;
+          out.push([
+            prev[0] + t * (cur[0] - prev[0]),
+            prev[1] + t * (cur[1] - prev[1]),
+            prev[2] + t * (cur[2] - prev[2])
+          ]);
+        }
+        prev = cur;
+        prevD = curD;
+        prevIn = curIn;
+      }
+      poly = out;
+      if (poly.length < 3) return null;
+    }
+    return poly;
+  },
+
+  clipMeshToPolygonXY(geom, polyPoints, weldCellSize = 0.01) {
+    if (!geom || !geom.positions || !geom.indices || !Array.isArray(polyPoints) || polyPoints.length < 3) {
+      return geom;
+    }
+    const ears = this._triangulatePolygon2D(polyPoints);
+    if (ears.length === 0) return geom;
+
+    let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+    const earBounds = ears.map(([a, b, c]) => {
+      const minX = Math.min(a.x, b.x, c.x);
+      const maxX = Math.max(a.x, b.x, c.x);
+      const minY = Math.min(a.y, b.y, c.y);
+      const maxY = Math.max(a.y, b.y, c.y);
+      if (minX < pMinX) pMinX = minX;
+      if (maxX > pMaxX) pMaxX = maxX;
+      if (minY < pMinY) pMinY = minY;
+      if (maxY > pMaxY) pMaxY = maxY;
+      return { minX, maxX, minY, maxY };
+    });
+
+    const pos = geom.positions;
+    const idx = geom.indices;
+    const cols = geom.triColors;
+    const triCount = Math.floor(idx.length / 3);
+
+    let outCap = Math.max(128, Math.min(triCount * 2, triCount + 4096));
+    let outPos = new Float32Array(outCap * 9);
+    let outCol = new Float32Array(outCap * 3);
+    let outTris = 0;
+
+    const ensureCap = (neededTris) => {
+      if (neededTris <= outCap) return;
+      while (outCap < neededTris) outCap *= 2;
+      const nextPos = new Float32Array(outCap * 9);
+      nextPos.set(outPos.subarray(0, outTris * 9), 0);
+      outPos = nextPos;
+      const nextCol = new Float32Array(outCap * 3);
+      nextCol.set(outCol.subarray(0, outTris * 3), 0);
+      outCol = nextCol;
+    };
+
+    const emitTri = (v0, v1, v2, r, g, bl) => {
+      ensureCap(outTris + 1);
+      const pOff = outTris * 9;
+      outPos[pOff] = v0[0]; outPos[pOff + 1] = v0[1]; outPos[pOff + 2] = v0[2];
+      outPos[pOff + 3] = v1[0]; outPos[pOff + 4] = v1[1]; outPos[pOff + 5] = v1[2];
+      outPos[pOff + 6] = v2[0]; outPos[pOff + 7] = v2[1]; outPos[pOff + 8] = v2[2];
+      const cOff = outTris * 3;
+      outCol[cOff] = r; outCol[cOff + 1] = g; outCol[cOff + 2] = bl;
+      outTris++;
+    };
+
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+      const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+      const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+
+      const tMinX = Math.min(ax, bx, cx);
+      const tMaxX = Math.max(ax, bx, cx);
+      const tMinY = Math.min(ay, by, cy);
+      const tMaxY = Math.max(ay, by, cy);
+      if (tMaxX < pMinX || tMinX > pMaxX || tMaxY < pMinY || tMinY > pMaxY) continue;
+
+      const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
+
+      for (let ei = 0; ei < ears.length; ei++) {
+        const eb = earBounds[ei];
+        if (tMaxX < eb.minX || tMinX > eb.maxX || tMaxY < eb.minY || tMinY > eb.maxY) continue;
+        const ear = ears[ei];
+        // Fast-path: triangle completely inside this ear
+        if (this._pointInTri2D(ax, ay, ear[0].x, ear[0].y, ear[1].x, ear[1].y, ear[2].x, ear[2].y) &&
+            this._pointInTri2D(bx, by, ear[0].x, ear[0].y, ear[1].x, ear[1].y, ear[2].x, ear[2].y) &&
+            this._pointInTri2D(cx, cy, ear[0].x, ear[0].y, ear[1].x, ear[1].y, ear[2].x, ear[2].y)) {
+          emitTri([ax, ay, az], [bx, by, bz], [cx, cy, cz], r, g, bl);
+          break;
+        }
+        const clipped = this._clipTriangleToConvexTri2D(ax, ay, az, bx, by, bz, cx, cy, cz, ear);
+        if (!clipped || clipped.length < 3) continue;
+        for (let k = 1; k < clipped.length - 1; k++) {
+          emitTri(clipped[0], clipped[k], clipped[k + 1], r, g, bl);
+        }
+      }
+    }
+
+    if (outTris < 1) return geom;
+    const flatIdx = new Uint32Array(outTris * 3);
+    for (let i = 0; i < outTris * 3; i++) flatIdx[i] = i;
+    return this._clusterVerticesSpatial(
+      outPos.subarray(0, outTris * 9),
+      flatIdx,
+      outCol.subarray(0, outTris * 3),
+      Math.max(1e-4, weldCellSize),
+      'first'
+    );
+  },
+
   preparePrintGeometry(rawMesh, opts = {}) {
     if (!rawMesh || !rawMesh.positions || !rawMesh.indices) return null;
     const maxDimensionMm = Math.max(20, Math.min(500, Number(opts.maxDimensionMm) || 220));
+    const targetLengthMm = Number.isFinite(Number(opts.targetLengthMm)) && Number(opts.targetLengthMm) >= 20
+      ? Math.max(20, Math.min(500, Number(opts.targetLengthMm)))
+      : null;
+    const lockAspect = opts.lockAspect !== false;
+    const sizeDriver = opts.sizeDriver || 'max'; // 'max' | 'width' | 'length'
     const zExaggeration = Math.max(0.25, Math.min(5.0, Number(opts.zExaggeration) || 1.0));
     const alreadyZUp = Boolean(rawMesh.alreadyZUp || opts.alreadyZUp);
     const maxTriangles = opts.maxTriangles !== undefined ? Number(opts.maxTriangles) : this.DEFAULT_MAX_TRIANGLES;
@@ -609,50 +909,74 @@ const Print3mfExporter = {
     const srcPos = rawMesh.positions;
     const vCount = Math.floor(srcPos.length / 3);
     const originalTriCount = Math.floor(rawMesh.indices.length / 3);
-    const mmPos = new Float32Array(vCount * 3);
-
-    let minX = Infinity, maxX = -Infinity;
-    let minY = Infinity, maxY = -Infinity;
-    let minZ = Infinity, maxZ = -Infinity;
+    const zUpPos = new Float32Array(vCount * 3);
 
     for (let i = 0; i < vCount; i++) {
       const sx = srcPos[i * 3];
       const sy = srcPos[i * 3 + 1];
       const sz = srcPos[i * 3 + 2];
       // Three.js Y-up -> 3D Print Z-up: (x, y, z) -> (x, -z, y)
-      const px = sx;
-      const py = alreadyZUp ? sy : -sz;
-      const pz = alreadyZUp ? sz : sy;
-      mmPos[i * 3] = px;
-      mmPos[i * 3 + 1] = py;
-      mmPos[i * 3 + 2] = pz;
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (py < minY) minY = py;
-      if (py > maxY) maxY = py;
-      if (pz < minZ) minZ = pz;
-      if (pz > maxZ) maxZ = pz;
-    }
-
-    const spanX = Math.max(1e-6, maxX - minX);
-    const spanY = Math.max(1e-6, maxY - minY);
-    const xyScale = maxDimensionMm / Math.max(spanX, spanY);
-    const cx = (minX + maxX) * 0.5;
-    const cy = (minY + maxY) * 0.5;
-
-    for (let i = 0; i < vCount; i++) {
-      mmPos[i * 3] = (mmPos[i * 3] - cx) * xyScale;
-      mmPos[i * 3 + 1] = (mmPos[i * 3 + 1] - cy) * xyScale;
-      mmPos[i * 3 + 2] = (mmPos[i * 3 + 2] - minZ) * xyScale * zExaggeration;
+      zUpPos[i * 3] = sx;
+      zUpPos[i * 3 + 1] = alreadyZUp ? sy : -sz;
+      zUpPos[i * 3 + 2] = alreadyZUp ? sz : sy;
     }
 
     let working = {
-      positions: mmPos,
+      positions: zUpPos,
       indices: rawMesh.indices,
       triColors: rawMesh.triColors
     };
 
-    // Apply bounding-box crop BEFORE spatial decimation so cropped buildings preserve full detail
+    // Apply any user-drawn Top-Down Polygon Cuts in raw Z-up space BEFORE scaling & decimation
+    // so the cut piece scales cleanly to the desired print dimensions and preserves full detail!
+    const rawPolys = Array.isArray(opts.cropPolygonsRaw) ? opts.cropPolygonsRaw : [];
+    if (rawPolys.length > 0) {
+      const rawBounds = this.computeBounds(working.positions);
+      const rawWeld = Math.max(1e-4, Math.max(rawBounds.sizeX, rawBounds.sizeY) * 1e-5);
+      for (let pi = 0; pi < rawPolys.length; pi++) {
+        if (Array.isArray(rawPolys[pi]) && rawPolys[pi].length >= 3) {
+          working = this.clipMeshToPolygonXY(working, rawPolys[pi], rawWeld);
+        }
+      }
+    }
+
+    const b = this.computeBounds(working.positions);
+    const spanX = Math.max(1e-6, b.sizeX);
+    const spanY = Math.max(1e-6, b.sizeY);
+    const cx = (b.minX + b.maxX) * 0.5;
+    const cy = (b.minY + b.maxY) * 0.5;
+
+    let scaleX, scaleY;
+    if (!lockAspect && targetLengthMm) {
+      scaleX = maxDimensionMm / spanX;
+      scaleY = targetLengthMm / spanY;
+    } else if (sizeDriver === 'length' && targetLengthMm) {
+      const s = targetLengthMm / spanY;
+      scaleX = s; scaleY = s;
+    } else if (sizeDriver === 'width') {
+      const s = maxDimensionMm / spanX;
+      scaleX = s; scaleY = s;
+    } else {
+      const s = maxDimensionMm / Math.max(spanX, spanY);
+      scaleX = s; scaleY = s;
+    }
+    const scaleZ = ((scaleX + scaleY) * 0.5) * zExaggeration;
+
+    const wvCount = Math.floor(working.positions.length / 3);
+    const mmPos = new Float32Array(wvCount * 3);
+    for (let i = 0; i < wvCount; i++) {
+      mmPos[i * 3] = (working.positions[i * 3] - cx) * scaleX;
+      mmPos[i * 3 + 1] = (working.positions[i * 3 + 1] - cy) * scaleY;
+      mmPos[i * 3 + 2] = (working.positions[i * 3 + 2] - b.minZ) * scaleZ;
+    }
+
+    working = {
+      positions: mmPos,
+      indices: working.indices,
+      triColors: working.triColors
+    };
+
+    // Apply optional Ground Cut Z % or legacy percentage crop bounds
     if (opts.crop) {
       working = this.cropMeshBounds(working, opts.crop);
     }
@@ -667,6 +991,7 @@ const Print3mfExporter = {
     }
 
     result.originalTriCount = originalTriCount;
+    result.scaleTransform = { cx, cy, minZ: b.minZ, scaleX, scaleY, scaleZ };
     return result;
   },
 
@@ -1355,6 +1680,52 @@ const Print3mfExporter = {
       if (!opts.preservePalette) {
         palette = ['#4d7c0f', '#e5e7eb', '#92400e', '#334155'];
       }
+    } else if (mode === 'surface_angle') {
+      // User-configurable Surface Angle Rules: Vertical (Walls) / Horizontal (Flat) / Slanted (Roofs)
+      const rules = opts.surfaceSlots || {};
+      const vSlot = Math.max(0, Math.min(3, Number(rules.vertical ?? 0) | 0));
+      const hSlot = Math.max(0, Math.min(3, Number(rules.horizontal ?? 1) | 0));
+      const sSlot = Math.max(0, Math.min(3, Number(rules.slanted ?? 2) | 0));
+      const highFlatRaw = Number(rules.highFlat ?? -1);
+      const highFlatSlot = (Number.isFinite(highFlatRaw) && highFlatRaw >= 0 && highFlatRaw <= 3) ? (highFlatRaw | 0) : -1;
+      const flatMaxDeg = Math.max(5, Math.min(45, Number(opts.flatMaxDeg ?? 20)));
+      const wallMinDeg = Math.max(flatMaxDeg + 5, Math.min(85, Number(opts.wallMinDeg ?? 65)));
+      const cosFlat = Math.cos((flatMaxDeg * Math.PI) / 180);
+      const cosWall = Math.cos((wallMinDeg * Math.PI) / 180);
+
+      let minZ = Infinity, maxZ = -Infinity;
+      for (let t = 0; t < topCount; t++) {
+        const a = solidMesh.indices[t * 3] * 3 + 2;
+        const b = solidMesh.indices[t * 3 + 1] * 3 + 2;
+        const c = solidMesh.indices[t * 3 + 2] * 3 + 2;
+        const cz = (solidMesh.positions[a] + solidMesh.positions[b] + solidMesh.positions[c]) / 3;
+        if (cz < minZ) minZ = cz;
+        if (cz > maxZ) maxZ = cz;
+      }
+      const span = Math.max(1e-6, maxZ - minZ);
+
+      for (let t = 0; t < topCount; t++) {
+        const ia = solidMesh.indices[t * 3] * 3;
+        const ib = solidMesh.indices[t * 3 + 1] * 3;
+        const ic = solidMesh.indices[t * 3 + 2] * 3;
+        const ax = solidMesh.positions[ia], ay = solidMesh.positions[ia + 1], az = solidMesh.positions[ia + 2];
+        const bx = solidMesh.positions[ib], by = solidMesh.positions[ib + 1], bz = solidMesh.positions[ib + 2];
+        const cx = solidMesh.positions[ic], cy = solidMesh.positions[ic + 1], cz = solidMesh.positions[ic + 2];
+        const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+        const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        const len = Math.hypot(nx, ny, nz) || 1;
+        const absNz = Math.abs(nz / len);
+
+        if (absNz <= cosWall) {
+          slotIds[t] = vSlot; // Vertical surfaces (walls / facades)
+        } else if (absNz >= cosFlat) {
+          const normZ = ((az + bz + cz) / 3 - minZ) / span;
+          slotIds[t] = (highFlatSlot >= 0 && normZ > 0.35) ? highFlatSlot : hSlot; // Horizontal surfaces
+        } else {
+          slotIds[t] = sSlot; // Slanted surfaces (pitched roofs / slopes)
+        }
+      }
     } else if (mode === 'custom') {
       // Match every top triangle to nearest user-selected filament spool in CIELAB
       const palLabs = palette.map(hex => {
@@ -1582,9 +1953,13 @@ const Print3mfExporter = {
     batch.push(`  <metadata name="Application">Aalaapi Sky 4-Color 3D Print Studio</metadata>\n`);
     batch.push(`  <metadata name="Title">${modelName}</metadata>\n`);
     batch.push('  <resources>\n');
+    const safeNames = Array.isArray(options.slotNames) && options.slotNames.length === 4
+      ? options.slotNames
+      : (Array.isArray(palette) && palette.length === 4 ? palette.map(h => this.getColorName(h)) : this.DEFAULT_PALETTE.map(h => this.getColorName(h)));
     batch.push('    <basematerials id="2">\n');
     for (let k = 0; k < 4; k++) {
-      batch.push(`      <base name="Filament_Slot_${k + 1}" displaycolor="${safePalette[k]}" />\n`);
+      const slotName = this._escapeXml(`Slot ${k + 1} - ${safeNames[k] || 'Filament'}`);
+      batch.push(`      <base name="${slotName}" displaycolor="${safePalette[k]}" />\n`);
     }
     batch.push('    </basematerials>\n');
     batch.push(`    <object id="1" name="${modelName}" type="model" pid="2" pindex="0">\n`);
@@ -1653,16 +2028,19 @@ const Print3mfExporter = {
       '  </object>\n' +
       '</config>\n';
 
+    const safeNames = Array.isArray(options.slotNames) && options.slotNames.length === 4
+      ? options.slotNames
+      : hexList.map(h => this.getColorName(h));
     const projectSettingsJson = JSON.stringify({
       filament_colour: hexList,
       default_filament_colour: hexList,
       filament_type: ['PLA', 'PLA', 'PLA', 'PLA'],
       filament_vendor: ['Generic', 'Generic', 'Generic', 'Generic'],
       filament_settings_id: [
-        'Generic PLA @Slot1',
-        'Generic PLA @Slot2',
-        'Generic PLA @Slot3',
-        'Generic PLA @Slot4'
+        `Generic PLA - ${safeNames[0]} @Slot1`,
+        `Generic PLA - ${safeNames[1]} @Slot2`,
+        `Generic PLA - ${safeNames[2]} @Slot3`,
+        `Generic PLA - ${safeNames[3]} @Slot4`
       ]
     }, null, 2);
 
@@ -1750,9 +2128,11 @@ const Print3mfExporter = {
     for (let k = 0; k < 4; k++) {
       const stlBytes = this.buildBinaryStlForSlot(solidMesh, slotIds, k);
       const hex = (palette && palette[k]) || this.DEFAULT_PALETTE[k];
-      const fname = `${baseName}_slot${k + 1}_${hex.replace('#', '')}.stl`;
+      const colorName = (Array.isArray(options.slotNames) && options.slotNames[k]) || this.getColorName(hex);
+      const safeColor = String(colorName).replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || `Color${k + 1}`;
+      const fname = `${baseName}_slot${k + 1}_${safeColor}_${hex.replace('#', '')}.stl`;
       zip.file(fname, stlBytes);
-      legendLines.push(`Slot ${k + 1}: ${hex} -> ${fname}`);
+      legendLines.push(`Slot ${k + 1}: ${colorName} (${hex}) -> ${fname}`);
     }
     zip.file('filament_palette.txt', legendLines.join('\n') + '\n');
 
@@ -1827,43 +2207,92 @@ const Print3mfExporter = {
         const mm = parseFloat(btn.getAttribute('data-print-bed-mm'));
         const inp = document.getElementById('print-3mf-max-mm');
         if (inp && Number.isFinite(mm)) {
+          this._sizeDriver = 'max';
           inp.value = String(mm);
-          this.rebuildPipeline();
+          this.rebuildPipeline({ autoFrame: true });
         }
       });
     });
 
     // Pipeline parameter inputs
     const rebuildIds = [
-      'print-3mf-max-mm', 'print-3mf-base-mm', 'print-3mf-z-exag', 'print-3mf-max-tris',
+      'print-3mf-max-mm', 'print-3mf-length-mm', 'print-3mf-lock-aspect',
+      'print-3mf-base-mm', 'print-3mf-z-exag', 'print-3mf-max-tris',
       'print-3mf-solidify', 'print-3mf-remove-debris', 'print-3mf-fill-holes',
       'print-3mf-smooth-iters', 'print-3mf-color-mode', 'print-3mf-island-cleanup',
-      'print-3mf-base-color-mode',
-      'print-3mf-crop-xmin', 'print-3mf-crop-xmax',
-      'print-3mf-crop-ymin', 'print-3mf-crop-ymax',
-      'print-3mf-crop-zmin'
+      'print-3mf-base-color-mode', 'print-3mf-crop-zmin'
     ];
     rebuildIds.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener('change', () => {
+        if (id === 'print-3mf-max-mm') this._sizeDriver = 'width';
+        else if (id === 'print-3mf-length-mm') this._sizeDriver = 'length';
+
         if (id === 'print-3mf-color-mode') {
-          this._customPaletteActive = (el.value === 'custom');
+          this._customPaletteActive = (el.value === 'custom' || el.value === 'surface_angle');
+          this._syncSurfaceRulesPanelVisibility();
+          this._resetInteractiveEdits();
+          this._recolorOnly();
+          return;
+        }
+        if (id === 'print-3mf-island-cleanup' || id === 'print-3mf-base-color-mode') {
+          this._recolorOnly();
+          return;
         }
         this._resetInteractiveEdits();
         this.rebuildPipeline();
       });
     });
 
-    // Filament color pickers (Slots 1-4)
+    // Surface Angle Rules live selectors (Vertical / Horizontal / Slanted / High Flat + angle splits)
+    const surfRuleIds = [
+      'print-3mf-surf-vertical', 'print-3mf-surf-horizontal',
+      'print-3mf-surf-slanted', 'print-3mf-surf-high-flat',
+      'print-3mf-surf-flat-deg', 'print-3mf-surf-wall-deg'
+    ];
+    surfRuleIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        const modeSel = document.getElementById('print-3mf-color-mode');
+        if (modeSel && modeSel.value !== 'surface_angle') {
+          modeSel.value = 'surface_angle';
+        }
+        this._customPaletteActive = true;
+        this._manualSlotOverrides = null;
+        this._recolorOnly();
+      });
+    });
+
+    // Filament color pickers & editable color names (Slots 1-4)
     for (let k = 0; k < 4; k++) {
       const picker = document.getElementById(`print-3mf-slot-color-${k}`);
       if (picker) {
         picker.addEventListener('input', () => {
           this._palette[k] = picker.value.toUpperCase();
+          this._customSlotNames[k] = false;
+          this._slotNames[k] = this.getColorName(this._palette[k]);
           const hexLbl = document.getElementById(`print-3mf-slot-hex-${k}`);
           if (hexLbl) hexLbl.textContent = this._palette[k];
+          const nameInp = document.getElementById(`print-3mf-slot-name-${k}`);
+          if (nameInp) nameInp.value = this._slotNames[k];
+          this._syncSurfaceSlotLabels();
           this._updatePreviewVertexColors();
+        });
+      }
+      const nameInp = document.getElementById(`print-3mf-slot-name-${k}`);
+      if (nameInp) {
+        nameInp.addEventListener('input', () => {
+          const v = nameInp.value.trim();
+          if (v) {
+            this._slotNames[k] = v;
+            this._customSlotNames[k] = true;
+          } else {
+            this._customSlotNames[k] = false;
+            this._slotNames[k] = this.getColorName(this._palette[k]);
+          }
+          this._syncSurfaceSlotLabels();
         });
       }
       const selectSlotBtn = document.getElementById(`print-3mf-slot-pick-${k}`);
@@ -1881,13 +2310,15 @@ const Print3mfExporter = {
         const modeSel = document.getElementById('print-3mf-color-mode');
         if (modeSel) modeSel.value = 'custom';
         this._customPaletteActive = true;
+        this._syncSurfaceRulesPanelVisibility();
         this._recolorOnly();
       });
     }
 
-    // Tool buttons (Orbit, Paint, Erase, Smooth, Undo, Reset Crop)
+    // Tool buttons (Orbit, Top View, Polygon Cut, Paint, Erase, Smooth, Undo)
     const toolButtons = [
       ['btn-print-3mf-tool-orbit', 'orbit'],
+      ['btn-print-3mf-tool-polycut', 'polycut'],
       ['btn-print-3mf-tool-paint', 'paint'],
       ['btn-print-3mf-tool-erase', 'erase'],
       ['btn-print-3mf-tool-smooth', 'smooth']
@@ -1897,12 +2328,30 @@ const Print3mfExporter = {
       if (btn) btn.addEventListener('click', () => this._setActiveTool(tool));
     });
 
+    const topViewBtn = document.getElementById('btn-print-3mf-top-view');
+    if (topViewBtn) {
+      topViewBtn.addEventListener('click', () => this._setTopDownView(!this._topDownMode));
+    }
+
+    const polyApplyBtn = document.getElementById('btn-print-3mf-poly-apply');
+    if (polyApplyBtn) polyApplyBtn.addEventListener('click', () => this.applyPolygonCut());
+    const polyUndoBtn = document.getElementById('btn-print-3mf-poly-undo');
+    if (polyUndoBtn) polyUndoBtn.addEventListener('click', () => this.undoDraftPolygonPoint());
+    const polyBoxBtn = document.getElementById('btn-print-3mf-poly-box');
+    if (polyBoxBtn) polyBoxBtn.addEventListener('click', () => this.placeTargetBoxPolygon());
+    const polyResetBtn = document.getElementById('btn-print-3mf-poly-reset');
+    if (polyResetBtn) polyResetBtn.addEventListener('click', () => this.resetPolygonCut());
+
     const brushSizeEl = document.getElementById('print-3mf-brush-radius');
     if (brushSizeEl) {
       brushSizeEl.addEventListener('input', () => {
         this._brushRadiusMm = Math.max(2, Math.min(60, parseFloat(brushSizeEl.value) || 12));
         const valEl = document.getElementById('print-3mf-brush-radius-val');
         if (valEl) valEl.textContent = `${this._brushRadiusMm}mm`;
+        if (this._brushCursorRing) {
+          this._brushCursorRing.scale.set(this._brushRadiusMm, this._brushRadiusMm, 1);
+          this._updatePreviewCamera();
+        }
       });
     }
 
@@ -1912,19 +2361,29 @@ const Print3mfExporter = {
     const resetCropBtn = document.getElementById('btn-print-3mf-reset-crop');
     if (resetCropBtn) {
       resetCropBtn.addEventListener('click', () => {
-        const defaults = {
-          'print-3mf-crop-xmin': '0', 'print-3mf-crop-xmax': '100',
-          'print-3mf-crop-ymin': '0', 'print-3mf-crop-ymax': '100',
-          'print-3mf-crop-zmin': '0'
-        };
-        Object.keys(defaults).forEach(k => {
-          const el = document.getElementById(k);
-          if (el) el.value = defaults[k];
-        });
-        this._resetInteractiveEdits();
-        this.rebuildPipeline();
+        const zEl = document.getElementById('print-3mf-crop-zmin');
+        if (zEl) zEl.value = '0';
+        this.resetPolygonCut();
       });
     }
+
+    // Keyboard shortcuts while modal is open (Enter = apply poly cut, Esc = cancel draft, Backspace = undo point)
+    document.addEventListener('keydown', (e) => {
+      if (!this._modalOpen || this._activeTool !== 'polycut') return;
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Enter' && this._draftCropPoly.length >= 3) {
+        e.preventDefault();
+        this.applyPolygonCut();
+      } else if (e.key === 'Escape') {
+        this._draftCropPoly = [];
+        this._draftHoverPt = null;
+        this._renderPolyOverlay();
+      } else if (e.key === 'Backspace' && this._draftCropPoly.length > 0) {
+        e.preventDefault();
+        this.undoDraftPolygonPoint();
+      }
+    });
 
     // Export buttons
     const export3mfBtn = document.getElementById('btn-print-3mf-export');
@@ -1933,16 +2392,61 @@ const Print3mfExporter = {
     const exportStlBtn = document.getElementById('btn-print-3mf-export-stl');
     if (exportStlBtn) exportStlBtn.addEventListener('click', () => this.downloadMultiStlZip());
 
+    this._syncSurfaceRulesPanelVisibility();
     this._bindPreviewCanvasEvents();
+  },
+
+  _syncSurfaceRulesPanelVisibility() {
+    if (typeof document === 'undefined') return;
+    const modeSel = document.getElementById('print-3mf-color-mode');
+    const panel = document.getElementById('print-3mf-surface-rules-panel');
+    if (panel && modeSel) {
+      panel.style.display = modeSel.value === 'surface_angle' ? 'grid' : 'none';
+    }
+  },
+
+  _syncSurfaceSlotLabels() {
+    if (typeof document === 'undefined') return;
+    const ids = [
+      'print-3mf-surf-vertical',
+      'print-3mf-surf-horizontal',
+      'print-3mf-surf-slanted',
+      'print-3mf-surf-high-flat'
+    ];
+    ids.forEach(id => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      for (let i = 0; i < sel.options.length; i++) {
+        const opt = sel.options[i];
+        const v = parseInt(opt.value, 10);
+        if (v >= 0 && v <= 3) {
+          opt.textContent = `Slot ${v + 1}: ${this._slotNames[v] || this.getColorName(this._palette[v])}`;
+        }
+      }
+    });
   },
 
   _setActiveTool(tool) {
     this._activeTool = tool;
+    if (tool === 'polycut') {
+      this._setTopDownView(true);
+    } else if (this._draftCropPoly.length > 0) {
+      this._draftCropPoly = [];
+      this._draftHoverPt = null;
+      this._renderPolyOverlay();
+    }
+    if (this._brushCursorRing) {
+      this._brushCursorRing.visible = (tool === 'paint' || tool === 'erase' || tool === 'smooth');
+    }
     if (typeof document === 'undefined') return;
-    ['orbit', 'paint', 'erase', 'smooth'].forEach(t => {
+    ['orbit', 'polycut', 'paint', 'erase', 'smooth'].forEach(t => {
       const btn = document.getElementById(`btn-print-3mf-tool-${t}`);
       if (btn) btn.classList.toggle('is-active', t === tool);
     });
+    const polyBar = document.getElementById('print-3mf-polycut-bar');
+    if (polyBar) {
+      polyBar.style.display = (tool === 'polycut' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
+    }
     for (let k = 0; k < 4; k++) {
       const card = document.getElementById(`print-3mf-slot-card-${k}`);
       if (card) card.classList.toggle('is-active-brush', tool === 'paint' && this._activeBrushSlot === k);
@@ -1951,6 +2455,124 @@ const Print3mfExporter = {
     if (canvas) {
       canvas.style.cursor = tool === 'orbit' ? 'grab' : 'crosshair';
     }
+    this._updatePolyCutBarUi();
+    this._updatePreviewCamera();
+  },
+
+  _setTopDownView(enabled) {
+    this._topDownMode = Boolean(enabled);
+    if (typeof document !== 'undefined') {
+      const btn = document.getElementById('btn-print-3mf-top-view');
+      if (btn) btn.classList.toggle('is-active', this._topDownMode);
+    }
+    if (this._topDownMode && this._solidMesh) {
+      const d = this._solidMesh.dimensionsMm;
+      const span = Math.max(d.x, d.y, 60);
+      if (!Number.isFinite(this._orthoHalfExtent) || this._orthoHalfExtent < 12) {
+        this._orthoHalfExtent = span * 0.65;
+      }
+    }
+    this._updatePreviewCamera();
+  },
+
+  _updatePolyCutBarUi() {
+    if (typeof document === 'undefined') return;
+    const statusEl = document.getElementById('print-3mf-poly-status');
+    const applyBtn = document.getElementById('btn-print-3mf-poly-apply');
+    const undoBtn = document.getElementById('btn-print-3mf-poly-undo');
+    const resetBtn = document.getElementById('btn-print-3mf-poly-reset');
+    const polyBar = document.getElementById('print-3mf-polycut-bar');
+    const n = this._draftCropPoly.length;
+    if (polyBar) {
+      polyBar.style.display = (this._activeTool === 'polycut' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
+    }
+    if (applyBtn) applyBtn.disabled = n < 3;
+    if (undoBtn) undoBtn.disabled = n === 0;
+    if (resetBtn) resetBtn.disabled = (n === 0 && this._appliedCropPolysRaw.length === 0);
+
+    if (statusEl) {
+      if (n >= 2) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < n; i++) {
+          if (this._draftCropPoly[i].x < minX) minX = this._draftCropPoly[i].x;
+          if (this._draftCropPoly[i].x > maxX) maxX = this._draftCropPoly[i].x;
+          if (this._draftCropPoly[i].y < minY) minY = this._draftCropPoly[i].y;
+          if (this._draftCropPoly[i].y > maxY) maxY = this._draftCropPoly[i].y;
+        }
+        statusEl.textContent = `${n} pts (${(maxX - minX).toFixed(1)} × ${(maxY - minY).toFixed(1)} mm)`;
+      } else if (n === 1) {
+        statusEl.textContent = '1 pt — click 2+ more points around target';
+      } else if (this._appliedCropPolysRaw.length > 0) {
+        statusEl.textContent = `✂️ ${this._appliedCropPolysRaw.length} cut applied — click to trim more or Reset`;
+      } else {
+        statusEl.textContent = 'Click points around building to keep (Right-drag pans)';
+      }
+    }
+  },
+
+  undoDraftPolygonPoint() {
+    if (this._draftCropPoly.length > 0) {
+      this._draftCropPoly.pop();
+      this._renderPolyOverlay();
+      this._updatePolyCutBarUi();
+    }
+  },
+
+  placeTargetBoxPolygon() {
+    if (!this._solidMesh) return;
+    this._setActiveTool('polycut');
+    const d = this._solidMesh.dimensionsMm;
+    const opts = this._readUiOptions();
+    const targetW = Math.max(20, opts.maxDimensionMm || d.x || 180);
+    const targetL = Math.max(20, opts.targetLengthMm || d.y || targetW);
+    const ratio = targetW / targetL;
+    // Size box to ~72% of current mesh footprint while matching exact W:L ratio
+    let boxW = d.x * 0.72;
+    let boxL = boxW / ratio;
+    if (boxL > d.y * 0.72) {
+      boxL = d.y * 0.72;
+      boxW = boxL * ratio;
+    }
+    const cx = this._previewOrbit.targetX || 0;
+    const cy = this._previewOrbit.targetY || 0;
+    const hw = boxW * 0.5;
+    const hl = boxL * 0.5;
+    this._draftCropPoly = [
+      { x: cx - hw, y: cy - hl },
+      { x: cx + hw, y: cy - hl },
+      { x: cx + hw, y: cy + hl },
+      { x: cx - hw, y: cy + hl }
+    ];
+    this._draftHoverPt = null;
+    this._renderPolyOverlay();
+    this._updatePolyCutBarUi();
+  },
+
+  applyPolygonCut() {
+    if (!this._rawMesh || this._draftCropPoly.length < 3) return;
+    const tf = this._lastScaleTransform;
+    if (!tf || !tf.scaleX || !tf.scaleY) return;
+    const rawPoly = this._draftCropPoly.map(p => ({
+      x: (p.x / tf.scaleX) + tf.cx,
+      y: (p.y / tf.scaleY) + tf.cy
+    }));
+    this._appliedCropPolysRaw.push(rawPoly);
+    this._draftCropPoly = [];
+    this._draftHoverPt = null;
+    this._renderPolyOverlay();
+    this._resetInteractiveEdits();
+    this.rebuildPipeline({ autoFrame: true });
+    this._updatePolyCutBarUi();
+  },
+
+  resetPolygonCut() {
+    this._draftCropPoly = [];
+    this._draftHoverPt = null;
+    this._appliedCropPolysRaw = [];
+    this._renderPolyOverlay();
+    this._resetInteractiveEdits();
+    this.rebuildPipeline({ autoFrame: true });
+    this._updatePolyCutBarUi();
   },
 
   _resetInteractiveEdits() {
@@ -1985,11 +2607,18 @@ const Print3mfExporter = {
     this._initPreviewRenderer();
 
     try {
+      this._appliedCropPolysRaw = [];
+      this._draftCropPoly = [];
+      this._draftHoverPt = null;
+      this._sizeDriver = 'max';
+      this._customSlotNames = [false, false, false, false];
+      this._setTopDownView(false);
+      this._setActiveTool('orbit');
       if (options.rawMesh) {
         this._rawMesh = this.extractMeshData(options.rawMesh);
         this._sourceLabel = options.label || 'Custom Mesh';
         this._resetInteractiveEdits();
-        this.rebuildPipeline();
+        this.rebuildPipeline({ autoFrame: true });
       } else {
         const resolved = this._resolveSourceMesh(options.source || (srcSelect ? srcSelect.value : 'auto'));
         if (resolved) {
@@ -2022,6 +2651,11 @@ const Print3mfExporter = {
     this._rawMesh = null;
     this._workingMesh = null;
     this._solidMesh = null;
+    this._appliedCropPolysRaw = [];
+    this._draftCropPoly = [];
+    this._draftHoverPt = null;
+    this._lastScaleTransform = null;
+    this._renderPolyOverlay();
     this._resetInteractiveEdits();
     if (typeof document === 'undefined') return;
     const modal = document.getElementById('print-3mf-modal');
@@ -2039,8 +2673,12 @@ const Print3mfExporter = {
     }
     this._rawMesh = extracted;
     this._sourceLabel = label;
+    this._appliedCropPolysRaw = [];
+    this._draftCropPoly = [];
+    this._draftHoverPt = null;
+    this._sizeDriver = 'max';
     this._resetInteractiveEdits();
-    this.rebuildPipeline();
+    this.rebuildPipeline({ autoFrame: true });
     return true;
   },
 
@@ -2092,6 +2730,9 @@ const Print3mfExporter = {
     };
     return {
       maxDimensionMm: num('print-3mf-max-mm', 220),
+      targetLengthMm: num('print-3mf-length-mm', NaN),
+      lockAspect: chk('print-3mf-lock-aspect', true),
+      sizeDriver: this._sizeDriver || 'max',
       baseThicknessMm: num('print-3mf-base-mm', 4.0),
       zExaggeration: num('print-3mf-z-exag', 1.0),
       maxTriangles: num('print-3mf-max-tris', this.DEFAULT_MAX_TRIANGLES),
@@ -2102,24 +2743,34 @@ const Print3mfExporter = {
       colorMode: val('print-3mf-color-mode', 'auto'),
       islandCleanup: chk('print-3mf-island-cleanup', true),
       baseColorMode: val('print-3mf-base-color-mode', 'slot0'),
+      surfaceSlots: {
+        vertical: num('print-3mf-surf-vertical', 0),
+        horizontal: num('print-3mf-surf-horizontal', 1),
+        slanted: num('print-3mf-surf-slanted', 2),
+        highFlat: num('print-3mf-surf-high-flat', -1)
+      },
+      flatMaxDeg: num('print-3mf-surf-flat-deg', 20),
+      wallMinDeg: num('print-3mf-surf-wall-deg', 65),
+      cropPolygonsRaw: this._appliedCropPolysRaw,
       crop: {
-        xMinPct: num('print-3mf-crop-xmin', 0),
-        xMaxPct: num('print-3mf-crop-xmax', 100),
-        yMinPct: num('print-3mf-crop-ymin', 0),
-        yMaxPct: num('print-3mf-crop-ymax', 100),
+        xMinPct: 0,
+        xMaxPct: 100,
+        yMinPct: 0,
+        yMaxPct: 100,
         zMinPct: num('print-3mf-crop-zmin', 0),
         zMaxPct: 100
       }
     };
   },
 
-  rebuildPipeline() {
+  rebuildPipeline(pipelineOpts = {}) {
     if (!this._rawMesh) return;
     const opts = this._readUiOptions();
 
     let geom = this.preparePrintGeometry(this._rawMesh, opts);
     if (!geom) return;
     const originalTriCount = geom.originalTriCount || Math.floor(this._rawMesh.indices.length / 3);
+    this._lastScaleTransform = geom.scaleTransform || null;
 
     if (opts.removeDebris) {
       geom = this.removeFloatingIslands(geom, 0.05);
@@ -2135,10 +2786,23 @@ const Print3mfExporter = {
     if (solid) solid.originalTriCount = originalTriCount;
     this._workingMesh = null; // topVCount is stored on _solidMesh; release duplicate geometry immediately
     this._solidMesh = solid;
-    this._recolorOnly();
+
+    // Sync Width X / Length Y inputs to reflect exact resulting dimensions when aspect-locked
+    if (solid && solid.dimensionsMm && typeof document !== 'undefined') {
+      const wEl = document.getElementById('print-3mf-max-mm');
+      const lEl = document.getElementById('print-3mf-length-mm');
+      if (wEl && opts.lockAspect && opts.sizeDriver !== 'width') {
+        wEl.value = String(Math.round(solid.dimensionsMm.x * 10) / 10);
+      }
+      if (lEl && opts.lockAspect && opts.sizeDriver !== 'length') {
+        lEl.value = String(Math.round(solid.dimensionsMm.y * 10) / 10);
+      }
+    }
+
+    this._recolorOnly(Boolean(pipelineOpts.autoFrame));
   },
 
-  _recolorOnly() {
+  _recolorOnly(autoFrame = false) {
     if (!this._solidMesh) return;
     const opts = this._readUiOptions();
     const q = this.quantizeTrianglesTo4Colors(this._solidMesh, {
@@ -2146,17 +2810,21 @@ const Print3mfExporter = {
       baseColorMode: opts.baseColorMode,
       islandCleanup: opts.islandCleanup,
       customPalette: this._palette,
-      preservePalette: this._customPaletteActive,
-      manualOverrides: this._manualSlotOverrides
+      preservePalette: this._customPaletteActive || opts.colorMode === 'surface_angle',
+      manualOverrides: this._manualSlotOverrides,
+      surfaceSlots: opts.surfaceSlots,
+      flatMaxDeg: opts.flatMaxDeg,
+      wallMinDeg: opts.wallMinDeg
     });
     if (!q) return;
 
     this._solidMesh.slotIds = q.slotIds;
     this._palette = q.palette;
     this._slotCounts = q.slotCounts;
+    this._refreshAutoSlotNames();
     this._syncPaletteUi();
     this._updateStatsUi();
-    this._renderPreviewMesh();
+    this._renderPreviewMesh(autoFrame);
   },
 
   _syncPaletteUi() {
@@ -2164,11 +2832,15 @@ const Print3mfExporter = {
     const total = this._slotCounts.reduce((a, b) => a + b, 0) || 1;
     for (let k = 0; k < 4; k++) {
       const picker = document.getElementById(`print-3mf-slot-color-${k}`);
+      const nameInp = document.getElementById(`print-3mf-slot-name-${k}`);
       const hexEl = document.getElementById(`print-3mf-slot-hex-${k}`);
       const pctEl = document.getElementById(`print-3mf-slot-pct-${k}`);
       const barEl = document.getElementById(`print-3mf-slot-bar-${k}`);
       const pct = Math.round((this._slotCounts[k] / total) * 100);
       if (picker) picker.value = this._palette[k];
+      if (nameInp && document.activeElement !== nameInp) {
+        nameInp.value = this._slotNames[k] || this.getColorName(this._palette[k]);
+      }
       if (hexEl) hexEl.textContent = this._palette[k];
       if (pctEl) pctEl.textContent = `${pct}%`;
       if (barEl) {
@@ -2176,6 +2848,7 @@ const Print3mfExporter = {
         barEl.style.background = this._palette[k];
       }
     }
+    this._syncSurfaceSlotLabels();
   },
 
   _updateStatsUi(customMsg) {
@@ -2222,6 +2895,7 @@ const Print3mfExporter = {
       this._previewScene = new THREE.Scene();
       this._previewScene.background = new THREE.Color(0x0b1120);
       this._previewCamera = new THREE.PerspectiveCamera(42, 1.4, 0.5, 4000);
+      this._orthoCamera = new THREE.OrthographicCamera(-160, 160, 120, -120, -1000, 4000);
 
       const amb = new THREE.AmbientLight(0xffffff, 0.85);
       const dir1 = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -2234,6 +2908,21 @@ const Print3mfExporter = {
       const grid = new THREE.GridHelper(250, 25, 0x38bdf8, 0x1e293b);
       grid.rotation.x = Math.PI / 2; // Z-up bed plane
       this._previewScene.add(grid);
+
+      // Live 3D brush radius indicator ring
+      const ringGeom = new THREE.RingGeometry(0.88, 1.0, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.78,
+        depthTest: false
+      });
+      this._brushCursorRing = new THREE.Mesh(ringGeom, ringMat);
+      this._brushCursorRing.visible = false;
+      this._brushCursorRing.renderOrder = 10;
+      this._brushCursorRing.scale.set(this._brushRadiusMm, this._brushRadiusMm, 1);
+      this._previewScene.add(this._brushCursorRing);
     }
 
     const rect = canvas.getBoundingClientRect();
@@ -2245,23 +2934,41 @@ const Print3mfExporter = {
     this._updatePreviewCamera();
   },
 
+  _getActiveCamera() {
+    return (this._topDownMode && this._orthoCamera) ? this._orthoCamera : this._previewCamera;
+  },
+
   _updatePreviewCamera() {
     if (!this._previewCamera) return;
     const o = this._previewOrbit;
-    const sinP = Math.sin(o.phi);
-    this._previewCamera.position.set(
-      o.targetX + o.radius * sinP * Math.cos(o.theta),
-      o.targetY + o.radius * sinP * Math.sin(o.theta),
-      o.targetZ + o.radius * Math.cos(o.phi)
-    );
-    this._previewCamera.up.set(0, 0, 1);
-    this._previewCamera.lookAt(o.targetX, o.targetY, o.targetZ);
+    if (this._topDownMode && this._orthoCamera) {
+      const aspect = this._previewCamera.aspect || 1.4;
+      const halfH = Math.max(12, Math.min(450, this._orthoHalfExtent || 155));
+      const halfW = halfH * aspect;
+      this._orthoCamera.left = -halfW;
+      this._orthoCamera.right = halfW;
+      this._orthoCamera.top = halfH;
+      this._orthoCamera.bottom = -halfH;
+      this._orthoCamera.position.set(o.targetX, o.targetY, 800);
+      this._orthoCamera.up.set(0, 1, 0);
+      this._orthoCamera.lookAt(o.targetX, o.targetY, 0);
+      this._orthoCamera.updateProjectionMatrix();
+    } else {
+      const sinP = Math.sin(o.phi);
+      this._previewCamera.position.set(
+        o.targetX + o.radius * sinP * Math.cos(o.theta),
+        o.targetY + o.radius * sinP * Math.sin(o.theta),
+        o.targetZ + o.radius * Math.cos(o.phi)
+      );
+      this._previewCamera.up.set(0, 0, 1);
+      this._previewCamera.lookAt(o.targetX, o.targetY, o.targetZ);
+    }
     if (this._previewRenderer && this._previewScene) {
-      this._previewRenderer.render(this._previewScene, this._previewCamera);
+      this._previewRenderer.render(this._previewScene, this._getActiveCamera());
     }
   },
 
-  _renderPreviewMesh() {
+  _renderPreviewMesh(autoFrame = false) {
     if (!this._previewScene || !this._solidMesh || typeof THREE === 'undefined') return;
     if (this._previewMesh) {
       this._previewScene.remove(this._previewMesh);
@@ -2314,13 +3021,124 @@ const Print3mfExporter = {
     this._previewMesh = new THREE.Mesh(geom, mat);
     this._previewScene.add(this._previewMesh);
 
-    const d = this._solidMesh.dimensionsMm;
-    const span = Math.max(d.x, d.y, d.z, 60);
-    this._previewOrbit.targetZ = d.z * 0.35;
-    if (this._previewOrbit.radius < span * 0.9 || this._previewOrbit.radius > span * 3.5) {
+    // Only auto-frame camera when explicitly requested (new mesh / cut / bed preset) — NEVER on brush strokes!
+    if (autoFrame) {
+      const d = this._solidMesh.dimensionsMm;
+      const span = Math.max(d.x, d.y, d.z, 60);
+      this._previewOrbit.targetX = 0;
+      this._previewOrbit.targetY = 0;
+      this._previewOrbit.targetZ = d.z * 0.35;
       this._previewOrbit.radius = span * 1.65;
+      this._orthoHalfExtent = Math.max(d.x, d.y, 60) * 0.65;
     }
+    this._renderPolyOverlay();
     this._updatePreviewCamera();
+  },
+
+  _syncPreviewGeometryPositions() {
+    if (!this._previewMesh || !this._solidMesh) return;
+    const posAttr = this._previewMesh.geometry.attributes.position;
+    if (!posAttr) return;
+    const arr = posAttr.array;
+    const triCount = Math.floor(this._solidMesh.indices.length / 3);
+    const src = this._solidMesh.positions;
+    const idx = this._solidMesh.indices;
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const off = t * 9;
+      arr[off] = src[ia]; arr[off + 1] = src[ia + 1]; arr[off + 2] = src[ia + 2];
+      arr[off + 3] = src[ib]; arr[off + 4] = src[ib + 1]; arr[off + 5] = src[ib + 2];
+      arr[off + 6] = src[ic]; arr[off + 7] = src[ic + 1]; arr[off + 8] = src[ic + 2];
+    }
+    posAttr.needsUpdate = true;
+    this._previewMesh.geometry.computeVertexNormals();
+    this._previewMesh.geometry.computeBoundingSphere();
+    this._updatePreviewCamera();
+  },
+
+  _renderPolyOverlay() {
+    if (!this._previewScene || typeof THREE === 'undefined') return;
+    if (this._polyOverlayGroup) {
+      this._previewScene.remove(this._polyOverlayGroup);
+      this._polyOverlayGroup.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      });
+      this._polyOverlayGroup = null;
+    }
+    if (!this._draftCropPoly || this._draftCropPoly.length === 0) return;
+
+    const grp = new THREE.Group();
+    const zLift = (this._solidMesh && this._solidMesh.dimensionsMm ? this._solidMesh.dimensionsMm.z : 40) + 2.5;
+    const pts = this._draftCropPoly;
+
+    // Draw clicked polygon edges
+    const linePts = pts.map(p => new THREE.Vector3(p.x, p.y, zLift));
+    if (pts.length >= 3) {
+      linePts.push(new THREE.Vector3(pts[0].x, pts[0].y, zLift));
+    }
+    if (linePts.length >= 2) {
+      const lineGeom = new THREE.BufferGeometry().setFromPoints(linePts);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x34d399, depthTest: false });
+      const line = new THREE.Line(lineGeom, lineMat);
+      line.renderOrder = 20;
+      grp.add(line);
+    }
+
+    // Rubber-band preview line to live hover point
+    if (this._draftHoverPt && pts.length >= 1) {
+      const last = pts[pts.length - 1];
+      const rbGeom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(last.x, last.y, zLift),
+        new THREE.Vector3(this._draftHoverPt.x, this._draftHoverPt.y, zLift)
+      ]);
+      const rbMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, depthTest: false });
+      const rb = new THREE.Line(rbGeom, rbMat);
+      rb.renderOrder = 20;
+      grp.add(rb);
+    }
+
+    // Vertex dots (P1 highlighted in gold so closing the loop is obvious)
+    const dotRadius = Math.max(1.8, (this._orthoHalfExtent || 150) * 0.022);
+    for (let i = 0; i < pts.length; i++) {
+      const dotGeom = new THREE.CircleGeometry(i === 0 ? dotRadius * 1.35 : dotRadius, 16);
+      const dotMat = new THREE.MeshBasicMaterial({
+        color: i === 0 ? 0xfbbf24 : 0x38bdf8,
+        side: THREE.DoubleSide,
+        depthTest: false
+      });
+      const dot = new THREE.Mesh(dotGeom, dotMat);
+      dot.position.set(pts[i].x, pts[i].y, zLift + 0.5);
+      dot.renderOrder = 25;
+      grp.add(dot);
+    }
+
+    this._polyOverlayGroup = grp;
+    this._previewScene.add(grp);
+    this._updatePreviewCamera();
+  },
+
+  _screenToPlateXY(e) {
+    if (typeof THREE === 'undefined' || typeof document === 'undefined') return null;
+    const canvas = document.getElementById('print-3mf-preview-canvas');
+    const cam = this._getActiveCamera();
+    if (!canvas || !cam) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, cam);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const hit = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(plane, hit)) {
+      return { x: hit.x, y: hit.y };
+    }
+    return null;
   },
 
   _updatePreviewVertexColors() {
@@ -2349,38 +3167,143 @@ const Print3mfExporter = {
     const canvas = document.getElementById('print-3mf-preview-canvas');
     if (!canvas) return;
 
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
     canvas.addEventListener('pointerdown', (e) => {
       this._isPointerDown = true;
       this._lastPointer = { x: e.clientX, y: e.clientY };
-      if (this._activeTool !== 'orbit') {
-        this._pushUndoSnapshot();
-        this._applyBrushAtEvent(e);
+
+      // Middle-click or Shift+Right-click pans; Right-click or Alt+Left-click orbits (or pans in Top View)
+      if (e.button === 1 || (e.button === 2 && e.shiftKey)) {
+        this._pointerMode = 'pan';
+        return;
       }
+      if (e.button === 2 || (e.button === 0 && e.altKey)) {
+        this._pointerMode = this._topDownMode ? 'pan' : 'orbit';
+        return;
+      }
+      if (e.button !== 0) return;
+
+      this._pointerMode = 'tool';
+      if (this._activeTool === 'orbit') {
+        this._pointerMode = this._topDownMode ? 'pan' : 'orbit';
+        return;
+      }
+
+      if (this._activeTool === 'polycut') {
+        const pt = this._screenToPlateXY(e);
+        if (!pt) return;
+        // Close & apply if user clicks near the first vertex with >= 3 points
+        if (this._draftCropPoly.length >= 3) {
+          const first = this._draftCropPoly[0];
+          const closeTol = Math.max(5, (this._orthoHalfExtent || 150) * 0.05);
+          if (Math.hypot(pt.x - first.x, pt.y - first.y) <= closeTol) {
+            this.applyPolygonCut();
+            return;
+          }
+        }
+        this._draftCropPoly.push(pt);
+        this._renderPolyOverlay();
+        this._updatePolyCutBarUi();
+        return;
+      }
+
+      // Brush tools (paint / erase / smooth): push undo only if raycast hits the mesh
+      this._applyBrushAtEvent(e, true);
     });
 
     canvas.addEventListener('pointermove', (e) => {
-      if (!this._isPointerDown) return;
-      if (this._activeTool === 'orbit') {
-        const dx = e.clientX - this._lastPointer.x;
-        const dy = e.clientY - this._lastPointer.y;
-        this._lastPointer = { x: e.clientX, y: e.clientY };
+      if (this._activeTool === 'polycut' && !this._isPointerDown) {
+        this._draftHoverPt = this._screenToPlateXY(e);
+        if (this._draftCropPoly.length > 0) this._renderPolyOverlay();
+        return;
+      }
+
+      if (!this._isPointerDown) {
+        if (this._activeTool === 'paint' || this._activeTool === 'erase' || this._activeTool === 'smooth') {
+          this._updateBrushCursorAtEvent(e);
+        }
+        return;
+      }
+
+      const dx = e.clientX - this._lastPointer.x;
+      const dy = e.clientY - this._lastPointer.y;
+      this._lastPointer = { x: e.clientX, y: e.clientY };
+
+      if (this._pointerMode === 'orbit') {
         this._previewOrbit.theta -= dx * 0.008;
-        this._previewOrbit.phi = Math.max(0.12, Math.min(Math.PI * 0.49, this._previewOrbit.phi - dy * 0.008));
+        this._previewOrbit.phi = Math.max(0.08, Math.min(Math.PI * 0.49, this._previewOrbit.phi - dy * 0.008));
         this._updatePreviewCamera();
-      } else {
-        this._applyBrushAtEvent(e);
+      } else if (this._pointerMode === 'pan') {
+        const panScale = this._topDownMode
+          ? ((this._orthoHalfExtent || 150) * 2) / Math.max(200, canvas.clientHeight || 300)
+          : (this._previewOrbit.radius * 0.0022);
+        if (this._topDownMode) {
+          this._previewOrbit.targetX -= dx * panScale;
+          this._previewOrbit.targetY += dy * panScale;
+        } else {
+          const sinT = Math.sin(this._previewOrbit.theta);
+          const cosT = Math.cos(this._previewOrbit.theta);
+          this._previewOrbit.targetX += (-dx * sinT - dy * cosT) * panScale;
+          this._previewOrbit.targetY += (dx * cosT - dy * sinT) * panScale;
+        }
+        this._updatePreviewCamera();
+      } else if (this._activeTool === 'paint' || this._activeTool === 'erase' || this._activeTool === 'smooth') {
+        this._applyBrushAtEvent(e, false);
+      }
+    });
+
+    canvas.addEventListener('dblclick', () => {
+      if (this._activeTool === 'polycut' && this._draftCropPoly.length >= 3) {
+        this.applyPolygonCut();
       }
     });
 
     const stopPtr = () => { this._isPointerDown = false; };
     canvas.addEventListener('pointerup', stopPtr);
-    canvas.addEventListener('pointerleave', stopPtr);
+    canvas.addEventListener('pointerleave', () => {
+      this._isPointerDown = false;
+      if (this._brushCursorRing && this._brushCursorRing.visible) {
+        this._brushCursorRing.visible = false;
+        this._updatePreviewCamera();
+      }
+    });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this._previewOrbit.radius = Math.max(40, Math.min(1200, this._previewOrbit.radius * (1 + e.deltaY * 0.001)));
+      const factor = 1 + e.deltaY * 0.001;
+      if (this._topDownMode) {
+        this._orthoHalfExtent = Math.max(12, Math.min(450, (this._orthoHalfExtent || 155) * factor));
+      } else {
+        this._previewOrbit.radius = Math.max(15, Math.min(1400, this._previewOrbit.radius * factor));
+      }
       this._updatePreviewCamera();
     }, { passive: false });
+  },
+
+  _updateBrushCursorAtEvent(e) {
+    if (!this._brushCursorRing || !this._previewMesh || typeof THREE === 'undefined') return;
+    const canvas = document.getElementById('print-3mf-preview-canvas');
+    const cam = this._getActiveCamera();
+    if (!canvas || !cam) return;
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, cam);
+    const hits = raycaster.intersectObject(this._previewMesh, false);
+    if (hits && hits.length > 0) {
+      const pt = hits[0].point;
+      this._brushCursorRing.position.set(pt.x, pt.y, pt.z + 0.6);
+      this._brushCursorRing.scale.set(this._brushRadiusMm, this._brushRadiusMm, 1);
+      this._brushCursorRing.visible = true;
+      this._updatePreviewCamera();
+    } else if (this._brushCursorRing.visible) {
+      this._brushCursorRing.visible = false;
+      this._updatePreviewCamera();
+    }
   },
 
   _pushUndoSnapshot() {
@@ -2420,21 +3343,28 @@ const Print3mfExporter = {
     this._slotCounts = counts;
   },
 
-  _applyBrushAtEvent(e) {
-    if (!this._previewMesh || !this._previewCamera || !this._solidMesh || typeof THREE === 'undefined') return;
+  _applyBrushAtEvent(e, pushUndoOnHit = false) {
+    if (!this._previewMesh || !this._solidMesh || typeof THREE === 'undefined') return;
     const canvas = document.getElementById('print-3mf-preview-canvas');
-    if (!canvas) return;
+    const cam = this._getActiveCamera();
+    if (!canvas || !cam) return;
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       -((e.clientY - rect.top) / rect.height) * 2 + 1
     );
     const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(ndc, this._previewCamera);
+    raycaster.setFromCamera(ndc, cam);
     const hits = raycaster.intersectObject(this._previewMesh, false);
     if (!hits || hits.length === 0) return;
 
+    if (pushUndoOnHit) this._pushUndoSnapshot();
+
     const pt = hits[0].point;
+    if (this._brushCursorRing) {
+      this._brushCursorRing.position.set(pt.x, pt.y, pt.z + 0.6);
+      this._brushCursorRing.visible = true;
+    }
     const rSq = this._brushRadiusMm * this._brushRadiusMm;
     const topCount = this._solidMesh.topTriCount || Math.floor(this._solidMesh.indices.length / 3);
     const pos = this._solidMesh.positions;
@@ -2463,7 +3393,7 @@ const Print3mfExporter = {
         this._updatePreviewVertexColors();
       }
     } else if (this._activeTool === 'erase' || this._activeTool === 'smooth') {
-      // Erase flattens an unwanted bump/car/bush down to plinth base height;
+      // Erase flattens an unwanted bump/car/bush down to plinth base height and blends erased base triangles into Slot 1;
       // Smooth averages local Z toward the neighborhood mean to fix rough roofs/walls.
       const baseMm = this._readUiOptions().baseThicknessMm;
       const topVCount = this._solidMesh.topVCount || Math.floor(pos.length / 3);
@@ -2488,7 +3418,34 @@ const Print3mfExporter = {
           const blend = this._activeTool === 'erase' ? Math.min(1, weight * 0.85 + 0.15) : weight * 0.45;
           pos[i * 3 + 2] = Math.max(baseMm, curZ + (targetZ - curZ) * blend);
         }
-        this._renderPreviewMesh();
+        // When erasing down to the flat base, recolor flattened triangles to Slot 1 so deleted clutter leaves no stain
+        let colorChanged = false;
+        if (this._activeTool === 'erase' && this._solidMesh.slotIds) {
+          if (!this._manualSlotOverrides || this._manualSlotOverrides.length !== topCount) {
+            this._manualSlotOverrides = new Int8Array(topCount);
+            this._manualSlotOverrides.fill(-1);
+          }
+          const flatThresh = baseMm + 0.25;
+          for (let t = 0; t < topCount; t++) {
+            const ia = this._solidMesh.indices[t * 3] * 3;
+            const ib = this._solidMesh.indices[t * 3 + 1] * 3;
+            const ic = this._solidMesh.indices[t * 3 + 2] * 3;
+            if (pos[ia + 2] <= flatThresh && pos[ib + 2] <= flatThresh && pos[ic + 2] <= flatThresh) {
+              const cx = (pos[ia] + pos[ib] + pos[ic]) / 3 - pt.x;
+              const cy = (pos[ia + 1] + pos[ib + 1] + pos[ic + 1]) / 3 - pt.y;
+              if (cx * cx + cy * cy <= rSq * 1.15 && this._solidMesh.slotIds[t] !== 0) {
+                this._solidMesh.slotIds[t] = 0;
+                this._manualSlotOverrides[t] = 0;
+                colorChanged = true;
+              }
+            }
+          }
+        }
+        this._syncPreviewGeometryPositions();
+        if (colorChanged) {
+          this._recomputeSlotCounts();
+          this._updatePreviewVertexColors();
+        }
       }
     }
   },
@@ -2502,6 +3459,7 @@ const Print3mfExporter = {
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
       const blob = await this.exportTo3mfArchive(this._solidMesh, this._solidMesh.slotIds, this._palette, {
         modelName: safeName,
+        slotNames: this._slotNames,
         outputType: 'blob'
       });
       this._triggerDownload(blob, `${safeName}_4color.3mf`);
@@ -2522,6 +3480,7 @@ const Print3mfExporter = {
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
       const blob = await this.exportToMultiStlZip(this._solidMesh, this._solidMesh.slotIds, this._palette, {
         modelName: safeName,
+        slotNames: this._slotNames,
         outputType: 'blob'
       });
       this._triggerDownload(blob, `${safeName}_4color_stls.zip`);

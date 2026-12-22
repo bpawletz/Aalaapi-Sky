@@ -10570,16 +10570,24 @@ body.map-grab-dragging {
   gap: 6px;
 }
 
+.print-3mf-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
 .print-3mf-grid-3 label,
+.print-3mf-grid-4 label,
 .print-3mf-crop-grid label {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   color: var(--text-muted);
 }
 
-.print-3mf-grid-3 input {
+.print-3mf-grid-3 input,
+.print-3mf-grid-4 input {
   width: 100%;
   background: rgba(0, 0, 0, 0.4);
   border: 1px solid var(--border-color);
@@ -10588,6 +10596,77 @@ body.map-grab-dragging {
   font-size: 0.7rem;
   padding: 3px 5px;
   box-sizing: border-box;
+}
+
+.print-3mf-polycut-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  background: rgba(16, 185, 129, 0.14);
+  border-bottom: 1px solid rgba(52, 211, 153, 0.35);
+  font-size: 0.65rem;
+  color: #a7f3d0;
+}
+
+.print-3mf-slot-badge {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 3px;
+  padding: 0 3px;
+  flex-shrink: 0;
+}
+
+.print-3mf-slot-name-input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--text-main);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 3px;
+  outline: none;
+}
+
+.print-3mf-slot-name-input:hover,
+.print-3mf-slot-name-input:focus {
+  background: rgba(0, 0, 0, 0.45);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.print-3mf-surface-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  margin-bottom: 4px;
+}
+
+.print-3mf-surface-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.62rem;
+  color: #cbd5e1;
+}
+
+.print-3mf-surface-grid select {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-main);
+  font-size: 0.64rem;
+  padding: 3px 4px;
 }
 
 .print-3mf-crop-grid {

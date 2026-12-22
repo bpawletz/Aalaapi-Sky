@@ -50795,6 +50795,74 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(Print3mfExporter._undoStack.length, 0, 'closeModal must clear _undoStack');
   });
 
+  test('Issue #419: Print3mfExporter color names, convex/concave polygon slicer, surface-angle rules, and zoom stability', async () => {
+    // 1. Filament color names in CIELAB space + XML / Multi-STL metadata
+    assert.strictEqual(Print3mfExporter.getColorName('#FFFFFF'), 'Pure White');
+    assert.strictEqual(Print3mfExporter.getColorName('#111827'), 'Jet Black');
+    assert.strictEqual(Print3mfExporter.getColorName('#338A2E'), 'Grass Green');
+    assert.strictEqual(Print3mfExporter.getColorName('#2563EB'), 'Cobalt Blue');
+
+    const raw = Print3mfExporter.extractMeshData(buildSynthetic4ColorGridMesh());
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 200 });
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(prepared, { baseThicknessMm: 4.0, solidify: true });
+    const q = Print3mfExporter.quantizeTrianglesTo4Colors(solid, { colorMode: 'auto' });
+    const xml = Print3mfExporter.build3mfModelXml(solid, q.slotIds, ['#FFFFFF', '#338A2E', '#92400E', '#111827'], {
+      slotNames: ['Pure White', 'Grass Green', 'Terracotta', 'Jet Black']
+    });
+    assert.ok(xml.includes('Slot 1 - Pure White'), '3MF XML basematerials must include human-readable color names');
+    assert.ok(xml.includes('Slot 2 - Grass Green'), '3MF XML basematerials must include Slot 2 color name');
+
+    // 2. Concave 6-vertex L-shaped polygon cookie-cutter produces 0-open-edge watertight solid
+    const lPoly = [
+      { x: -70, y: -70 },
+      { x: 70, y: -70 },
+      { x: 70, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 70 },
+      { x: -70, y: 70 }
+    ];
+    const clippedL = Print3mfExporter.clipMeshToPolygonXY(prepared, lPoly, 0.01);
+    assert.ok(clippedL.indices.length > 0 && clippedL.indices.length < prepared.indices.length * 2);
+    const boundsL = Print3mfExporter.computeBounds(clippedL.positions);
+    assert.ok(boundsL.minX >= -70.1 && boundsL.maxX <= 70.1, 'L-cut X bounds must stay strictly inside polygon');
+    assert.ok(boundsL.minY >= -70.1 && boundsL.maxY <= 70.1, 'L-cut Y bounds must stay strictly inside polygon');
+    const solidL = Print3mfExporter.solidifyHeightfieldMesh(clippedL, { baseThicknessMm: 4.0, solidify: true });
+    assert.strictEqual(solidL.isWatertight, true, 'Concave L-polygon cut plinth must be 100% watertight');
+    assert.strictEqual(solidL.openEdgeCount, 0, 'Concave L-polygon cut plinth must have 0 open edges');
+
+    // 3. Surface-Angle Rules (Vertical -> Slot 1, Horizontal -> Slot 2, Slanted -> Slot 3)
+    const surfMesh = {
+      positions: new Float32Array([
+        // Tri 0: Horizontal (flat Z=0)
+        0, 0, 0,  10, 0, 0,  0, 10, 0,
+        // Tri 1: Vertical (wall X=0)
+        0, 0, 0,  0, 10, 0,  0, 0, 10,
+        // Tri 2: Slanted 45 deg roof
+        0, 0, 0,  10, 0, 0,  0, 10, 10
+      ]),
+      indices: new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]),
+      triColors: new Float32Array(9).fill(0.5),
+      triRole: new Uint8Array([0, 0, 0]),
+      topTriCount: 3,
+      skirtSourceTri: new Int32Array(0)
+    };
+    const sq = Print3mfExporter.quantizeTrianglesTo4Colors(surfMesh, {
+      colorMode: 'surface_angle',
+      islandCleanup: false,
+      surfaceSlots: { vertical: 0, horizontal: 1, slanted: 2, highFlat: -1 },
+      flatMaxDeg: 20,
+      wallMinDeg: 65
+    });
+    assert.strictEqual(sq.slotIds[0], 1, 'Horizontal surface must map to configured Horizontal slot (Slot 2 = 1)');
+    assert.strictEqual(sq.slotIds[1], 0, 'Vertical surface must map to configured Vertical slot (Slot 1 = 0)');
+    assert.strictEqual(sq.slotIds[2], 2, '45-degree slanted surface must map to configured Slanted slot (Slot 3 = 2)');
+
+    // 4. Camera zoom stability: _renderPreviewMesh(false) must NOT reset zoomed-in radius
+    Print3mfExporter._previewOrbit.radius = 52;
+    Print3mfExporter._renderPreviewMesh(false);
+    assert.strictEqual(Print3mfExporter._previewOrbit.radius, 52, 'Zoomed-in camera radius must never snap out on _renderPreviewMesh(false)');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

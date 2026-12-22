@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.305.2</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.306.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5420,10 +5420,10 @@
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.306.0)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
-              Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes X/Y/Z crop &amp; ground cut, floating debris removal, edge-preserving roof/wall Taubin smoothing, hole patching, CIELAB 4-color quantization, and live 3D Paint / Erase / Fix Surface brushes.
+              Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes zero-parallax <strong>Top-Down Polygon Cut</strong> (click points to remove extra yard clutter), exact <strong>Width × Length (mm)</strong> scaling, auto-named &amp; editable filament slots, 1-click <strong>Surface Angle Coloring</strong> (Vertical / Horizontal / Slanted), floating debris removal, roof/wall Taubin smoothing, hole patching, and live 3D Paint / Erase / Smooth brushes.
             </p>
           </div>
           <div style="background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(6, 182, 212, 0.45); border-radius: 8px; padding: 12px;">
@@ -8717,7 +8717,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.305.2</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.306.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8928,6 +8928,12 @@
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.306.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>4-Color 3D Print Studio Upgrades (Closes #419):</strong> Added automatic &amp; editable <strong>Filament Color Names</strong> (synced to slot cards, dropdowns, <code>.3mf</code> materials, and Multi-STL ZIPs), a zero-parallax <strong>Orthographic Top-Down <code>✂️ Cut</code> Polygon Tool</strong> (click points around your target to slice away extra items with watertight vertical plinth walls, plus <code>▭ W×L Box</code> and unified <code>Width X × Length Y (mm)</code> scaling while removing redundant X/Y % crop sliders), fixed the <strong>Erase / Left-Click Zoom-Out Bug</strong> (with clean base-slot erasing, right-click orbit while brushing, and 3D brush cursor ring), and added 1-click <strong>Surface Angle Rules</strong> coloring (<strong>Vertical</strong> / <strong>Horizontal</strong> / <strong>Slanted</strong>).</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.305.2):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>4-Color 3D Print Studio Out-of-Memory Fix (Closes #418):</strong> Rebuilt the <code>Print3mfExporter</code> geometry &amp; topology pipeline with zero-string flat typed-array edge hash tables, CSR adjacency buffers, and automatic mm-space spatial vertex-clustering decimation (with a new <strong>Mesh Detail</strong> budget selector: <code>60K</code> / <code>150K</code> / <code>300K</code> / <code>600K</code> tris, applied after X/Y/Z crop), plus chunked <code>.3mf</code> XML assembly and full buffer disposal on modal close so high-poly ODM <code>.GLB</code> and AI 3D meshes open without crashing browser RAM.</li>
@@ -17645,16 +17651,25 @@
           </div>
 
           <div class="print-3mf-preview-wrap">
+            <div id="print-3mf-polycut-bar" class="print-3mf-polycut-bar" style="display: none;">
+              <span id="print-3mf-poly-status" style="flex: 1; min-width: 140px;">Click points around building to keep (Right-drag pans)</span>
+              <button id="btn-print-3mf-poly-apply" type="button" class="print-3mf-mini-btn" disabled style="color:#34d399; border-color:rgba(52,211,153,0.5);" title="Cut away everything outside the drawn polygon (Enter)">✓ Cut Outside</button>
+              <button id="btn-print-3mf-poly-undo" type="button" class="print-3mf-mini-btn" disabled title="Remove last polygon point (Backspace)">↩ Pt</button>
+              <button id="btn-print-3mf-poly-box" type="button" class="print-3mf-mini-btn" title="Drop a 4-point rectangle matching your Width X × Length Y ratio">▭ W×L Box</button>
+              <button id="btn-print-3mf-poly-reset" type="button" class="print-3mf-mini-btn" disabled title="Restore uncut 3D mesh">✕ Reset</button>
+            </div>
             <canvas id="print-3mf-preview-canvas"></canvas>
             <div class="print-3mf-brush-bar">
-              <button id="btn-print-3mf-tool-orbit" type="button" class="print-3mf-tool-btn is-active" title="Orbit / Zoom 3D Preview">🔄 Orbit</button>
+              <button id="btn-print-3mf-tool-orbit" type="button" class="print-3mf-tool-btn is-active" title="Orbit / Zoom 3D Preview (Right-drag always orbits while brushing)">🔄 Orbit</button>
+              <button id="btn-print-3mf-top-view" type="button" class="print-3mf-tool-btn" title="Toggle Zero-Parallax Orthographic Top-Down View">⬇ Top View</button>
+              <button id="btn-print-3mf-tool-polycut" type="button" class="print-3mf-tool-btn" title="Top-Down Polygon Cut: click points around building to remove extra items outside">✂️ Cut</button>
               <button id="btn-print-3mf-tool-paint" type="button" class="print-3mf-tool-btn" title="Paint triangles with active Filament Slot 1-4">🎨 Paint</button>
-              <button id="btn-print-3mf-tool-erase" type="button" class="print-3mf-tool-btn" title="Flatten / remove unwanted cars, bushes, or yard items down to plinth base">🧹 Erase Item</button>
-              <button id="btn-print-3mf-tool-smooth" type="button" class="print-3mf-tool-btn" title="Smooth/flatten bumpy roof or wall patches">🧱 Fix Surface</button>
+              <button id="btn-print-3mf-tool-erase" type="button" class="print-3mf-tool-btn" title="Flatten &amp; erase unwanted cars, bushes, or yard items into plinth base">🧹 Erase</button>
+              <button id="btn-print-3mf-tool-smooth" type="button" class="print-3mf-tool-btn" title="Smooth/flatten bumpy roof or wall patches">🧱 Smooth</button>
               <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.66rem; color: #cbd5e1; margin-left: 4px;">
                 <span>Size</span>
-                <input id="print-3mf-brush-radius" type="range" min="3" max="45" step="1" value="12" style="width: 64px; accent-color: #34d399;" />
-                <span id="print-3mf-brush-radius-val" style="font-family: monospace; width: 32px;">12mm</span>
+                <input id="print-3mf-brush-radius" type="range" min="3" max="45" step="1" value="12" style="width: 56px; accent-color: #34d399;" />
+                <span id="print-3mf-brush-radius-val" style="font-family: monospace; width: 30px;">12mm</span>
               </label>
               <button id="btn-print-3mf-undo" type="button" class="print-3mf-tool-btn" disabled title="Undo last brush edit">↩ Undo</button>
             </div>
@@ -17664,14 +17679,17 @@
             <span>Ready to prepare 3D model...</span>
           </div>
 
-          <!-- 4 Filament Slots -->
+          <!-- 4 Filament Slots (with Auto-Detected & Editable Color Names) -->
           <div class="print-3mf-slots-grid">
             <div id="print-3mf-slot-card-0" class="print-3mf-slot-card">
               <div class="print-3mf-slot-top">
                 <input id="print-3mf-slot-color-0" type="color" value="#E5E7EB" title="Filament Slot 1 Color" />
                 <div style="flex:1; min-width:0;">
-                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 1</div>
-                  <div id="print-3mf-slot-hex-0" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#E5E7EB</div>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span class="print-3mf-slot-badge">S1</span>
+                    <input id="print-3mf-slot-name-0" type="text" class="print-3mf-slot-name-input" value="Light Gray" title="Editable filament color name for Slot 1" />
+                  </div>
+                  <div id="print-3mf-slot-hex-0" style="font-size: 0.6rem; font-family: monospace; color: var(--text-muted);">#E5E7EB</div>
                 </div>
                 <span id="print-3mf-slot-pct-0" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
                 <button id="print-3mf-slot-pick-0" type="button" class="print-3mf-mini-btn" title="Paint with Slot 1">🖌️</button>
@@ -17682,8 +17700,11 @@
               <div class="print-3mf-slot-top">
                 <input id="print-3mf-slot-color-1" type="color" value="#4D7C0F" title="Filament Slot 2 Color" />
                 <div style="flex:1; min-width:0;">
-                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 2</div>
-                  <div id="print-3mf-slot-hex-1" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#4D7C0F</div>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span class="print-3mf-slot-badge">S2</span>
+                    <input id="print-3mf-slot-name-1" type="text" class="print-3mf-slot-name-input" value="Olive / Moss" title="Editable filament color name for Slot 2" />
+                  </div>
+                  <div id="print-3mf-slot-hex-1" style="font-size: 0.6rem; font-family: monospace; color: var(--text-muted);">#4D7C0F</div>
                 </div>
                 <span id="print-3mf-slot-pct-1" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
                 <button id="print-3mf-slot-pick-1" type="button" class="print-3mf-mini-btn" title="Paint with Slot 2">🖌️</button>
@@ -17694,8 +17715,11 @@
               <div class="print-3mf-slot-top">
                 <input id="print-3mf-slot-color-2" type="color" value="#92400E" title="Filament Slot 3 Color" />
                 <div style="flex:1; min-width:0;">
-                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 3</div>
-                  <div id="print-3mf-slot-hex-2" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#92400E</div>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span class="print-3mf-slot-badge">S3</span>
+                    <input id="print-3mf-slot-name-2" type="text" class="print-3mf-slot-name-input" value="Terracotta" title="Editable filament color name for Slot 3" />
+                  </div>
+                  <div id="print-3mf-slot-hex-2" style="font-size: 0.6rem; font-family: monospace; color: var(--text-muted);">#92400E</div>
                 </div>
                 <span id="print-3mf-slot-pct-2" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
                 <button id="print-3mf-slot-pick-2" type="button" class="print-3mf-mini-btn" title="Paint with Slot 3">🖌️</button>
@@ -17706,8 +17730,11 @@
               <div class="print-3mf-slot-top">
                 <input id="print-3mf-slot-color-3" type="color" value="#475569" title="Filament Slot 4 Color" />
                 <div style="flex:1; min-width:0;">
-                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 4</div>
-                  <div id="print-3mf-slot-hex-3" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#475569</div>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span class="print-3mf-slot-badge">S4</span>
+                    <input id="print-3mf-slot-name-3" type="text" class="print-3mf-slot-name-input" value="Slate Gray" title="Editable filament color name for Slot 4" />
+                  </div>
+                  <div id="print-3mf-slot-hex-3" style="font-size: 0.6rem; font-family: monospace; color: var(--text-muted);">#475569</div>
                 </div>
                 <span id="print-3mf-slot-pct-3" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
                 <button id="print-3mf-slot-pick-3" type="button" class="print-3mf-mini-btn" title="Paint with Slot 4">🖌️</button>
@@ -17717,22 +17744,29 @@
           </div>
         </div>
 
-        <!-- Right: Build Plate, Crop/Repair, Color Mode & Export -->
+        <!-- Right: Build Plate & Scale, Ground Cut/Repair, Color Mode & Export -->
         <div class="print-3mf-controls-col">
           <div class="print-3mf-section">
-            <div class="print-3mf-section-title">📐 Build Plate &amp; Solid Plinth</div>
-            <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="print-3mf-section-title">📐 Print Size &amp; Solid Plinth</span>
+              <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.64rem; color: #cbd5e1; cursor: pointer;" title="Keep true 1:1 X/Y proportions when scaling Width or Length">
+                <input id="print-3mf-lock-aspect" type="checkbox" checked />
+                <span>🔒 1:1 Scale</span>
+              </label>
+            </div>
+            <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px;">
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="120">120mm Mini</button>
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="180">180mm Compact</button>
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="220">220mm K3/250</button>
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="240">240mm Max</button>
             </div>
-            <div class="print-3mf-grid-3">
-              <label>Max XY (mm)<input id="print-3mf-max-mm" type="number" min="40" max="450" step="5" value="220" /></label>
+            <div class="print-3mf-grid-4">
+              <label>Width X (mm)<input id="print-3mf-max-mm" type="number" min="20" max="450" step="5" value="220" /></label>
+              <label>Length Y (mm)<input id="print-3mf-length-mm" type="number" min="20" max="450" step="5" value="220" /></label>
               <label>Base (mm)<input id="print-3mf-base-mm" type="number" min="1" max="30" step="0.5" value="4" /></label>
               <label>Z Relief ×<input id="print-3mf-z-exag" type="number" min="0.5" max="3.0" step="0.1" value="1.0" /></label>
             </div>
-            <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted); margin-top: 6px;">
+            <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted); margin-top: 4px;">
               <span>Mesh Detail (Poly Budget):</span>
               <select id="print-3mf-max-tris" style="background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.68rem; padding: 2px 5px;" title="Auto-decimate high-poly scans to prevent browser Out-of-Memory crashes and keep .3mf slicers fast">
                 <option value="60000">60K Fast (Draft / Small Bed)</option>
@@ -17749,17 +17783,14 @@
 
           <div class="print-3mf-section">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span class="print-3mf-section-title">✂️ Crop, Clean &amp; Fix Walls/Roofs</span>
-              <button id="btn-print-3mf-reset-crop" type="button" class="print-3mf-mini-btn">Reset</button>
+              <span class="print-3mf-section-title">🧹 Ground Cut &amp; Mesh Repair</span>
+              <button id="btn-print-3mf-reset-crop" type="button" class="print-3mf-mini-btn" title="Reset Ground Cut Z and any Polygon Cuts">Reset Cuts</button>
             </div>
-            <div class="print-3mf-crop-grid">
-              <label>X Min %<input id="print-3mf-crop-xmin" type="range" min="0" max="80" value="0" /></label>
-              <label>X Max %<input id="print-3mf-crop-xmax" type="range" min="20" max="100" value="100" /></label>
-              <label>Y Min %<input id="print-3mf-crop-ymin" type="range" min="0" max="80" value="0" /></label>
-              <label>Y Max %<input id="print-3mf-crop-ymax" type="range" min="20" max="100" value="100" /></label>
-              <label style="grid-column: span 2;">Ground Cut Z % (Slice uneven lawn flat)<input id="print-3mf-crop-zmin" type="range" min="0" max="60" value="0" /></label>
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 6px;">
+            <label style="display: flex; flex-direction: column; gap: 2px; font-size: 0.64rem; color: var(--text-muted);">
+              <span>Ground Cut Z % (Slice uneven lawn flat from below)</span>
+              <input id="print-3mf-crop-zmin" type="range" min="0" max="60" value="0" style="width: 100%; accent-color: #38bdf8;" />
+            </label>
+            <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
               <label class="print-3mf-check"><input id="print-3mf-remove-debris" type="checkbox" checked /><span>Auto-Remove Floating Debris / Sky Artifacts</span></label>
               <label class="print-3mf-check"><input id="print-3mf-fill-holes" type="checkbox" checked /><span>Auto-Patch Small Roof &amp; Wall Holes</span></label>
               <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted);">
@@ -17776,15 +17807,59 @@
 
           <div class="print-3mf-section">
             <div class="print-3mf-section-title">🎨 4-Color Filament Mapping</div>
-            <select id="print-3mf-color-mode" style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(56,189,248,0.35); border-radius: 5px; color: var(--text-main); font-size: 0.72rem; padding: 5px 6px; margin-bottom: 6px;">
+            <select id="print-3mf-color-mode" style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(56,189,248,0.35); border-radius: 5px; color: var(--text-main); font-size: 0.72rem; padding: 5px 6px; margin-bottom: 4px;">
               <option value="auto" selected>Auto Photo RGB (CIELAB K-Means++ 4-Color)</option>
+              <option value="surface_angle">Surface Angle Rules (Vertical / Horizontal / Slanted)</option>
               <option value="custom">Match My 4 Filament Swatches</option>
-              <option value="smart_surface">Smart Architectural (Ground / Walls / Roof / Peak)</option>
               <option value="elevation">Elevation Bands (3 Swaps Total — Lowest Waste)</option>
             </select>
-            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px;">
+            <!-- Surface Angle Rules Subpanel (shown when Surface Angle Rules is active) -->
+            <div id="print-3mf-surface-rules-panel" class="print-3mf-surface-grid" style="display: none;">
+              <label>
+                <span>🧱 Vertical (Walls)</span>
+                <select id="print-3mf-surf-vertical">
+                  <option value="0" selected>Slot 1: Light Gray</option>
+                  <option value="1">Slot 2: Olive / Moss</option>
+                  <option value="2">Slot 3: Terracotta</option>
+                  <option value="3">Slot 4: Slate Gray</option>
+                </select>
+              </label>
+              <label>
+                <span>🟩 Horizontal (Flat)</span>
+                <select id="print-3mf-surf-horizontal">
+                  <option value="0">Slot 1: Light Gray</option>
+                  <option value="1" selected>Slot 2: Olive / Moss</option>
+                  <option value="2">Slot 3: Terracotta</option>
+                  <option value="3">Slot 4: Slate Gray</option>
+                </select>
+              </label>
+              <label>
+                <span>🏠 Slanted (Roofs)</span>
+                <select id="print-3mf-surf-slanted">
+                  <option value="0">Slot 1: Light Gray</option>
+                  <option value="1">Slot 2: Olive / Moss</option>
+                  <option value="2" selected>Slot 3: Terracotta</option>
+                  <option value="3">Slot 4: Slate Gray</option>
+                </select>
+              </label>
+              <label>
+                <span>🏢 High Flat Tops</span>
+                <select id="print-3mf-surf-high-flat">
+                  <option value="-1" selected>Same as Horizontal</option>
+                  <option value="0">Slot 1: Light Gray</option>
+                  <option value="1">Slot 2: Olive / Moss</option>
+                  <option value="2">Slot 3: Terracotta</option>
+                  <option value="3">Slot 4: Slate Gray</option>
+                </select>
+              </label>
+              <div style="grid-column: span 2; display: flex; align-items: center; gap: 8px; font-size: 0.62rem; color: var(--text-muted); padding-top: 2px;">
+                <span>Flat ≤ <input id="print-3mf-surf-flat-deg" type="number" min="5" max="40" step="5" value="20" style="width:40px; padding:1px 3px; font-size:0.62rem; background:rgba(0,0,0,0.4); border:1px solid var(--border-color); color:var(--text-main); border-radius:3px;" />°</span>
+                <span>Wall ≥ <input id="print-3mf-surf-wall-deg" type="number" min="45" max="85" step="5" value="65" style="width:40px; padding:1px 3px; font-size:0.62rem; background:rgba(0,0,0,0.4); border:1px solid var(--border-color); color:var(--text-main); border-radius:3px;" />°</span>
+              </div>
+            </div>
+            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 4px;">
               <button id="btn-print-3mf-remap-palette" type="button" class="btn-secondary" style="flex: 1; padding: 4px 6px; font-size: 0.66rem;">🔄 Re-Map to My 4 Swatches</button>
-              <select id="print-3mf-base-color-mode" style="flex: 1; background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.66rem; padding: 4px 5px;" title="Plinth base & skirt color">
+              <select id="print-3mf-base-color-mode" style="flex: 1; background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.66rem; padding: 4px 5px;" title="Plinth base &amp; skirt color">
                 <option value="slot0" selected>Base: Slot 1 Uniform</option>
                 <option value="match">Base: Match Edge Color</option>
               </select>

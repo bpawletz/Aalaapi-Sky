@@ -1,3 +1,27 @@
+## [1.306.0] - 2026-12-21
+
+Upgrades the **4-Color 3D Print Studio (`.3MF`)** with human-readable & editable filament color names, a zero-parallax Top-Down Polygon Cut tool with exact `Width × Length (mm)` scaling, a fix for the Erase left-click zoom-out bug, and 1-click Surface-Angle Coloring (`Vertical` / `Horizontal` / `Slanted`).
+
+### 🚀 Added & 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Filament Color Names (Closes #419)**:
+  - Each of the 4 filament slots now automatically displays its nearest human-readable filament color name (e.g., `Matte White`, `Grass Green`, `Terracotta`, `Slate Gray`) alongside an inline editable name field.
+  - Color names flow into Surface Angle dropdowns, exported `.3mf` `<basematerials>` + `project_settings.config`, and 4-Part Multi-STL ZIP filenames & `filament_palette.txt`.
+- **Orthographic Top-Down `✂️ Cut` Polygon Tool & Unified `Width X × Length Y (mm)` Scaling**:
+  - Replaced the 4 redundant X/Y % crop sliders with a zero-parallax **Orthographic Top-Down View (`⬇ Top View`)** and click-to-set-points **`✂️ Cut`** polygon cutter: click points around the building you want to keep (supporting any convex or concave shape) and click **`✓ Cut Outside`** (or click the first point / press `Enter`) to slice away all surrounding yard clutter with razor-straight vertical plinth walls.
+  - Added unified **`Width X (mm)`** & **`Length Y (mm)`** scaling inputs with **`🔒 1:1 Scale`** lock and a **`▭ W×L Box`** helper inside `✂️ Cut` mode so models scale cleanly in real millimeters before plinth solidification.
+- **Erase / Left-Click Zoom-Out Bug Fix & Brush Ergonomics**:
+  - Fixed left-clicking while zoomed in with **🧹 Erase** or **🧱 Smooth** snapping the camera back out to full-bed distance.
+  - Flattening clutter onto the plinth base with **🧹 Erase** now automatically blends erased base triangles into Slot 1 (Base) so deleted cars/trees leave no colored stain; right-click drag orbits/pans while brushing, middle-click pans, and a live 3D brush radius ring tracks the cursor.
+- **One-Click Surface-Angle Coloring (`Vertical` / `Horizontal` / `Slanted`)**:
+  - Replaced the hardcoded *Smart Architectural* dropdown option with configurable **Surface Angle Rules**, letting you assign any filament slot (`Slot 1–4`) directly to **Vertical (Walls)**, **Horizontal (Flat)**, **Slanted (Roofs)**, and optional **High Flat Tops** with adjustable `Flat ≤ °` and `Wall ≥ °` thresholds.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `FILAMENT_COLOR_DICTIONARY`, `getColorName()`, 2D ear-clipping `_triangulatePolygon2D()`, Sutherland–Hodgman `_clipTriangleToConvexTri2D()`, `clipMeshToPolygonXY()`, `THREE.OrthographicCamera` top-down mode, `surface_angle` quantization mode, `autoFrame = false` default in `_renderPreviewMesh()`, in-place `_syncPreviewGeometryPositions()`, and `_brushCursorRing`.
+- **`index_template.html` & `index.css`**: Streamlined `#print-3mf-modal` removing redundant X/Y % crop sliders, adding `#print-3mf-polycut-bar`, `#print-3mf-slot-name-0..3`, `#print-3mf-length-mm`, `#print-3mf-lock-aspect`, and `#print-3mf-surface-rules-panel`.
+- **`index.test.js` & `index.e2e.test.js`**: Added unit & Playwright E2E regression tests covering `getColorName()`, concave & convex `clipMeshToPolygonXY()`, `surface_angle` quantization, and zoomed-in Erase camera stability.
+
 ## [1.305.2] - 2026-12-21
 
 ### 🐛 Fixed
