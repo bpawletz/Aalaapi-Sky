@@ -51076,6 +51076,98 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.ok(Math.abs(flatWall.positions[4 * 3 + 1] - 12) < 2.6, 'Recessed 12mm porch wall must stay near y=12');
   });
 
+  test('Issue #422: Print3mfExporter removes ground apron with 0mm flat bottom cap, collapses house-hugging bushes, and cleans overhangs support-free', () => {
+    // 1. House on wide flat lawn + green bush hugging left wall
+    const nx = 32, nz = 32;
+    const positions = new Float32Array(nx * nz * 3);
+    const colors = new Float32Array(nx * nz * 3);
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const i3 = (iz * nx + ix) * 3;
+        const isHouse = ix >= 12 && ix <= 20 && iz >= 12 && iz <= 20;
+        const isBush = ix >= 8 && ix <= 11 && iz >= 14 && iz <= 18;
+        positions[i3] = ix * 1.0;
+        positions[i3 + 1] = isHouse ? 8.0 : (isBush ? 2.5 : 0.0);
+        positions[i3 + 2] = iz * 1.0;
+        if (isHouse) { colors[i3] = 0.92; colors[i3 + 1] = 0.92; colors[i3 + 2] = 0.90; }
+        else if (isBush) { colors[i3] = 0.12; colors[i3 + 1] = 0.58; colors[i3 + 2] = 0.10; }
+        else { colors[i3] = 0.55; colors[i3 + 1] = 0.56; colors[i3 + 2] = 0.58; }
+      }
+    }
+    const indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let ptr = 0;
+    for (let iz = 0; iz < nz - 1; iz++) {
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
+        indices[ptr++] = a; indices[ptr++] = b; indices[ptr++] = c;
+        indices[ptr++] = b; indices[ptr++] = d; indices[ptr++] = c;
+      }
+    }
+
+    const raw = Print3mfExporter.extractMeshData({ positions, indices, colors });
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 180 });
+    const origBounds = Print3mfExporter.computeBounds(prepared.positions);
+
+    // 1a. House-hugging green bush must collapse down toward ground while white house stays elevated
+    const deBushed = Print3mfExporter.removeHuggingFoliage(prepared);
+    let maxHouseZ = 0;
+    for (let i = 0; i < deBushed.positions.length / 3; i++) {
+      if (deBushed.positions[i * 3 + 2] > maxHouseZ) maxHouseZ = deBushed.positions[i * 3 + 2];
+    }
+    assert.ok(maxHouseZ > origBounds.sizeZ * 0.9, 'White house roof must remain intact after bush removal');
+
+    // 1b. Remove Ground Apron discards the flat surrounding lawn and shrinks XY footprint to building
+    const noGround = Print3mfExporter.removeGroundApron(deBushed, { zMinPct: 0 });
+    const ngBounds = Print3mfExporter.computeBounds(noGround.positions);
+    assert.ok(ngBounds.sizeX < origBounds.sizeX * 0.65, `Ground removal must trim wide lawn apron (${ngBounds.sizeX.toFixed(1)} vs ${origBounds.sizeX.toFixed(1)})`);
+
+    // 1c. Base = 0mm solidifies into a flat Z=0 watertight manifold with 0 added plinth height
+    const solid0 = Print3mfExporter.solidifyHeightfieldMesh(noGround, { baseThicknessMm: 0, solidify: true });
+    assert.strictEqual(solid0.isWatertight, true, '0mm base solidified building must be 100% watertight');
+    assert.strictEqual(solid0.openEdgeCount, 0, '0mm base solidified building must have 0 open edges');
+    assert.ok(Math.abs(solid0.dimensionsMm.z - ngBounds.sizeZ) < 0.5, '0mm base must not add thick plinth height');
+
+    // 2. Overhang Cleanup: support_free eliminates all downward-facing overhang triangles & stays watertight
+    const ovPos = new Float32Array([
+      // Roof top square at Z=30 (-20..20)
+      -20, -20, 30,  20, -20, 30,  20, 20, 30,  -20, 20, 30,
+      // Downward-facing under-eave soffit ring at Z=28 (-20..20 -> -15..15)
+      -15, -15, 28,  15, -15, 28,  15, 15, 28,  -15, 15, 28,
+      // Recessed wall base at Z=0 (-15..15)
+      -15, -15, 0,   15, -15, 0,   15, 15, 0,   -15, 15, 0
+    ]);
+    const ovIdx = new Uint32Array([
+      // Top roof (+Z)
+      0, 1, 2,  0, 2, 3,
+      // Downward soffit overhang (-Z!)
+      0, 5, 1,  0, 4, 5,
+      1, 6, 2,  1, 5, 6,
+      2, 7, 3,  2, 6, 7,
+      3, 4, 0,  3, 7, 4,
+      // Recessed walls
+      8, 9, 5,  8, 5, 4,
+      9, 10, 6, 9, 6, 5,
+      10, 11, 7, 10, 7, 6,
+      11, 8, 4, 11, 4, 7
+    ]);
+    const ovCols = new Float32Array((ovIdx.length / 3) * 3).fill(0.7);
+    const cleanedEaves = Print3mfExporter.cleanupOverhangs({ positions: ovPos, indices: ovIdx, triColors: ovCols }, { mode: 'eaves' });
+    assert.ok(cleanedEaves.positions.length === ovPos.length);
+
+    const sfMesh = Print3mfExporter.cleanupOverhangs({ positions: ovPos, indices: ovIdx, triColors: ovCols }, { mode: 'support_free', gridSize: 80 });
+    let downwardCount = 0;
+    for (let t = 0; t < sfMesh.indices.length / 3; t++) {
+      const ia = sfMesh.indices[t * 3] * 3, ib = sfMesh.indices[t * 3 + 1] * 3, ic = sfMesh.indices[t * 3 + 2] * 3;
+      const nz = (sfMesh.positions[ib] - sfMesh.positions[ia]) * (sfMesh.positions[ic + 1] - sfMesh.positions[ia + 1]) -
+                 (sfMesh.positions[ib + 1] - sfMesh.positions[ia + 1]) * (sfMesh.positions[ic] - sfMesh.positions[ia]);
+      if (nz < -1e-6) downwardCount++;
+    }
+    assert.strictEqual(downwardCount, 0, 'Support-Free Solid mode must have 0 downward-facing overhang triangles');
+    const solidSf = Print3mfExporter.solidifyHeightfieldMesh(sfMesh, { baseThicknessMm: 2.0, solidify: true });
+    assert.strictEqual(solidSf.isWatertight, true, 'Support-Free Solid must be 100% watertight');
+    assert.strictEqual(solidSf.openEdgeCount, 0);
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

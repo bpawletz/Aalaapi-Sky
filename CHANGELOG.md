@@ -1,3 +1,22 @@
+## [1.308.0] - 2026-12-22
+
+Adds **Remove Ground / Lawn Apron (`Building Only`)** with **`0–30 mm` Base Sizing**, **House-Hugging Bush & Foliage Removal**, and **Overhang Cleanup** (`Clean Jagged Eaves` & `Support-Free Solid`) to the 4-Color 3D Print Studio.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **Remove Ground / Lawn Apron & `0–30 mm` Base Sizing (Closes #422)**:
+  - Added **✂️ Remove Ground / Lawn Apron (Building Only)** checkbox (`#print-3mf-remove-ground`) that slices cleanly along a horizontal Z plane (`clipMeshAboveZ`) to discard surrounding lawn aprons and uneven low dips.
+  - Enabled **`Base (mm)` down to `0`** so isolated buildings can sit dead-flat at `Z = 0` with `0 mm` wasted plinth height (watertight ear-clipped bottom cap) or any exact custom plinth thickness (`0.5–30 mm`), plus a live `Ground Cut Z %` readout.
+- **House-Hugging Bush & Foliage Removal**:
+  - Added **🌿 Remove House-Hugging Bushes / Foliage** (`#print-3mf-remove-foliage`) detecting green/olive vegetation (`ExG`) and low lumpy organic clumps hugging lower walls and smoothly collapsing them to the ground plane without tearing holes in wall siding.
+- **Overhang Cleanup (`Clean Jagged Eaves` & `Support-Free Solid`)**:
+  - Added **Cleanup Overhangs** (`#print-3mf-overhang-mode`): `Clean Jagged Eaves` lifts and smooths jagged drooping eave/soffit spikes, while `Support-Free Solid (Fill Caves)` re-projects the building onto a crisp 2.5D architectural envelope that drops straight vertically under every eave and porch roof for 100% support-free FDM printing.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `clipMeshAboveZ()`, `removeGroundApron()`, `removeHuggingFoliage()`, `cleanupOverhangs()`, and `baseThicknessMm = 0` ear-clipped bottom capping in `solidifyHeightfieldMesh()`.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added UI controls and full unit/Playwright E2E regression tests covering ground slicing, `0 mm` flat watertight capping, foliage collapse, and both overhang cleanup modes.
+
 ## [1.307.1] - 2026-12-22
 
 ### 🐛 Fixed

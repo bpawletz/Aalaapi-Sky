@@ -17819,6 +17819,22 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const keepWatertight = Boolean(Print3mfExporter._solidMesh && Print3mfExporter._solidMesh.isWatertight);
         Print3mfExporter.resetPolygonCut();
 
+        // Test Remove Ground, Remove Foliage, Support-Free Overhangs & Base=0mm (Issue #422)
+        const remGroundChk = document.getElementById('print-3mf-remove-ground');
+        const remFoliageChk = document.getElementById('print-3mf-remove-foliage');
+        const ovSel = document.getElementById('print-3mf-overhang-mode');
+        const baseInp = document.getElementById('print-3mf-base-mm');
+        if (remFoliageChk) { remFoliageChk.checked = true; remFoliageChk.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (remGroundChk) { remGroundChk.checked = true; remGroundChk.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (ovSel) { ovSel.value = 'support_free'; ovSel.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (baseInp) { baseInp.value = '0'; baseInp.dispatchEvent(new Event('change', { bubbles: true })); }
+        const cleanupWatertight = Boolean(Print3mfExporter._solidMesh && Print3mfExporter._solidMesh.isWatertight);
+        // Reset back for subsequent checks
+        if (remGroundChk) { remGroundChk.checked = false; }
+        if (remFoliageChk) { remFoliageChk.checked = false; }
+        if (ovSel) { ovSel.value = 'off'; }
+        if (baseInp) { baseInp.value = '4'; baseInp.dispatchEvent(new Event('change', { bubbles: true })); }
+
         // Switch to Elevation Bands mode
         modeSel.value = 'elevation';
         modeSel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -17866,7 +17882,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
 
         return {
           modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel,
-          keepBtnExists, keepFoundObj, keepWatertight,
+          keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
           elevPalette, maxMmVal, topDownActive, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased
         };
@@ -17881,6 +17897,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.keepBtnExists, true, '1-Click Keep Object button must exist');
       assert.strictEqual(result.keepFoundObj, true, 'Keep Object must detect central building polygon');
       assert.strictEqual(result.keepWatertight, true, 'Keep Object isolated mesh must remain Watertight Manifold');
+      assert.strictEqual(result.cleanupWatertight, true, 'Remove Ground + Foliage + Support-Free + Base=0mm must stay Watertight Manifold');
       assert.strictEqual(result.elevPalette.length, 4, 'Elevation Bands mode must produce 4 filament slots');
       assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Width X (mm)');
       assert.strictEqual(result.topDownActive, true, 'Activating Cut tool must engage Orthographic Top-Down view');

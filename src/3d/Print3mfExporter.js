@@ -690,7 +690,7 @@ const Print3mfExporter = {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       const prev = pts.length > 0 ? pts[pts.length - 1] : null;
       if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 1e-5) {
-        pts.push({ x: p.x, y: p.y });
+        pts.push(p.vi !== undefined ? { x: p.x, y: p.y, vi: p.vi } : { x: p.x, y: p.y });
       }
     }
     if (pts.length >= 2 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) <= 1e-5) {
@@ -989,8 +989,8 @@ const Print3mfExporter = {
       triColors: working.triColors
     };
 
-    // Apply optional Ground Cut Z % or legacy percentage crop bounds
-    if (opts.crop) {
+    // Apply optional Ground Cut Z % (only when Remove Ground is OFF; Remove Ground runs exact horizontal Z-plane slicing)
+    if (opts.crop && !opts.removeGround) {
       working = this.cropMeshBounds(working, opts.crop);
     }
 
@@ -1103,6 +1103,424 @@ const Print3mfExporter = {
       compacted.positions[i + 2] -= nb.minZ;
     }
     return compacted;
+  },
+
+  // ---------------------------------------------------------------------------
+  // 3.5 Ground Apron Removal, Foliage Cleanup & Overhang Cleanup (Issue #422)
+  // ---------------------------------------------------------------------------
+
+  clipMeshAboveZ(geom, cutZ, weldCellSize = 0.01) {
+    if (!geom || !geom.positions || !geom.indices) return geom;
+    const pos = geom.positions;
+    const idx = geom.indices;
+    const cols = geom.triColors;
+    const triCount = Math.floor(idx.length / 3);
+    if (triCount < 1) return geom;
+
+    let outCap = Math.max(128, triCount + 1024);
+    let outPos = new Float32Array(outCap * 9);
+    let outCol = new Float32Array(outCap * 3);
+    let outTris = 0;
+
+    const ensureCap = (needed) => {
+      if (needed <= outCap) return;
+      while (outCap < needed) outCap *= 2;
+      const np = new Float32Array(outCap * 9);
+      np.set(outPos.subarray(0, outTris * 9), 0);
+      outPos = np;
+      const nc = new Float32Array(outCap * 3);
+      nc.set(outCol.subarray(0, outTris * 3), 0);
+      outCol = nc;
+    };
+
+    const emitTri = (v0, v1, v2, r, g, b) => {
+      ensureCap(outTris + 1);
+      const pOff = outTris * 9;
+      outPos[pOff] = v0[0]; outPos[pOff + 1] = v0[1]; outPos[pOff + 2] = v0[2];
+      outPos[pOff + 3] = v1[0]; outPos[pOff + 4] = v1[1]; outPos[pOff + 5] = v1[2];
+      outPos[pOff + 6] = v2[0]; outPos[pOff + 7] = v2[1]; outPos[pOff + 8] = v2[2];
+      const cOff = outTris * 3;
+      outCol[cOff] = r; outCol[cOff + 1] = g; outCol[cOff + 2] = b;
+      outTris++;
+    };
+
+    const eps = 1e-5;
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3, ib = idx[t * 3 + 1] * 3, ic = idx[t * 3 + 2] * 3;
+      const v0 = [pos[ia], pos[ia + 1], pos[ia + 2]];
+      const v1 = [pos[ib], pos[ib + 1], pos[ib + 2]];
+      const v2 = [pos[ic], pos[ic + 1], pos[ic + 2]];
+      const d0 = v0[2] - cutZ, d1 = v1[2] - cutZ, d2 = v2[2] - cutZ;
+      if (d0 <= eps && d1 <= eps && d2 <= eps) continue; // completely at or below ground cut plane
+
+      const r = cols[t * 3], g = cols[t * 3 + 1], b = cols[t * 3 + 2];
+      if (d0 >= -eps && d1 >= -eps && d2 >= -eps) {
+        emitTri(v0, v1, v2, r, g, b);
+        continue;
+      }
+
+      // 1-plane Sutherland-Hodgman clip against z >= cutZ
+      const poly = [v0, v1, v2];
+      const dists = [d0, d1, d2];
+      const clipped = [];
+      for (let i = 0; i < 3; i++) {
+        const prev = poly[(i + 2) % 3];
+        const prevD = dists[(i + 2) % 3];
+        const cur = poly[i];
+        const curD = dists[i];
+        const prevIn = prevD >= -eps;
+        const curIn = curD >= -eps;
+        if (curIn) {
+          if (!prevIn) {
+            const denom = prevD - curD;
+            const frac = Math.abs(denom) > 1e-12 ? (prevD / denom) : 0;
+            clipped.push([
+              prev[0] + frac * (cur[0] - prev[0]),
+              prev[1] + frac * (cur[1] - prev[1]),
+              cutZ
+            ]);
+          }
+          clipped.push(cur);
+        } else if (prevIn) {
+          const denom = prevD - curD;
+          const frac = Math.abs(denom) > 1e-12 ? (prevD / denom) : 0;
+          clipped.push([
+            prev[0] + frac * (cur[0] - prev[0]),
+            prev[1] + frac * (cur[1] - prev[1]),
+            cutZ
+          ]);
+        }
+      }
+      if (clipped.length >= 3) {
+        for (let k = 1; k < clipped.length - 1; k++) {
+          emitTri(clipped[0], clipped[k], clipped[k + 1], r, g, b);
+        }
+      }
+    }
+
+    if (outTris < 4) return geom;
+    const flatIdx = new Uint32Array(outTris * 3);
+    for (let i = 0; i < outTris * 3; i++) flatIdx[i] = i;
+    const welded = this._clusterVerticesSpatial(
+      outPos.subarray(0, outTris * 9),
+      flatIdx,
+      outCol.subarray(0, outTris * 3),
+      Math.max(1e-4, weldCellSize),
+      'first'
+    );
+    const nb = this.computeBounds(welded.positions);
+    for (let i = 2; i < welded.positions.length; i += 3) {
+      welded.positions[i] -= nb.minZ;
+    }
+    return welded;
+  },
+
+  removeGroundApron(geom, opts = {}) {
+    if (!geom || !geom.positions || !geom.indices) return geom;
+    const b = this.computeBounds(geom.positions);
+    if (b.sizeZ < 1.0) return geom;
+    const zMinPct = Math.max(0, Math.min(60, Number(opts.zMinPct ?? 0)));
+
+    let cutZ;
+    if (zMinPct > 0) {
+      cutZ = b.minZ + b.sizeZ * (zMinPct / 100);
+    } else {
+      // Auto-detect flat ground apron plane using 20th-percentile vertex Z + small clearance
+      const vCount = Math.floor(geom.positions.length / 3);
+      const stride = Math.max(1, Math.floor(vCount / 4096));
+      const zs = [];
+      for (let i = 0; i < vCount; i += stride) zs.push(geom.positions[i * 3 + 2]);
+      zs.sort((a, c) => a - c);
+      const groundZ = zs.length > 0 ? zs[Math.floor(zs.length * 0.2)] : b.minZ;
+      cutZ = groundZ + Math.max(0.6, b.sizeZ * 0.04);
+    }
+
+    let sliced = this.clipMeshAboveZ(geom, cutZ, 0.01);
+    if (sliced && sliced.indices.length >= 9) {
+      sliced = this.removeFloatingIslands(sliced, 0.05);
+    }
+    return sliced || geom;
+  },
+
+  /**
+   * Removes house-hugging bushes & foliage by detecting green/olive vegetation
+   * (ExG excess-green index) and low lumpy organic clumps in the lower zone,
+   * smoothly collapsing foliage vertices down to minZ without ripping holes in walls.
+   */
+  removeHuggingFoliage(geom, opts = {}) {
+    if (!geom || !geom.positions || !geom.indices || !geom.triColors) return geom;
+    const vCount = Math.floor(geom.positions.length / 3);
+    const triCount = Math.floor(geom.indices.length / 3);
+    if (triCount < 8) return geom;
+
+    const srcPos = geom.positions;
+    const idx = geom.indices;
+    const cols = geom.triColors;
+    const b = this.computeBounds(srcPos);
+    const foliageMaxZ = b.minZ + b.sizeZ * Number(opts.maxHeightRatio ?? 0.52);
+    const lowBlobMaxZ = b.minZ + b.sizeZ * 0.24;
+
+    // Precompute triangle normals for local roughness detection
+    const triNormals = new Float32Array(triCount * 3);
+    for (let t = 0; t < triCount; t++) {
+      const a = idx[t * 3] * 3, b3 = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
+      const nx = (srcPos[b3 + 1] - srcPos[a + 1]) * (srcPos[c + 2] - srcPos[a + 2]) - (srcPos[b3 + 2] - srcPos[a + 2]) * (srcPos[c + 1] - srcPos[a + 1]);
+      const ny = (srcPos[b3 + 2] - srcPos[a + 2]) * (srcPos[c] - srcPos[a]) - (srcPos[b3] - srcPos[a]) * (srcPos[c + 2] - srcPos[a + 2]);
+      const nz = (srcPos[b3] - srcPos[a]) * (srcPos[c + 1] - srcPos[a + 1]) - (srcPos[b3 + 1] - srcPos[a + 1]) * (srcPos[c] - srcPos[a]);
+      const len = Math.hypot(nx, ny, nz) || 1;
+      triNormals[t * 3] = nx / len;
+      triNormals[t * 3 + 1] = ny / len;
+      triNormals[t * 3 + 2] = nz / len;
+    }
+
+    const edgeTable = this._buildUndirectedEdgeTable(idx, triCount);
+    const roughSum = new Float32Array(triCount);
+    const roughCnt = new Uint8Array(triCount);
+    for (let s = 0; s < edgeTable.cap; s++) {
+      if (edgeTable.keyU[s] === -1 || edgeTable.count[s] < 2) continue;
+      const t0 = edgeTable.tri0[s], t1 = edgeTable.tri1[s];
+      if (t0 === -1 || t1 === -1) continue;
+      const dot = triNormals[t0 * 3] * triNormals[t1 * 3] + triNormals[t0 * 3 + 1] * triNormals[t1 * 3 + 1] + triNormals[t0 * 3 + 2] * triNormals[t1 * 3 + 2];
+      roughSum[t0] += dot; roughCnt[t0]++;
+      roughSum[t1] += dot; roughCnt[t1]++;
+    }
+
+    const vFoliageVotes = new Uint16Array(vCount);
+    const vTotalVotes = new Uint16Array(vCount);
+
+    for (let t = 0; t < triCount; t++) {
+      const a = idx[t * 3], bIdx = idx[t * 3 + 1], c = idx[t * 3 + 2];
+      vTotalVotes[a]++; vTotalVotes[bIdx]++; vTotalVotes[c]++;
+      const meanZ = (srcPos[a * 3 + 2] + srcPos[bIdx * 3 + 2] + srcPos[c * 3 + 2]) / 3;
+      if (meanZ > foliageMaxZ || meanZ <= b.minZ + 0.15) continue;
+
+      const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
+      const exg = 2 * g - r - bl;
+      const maxC = Math.max(r, g, bl);
+      const minC = Math.min(r, g, bl);
+      const sat = maxC > 1e-4 ? (maxC - minC) / maxC : 0;
+      const isGreenVeg = exg > 0.05 || (g > r * 1.06 && g > bl * 1.06 && sat > 0.14);
+
+      const meanDot = roughCnt[t] > 0 ? roughSum[t] / roughCnt[t] : 1;
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+      const isLowLumpyBlob = meanZ <= lowBlobMaxZ && luma < 0.58 && meanDot < 0.70;
+
+      if (isGreenVeg || isLowLumpyBlob) {
+        vFoliageVotes[a]++; vFoliageVotes[bIdx]++; vFoliageVotes[c]++;
+      }
+    }
+
+    const outPos = new Float32Array(srcPos);
+    let collapsed = 0;
+    for (let i = 0; i < vCount; i++) {
+      if (vTotalVotes[i] === 0 || vFoliageVotes[i] === 0) continue;
+      const ratio = vFoliageVotes[i] / vTotalVotes[i];
+      if (ratio >= 0.6) {
+        // Interior bush vertex: collapse cleanly down to ground plane
+        outPos[i * 3 + 2] = b.minZ;
+        collapsed++;
+      } else if (ratio >= 0.34) {
+        // Wall-bush transition vertex: blend gently downward without tearing wall siding
+        outPos[i * 3 + 2] = b.minZ + (srcPos[i * 3 + 2] - b.minZ) * 0.45;
+        collapsed++;
+      }
+    }
+
+    if (collapsed === 0) return geom;
+    return {
+      positions: outPos,
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(cols)
+    };
+  },
+
+  /**
+   * Overhang Cleanup (Issue #422):
+   * - 'eaves': Lifts & smooths jagged downward-facing "icicle" spikes along roof eaves/soffits
+   *   while keeping 3D overhangs intact.
+   * - 'support_free': Re-projects onto a high-res 2.5D architectural heightfield over the exact
+   *   footprint so roof eaves & porch roofs drop straight vertically for 100% support-free printing.
+   */
+  cleanupOverhangs(geom, opts = {}) {
+    if (!geom || !geom.positions || !geom.indices) return geom;
+    const mode = opts.mode || 'off';
+    if (mode === 'off') return geom;
+
+    if (mode === 'support_free') {
+      const gridSize = Math.max(96, Math.min(280, Number(opts.gridSize || 220)));
+      const pos = geom.positions;
+      const idx = geom.indices;
+      const cols = geom.triColors;
+      const triCount = Math.floor(idx.length / 3);
+      const b = this.computeBounds(pos);
+      const spanX = Math.max(1e-4, b.sizeX);
+      const spanY = Math.max(1e-4, b.sizeY);
+      const cellW = spanX / (gridSize - 1);
+      const cellH = spanY / (gridSize - 1);
+      const invW = 1 / cellW;
+      const invH = 1 / cellH;
+      const N = gridSize * gridSize;
+
+      const gridZ = new Float32Array(N);
+      gridZ.fill(-Infinity);
+      const gridR = new Float32Array(N);
+      const gridG = new Float32Array(N);
+      const gridB = new Float32Array(N);
+
+      // Exact barycentric max-Z + color rasterization
+      for (let t = 0; t < triCount; t++) {
+        const ia = idx[t * 3] * 3, ib = idx[t * 3 + 1] * 3, ic = idx[t * 3 + 2] * 3;
+        const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+        const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+        const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+        const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
+
+        const minGx = Math.max(0, Math.floor((Math.min(ax, bx, cx) - b.minX) * invW));
+        const maxGx = Math.min(gridSize - 1, Math.ceil((Math.max(ax, bx, cx) - b.minX) * invW));
+        const minGy = Math.max(0, Math.floor((Math.min(ay, by, cy) - b.minY) * invH));
+        const maxGy = Math.min(gridSize - 1, Math.ceil((Math.max(ay, by, cy) - b.minY) * invH));
+
+        const denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if (Math.abs(denom) < 1e-10) continue;
+        const invDenom = 1 / denom;
+        for (let gy = minGy; gy <= maxGy; gy++) {
+          const py = b.minY + gy * cellH;
+          const row = gy * gridSize;
+          for (let gx = minGx; gx <= maxGx; gx++) {
+            const px = b.minX + gx * cellW;
+            const w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) * invDenom;
+            if (w0 < -1e-4) continue;
+            const w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) * invDenom;
+            if (w1 < -1e-4) continue;
+            const w2 = 1 - w0 - w1;
+            if (w2 < -1e-4) continue;
+            const z = w0 * az + w1 * bz + w2 * cz;
+            const ci = row + gx;
+            if (z > gridZ[ci]) {
+              gridZ[ci] = z;
+              gridR[ci] = r; gridG[ci] = g; gridB[ci] = bl;
+            }
+          }
+        }
+      }
+
+      // Build clean indexed 2.5D surface mesh over occupied footprint cells
+      const vertMap = new Int32Array(N);
+      vertMap.fill(-1);
+      let outVCount = 0;
+      for (let i = 0; i < N; i++) {
+        if (Number.isFinite(gridZ[i])) vertMap[i] = outVCount++;
+      }
+      if (outVCount < 4) return geom;
+
+      const outPos = new Float32Array(outVCount * 3);
+      for (let gy = 0; gy < gridSize; gy++) {
+        const py = b.minY + gy * cellH;
+        const row = gy * gridSize;
+        for (let gx = 0; gx < gridSize; gx++) {
+          const vi = vertMap[row + gx];
+          if (vi === -1) continue;
+          outPos[vi * 3] = b.minX + gx * cellW;
+          outPos[vi * 3 + 1] = py;
+          outPos[vi * 3 + 2] = gridZ[row + gx];
+        }
+      }
+
+      const maxTris = (gridSize - 1) * (gridSize - 1) * 2;
+      const outIdx = new Uint32Array(maxTris * 3);
+      const outCol = new Float32Array(maxTris * 3);
+      let outT = 0;
+
+      for (let gy = 0; gy < gridSize - 1; gy++) {
+        const r0 = gy * gridSize;
+        const r1 = r0 + gridSize;
+        for (let gx = 0; gx < gridSize - 1; gx++) {
+          const v00 = vertMap[r0 + gx];
+          const v10 = vertMap[r0 + gx + 1];
+          const v01 = vertMap[r1 + gx];
+          const v11 = vertMap[r1 + gx + 1];
+          if (v00 !== -1 && v10 !== -1 && v11 !== -1) {
+            outIdx[outT * 3] = v00; outIdx[outT * 3 + 1] = v10; outIdx[outT * 3 + 2] = v11;
+            const ci = r0 + gx;
+            outCol[outT * 3] = gridR[ci]; outCol[outT * 3 + 1] = gridG[ci]; outCol[outT * 3 + 2] = gridB[ci];
+            outT++;
+          }
+          if (v00 !== -1 && v11 !== -1 && v01 !== -1) {
+            outIdx[outT * 3] = v00; outIdx[outT * 3 + 1] = v11; outIdx[outT * 3 + 2] = v01;
+            const ci = r1 + gx;
+            outCol[outT * 3] = gridR[ci]; outCol[outT * 3 + 1] = gridG[ci]; outCol[outT * 3 + 2] = gridB[ci];
+            outT++;
+          }
+        }
+      }
+
+      if (outT < 2) return geom;
+      return this._compactMesh(outPos, outIdx.subarray(0, outT * 3), outCol.subarray(0, outT * 3));
+    }
+
+    // mode === 'eaves': Lift & smooth jagged downward-facing "icicle" overhang vertices
+    const vCount = Math.floor(geom.positions.length / 3);
+    const triCount = Math.floor(geom.indices.length / 3);
+    const pos = new Float32Array(geom.positions);
+    const idx = geom.indices;
+    const isOverhangV = new Uint8Array(vCount);
+    let overhangCount = 0;
+
+    for (let t = 0; t < triCount; t++) {
+      const a = idx[t * 3], bIdx = idx[t * 3 + 1], c = idx[t * 3 + 2];
+      const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+      const bx = pos[bIdx * 3], by = pos[bIdx * 3 + 1], bz = pos[bIdx * 3 + 2];
+      const cx = pos[c * 3], cy = pos[c * 3 + 1], cz = pos[c * 3 + 2];
+      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-10 && (nz / len) < -0.18) {
+        if (!isOverhangV[a]) { isOverhangV[a] = 1; overhangCount++; }
+        if (!isOverhangV[bIdx]) { isOverhangV[bIdx] = 1; overhangCount++; }
+        if (!isOverhangV[c]) { isOverhangV[c] = 1; overhangCount++; }
+      }
+    }
+    if (overhangCount === 0) return geom;
+
+    const edgeTable = this._buildUndirectedEdgeTable(idx, triCount);
+    const sumPos = new Float32Array(vCount * 3);
+    const deg = new Uint16Array(vCount);
+
+    for (let pass = 0; pass < 3; pass++) {
+      sumPos.fill(0);
+      deg.fill(0);
+      for (let s = 0; s < edgeTable.cap; s++) {
+        const u = edgeTable.keyU[s];
+        if (u === -1) continue;
+        const v = edgeTable.keyV[s];
+        if (isOverhangV[u]) {
+          sumPos[u * 3] += pos[v * 3];
+          sumPos[u * 3 + 1] += pos[v * 3 + 1];
+          sumPos[u * 3 + 2] += Math.max(pos[u * 3 + 2], pos[v * 3 + 2]); // lift drooping icicles upward
+          if (deg[u] < 65535) deg[u]++;
+        }
+        if (isOverhangV[v]) {
+          sumPos[v * 3] += pos[u * 3];
+          sumPos[v * 3 + 1] += pos[u * 3 + 1];
+          sumPos[v * 3 + 2] += Math.max(pos[v * 3 + 2], pos[u * 3 + 2]);
+          if (deg[v] < 65535) deg[v]++;
+        }
+      }
+      for (let i = 0; i < vCount; i++) {
+        if (!isOverhangV[i] || deg[i] === 0) continue;
+        const inv = 1 / deg[i];
+        pos[i * 3] += 0.45 * (sumPos[i * 3] * inv - pos[i * 3]);
+        pos[i * 3 + 1] += 0.45 * (sumPos[i * 3 + 1] * inv - pos[i * 3 + 1]);
+        pos[i * 3 + 2] += 0.55 * (sumPos[i * 3 + 2] * inv - pos[i * 3 + 2]);
+      }
+    }
+
+    return {
+      positions: pos,
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(geom.triColors)
+    };
   },
 
   // ---------------------------------------------------------------------------
@@ -2104,7 +2522,8 @@ const Print3mfExporter = {
 
   solidifyHeightfieldMesh(geom, opts = {}) {
     if (!geom || !geom.positions || !geom.indices) return null;
-    const baseThicknessMm = Math.max(1.0, Math.min(40.0, Number(opts.baseThicknessMm) || 4.0));
+    const rawBase = opts.baseThicknessMm !== undefined ? Number(opts.baseThicknessMm) : 4.0;
+    const baseThicknessMm = Number.isFinite(rawBase) ? Math.max(0.0, Math.min(40.0, rawBase)) : 4.0;
     const solidify = opts.solidify !== false;
 
     const topVCount = Math.floor(geom.positions.length / 3);
@@ -2157,18 +2576,107 @@ const Print3mfExporter = {
       };
     }
 
-    // Build closed solid:
-    // 1. Top vertices [0 .. topVCount-1] shifted by +baseThicknessMm
+    // Zero-Height Base Mode (baseThicknessMm === 0): cap flat Z=0 bottom rim directly with ear-clipped -Z triangles (0mm extra plinth!)
+    const b0 = this.computeBounds(geom.positions);
+    if (baseThicknessMm <= 0.01) {
+      let allFlatBottom = boundaryEdges.length >= 3;
+      const nextMap = new Map();
+      for (let e = 0; e < boundaryEdges.length; e++) {
+        const { a, b } = boundaryEdges[e];
+        if (Math.abs(geom.positions[a * 3 + 2] - b0.minZ) > 0.45 || Math.abs(geom.positions[b * 3 + 2] - b0.minZ) > 0.45) {
+          allFlatBottom = false;
+          break;
+        }
+        if (!nextMap.has(a)) nextMap.set(a, []);
+        nextMap.get(a).push(b);
+      }
+
+      if (allFlatBottom) {
+        const visitedE = new Set();
+        const capIdx = [];
+        nextMap.forEach((targets, startV) => {
+          for (let ti = 0; ti < targets.length; ti++) {
+            const firstNext = targets[ti];
+            const fk = `${startV}_${firstNext}`;
+            if (visitedE.has(fk)) continue;
+            const loop = [startV];
+            let cur = firstNext;
+            visitedE.add(fk);
+            let guard = 0, closed = false;
+            while (guard++ < 10000) {
+              if (cur === startV) { closed = true; break; }
+              loop.push(cur);
+              const nbs = nextMap.get(cur);
+              if (!nbs || nbs.length === 0) break;
+              let picked = -1;
+              for (let k = 0; k < nbs.length; k++) {
+                const ek = `${cur}_${nbs[k]}`;
+                if (!visitedE.has(ek)) { picked = nbs[k]; visitedE.add(ek); break; }
+              }
+              if (picked === -1) break;
+              cur = picked;
+            }
+            if (closed && loop.length >= 3) {
+              const loopPts = loop.map(vi => ({
+                x: geom.positions[vi * 3],
+                y: geom.positions[vi * 3 + 1],
+                vi
+              }));
+              const ears = this._triangulatePolygon2D(loopPts);
+              for (let ei = 0; ei < ears.length; ei++) {
+                const triE = ears[ei];
+                if (triE[0].vi !== undefined && triE[1].vi !== undefined && triE[2].vi !== undefined) {
+                  // Reverse CCW (+Z) ear to CW (-Z) so bottom cap faces downward and pairs twin half-edges
+                  capIdx.push(triE[0].vi, triE[2].vi, triE[1].vi);
+                }
+              }
+            }
+          }
+        });
+
+        if (capIdx.length >= 3) {
+          const capTriCount = capIdx.length / 3;
+          const outPosFlat = new Float32Array(geom.positions);
+          for (let i = 2; i < outPosFlat.length; i += 3) outPosFlat[i] -= b0.minZ;
+          const outIdxFlat = new Uint32Array((topTriCount + capTriCount) * 3);
+          outIdxFlat.set(topIndices, 0);
+          outIdxFlat.set(capIdx, topTriCount * 3);
+          const checkFlat = this.inspectWatertight(outIdxFlat);
+          if (checkFlat.openEdgeCount === 0) {
+            const outColFlat = new Float32Array((topTriCount + capTriCount) * 3);
+            outColFlat.set(geom.triColors, 0);
+            const triRoleFlat = new Uint8Array(topTriCount + capTriCount);
+            triRoleFlat.fill(2, topTriCount);
+            const dimsFlat = this.computeBounds(outPosFlat);
+            return {
+              positions: outPosFlat,
+              indices: outIdxFlat,
+              triColors: outColFlat,
+              triRole: triRoleFlat,
+              topTriCount,
+              topVCount,
+              skirtSourceTri: new Int32Array(0),
+              isWatertight: checkFlat.isWatertight,
+              openEdgeCount: checkFlat.openEdgeCount,
+              dimensionsMm: { x: dimsFlat.sizeX, y: dimsFlat.sizeY, z: dimsFlat.sizeZ }
+            };
+          }
+        }
+      }
+    }
+
+    // Build closed solid (if baseThicknessMm === 0 fell back from non-planar openings, use 0.4mm minimal 2-layer base):
+    const effBaseMm = baseThicknessMm <= 0.01 ? 0.4 : baseThicknessMm;
+    // 1. Top vertices [0 .. topVCount-1] shifted by +effBaseMm
     // 2. Bottom vertices [topVCount .. 2*topVCount-1] projected to Z = 0
     // 3. Top triangles (unchanged winding, +Z normal)
     // 4. Bottom triangles (reversed winding, -Z normal)
     // 5. Vertical perimeter skirt quads (2 outward-wound triangles per boundary edge)
-    const b0 = this.computeBounds(geom.positions);
     const outPos = new Float32Array(topVCount * 2 * 3);
     for (let i = 0; i < topVCount; i++) {
       const x = geom.positions[i * 3];
       const y = geom.positions[i * 3 + 1];
-      const z = (geom.positions[i * 3 + 2] - b0.minZ) + baseThicknessMm;
+      const z = (geom.positions[i * 3 + 2] - b0.minZ) + effBaseMm;
       outPos[i * 3] = x;
       outPos[i * 3 + 1] = y;
       outPos[i * 3 + 2] = z;
@@ -3008,11 +3516,19 @@ const Print3mfExporter = {
     const rebuildIds = [
       'print-3mf-max-mm', 'print-3mf-length-mm', 'print-3mf-lock-aspect',
       'print-3mf-base-mm', 'print-3mf-z-exag', 'print-3mf-max-tris',
-      'print-3mf-solidify', 'print-3mf-remove-debris', 'print-3mf-fill-holes',
+      'print-3mf-solidify', 'print-3mf-remove-ground', 'print-3mf-remove-foliage',
+      'print-3mf-overhang-mode', 'print-3mf-remove-debris', 'print-3mf-fill-holes',
       'print-3mf-flatten-strength', 'print-3mf-smooth-iters',
       'print-3mf-color-mode', 'print-3mf-island-cleanup',
       'print-3mf-base-color-mode', 'print-3mf-crop-zmin'
     ];
+    const zMinSlider = document.getElementById('print-3mf-crop-zmin');
+    const zMinVal = document.getElementById('print-3mf-crop-zmin-val');
+    if (zMinSlider && zMinVal) {
+      zMinSlider.addEventListener('input', () => {
+        zMinVal.textContent = `${zMinSlider.value}%`;
+      });
+    }
     rebuildIds.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -3641,6 +4157,9 @@ const Print3mfExporter = {
       zExaggeration: num('print-3mf-z-exag', 1.0),
       maxTriangles: num('print-3mf-max-tris', this.DEFAULT_MAX_TRIANGLES),
       solidify: chk('print-3mf-solidify', true),
+      removeGround: chk('print-3mf-remove-ground', false),
+      removeFoliage: chk('print-3mf-remove-foliage', false),
+      overhangMode: val('print-3mf-overhang-mode', 'off'),
       removeDebris: chk('print-3mf-remove-debris', true),
       fillHoles: chk('print-3mf-fill-holes', true),
       flattenStrength: num('print-3mf-flatten-strength', 0),
@@ -3679,8 +4198,17 @@ const Print3mfExporter = {
     const originalTriCount = geom.originalTriCount || Math.floor(this._rawMesh.indices.length / 3);
     this._lastScaleTransform = geom.scaleTransform || null;
 
+    if (opts.removeFoliage) {
+      geom = this.removeHuggingFoliage(geom);
+    }
+    if (opts.removeGround) {
+      geom = this.removeGroundApron(geom, { zMinPct: opts.crop ? opts.crop.zMinPct : 0 });
+    }
     if (opts.removeDebris) {
       geom = this.removeFloatingIslands(geom, 0.05);
+    }
+    if (opts.overhangMode && opts.overhangMode !== 'off') {
+      geom = this.cleanupOverhangs(geom, { mode: opts.overhangMode });
     }
     if (opts.fillHoles) {
       geom = this.fillSmallHoles(geom, 24);
