@@ -10610,6 +10610,25 @@ body.map-grab-dragging {
   color: #a7f3d0;
 }
 
+.print-3mf-inline-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.62rem;
+  color: #cbd5e1;
+}
+
+.print-3mf-inline-ctrl input {
+  width: 36px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: 3px;
+  color: #f8fafc;
+  font-size: 0.62rem;
+  padding: 1px 3px;
+  text-align: center;
+}
+
 .print-3mf-slot-badge {
   font-size: 0.58rem;
   font-weight: 700;

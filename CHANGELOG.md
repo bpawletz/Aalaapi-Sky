@@ -1,3 +1,21 @@
+## [1.307.0] - 2026-12-21
+
+Adds **1-Click `🎯 Keep Object` Smart Building Isolation**, **Architectural Planar Wall & Roof Flattening**, and **Automatic Vertical-Wall Window Detection** to the 4-Color 3D Print Studio.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **1-Click `🎯 Keep Object` Smart Building Isolation (Closes #420)**:
+  - Click once on any elevated building or structure in Top-Down Orthographic view to automatically trace its footprint above the ground plane, tune **Margin (mm)** and **Cutoff %** live (or `Shift + Click` to add a detached garage/shed), and click **✓ Keep Selected** to cut away neighboring buildings, trees, and yard clutter on the raw high-res scan before decimation.
+- **Architectural Planar Wall & Roof Flattening**:
+  - Added **Flatten Walls & Roofs (Planar Snap)** (`Off`, `Gentle 50%`, `Crisp 85%`, `Architectural Flat 100%`) in **Ground Cut & Mesh Repair** to eliminate wavy photogrammetry ripples on roof slopes and snap vertical walls flat while keeping roof ridges and wall corners crisp and watertight.
+- **Automatic Vertical-Wall Window Detection**:
+  - Added **🪟 Auto Windows (Walls)** (`Off` or `Slot 1–4`) + **Window Sensitivity** (`Low` / `Medium` / `High`) inside **Surface Angle Rules** to detect dark/glass window patches on vertical walls (filtering out tiny noise specks and full sun-shaded wall faces) and assign them directly to your 4th filament slot.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `_buildTopDownHeightGrid()`, `_simplifyPolygonRDP()`, `_traceMaskOuterContour()`, `detectObjectPolygonsAtPoint()`, multi-polygon union support in `clipMeshToPolygonXY()`, `flattenWallsAndRoofs()`, and `detectWallWindows()`; wired `#btn-print-3mf-tool-keepobj`, `#print-3mf-keep-margin`, `#print-3mf-keep-cutoff`, `#btn-print-3mf-keep-apply`, `#print-3mf-flatten-strength`, `#print-3mf-surf-windows`, and `#print-3mf-window-sens`.
+- **`index_template.html`, `index.css`, `index.test.js` & `index.e2e.test.js`**: Added contextual Keep Object bar controls, planar flatten and window detection selectors, and full unit/Playwright E2E regression tests.
+
 ## [1.306.0] - 2026-12-21
 
 Upgrades the **4-Color 3D Print Studio (`.3MF`)** with human-readable & editable filament color names, a zero-parallax Top-Down Polygon Cut tool with exact `Width × Length (mm)` scaling, a fix for the Erase left-click zoom-out bug, and 1-click Surface-Angle Coloring (`Vertical` / `Horizontal` / `Slanted`).

@@ -17791,12 +17791,33 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const slot0Hex = document.getElementById('print-3mf-slot-hex-0').textContent || '';
         const slot0Name = document.getElementById('print-3mf-slot-name-0').value || '';
 
-        // Switch to Surface Angle Rules (Issue #419) and verify rules panel & named slot options
+        // Switch to Surface Angle Rules (Issue #419) and verify rules panel, named slot options & Auto Windows (Issue #420)
         const modeSel = document.getElementById('print-3mf-color-mode');
         modeSel.value = 'surface_angle';
         modeSel.dispatchEvent(new Event('change', { bubbles: true }));
         const surfPanelVisible = document.getElementById('print-3mf-surface-rules-panel').style.display !== 'none';
         const surfVertLabel = document.getElementById('print-3mf-surf-vertical').options[0].textContent || '';
+        const winSel = document.getElementById('print-3mf-surf-windows');
+        if (winSel) {
+          winSel.value = '3';
+          winSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const flattenSel = document.getElementById('print-3mf-flatten-strength');
+        if (flattenSel) {
+          flattenSel.value = '0.85';
+          flattenSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const keepBtnExists = Boolean(document.getElementById('btn-print-3mf-tool-keepobj'));
+        if (keepBtnExists) {
+          document.getElementById('btn-print-3mf-tool-keepobj').click();
+          Print3mfExporter.selectObjectAtPoint(0, 0, false);
+        }
+        const keepFoundObj = Print3mfExporter._draftCropPolys.length > 0;
+        if (keepFoundObj) {
+          document.getElementById('btn-print-3mf-keep-apply').click();
+        }
+        const keepWatertight = Boolean(Print3mfExporter._solidMesh && Print3mfExporter._solidMesh.isWatertight);
+        Print3mfExporter.resetPolygonCut();
 
         // Switch to Elevation Bands mode
         modeSel.value = 'elevation';
@@ -17845,6 +17866,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
 
         return {
           modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel,
+          keepBtnExists, keepFoundObj, keepWatertight,
           elevPalette, maxMmVal, topDownActive, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased
         };
@@ -17856,6 +17878,9 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.ok(result.slot0Name.length > 2, `Slot 1 must display human-readable color name, got: ${result.slot0Name}`);
       assert.strictEqual(result.surfPanelVisible, true, 'Surface Angle Rules panel must appear in surface_angle mode');
       assert.ok(result.surfVertLabel.includes('Slot 1:'), `Surface rule dropdown must show color name, got: ${result.surfVertLabel}`);
+      assert.strictEqual(result.keepBtnExists, true, '1-Click Keep Object button must exist');
+      assert.strictEqual(result.keepFoundObj, true, 'Keep Object must detect central building polygon');
+      assert.strictEqual(result.keepWatertight, true, 'Keep Object isolated mesh must remain Watertight Manifold');
       assert.strictEqual(result.elevPalette.length, 4, 'Elevation Bands mode must produce 4 filament slots');
       assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Width X (mm)');
       assert.strictEqual(result.topDownActive, true, 'Activating Cut tool must engage Orthographic Top-Down view');

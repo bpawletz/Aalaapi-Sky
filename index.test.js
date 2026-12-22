@@ -50863,6 +50863,133 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(Print3mfExporter._previewOrbit.radius, 52, 'Zoomed-in camera radius must never snap out on _renderPreviewMesh(false)');
   });
 
+  test('Issue #420: Print3mfExporter 1-click Keep Object isolation, planar wall/roof flattening, and vertical-wall window detection', () => {
+    // 1. 1-Click Keep Object: central house + separate yard tree on flat ground
+    const nx = 48, nz = 48;
+    const positions = new Float32Array(nx * nz * 3);
+    const colors = new Float32Array(nx * nz * 3);
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const i3 = (iz * nx + ix) * 3;
+        const isHouse = ix >= 19 && ix <= 29 && iz >= 19 && iz <= 29;
+        const isTree = ix >= 4 && ix <= 9 && iz >= 4 && iz <= 9;
+        positions[i3] = ix * 1.0;
+        positions[i3 + 1] = isHouse ? 6.0 : (isTree ? 5.0 : 0.0);
+        positions[i3 + 2] = iz * 1.0;
+        colors[i3] = isHouse ? 0.8 : 0.2;
+        colors[i3 + 1] = isHouse ? 0.3 : 0.6;
+        colors[i3 + 2] = 0.2;
+      }
+    }
+    const indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let ptr = 0;
+    for (let iz = 0; iz < nz - 1; iz++) {
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
+        indices[ptr++] = a; indices[ptr++] = b; indices[ptr++] = c;
+        indices[ptr++] = b; indices[ptr++] = d; indices[ptr++] = c;
+      }
+    }
+    const raw = Print3mfExporter.extractMeshData({ positions, indices, colors });
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 200 });
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(prepared, { baseThicknessMm: 4.0, solidify: true });
+
+    // Click center (0, 0) where the house sits
+    const detHouse = Print3mfExporter.detectObjectPolygonsAtPoint(solid, 0, 0, { marginMm: 4, heightCutoffPct: 16 });
+    assert.strictEqual(detHouse.found, true, 'Keep Object must detect the central elevated house');
+    assert.strictEqual(detHouse.polygons.length, 1, 'Single click must isolate 1 contiguous house polygon');
+    const polyXs = detHouse.polygons[0].map(p => p.x);
+    const polySpanX = Math.max(...polyXs) - Math.min(...polyXs);
+    assert.ok(polySpanX >= 35, `Detected house polygon must cover full house width (>= 35mm), got ${polySpanX.toFixed(1)}mm`);
+    assert.ok(Math.min(...polyXs) > -65 && Math.max(...polyXs) < 65, 'Detected house polygon must exclude separate yard tree');
+
+    // Cut with detected polygon & verify watertight plinth
+    const cutHouse = Print3mfExporter.clipMeshToPolygonXY(prepared, detHouse.polygons, 0.01);
+    const solidHouse = Print3mfExporter.solidifyHeightfieldMesh(cutHouse, { baseThicknessMm: 4.0, solidify: true });
+    assert.strictEqual(solidHouse.isWatertight, true, 'Keep Object isolated house must be 100% watertight');
+    assert.strictEqual(solidHouse.openEdgeCount, 0, 'Keep Object isolated house must have 0 open edges');
+
+    // Additive Shift+Click on the separate tree (top-left quadrant around -72, +72 in Z-up where y = -z)
+    const detBoth = Print3mfExporter.detectObjectPolygonsAtPoint(solid, -72, 72, {
+      marginMm: 2, heightCutoffPct: 16, existingMask: detHouse.selectedMask
+    });
+    assert.strictEqual(detBoth.found, true);
+    assert.strictEqual(detBoth.polygons.length, 2, 'Shift+Click on detached tree must yield 2 disjoint polygons');
+
+    // 2. Planar Wall & Roof Flattening reduces photogrammetry Z-ripples on a bumpy elevated roof
+    const rnx = 12, rny = 12;
+    const rPos = new Float32Array(rnx * rny * 3);
+    for (let iy = 0; iy < rny; iy++) {
+      for (let ix = 0; ix < rnx; ix++) {
+        const i3 = (iy * rnx + ix) * 3;
+        rPos[i3] = ix * 10;
+        rPos[i3 + 1] = iy * 10;
+        // Elevated flat roof at Z=25 with +/- 0.8mm photogrammetry ripples
+        const ripple = (ix > 0 && ix < rnx - 1 && iy > 0 && iy < rny - 1) ? Math.sin(ix * 1.7 + iy * 1.3) * 0.8 : 0;
+        rPos[i3 + 2] = (ix === 0 || iy === 0) ? 0 : 25 + ripple;
+      }
+    }
+    const rIdx = new Uint32Array((rnx - 1) * (rny - 1) * 6);
+    let rPtr = 0;
+    for (let iy = 0; iy < rny - 1; iy++) {
+      for (let ix = 0; ix < rnx - 1; ix++) {
+        const a = iy * rnx + ix, b = a + 1, c = a + rnx, d = c + 1;
+        rIdx[rPtr++] = a; rIdx[rPtr++] = b; rIdx[rPtr++] = c;
+        rIdx[rPtr++] = b; rIdx[rPtr++] = d; rIdx[rPtr++] = c;
+      }
+    }
+    const rCols = new Float32Array((rIdx.length / 3) * 3).fill(0.5);
+    const calcRoofVar = (pArr) => {
+      let sum = 0, cnt = 0;
+      for (let iy = 2; iy < rny - 2; iy++) {
+        for (let ix = 2; ix < rnx - 2; ix++) {
+          sum += Math.abs(pArr[(iy * rnx + ix) * 3 + 2] - 25);
+          cnt++;
+        }
+      }
+      return sum / cnt;
+    };
+    const beforeRipple = calcRoofVar(rPos);
+    const flattened = Print3mfExporter.flattenWallsAndRoofs({ positions: rPos, indices: rIdx, triColors: rCols }, { strength: 1.0 });
+    const afterRipple = calcRoofVar(flattened.positions);
+    assert.ok(afterRipple < beforeRipple * 0.35, `Planar flattening must crush roof ripples (before=${beforeRipple.toFixed(3)}, after=${afterRipple.toFixed(3)})`);
+
+    // 3. Automatic Window Detection on a bright vertical wall with a dark glass window + 1-tri noise speck
+    const wCols = 10, wRows = 6;
+    const wPos = new Float32Array((wCols + 1) * (wRows + 1) * 3);
+    for (let rz = 0; rz <= wRows; rz++) {
+      for (let cx = 0; cx <= wCols; cx++) {
+        const i3 = (rz * (wCols + 1) + cx) * 3;
+        wPos[i3] = cx * 10;
+        wPos[i3 + 1] = 0; // vertical wall plane Y = 0
+        wPos[i3 + 2] = rz * 10;
+      }
+    }
+    const wIdx = new Uint32Array(wCols * wRows * 6);
+    const wTriCol = new Float32Array(wCols * wRows * 2 * 3);
+    let wp = 0, wt = 0;
+    for (let rz = 0; rz < wRows; rz++) {
+      for (let cx = 0; cx < wCols; cx++) {
+        const a = rz * (wCols + 1) + cx, b = a + 1, c = a + (wCols + 1), d = c + 1;
+        const isWin = cx >= 4 && cx <= 5 && rz >= 2 && rz <= 3; // 2x2 quad = 8 dark window tris
+        const isSpeck = cx === 0 && rz === 5; // 1-tri noise speck on tri 0 only
+        wIdx[wp++] = a; wIdx[wp++] = b; wIdx[wp++] = d;
+        const c0 = isWin || isSpeck ? [0.08, 0.12, 0.18] : [0.86, 0.86, 0.84];
+        wTriCol[wt * 3] = c0[0]; wTriCol[wt * 3 + 1] = c0[1]; wTriCol[wt * 3 + 2] = c0[2]; wt++;
+
+        wIdx[wp++] = a; wIdx[wp++] = d; wIdx[wp++] = c;
+        const c1 = isWin ? [0.08, 0.12, 0.18] : [0.86, 0.86, 0.84];
+        wTriCol[wt * 3] = c1[0]; wTriCol[wt * 3 + 1] = c1[1]; wTriCol[wt * 3 + 2] = c1[2]; wt++;
+      }
+    }
+    const winMask = Print3mfExporter.detectWallWindows({
+      positions: wPos, indices: wIdx, triColors: wTriCol, topTriCount: wt
+    }, { wallMinDeg: 65, sensitivity: 'med' });
+    let winCount = 0;
+    for (let t = 0; t < wt; t++) if (winMask[t] === 1) winCount++;
+    assert.strictEqual(winCount, 8, `Auto window detector must find the exact 8-tri window pane and ignore the 1-tri speck, got ${winCount}`);
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

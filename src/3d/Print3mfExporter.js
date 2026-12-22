@@ -59,7 +59,11 @@ const Print3mfExporter = {
   _orthoCamera: null,
   _orthoHalfExtent: 155,
   _draftCropPoly: [],
+  _draftCropPolys: [],
   _draftHoverPt: null,
+  _keepObjMask: null,
+  _keepObjLastClick: null,
+  _heightGridCache: null,
   _appliedCropPolysRaw: [],
   _lastScaleTransform: null,
   _sizeDriver: 'max', // 'max' | 'width' | 'length'
@@ -795,11 +799,19 @@ const Print3mfExporter = {
     return poly;
   },
 
-  clipMeshToPolygonXY(geom, polyPoints, weldCellSize = 0.01) {
-    if (!geom || !geom.positions || !geom.indices || !Array.isArray(polyPoints) || polyPoints.length < 3) {
+  clipMeshToPolygonXY(geom, polyOrPolys, weldCellSize = 0.01) {
+    if (!geom || !geom.positions || !geom.indices || !Array.isArray(polyOrPolys) || polyOrPolys.length === 0) {
       return geom;
     }
-    const ears = this._triangulatePolygon2D(polyPoints);
+    // Support either a single polygon ([{x,y}, ...]) or an array of disjoint polygons ([[{x,y}, ...], ...])
+    const polyList = Array.isArray(polyOrPolys[0]) ? polyOrPolys : [polyOrPolys];
+    const ears = [];
+    for (let pi = 0; pi < polyList.length; pi++) {
+      const p = polyList[pi];
+      if (!Array.isArray(p) || p.length < 3) continue;
+      const triList = this._triangulatePolygon2D(p);
+      for (let ti = 0; ti < triList.length; ti++) ears.push(triList[ti]);
+    }
     if (ears.length === 0) return geom;
 
     let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
@@ -934,8 +946,9 @@ const Print3mfExporter = {
       const rawBounds = this.computeBounds(working.positions);
       const rawWeld = Math.max(1e-4, Math.max(rawBounds.sizeX, rawBounds.sizeY) * 1e-5);
       for (let pi = 0; pi < rawPolys.length; pi++) {
-        if (Array.isArray(rawPolys[pi]) && rawPolys[pi].length >= 3) {
-          working = this.clipMeshToPolygonXY(working, rawPolys[pi], rawWeld);
+        const entry = rawPolys[pi];
+        if (Array.isArray(entry) && entry.length > 0) {
+          working = this.clipMeshToPolygonXY(working, entry, rawWeld);
         }
       }
     }
@@ -1276,6 +1289,559 @@ const Print3mfExporter = {
     };
   },
 
+  /**
+   * Architectural Planar Wall & Roof Flattening (Issue #420):
+   * Groups contiguous coplanar wall and roof triangles via normal-guided region
+   * growing and snaps vertices onto fitted flat roof planes and strictly vertical
+   * wall planes while keeping roof ridges and wall corners sharp & watertight.
+   */
+  flattenWallsAndRoofs(geom, opts = {}) {
+    const strength = Math.max(0, Math.min(1, Number(opts.strength ?? 0)));
+    if (!geom || !geom.positions || !geom.indices || strength <= 0) return geom;
+
+    const vCount = Math.floor(geom.positions.length / 3);
+    const triCount = Math.floor(geom.indices.length / 3);
+    if (triCount < 8) return geom;
+
+    const wallMaxDeg = Number(opts.wallAngleTolDeg ?? 24);
+    const roofMaxDeg = Number(opts.roofAngleTolDeg ?? 20);
+    const cosWallTol = Math.cos((wallMaxDeg * Math.PI) / 180);
+    const cosRoofTol = Math.cos((roofMaxDeg * Math.PI) / 180);
+    const cosWallClass = Math.cos((65 * Math.PI) / 180); // |nz| <= 0.4226 -> wall
+    const minPatchTris = Math.max(4, Math.floor(Number(opts.minPatchTris ?? 6)));
+
+    const srcPos = geom.positions;
+    const idx = geom.indices;
+    const b = this.computeBounds(srcPos);
+    const groundRoofCutoffZ = b.minZ + Math.max(0.8, b.sizeZ * 0.12);
+
+    const triNormals = new Float32Array(triCount * 3);
+    const triAreas = new Float32Array(triCount);
+    const triClass = new Uint8Array(triCount); // 0=ground, 1=wall, 2=roof
+
+    for (let t = 0; t < triCount; t++) {
+      const a = idx[t * 3] * 3;
+      const b3 = idx[t * 3 + 1] * 3;
+      const c = idx[t * 3 + 2] * 3;
+      const ax = srcPos[a], ay = srcPos[a + 1], az = srcPos[a + 2];
+      const bx = srcPos[b3], by = srcPos[b3 + 1], bz = srcPos[b3 + 2];
+      const cx = srcPos[c], cy = srcPos[c + 1], cz = srcPos[c + 2];
+      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const len = Math.hypot(nx, ny, nz);
+      if (len < 1e-10) continue;
+      const inv = 1 / len;
+      const unx = nx * inv, uny = ny * inv, unz = nz * inv;
+      triNormals[t * 3] = unx;
+      triNormals[t * 3 + 1] = uny;
+      triNormals[t * 3 + 2] = unz;
+      triAreas[t] = len * 0.5;
+
+      const absNz = Math.abs(unz);
+      const meanZ = (az + bz + cz) / 3;
+      if (absNz <= cosWallClass) {
+        triClass[t] = 1; // vertical wall
+      } else if (meanZ > groundRoofCutoffZ) {
+        triClass[t] = 2; // elevated roof / deck
+      }
+    }
+
+    // Build flat triangle adjacency via undirected edge table
+    const edgeTable = this._buildUndirectedEdgeTable(idx, triCount);
+    const adj = new Int32Array(triCount * 3);
+    adj.fill(-1);
+    const adjLen = new Uint8Array(triCount);
+    for (let s = 0; s < edgeTable.cap; s++) {
+      if (edgeTable.keyU[s] === -1 || edgeTable.count[s] < 2) continue;
+      const t0 = edgeTable.tri0[s];
+      const t1 = edgeTable.tri1[s];
+      if (t0 === -1 || t1 === -1) continue;
+      if (adjLen[t0] < 3) adj[t0 * 3 + adjLen[t0]++] = t1;
+      if (adjLen[t1] < 3) adj[t1 * 3 + adjLen[t1]++] = t0;
+    }
+
+    const visited = new Uint8Array(triCount);
+    const queue = new Int32Array(triCount);
+    const vSumPos = new Float32Array(vCount * 3);
+    const vProjCount = new Uint16Array(vCount);
+    const vSeenStamp = new Int32Array(vCount);
+    let stamp = 0;
+
+    for (let start = 0; start < triCount; start++) {
+      const cls = triClass[start];
+      if (cls === 0 || visited[start]) continue;
+      const cosTol = cls === 1 ? cosWallTol : cosRoofTol;
+      const cosSeedTol = Math.max(0.5, cosTol - 0.08);
+
+      let head = 0, tail = 0;
+      queue[tail++] = start;
+      visited[start] = 1;
+
+      const seedNx = triNormals[start * 3];
+      const seedNy = triNormals[start * 3 + 1];
+      const seedNz = triNormals[start * 3 + 2];
+
+      let areaSum = 0;
+      let cx = 0, cy = 0, cz = 0;
+      let mnx = 0, mny = 0, mnz = 0;
+
+      while (head < tail) {
+        const cur = queue[head++];
+        const area = triAreas[cur];
+        const cnx = triNormals[cur * 3];
+        const cny = triNormals[cur * 3 + 1];
+        const cnz = triNormals[cur * 3 + 2];
+
+        const ia = idx[cur * 3] * 3;
+        const ib = idx[cur * 3 + 1] * 3;
+        const ic = idx[cur * 3 + 2] * 3;
+        areaSum += area;
+        cx += ((srcPos[ia] + srcPos[ib] + srcPos[ic]) / 3) * area;
+        cy += ((srcPos[ia + 1] + srcPos[ib + 1] + srcPos[ic + 1]) / 3) * area;
+        cz += ((srcPos[ia + 2] + srcPos[ib + 2] + srcPos[ic + 2]) / 3) * area;
+        mnx += cnx * area;
+        mny += cny * area;
+        mnz += cnz * area;
+
+        const base = cur * 3;
+        const len = adjLen[cur];
+        for (let k = 0; k < len; k++) {
+          const nb = adj[base + k];
+          if (visited[nb] || triClass[nb] !== cls) continue;
+          const nbx = triNormals[nb * 3];
+          const nby = triNormals[nb * 3 + 1];
+          const nbz = triNormals[nb * 3 + 2];
+          const dotLocal = cnx * nbx + cny * nby + cnz * nbz;
+          const dotSeed = seedNx * nbx + seedNy * nby + seedNz * nbz;
+          if (dotLocal >= cosTol && dotSeed >= cosSeedTol) {
+            visited[nb] = 1;
+            queue[tail++] = nb;
+          }
+        }
+      }
+
+      if (tail < minPatchTris || areaSum < 1e-8) continue;
+
+      cx /= areaSum;
+      cy /= areaSum;
+      cz /= areaSum;
+
+      // For vertical walls, enforce strict verticality (nz = 0) so wavy walls snap dead-vertical
+      if (cls === 1) {
+        mnz = 0;
+      }
+      const nLen = Math.hypot(mnx, mny, mnz);
+      if (nLen < 1e-8) continue;
+      mnx /= nLen;
+      mny /= nLen;
+      mnz /= nLen;
+
+      stamp++;
+      for (let q = 0; q < tail; q++) {
+        const t = queue[q];
+        for (let k = 0; k < 3; k++) {
+          const vi = idx[t * 3 + k];
+          if (vSeenStamp[vi] === stamp) continue;
+          vSeenStamp[vi] = stamp;
+          const px = srcPos[vi * 3];
+          const py = srcPos[vi * 3 + 1];
+          const pz = srcPos[vi * 3 + 2];
+          const signedDist = (px - cx) * mnx + (py - cy) * mny + (pz - cz) * mnz;
+          vSumPos[vi * 3] += px - signedDist * mnx;
+          vSumPos[vi * 3 + 1] += py - signedDist * mny;
+          vSumPos[vi * 3 + 2] += pz - signedDist * mnz;
+          if (vProjCount[vi] < 65535) vProjCount[vi]++;
+        }
+      }
+    }
+
+    const outPos = new Float32Array(srcPos);
+    for (let i = 0; i < vCount; i++) {
+      const cnt = vProjCount[i];
+      if (cnt === 0) continue;
+      const inv = 1 / cnt;
+      const i3 = i * 3;
+      const tx = vSumPos[i3] * inv;
+      const ty = vSumPos[i3 + 1] * inv;
+      const tz = vSumPos[i3 + 2] * inv;
+      outPos[i3] = srcPos[i3] + strength * (tx - srcPos[i3]);
+      outPos[i3 + 1] = srcPos[i3 + 1] + strength * (ty - srcPos[i3 + 1]);
+      outPos[i3 + 2] = Math.max(b.minZ, srcPos[i3 + 2] + strength * (tz - srcPos[i3 + 2]));
+    }
+
+    return {
+      positions: outPos,
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(geom.triColors)
+    };
+  },
+
+  // ---------------------------------------------------------------------------
+  // 4.5 1-Click Top-Down "Keep Object" Smart Building Isolation (Issue #420)
+  // ---------------------------------------------------------------------------
+
+  _buildTopDownHeightGrid(solidMesh, gridSize = 256) {
+    if (!solidMesh || !solidMesh.positions || !solidMesh.indices) return null;
+    const pos = solidMesh.positions;
+    const idx = solidMesh.indices;
+    const topVCount = solidMesh.topVCount || Math.floor(pos.length / 3);
+    const topTriCount = solidMesh.topTriCount || Math.floor(idx.length / 3);
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < topVCount; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const spanX = Math.max(1e-4, maxX - minX);
+    const spanY = Math.max(1e-4, maxY - minY);
+    const cellW = spanX / (gridSize - 1);
+    const cellH = spanY / (gridSize - 1);
+    const invW = 1 / cellW;
+    const invH = 1 / cellH;
+
+    const N = gridSize * gridSize;
+    const gridZ = new Float32Array(N);
+    gridZ.fill(-Infinity);
+
+    const splat = (x, y, z) => {
+      const gx = Math.max(0, Math.min(gridSize - 1, Math.round((x - minX) * invW)));
+      const gy = Math.max(0, Math.min(gridSize - 1, Math.round((y - minY) * invH)));
+      const ci = gy * gridSize + gx;
+      if (z > gridZ[ci]) gridZ[ci] = z;
+    };
+
+    for (let i = 0; i < topVCount; i++) {
+      splat(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+    }
+    // Exact 2D barycentric Z-buffer triangle rasterization so roofs of any triangle density have zero gaps
+    for (let t = 0; t < topTriCount; t++) {
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+      const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+      const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+
+      const minGx = Math.max(0, Math.floor((Math.min(ax, bx, cx) - minX) * invW));
+      const maxGx = Math.min(gridSize - 1, Math.ceil((Math.max(ax, bx, cx) - minX) * invW));
+      const minGy = Math.max(0, Math.floor((Math.min(ay, by, cy) - minY) * invH));
+      const maxGy = Math.min(gridSize - 1, Math.ceil((Math.max(ay, by, cy) - minY) * invH));
+
+      const denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(denom) < 1e-10) {
+        splat((ax + bx + cx) / 3, (ay + by + cy) / 3, Math.max(az, bz, cz));
+        continue;
+      }
+      const invDenom = 1 / denom;
+      for (let gy = minGy; gy <= maxGy; gy++) {
+        const py = minY + gy * cellH;
+        const row = gy * gridSize;
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          const px = minX + gx * cellW;
+          const w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) * invDenom;
+          if (w0 < -1e-4) continue;
+          const w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) * invDenom;
+          if (w1 < -1e-4) continue;
+          const w2 = 1 - w0 - w1;
+          if (w2 < -1e-4) continue;
+          const z = w0 * az + w1 * bz + w2 * cz;
+          if (z > gridZ[row + gx]) gridZ[row + gx] = z;
+        }
+      }
+    }
+
+    const samples = [];
+    const stride = Math.max(1, Math.floor(N / 8192));
+    for (let i = 0; i < N; i += stride) {
+      if (Number.isFinite(gridZ[i])) samples.push(gridZ[i]);
+    }
+    samples.sort((a, b) => a - b);
+    const groundZ = samples.length > 0 ? samples[Math.floor(samples.length * 0.15)] : 0;
+    const topZ = samples.length > 0 ? samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.99))] : 10;
+
+    return { solidMesh, gridSize, minX, maxX, minY, maxY, cellW, cellH, gridZ, groundZ, topZ };
+  },
+
+  _simplifyPolygonRDP(pts, epsilon) {
+    if (!Array.isArray(pts) || pts.length <= 4) return pts ? pts.slice() : [];
+    const epsSq = epsilon * epsilon;
+
+    const rdpOpen = (arr) => {
+      if (arr.length <= 2) return arr;
+      const a = arr[0];
+      const b = arr[arr.length - 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      let maxD2 = -1;
+      let maxIdx = 0;
+      for (let i = 1; i < arr.length - 1; i++) {
+        const p = arr[i];
+        let d2;
+        if (lenSq < 1e-12) {
+          d2 = (p.x - a.x) * (p.x - a.x) + (p.y - a.y) * (p.y - a.y);
+        } else {
+          const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+          const px = a.x + t * dx;
+          const py = a.y + t * dy;
+          d2 = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py);
+        }
+        if (d2 > maxD2) {
+          maxD2 = d2;
+          maxIdx = i;
+        }
+      }
+      if (maxD2 > epsSq && maxIdx > 0 && maxIdx < arr.length - 1) {
+        const left = rdpOpen(arr.slice(0, maxIdx + 1));
+        const right = rdpOpen(arr.slice(maxIdx));
+        return left.slice(0, -1).concat(right);
+      }
+      return [a, b];
+    };
+
+    // Split closed loop at farthest pair of vertices for symmetric simplification
+    let splitIdx = Math.floor(pts.length / 2);
+    let maxD2 = -1;
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i].x - pts[0].x;
+      const dy = pts[i].y - pts[0].y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > maxD2) { maxD2 = d2; splitIdx = i; }
+    }
+    const half1 = rdpOpen(pts.slice(0, splitIdx + 1));
+    const half2 = rdpOpen(pts.slice(splitIdx).concat([pts[0]]));
+    const merged = half1.slice(0, -1).concat(half2.slice(0, -1));
+    return merged.length >= 3 ? merged : pts.slice(0, 3);
+  },
+
+  _traceMaskOuterContour(mask, gridSize, startGx, startGy, minX, minY, cellW, cellH) {
+    // Moore-Neighbor clockwise contour tracing starting from a topmost-leftmost cell
+    const dirs = [
+      [-1, 0], [-1, -1], [0, -1], [1, -1],
+      [1, 0], [1, 1], [0, 1], [-1, 1]
+    ];
+    const isSet = (x, y) => x >= 0 && x < gridSize && y >= 0 && y < gridSize && mask[y * gridSize + x] === 1;
+
+    const rawPts = [];
+    let cx = startGx, cy = startGy;
+    let backDir = 0; // entered from left (-1, 0)
+    const maxSteps = gridSize * 12;
+
+    for (let step = 0; step < maxSteps; step++) {
+      rawPts.push({ x: minX + cx * cellW, y: minY + cy * cellH });
+      let found = false;
+      for (let k = 1; k <= 8; k++) {
+        const dIdx = (backDir + k) & 7;
+        const nx = cx + dirs[dIdx][0];
+        const ny = cy + dirs[dIdx][1];
+        if (isSet(nx, ny)) {
+          cx = nx;
+          cy = ny;
+          backDir = (dIdx + 4) & 7;
+          found = true;
+          break;
+        }
+      }
+      if (!found) break;
+      if (cx === startGx && cy === startGy && rawPts.length >= 3) break;
+    }
+
+    if (rawPts.length < 3) return null;
+    const eps = Math.max(1.2, Math.max(cellW, cellH) * 1.35);
+    const simplified = this._simplifyPolygonRDP(rawPts, eps);
+    return simplified.length >= 3 ? simplified : null;
+  },
+
+  detectObjectPolygonsAtPoint(solidMesh, clickX, clickY, opts = {}) {
+    if (!solidMesh || !solidMesh.positions || !solidMesh.indices) {
+      return { polygons: [], selectedMask: null, found: false };
+    }
+    const gridSize = Math.max(64, Math.min(384, Number(opts.gridSize || 256)));
+    let grid = (this._heightGridCache && this._heightGridCache.solidMesh === solidMesh && this._heightGridCache.gridSize === gridSize)
+      ? this._heightGridCache
+      : this._buildTopDownHeightGrid(solidMesh, gridSize);
+    if (!grid) return { polygons: [], selectedMask: null, found: false };
+    this._heightGridCache = grid;
+
+    const { minX, minY, cellW, cellH, gridZ, groundZ, topZ } = grid;
+    const N = gridSize * gridSize;
+    const clickGx = Math.max(0, Math.min(gridSize - 1, Math.round((clickX - minX) / cellW)));
+    const clickGy = Math.max(0, Math.min(gridSize - 1, Math.round((clickY - minY) / cellH)));
+
+    let clickZ = -Infinity;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = clickGx + dx, ny = clickGy + dy;
+        if (nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize) {
+          const z = gridZ[ny * gridSize + nx];
+          if (z > clickZ) clickZ = z;
+        }
+      }
+    }
+
+    const heightCutoffPct = Math.max(3, Math.min(60, Number(opts.heightCutoffPct ?? 16)));
+    const zSpan = Math.max(1.0, topZ - groundZ);
+    let elevThresh = groundZ + Math.max(0.5, zSpan * (heightCutoffPct / 100));
+    if (Number.isFinite(clickZ) && clickZ < elevThresh && clickZ > groundZ + 0.35) {
+      elevThresh = groundZ + Math.max(0.3, (clickZ - groundZ) * 0.45);
+    }
+
+    // Binary elevated mask + 1-pass 3x3 gap bridge (closes tiny photogrammetry roof cracks)
+    const rawElev = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (gridZ[i] >= elevThresh) rawElev[i] = 1;
+    }
+    const elev = new Uint8Array(rawElev);
+    for (let y = 1; y < gridSize - 1; y++) {
+      const row = y * gridSize;
+      for (let x = 1; x < gridSize - 1; x++) {
+        const idx = row + x;
+        if (rawElev[idx] === 1) continue;
+        const nbs = rawElev[idx - 1] + rawElev[idx + 1] +
+          rawElev[idx - gridSize] + rawElev[idx + gridSize] +
+          rawElev[idx - gridSize - 1] + rawElev[idx - gridSize + 1] +
+          rawElev[idx + gridSize - 1] + rawElev[idx + gridSize + 1];
+        if (nbs >= 5) elev[idx] = 1;
+      }
+    }
+
+    // Find seed cell at or near clicked point
+    let seedX = -1, seedY = -1;
+    let bestD2 = Infinity;
+    for (let dy = -5; dy <= 5; dy++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        const nx = clickGx + dx, ny = clickGy + dy;
+        if (nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize && elev[ny * gridSize + nx] === 1) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) { bestD2 = d2; seedX = nx; seedY = ny; }
+        }
+      }
+    }
+    if (seedX === -1) {
+      return { polygons: [], selectedMask: opts.existingMask || null, found: false };
+    }
+
+    // 4-connected BFS flood fill for the clicked elevated object
+    const sel = new Uint8Array(N);
+    const queue = new Int32Array(N);
+    let head = 0, tail = 0;
+    const seedIdx = seedY * gridSize + seedX;
+    sel[seedIdx] = 1;
+    queue[tail++] = seedIdx;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % gridSize;
+      const cy = (cur - cx) / gridSize;
+      if (cx > 0 && elev[cur - 1] && !sel[cur - 1]) { sel[cur - 1] = 1; queue[tail++] = cur - 1; }
+      if (cx < gridSize - 1 && elev[cur + 1] && !sel[cur + 1]) { sel[cur + 1] = 1; queue[tail++] = cur + 1; }
+      if (cy > 0 && elev[cur - gridSize] && !sel[cur - gridSize]) { sel[cur - gridSize] = 1; queue[tail++] = cur - gridSize; }
+      if (cy < gridSize - 1 && elev[cur + gridSize] && !sel[cur + gridSize]) { sel[cur + gridSize] = 1; queue[tail++] = cur + gridSize; }
+    }
+
+    // Additive Shift+Click union with previous selection mask
+    if (opts.existingMask && opts.existingMask.length === N) {
+      for (let i = 0; i < N; i++) {
+        if (opts.existingMask[i]) sel[i] = 1;
+      }
+    }
+
+    // Fill interior roof holes (flood fill background from outer borders)
+    const outside = new Uint8Array(N);
+    head = 0; tail = 0;
+    for (let x = 0; x < gridSize; x++) {
+      if (!sel[x]) { outside[x] = 1; queue[tail++] = x; }
+      const bot = (gridSize - 1) * gridSize + x;
+      if (!sel[bot] && !outside[bot]) { outside[bot] = 1; queue[tail++] = bot; }
+    }
+    for (let y = 1; y < gridSize - 1; y++) {
+      const l = y * gridSize;
+      const r = l + gridSize - 1;
+      if (!sel[l] && !outside[l]) { outside[l] = 1; queue[tail++] = l; }
+      if (!sel[r] && !outside[r]) { outside[r] = 1; queue[tail++] = r; }
+    }
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % gridSize;
+      const cy = (cur - cx) / gridSize;
+      if (cx > 0 && !sel[cur - 1] && !outside[cur - 1]) { outside[cur - 1] = 1; queue[tail++] = cur - 1; }
+      if (cx < gridSize - 1 && !sel[cur + 1] && !outside[cur + 1]) { outside[cur + 1] = 1; queue[tail++] = cur + 1; }
+      if (cy > 0 && !sel[cur - gridSize] && !outside[cur - gridSize]) { outside[cur - gridSize] = 1; queue[tail++] = cur - gridSize; }
+      if (cy < gridSize - 1 && !sel[cur + gridSize] && !outside[cur + gridSize]) { outside[cur + gridSize] = 1; queue[tail++] = cur + gridSize; }
+    }
+    for (let i = 0; i < N; i++) {
+      if (!outside[i]) sel[i] = 1;
+    }
+
+    // Margin dilation via O(N) 2-pass Manhattan distance transform
+    const marginMm = Math.max(0, Math.min(30, Number(opts.marginMm ?? 4)));
+    const marginCells = Math.round(marginMm / Math.max(1e-4, Math.min(cellW, cellH)));
+    let workMask = sel;
+    if (marginCells >= 1) {
+      const dist = new Uint16Array(N);
+      const INF = 60000;
+      for (let i = 0; i < N; i++) dist[i] = sel[i] ? 0 : INF;
+      for (let y = 0; y < gridSize; y++) {
+        const row = y * gridSize;
+        for (let x = 0; x < gridSize; x++) {
+          const i = row + x;
+          let d = dist[i];
+          if (x > 0 && dist[i - 1] + 1 < d) d = dist[i - 1] + 1;
+          if (y > 0 && dist[i - gridSize] + 1 < d) d = dist[i - gridSize] + 1;
+          dist[i] = d;
+        }
+      }
+      for (let y = gridSize - 1; y >= 0; y--) {
+        const row = y * gridSize;
+        for (let x = gridSize - 1; x >= 0; x--) {
+          const i = row + x;
+          let d = dist[i];
+          if (x < gridSize - 1 && dist[i + 1] + 1 < d) d = dist[i + 1] + 1;
+          if (y < gridSize - 1 && dist[i + gridSize] + 1 < d) d = dist[i + gridSize] + 1;
+          dist[i] = d;
+        }
+      }
+      workMask = new Uint8Array(N);
+      for (let i = 0; i < N; i++) {
+        if (dist[i] <= marginCells) workMask[i] = 1;
+      }
+    }
+
+    // Label connected components of workMask and trace each component's outer contour
+    const compVisited = new Uint8Array(N);
+    const polygons = [];
+    for (let y = 0; y < gridSize; y++) {
+      for (let x = 0; x < gridSize; x++) {
+        const start = y * gridSize + x;
+        if (!workMask[start] || compVisited[start]) continue;
+        // Isolate this single component into a clean mask for tracing
+        const compMask = new Uint8Array(N);
+        head = 0; tail = 0;
+        compVisited[start] = 1;
+        compMask[start] = 1;
+        queue[tail++] = start;
+        while (head < tail) {
+          const cur = queue[head++];
+          const cx = cur % gridSize;
+          const cy = (cur - cx) / gridSize;
+          if (cx > 0 && workMask[cur - 1] && !compVisited[cur - 1]) { compVisited[cur - 1] = 1; compMask[cur - 1] = 1; queue[tail++] = cur - 1; }
+          if (cx < gridSize - 1 && workMask[cur + 1] && !compVisited[cur + 1]) { compVisited[cur + 1] = 1; compMask[cur + 1] = 1; queue[tail++] = cur + 1; }
+          if (cy > 0 && workMask[cur - gridSize] && !compVisited[cur - gridSize]) { compVisited[cur - gridSize] = 1; compMask[cur - gridSize] = 1; queue[tail++] = cur - gridSize; }
+          if (cy < gridSize - 1 && workMask[cur + gridSize] && !compVisited[cur + gridSize]) { compVisited[cur + gridSize] = 1; compMask[cur + gridSize] = 1; queue[tail++] = cur + gridSize; }
+        }
+        if (tail < 4) continue;
+        const poly = this._traceMaskOuterContour(compMask, gridSize, x, y, minX, minY, cellW, cellH);
+        if (poly && poly.length >= 3) polygons.push(poly);
+      }
+    }
+
+    return { polygons, selectedMask: sel, found: polygons.length > 0 };
+  },
+
   fillSmallHoles(geom, maxLoopEdges = 24) {
     if (!geom || !geom.indices || geom.indices.length < 9) return geom;
     const triCount = Math.floor(geom.indices.length / 3);
@@ -1605,6 +2171,131 @@ const Print3mfExporter = {
   // 6. 4-Color Perceptual Quantization (CIELAB K-Means++, Custom, Elevation, Smart)
   // ---------------------------------------------------------------------------
 
+  /**
+   * Automatic Vertical-Wall Window Detection (Issue #420):
+   * Detects dark/glass window patches on vertical wall triangles using relative
+   * CIELAB Lightness contrast against median wall brightness + shadow-safe
+   * connected-patch size filtering (ignoring tiny specks and full shaded walls).
+   */
+  detectWallWindows(solidMesh, opts = {}) {
+    const triCount = solidMesh && solidMesh.indices ? Math.floor(solidMesh.indices.length / 3) : 0;
+    const topCount = Math.min(triCount, (solidMesh && solidMesh.topTriCount) || triCount);
+    const out = new Uint8Array(topCount);
+    if (!solidMesh || !solidMesh.positions || !solidMesh.triColors || topCount < 4) return out;
+
+    const wallMinDeg = Math.max(45, Math.min(85, Number(opts.wallMinDeg ?? 65)));
+    const cosWall = Math.cos((wallMinDeg * Math.PI) / 180);
+    const sens = String(opts.sensitivity || 'med').toLowerCase();
+    const darkDeltaL = sens === 'high' ? 8 : (sens === 'low' ? 18 : 12);
+
+    const pos = solidMesh.positions;
+    const idx = solidMesh.indices;
+    const cols = solidMesh.triColors;
+
+    let minZ = Infinity, maxZ = -Infinity;
+    for (let t = 0; t < topCount; t++) {
+      const cz = (pos[idx[t * 3] * 3 + 2] + pos[idx[t * 3 + 1] * 3 + 2] + pos[idx[t * 3 + 2] * 3 + 2]) / 3;
+      if (cz < minZ) minZ = cz;
+      if (cz > maxZ) maxZ = cz;
+    }
+    const zSpan = Math.max(1e-6, maxZ - minZ);
+    const minWindowZ = minZ + zSpan * 0.08;
+
+    const isWall = new Uint8Array(topCount);
+    const wallL = new Float32Array(topCount);
+    const triAreas = new Float32Array(topCount);
+    const wallLSamples = [];
+    let totalWallArea = 0;
+
+    for (let t = 0; t < topCount; t++) {
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+      const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+      const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const len = Math.hypot(nx, ny, nz);
+      if (len < 1e-10) continue;
+      const absNz = Math.abs(nz / len);
+      const meanZ = (az + bz + cz) / 3;
+      if (absNz <= cosWall && meanZ >= minWindowZ) {
+        isWall[t] = 1;
+        const area = len * 0.5;
+        triAreas[t] = area;
+        totalWallArea += area;
+        const lab = this.rgbToLab(cols[t * 3], cols[t * 3 + 1], cols[t * 3 + 2]);
+        wallL[t] = lab[0];
+        wallLSamples.push(lab[0]);
+      }
+    }
+
+    if (wallLSamples.length < 4 || totalWallArea < 1e-6) return out;
+    wallLSamples.sort((a, b) => a - b);
+    const wallMedianL = wallLSamples[Math.floor(wallLSamples.length * 0.5)];
+
+    const candidate = new Uint8Array(topCount);
+    let candCount = 0;
+    for (let t = 0; t < topCount; t++) {
+      if (!isWall[t]) continue;
+      const L = wallL[t];
+      if (L < wallMedianL - darkDeltaL || (L < 36 && wallMedianL > 44)) {
+        candidate[t] = 1;
+        candCount++;
+      }
+    }
+    if (candCount === 0) return out;
+
+    // Build flat triangle adjacency to group contiguous dark wall patches
+    const edgeTable = this._buildUndirectedEdgeTable(idx, topCount);
+    const adj = new Int32Array(topCount * 3);
+    adj.fill(-1);
+    const adjLen = new Uint8Array(topCount);
+    for (let s = 0; s < edgeTable.cap; s++) {
+      if (edgeTable.keyU[s] === -1 || edgeTable.count[s] < 2) continue;
+      const t0 = edgeTable.tri0[s];
+      const t1 = edgeTable.tri1[s];
+      if (t0 === -1 || t1 === -1) continue;
+      if (adjLen[t0] < 3) adj[t0 * 3 + adjLen[t0]++] = t1;
+      if (adjLen[t1] < 3) adj[t1 * 3 + adjLen[t1]++] = t0;
+    }
+
+    const visited = new Uint8Array(topCount);
+    const queue = new Int32Array(topCount);
+    const minPatchTris = topCount < 2000 ? 2 : 3;
+    const maxPatchArea = totalWallArea * 0.32; // Shadow-safe cap: ignore entire shaded wall faces
+
+    for (let start = 0; start < topCount; start++) {
+      if (!candidate[start] || visited[start]) continue;
+      let head = 0, tail = 0;
+      let patchArea = 0;
+      visited[start] = 1;
+      queue[tail++] = start;
+      while (head < tail) {
+        const cur = queue[head++];
+        patchArea += triAreas[cur];
+        const base = cur * 3;
+        const len = adjLen[cur];
+        for (let k = 0; k < len; k++) {
+          const nb = adj[base + k];
+          if (candidate[nb] && !visited[nb]) {
+            visited[nb] = 1;
+            queue[tail++] = nb;
+          }
+        }
+      }
+      if (tail >= minPatchTris && patchArea <= maxPatchArea) {
+        for (let q = 0; q < tail; q++) {
+          out[queue[q]] = 1;
+        }
+      }
+    }
+
+    return out;
+  },
+
   quantizeTrianglesTo4Colors(solidMesh, opts = {}) {
     if (!solidMesh || !solidMesh.indices) return null;
     const mode = opts.colorMode || 'auto'; // 'auto' | 'custom' | 'elevation' | 'smart_surface'
@@ -1833,6 +2524,19 @@ const Print3mfExporter = {
     // Optional spatial majority cleanup on top surface triangles
     if (smoothPasses > 0 && topCount >= 6) {
       this._smoothTopSlotIslands(solidMesh.indices, slotIds, topCount, smoothPasses);
+    }
+
+    // Optional Automatic Window Detection overlay (vertical dark glass patches -> chosen slot)
+    const winSlotRaw = Number(opts.windowSlot ?? -1);
+    if (Number.isFinite(winSlotRaw) && winSlotRaw >= 0 && winSlotRaw <= 3) {
+      const winMask = this.detectWallWindows(solidMesh, {
+        wallMinDeg: opts.wallMinDeg ?? 65,
+        sensitivity: opts.windowSensitivity || 'med'
+      });
+      const winSlot = winSlotRaw | 0;
+      for (let t = 0; t < topCount; t++) {
+        if (winMask[t] === 1) slotIds[t] = winSlot;
+      }
     }
 
     // Apply any user manual 3D brush overrides on top surface triangles
@@ -2219,7 +2923,8 @@ const Print3mfExporter = {
       'print-3mf-max-mm', 'print-3mf-length-mm', 'print-3mf-lock-aspect',
       'print-3mf-base-mm', 'print-3mf-z-exag', 'print-3mf-max-tris',
       'print-3mf-solidify', 'print-3mf-remove-debris', 'print-3mf-fill-holes',
-      'print-3mf-smooth-iters', 'print-3mf-color-mode', 'print-3mf-island-cleanup',
+      'print-3mf-flatten-strength', 'print-3mf-smooth-iters',
+      'print-3mf-color-mode', 'print-3mf-island-cleanup',
       'print-3mf-base-color-mode', 'print-3mf-crop-zmin'
     ];
     rebuildIds.forEach(id => {
@@ -2245,10 +2950,11 @@ const Print3mfExporter = {
       });
     });
 
-    // Surface Angle Rules live selectors (Vertical / Horizontal / Slanted / High Flat + angle splits)
+    // Surface Angle Rules live selectors (Vertical / Horizontal / Slanted / High Flat / Auto Windows)
     const surfRuleIds = [
       'print-3mf-surf-vertical', 'print-3mf-surf-horizontal',
       'print-3mf-surf-slanted', 'print-3mf-surf-high-flat',
+      'print-3mf-surf-windows', 'print-3mf-window-sens',
       'print-3mf-surf-flat-deg', 'print-3mf-surf-wall-deg'
     ];
     surfRuleIds.forEach(id => {
@@ -2315,9 +3021,10 @@ const Print3mfExporter = {
       });
     }
 
-    // Tool buttons (Orbit, Top View, Polygon Cut, Paint, Erase, Smooth, Undo)
+    // Tool buttons (Orbit, Keep Object, Polygon Cut, Paint, Erase, Smooth)
     const toolButtons = [
       ['btn-print-3mf-tool-orbit', 'orbit'],
+      ['btn-print-3mf-tool-keepobj', 'keepobj'],
       ['btn-print-3mf-tool-polycut', 'polycut'],
       ['btn-print-3mf-tool-paint', 'paint'],
       ['btn-print-3mf-tool-erase', 'erase'],
@@ -2327,6 +3034,19 @@ const Print3mfExporter = {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener('click', () => this._setActiveTool(tool));
     });
+
+    const keepApplyBtn = document.getElementById('btn-print-3mf-keep-apply');
+    if (keepApplyBtn) keepApplyBtn.addEventListener('click', () => this.applyKeepObjectCut());
+    const keepMarginEl = document.getElementById('print-3mf-keep-margin');
+    const keepCutoffEl = document.getElementById('print-3mf-keep-cutoff');
+    const refreshKeepSelection = () => {
+      if (this._keepObjLastClick) {
+        this._keepObjMask = null;
+        this.selectObjectAtPoint(this._keepObjLastClick.x, this._keepObjLastClick.y, false);
+      }
+    };
+    if (keepMarginEl) keepMarginEl.addEventListener('change', refreshKeepSelection);
+    if (keepCutoffEl) keepCutoffEl.addEventListener('change', refreshKeepSelection);
 
     const topViewBtn = document.getElementById('btn-print-3mf-top-view');
     if (topViewBtn) {
@@ -2367,19 +3087,28 @@ const Print3mfExporter = {
       });
     }
 
-    // Keyboard shortcuts while modal is open (Enter = apply poly cut, Esc = cancel draft, Backspace = undo point)
+    // Keyboard shortcuts while modal is open (Enter = apply cut, Esc = cancel draft, Backspace = undo point)
     document.addEventListener('keydown', (e) => {
-      if (!this._modalOpen || this._activeTool !== 'polycut') return;
+      if (!this._modalOpen || (this._activeTool !== 'polycut' && this._activeTool !== 'keepobj')) return;
       const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (e.key === 'Enter' && this._draftCropPoly.length >= 3) {
-        e.preventDefault();
-        this.applyPolygonCut();
+      if (e.key === 'Enter') {
+        if (this._activeTool === 'keepobj' && this._draftCropPolys.length > 0) {
+          e.preventDefault();
+          this.applyKeepObjectCut();
+        } else if (this._activeTool === 'polycut' && this._draftCropPoly.length >= 3) {
+          e.preventDefault();
+          this.applyPolygonCut();
+        }
       } else if (e.key === 'Escape') {
         this._draftCropPoly = [];
+        this._draftCropPolys = [];
+        this._keepObjMask = null;
+        this._keepObjLastClick = null;
         this._draftHoverPt = null;
         this._renderPolyOverlay();
-      } else if (e.key === 'Backspace' && this._draftCropPoly.length > 0) {
+        this._updatePolyCutBarUi();
+      } else if (e.key === 'Backspace' && this._activeTool === 'polycut' && this._draftCropPoly.length > 0) {
         e.preventDefault();
         this.undoDraftPolygonPoint();
       }
@@ -2411,7 +3140,8 @@ const Print3mfExporter = {
       'print-3mf-surf-vertical',
       'print-3mf-surf-horizontal',
       'print-3mf-surf-slanted',
-      'print-3mf-surf-high-flat'
+      'print-3mf-surf-high-flat',
+      'print-3mf-surf-windows'
     ];
     ids.forEach(id => {
       const sel = document.getElementById(id);
@@ -2428,25 +3158,35 @@ const Print3mfExporter = {
 
   _setActiveTool(tool) {
     this._activeTool = tool;
-    if (tool === 'polycut') {
+    if (tool === 'polycut' || tool === 'keepobj') {
       this._setTopDownView(true);
-    } else if (this._draftCropPoly.length > 0) {
+    }
+    if (tool !== 'polycut' && this._draftCropPoly.length > 0) {
       this._draftCropPoly = [];
       this._draftHoverPt = null;
-      this._renderPolyOverlay();
     }
+    if (tool !== 'keepobj' && this._draftCropPolys.length > 0) {
+      this._draftCropPolys = [];
+      this._keepObjMask = null;
+      this._keepObjLastClick = null;
+    }
+    this._renderPolyOverlay();
     if (this._brushCursorRing) {
       this._brushCursorRing.visible = (tool === 'paint' || tool === 'erase' || tool === 'smooth');
     }
     if (typeof document === 'undefined') return;
-    ['orbit', 'polycut', 'paint', 'erase', 'smooth'].forEach(t => {
+    ['orbit', 'keepobj', 'polycut', 'paint', 'erase', 'smooth'].forEach(t => {
       const btn = document.getElementById(`btn-print-3mf-tool-${t}`);
       if (btn) btn.classList.toggle('is-active', t === tool);
     });
     const polyBar = document.getElementById('print-3mf-polycut-bar');
     if (polyBar) {
-      polyBar.style.display = (tool === 'polycut' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
+      polyBar.style.display = (tool === 'polycut' || tool === 'keepobj' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
     }
+    const keepCtrls = document.getElementById('print-3mf-keep-controls');
+    const polyCtrls = document.getElementById('print-3mf-poly-controls');
+    if (keepCtrls) keepCtrls.style.display = tool === 'keepobj' ? 'inline-flex' : 'none';
+    if (polyCtrls) polyCtrls.style.display = tool === 'keepobj' ? 'none' : 'inline-flex';
     for (let k = 0; k < 4; k++) {
       const card = document.getElementById(`print-3mf-slot-card-${k}`);
       if (card) card.classList.toggle('is-active-brush', tool === 'paint' && this._activeBrushSlot === k);
@@ -2481,17 +3221,36 @@ const Print3mfExporter = {
     const applyBtn = document.getElementById('btn-print-3mf-poly-apply');
     const undoBtn = document.getElementById('btn-print-3mf-poly-undo');
     const resetBtn = document.getElementById('btn-print-3mf-poly-reset');
+    const keepApplyBtn = document.getElementById('btn-print-3mf-keep-apply');
     const polyBar = document.getElementById('print-3mf-polycut-bar');
     const n = this._draftCropPoly.length;
+    const objCount = this._draftCropPolys.length;
     if (polyBar) {
-      polyBar.style.display = (this._activeTool === 'polycut' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
+      polyBar.style.display = (this._activeTool === 'polycut' || this._activeTool === 'keepobj' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
     }
     if (applyBtn) applyBtn.disabled = n < 3;
     if (undoBtn) undoBtn.disabled = n === 0;
-    if (resetBtn) resetBtn.disabled = (n === 0 && this._appliedCropPolysRaw.length === 0);
+    if (keepApplyBtn) keepApplyBtn.disabled = objCount === 0;
+    if (resetBtn) resetBtn.disabled = (n === 0 && objCount === 0 && this._appliedCropPolysRaw.length === 0);
 
     if (statusEl) {
-      if (n >= 2) {
+      if (this._activeTool === 'keepobj') {
+        if (objCount > 0) {
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (let p = 0; p < objCount; p++) {
+            const poly = this._draftCropPolys[p];
+            for (let i = 0; i < poly.length; i++) {
+              if (poly[i].x < minX) minX = poly[i].x;
+              if (poly[i].x > maxX) maxX = poly[i].x;
+              if (poly[i].y < minY) minY = poly[i].y;
+              if (poly[i].y > maxY) maxY = poly[i].y;
+            }
+          }
+          statusEl.textContent = `🎯 Selected ${objCount} object${objCount > 1 ? 's' : ''} (${(maxX - minX).toFixed(1)} × ${(maxY - minY).toFixed(1)} mm) — Shift+Click to add`;
+        } else {
+          statusEl.textContent = '🎯 Click a building/object to isolate it (Shift+Click to add another)';
+        }
+      } else if (n >= 2) {
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < n; i++) {
           if (this._draftCropPoly[i].x < minX) minX = this._draftCropPoly[i].x;
@@ -2508,6 +3267,53 @@ const Print3mfExporter = {
         statusEl.textContent = 'Click points around building to keep (Right-drag pans)';
       }
     }
+  },
+
+  selectObjectAtPoint(xMm, yMm, additive = false) {
+    if (!this._solidMesh) return false;
+    const marginEl = typeof document !== 'undefined' ? document.getElementById('print-3mf-keep-margin') : null;
+    const cutoffEl = typeof document !== 'undefined' ? document.getElementById('print-3mf-keep-cutoff') : null;
+    const marginMm = marginEl ? parseFloat(marginEl.value) : 4;
+    const heightCutoffPct = cutoffEl ? parseFloat(cutoffEl.value) : 16;
+
+    const res = this.detectObjectPolygonsAtPoint(this._solidMesh, xMm, yMm, {
+      marginMm: Number.isFinite(marginMm) ? marginMm : 4,
+      heightCutoffPct: Number.isFinite(heightCutoffPct) ? heightCutoffPct : 16,
+      existingMask: additive ? this._keepObjMask : null
+    });
+    if (!res.found) {
+      if (typeof document !== 'undefined') {
+        const statusEl = document.getElementById('print-3mf-poly-status');
+        if (statusEl) statusEl.textContent = '⚠ No raised object at that spot — click directly on a building/roof or lower Cutoff %';
+      }
+      return false;
+    }
+    this._keepObjLastClick = { x: xMm, y: yMm };
+    this._keepObjMask = res.selectedMask;
+    this._draftCropPolys = res.polygons;
+    this._renderPolyOverlay();
+    this._updatePolyCutBarUi();
+    return true;
+  },
+
+  applyKeepObjectCut() {
+    if (!this._rawMesh || !this._draftCropPolys || this._draftCropPolys.length === 0) return;
+    const tf = this._lastScaleTransform;
+    if (!tf || !tf.scaleX || !tf.scaleY) return;
+    const rawPolyList = this._draftCropPolys.map(poly =>
+      poly.map(p => ({ x: (p.x / tf.scaleX) + tf.cx, y: (p.y / tf.scaleY) + tf.cy }))
+    );
+    this._appliedCropPolysRaw.push(rawPolyList.length === 1 ? rawPolyList[0] : rawPolyList);
+    this._draftCropPolys = [];
+    this._keepObjMask = null;
+    this._keepObjLastClick = null;
+    this._heightGridCache = null;
+    this._renderPolyOverlay();
+    this._resetInteractiveEdits();
+    this.rebuildPipeline({ autoFrame: true });
+    this._setTopDownView(false);
+    this._setActiveTool('orbit');
+    this._updatePolyCutBarUi();
   },
 
   undoDraftPolygonPoint() {
@@ -2567,6 +3373,10 @@ const Print3mfExporter = {
 
   resetPolygonCut() {
     this._draftCropPoly = [];
+    this._draftCropPolys = [];
+    this._keepObjMask = null;
+    this._keepObjLastClick = null;
+    this._heightGridCache = null;
     this._draftHoverPt = null;
     this._appliedCropPolysRaw = [];
     this._renderPolyOverlay();
@@ -2653,6 +3463,10 @@ const Print3mfExporter = {
     this._solidMesh = null;
     this._appliedCropPolysRaw = [];
     this._draftCropPoly = [];
+    this._draftCropPolys = [];
+    this._keepObjMask = null;
+    this._keepObjLastClick = null;
+    this._heightGridCache = null;
     this._draftHoverPt = null;
     this._lastScaleTransform = null;
     this._renderPolyOverlay();
@@ -2675,6 +3489,10 @@ const Print3mfExporter = {
     this._sourceLabel = label;
     this._appliedCropPolysRaw = [];
     this._draftCropPoly = [];
+    this._draftCropPolys = [];
+    this._keepObjMask = null;
+    this._keepObjLastClick = null;
+    this._heightGridCache = null;
     this._draftHoverPt = null;
     this._sizeDriver = 'max';
     this._resetInteractiveEdits();
@@ -2739,6 +3557,7 @@ const Print3mfExporter = {
       solidify: chk('print-3mf-solidify', true),
       removeDebris: chk('print-3mf-remove-debris', true),
       fillHoles: chk('print-3mf-fill-holes', true),
+      flattenStrength: num('print-3mf-flatten-strength', 0),
       smoothIters: num('print-3mf-smooth-iters', 1),
       colorMode: val('print-3mf-color-mode', 'auto'),
       islandCleanup: chk('print-3mf-island-cleanup', true),
@@ -2749,6 +3568,8 @@ const Print3mfExporter = {
         slanted: num('print-3mf-surf-slanted', 2),
         highFlat: num('print-3mf-surf-high-flat', -1)
       },
+      windowSlot: num('print-3mf-surf-windows', -1),
+      windowSensitivity: val('print-3mf-window-sens', 'med'),
       flatMaxDeg: num('print-3mf-surf-flat-deg', 20),
       wallMinDeg: num('print-3mf-surf-wall-deg', 65),
       cropPolygonsRaw: this._appliedCropPolysRaw,
@@ -2778,6 +3599,9 @@ const Print3mfExporter = {
     if (opts.fillHoles) {
       geom = this.fillSmallHoles(geom, 24);
     }
+    if (opts.flattenStrength > 0) {
+      geom = this.flattenWallsAndRoofs(geom, { strength: opts.flattenStrength });
+    }
     if (opts.smoothIters > 0) {
       geom = this.smoothMeshTaubin(geom, { iterations: opts.smoothIters });
     }
@@ -2785,6 +3609,7 @@ const Print3mfExporter = {
     const solid = this.solidifyHeightfieldMesh(geom, opts);
     if (solid) solid.originalTriCount = originalTriCount;
     this._workingMesh = null; // topVCount is stored on _solidMesh; release duplicate geometry immediately
+    this._heightGridCache = null;
     this._solidMesh = solid;
 
     // Sync Width X / Length Y inputs to reflect exact resulting dimensions when aspect-locked
@@ -2813,6 +3638,8 @@ const Print3mfExporter = {
       preservePalette: this._customPaletteActive || opts.colorMode === 'surface_angle',
       manualOverrides: this._manualSlotOverrides,
       surfaceSlots: opts.surfaceSlots,
+      windowSlot: opts.colorMode === 'surface_angle' ? opts.windowSlot : -1,
+      windowSensitivity: opts.windowSensitivity,
       flatMaxDeg: opts.flatMaxDeg,
       wallMinDeg: opts.wallMinDeg
     });
@@ -3068,51 +3895,67 @@ const Print3mfExporter = {
       });
       this._polyOverlayGroup = null;
     }
-    if (!this._draftCropPoly || this._draftCropPoly.length === 0) return;
+    const hasKeepPolys = Array.isArray(this._draftCropPolys) && this._draftCropPolys.length > 0;
+    const hasManualPoly = Array.isArray(this._draftCropPoly) && this._draftCropPoly.length > 0;
+    if (!hasKeepPolys && !hasManualPoly) return;
 
     const grp = new THREE.Group();
     const zLift = (this._solidMesh && this._solidMesh.dimensionsMm ? this._solidMesh.dimensionsMm.z : 40) + 2.5;
-    const pts = this._draftCropPoly;
 
-    // Draw clicked polygon edges
-    const linePts = pts.map(p => new THREE.Vector3(p.x, p.y, zLift));
-    if (pts.length >= 3) {
-      linePts.push(new THREE.Vector3(pts[0].x, pts[0].y, zLift));
-    }
-    if (linePts.length >= 2) {
-      const lineGeom = new THREE.BufferGeometry().setFromPoints(linePts);
-      const lineMat = new THREE.LineBasicMaterial({ color: 0x34d399, depthTest: false });
-      const line = new THREE.Line(lineGeom, lineMat);
-      line.renderOrder = 20;
-      grp.add(line);
-    }
-
-    // Rubber-band preview line to live hover point
-    if (this._draftHoverPt && pts.length >= 1) {
-      const last = pts[pts.length - 1];
-      const rbGeom = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(last.x, last.y, zLift),
-        new THREE.Vector3(this._draftHoverPt.x, this._draftHoverPt.y, zLift)
-      ]);
-      const rbMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, depthTest: false });
-      const rb = new THREE.Line(rbGeom, rbMat);
-      rb.renderOrder = 20;
-      grp.add(rb);
+    // Render auto-detected Keep Object outline(s)
+    if (hasKeepPolys) {
+      for (let pi = 0; pi < this._draftCropPolys.length; pi++) {
+        const poly = this._draftCropPolys[pi];
+        if (!poly || poly.length < 3) continue;
+        const loopPts = poly.map(p => new THREE.Vector3(p.x, p.y, zLift));
+        loopPts.push(new THREE.Vector3(poly[0].x, poly[0].y, zLift));
+        const lineGeom = new THREE.BufferGeometry().setFromPoints(loopPts);
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x34d399, depthTest: false });
+        const line = new THREE.Line(lineGeom, lineMat);
+        line.renderOrder = 22;
+        grp.add(line);
+      }
     }
 
-    // Vertex dots (P1 highlighted in gold so closing the loop is obvious)
-    const dotRadius = Math.max(1.8, (this._orthoHalfExtent || 150) * 0.022);
-    for (let i = 0; i < pts.length; i++) {
-      const dotGeom = new THREE.CircleGeometry(i === 0 ? dotRadius * 1.35 : dotRadius, 16);
-      const dotMat = new THREE.MeshBasicMaterial({
-        color: i === 0 ? 0xfbbf24 : 0x38bdf8,
-        side: THREE.DoubleSide,
-        depthTest: false
-      });
-      const dot = new THREE.Mesh(dotGeom, dotMat);
-      dot.position.set(pts[i].x, pts[i].y, zLift + 0.5);
-      dot.renderOrder = 25;
-      grp.add(dot);
+    if (hasManualPoly) {
+      const pts = this._draftCropPoly;
+      const linePts = pts.map(p => new THREE.Vector3(p.x, p.y, zLift));
+      if (pts.length >= 3) {
+        linePts.push(new THREE.Vector3(pts[0].x, pts[0].y, zLift));
+      }
+      if (linePts.length >= 2) {
+        const lineGeom = new THREE.BufferGeometry().setFromPoints(linePts);
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x34d399, depthTest: false });
+        const line = new THREE.Line(lineGeom, lineMat);
+        line.renderOrder = 20;
+        grp.add(line);
+      }
+
+      if (this._draftHoverPt && pts.length >= 1) {
+        const last = pts[pts.length - 1];
+        const rbGeom = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(last.x, last.y, zLift),
+          new THREE.Vector3(this._draftHoverPt.x, this._draftHoverPt.y, zLift)
+        ]);
+        const rbMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, depthTest: false });
+        const rb = new THREE.Line(rbGeom, rbMat);
+        rb.renderOrder = 20;
+        grp.add(rb);
+      }
+
+      const dotRadius = Math.max(1.8, (this._orthoHalfExtent || 150) * 0.022);
+      for (let i = 0; i < pts.length; i++) {
+        const dotGeom = new THREE.CircleGeometry(i === 0 ? dotRadius * 1.35 : dotRadius, 16);
+        const dotMat = new THREE.MeshBasicMaterial({
+          color: i === 0 ? 0xfbbf24 : 0x38bdf8,
+          side: THREE.DoubleSide,
+          depthTest: false
+        });
+        const dot = new THREE.Mesh(dotGeom, dotMat);
+        dot.position.set(pts[i].x, pts[i].y, zLift + 0.5);
+        dot.renderOrder = 25;
+        grp.add(dot);
+      }
     }
 
     this._polyOverlayGroup = grp;
@@ -3190,6 +4033,13 @@ const Print3mfExporter = {
         return;
       }
 
+      if (this._activeTool === 'keepobj') {
+        const pt = this._screenToPlateXY(e);
+        if (!pt) return;
+        this.selectObjectAtPoint(pt.x, pt.y, Boolean(e.shiftKey));
+        return;
+      }
+
       if (this._activeTool === 'polycut') {
         const pt = this._screenToPlateXY(e);
         if (!pt) return;
@@ -3254,7 +4104,9 @@ const Print3mfExporter = {
     });
 
     canvas.addEventListener('dblclick', () => {
-      if (this._activeTool === 'polycut' && this._draftCropPoly.length >= 3) {
+      if (this._activeTool === 'keepobj' && this._draftCropPolys.length > 0) {
+        this.applyKeepObjectCut();
+      } else if (this._activeTool === 'polycut' && this._draftCropPoly.length >= 3) {
         this.applyPolygonCut();
       }
     });
