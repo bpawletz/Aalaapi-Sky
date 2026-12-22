@@ -1,3 +1,15 @@
+## [1.305.1] - 2026-12-21
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Section 4 Sidebar Action Buttons Overflow Fix (Closes #417)**:
+  - Fixed the **Clear Mission** button falling off the right edge of the sidebar under **4. Actions & Live Sync** by wrapping the 5-button toolbar (`Undo`, `Redo`, `Import KMZ`, `Log → Plan`, `Clear Mission`, plus optional `✕` imported-KMZ clear button) cleanly into two balanced, single-line rows that stay strictly inside the `380px` sidebar.
+
+#### Under the Hood & Technical Details
+- **`index.css` & `index_template.html`**: Replaced the inline non-wrapping flex row in `#actions-and-sync-section` with `.sidebar-action-buttons` (`display: flex; flex-wrap: wrap; flex-wrap: balance; gap: 6px;`) and `flex: 1 1 100px; min-inline-size: 0; white-space: nowrap;` on child buttons.
+- **`index.e2e.test.js`**: Added a Playwright E2E bounding-box regression test verifying all Section 4 action buttons remain fully inside the sidebar viewport bounds without horizontal overflow.
+
 ## [1.305.0] - 2026-12-21
 
 Fixes OpenDroneMap `.GLB` 3D meshes and Point Clouds loading misaligned ("cock-eyed") in **3D Telemetry Replay** by automatically anchoring them to their exact UTM `coords.txt` geospatial origin with meridian convergence rotation, plus live 6-DOF alignment trim controls.

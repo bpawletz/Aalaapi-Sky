@@ -10627,6 +10627,34 @@ body.map-grab-dragging {
   cursor: pointer;
 }
 
+/* Section 4: Actions & Live Sync responsive balanced button rows (Issue #417) */
+.sidebar-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 6px;
+  margin-block-end: 8px;
+}
+
+.sidebar-action-buttons > button {
+  flex: 1 1 100px;
+  min-inline-size: 0;
+  white-space: nowrap;
+  padding: 7px 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.sidebar-action-buttons > #clear-imported-btn {
+  flex: 0 0 auto;
+  padding-inline: 10px;
+}
+
 </style>
   
   <!-- App Icon & Favicon -->
@@ -10703,7 +10731,7 @@ body.map-grab-dragging {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.305.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.305.1</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -14142,22 +14170,22 @@ body.map-grab-dragging {
           <h3>4. Actions &amp; Live Sync</h3>
 
           <!-- Canvas Action Buttons Row -->
-          <div style="display: flex; gap: 6px; margin-bottom: 8px;">
-            <button id="undo-mission-btn" class="btn-secondary" type="button" disabled style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 10px; font-size: 0.78rem; font-weight: 600; margin: 0; color: #a78bfa; border-color: rgba(167, 139, 250, 0.35); opacity: 0.45; cursor: not-allowed;" title="Undo Last Map Action (Ctrl+Z)">
+          <div class="sidebar-action-buttons">
+            <button id="undo-mission-btn" class="btn-secondary" type="button" disabled style="color: #a78bfa; border-color: rgba(167, 139, 250, 0.35); opacity: 0.45; cursor: not-allowed;" title="Undo Last Map Action (Ctrl+Z)">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 7v6h6"/>
                 <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
               </svg>
               Undo <span id="undo-stack-badge" class="badge" style="display: none; margin-left: 4px; padding: 1px 5px; font-size: 0.65rem; border-radius: 999px; background: rgba(167, 139, 250, 0.25); color: #c4b5fd;">0</span>
             </button>
-            <button id="redo-mission-btn" class="btn-secondary" type="button" disabled style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 10px; font-size: 0.78rem; font-weight: 600; margin: 0; color: #a78bfa; border-color: rgba(167, 139, 250, 0.35); opacity: 0.45; cursor: not-allowed;" title="Redo Last Map Action (Ctrl+Y)">
+            <button id="redo-mission-btn" class="btn-secondary" type="button" disabled style="color: #a78bfa; border-color: rgba(167, 139, 250, 0.35); opacity: 0.45; cursor: not-allowed;" title="Redo Last Map Action (Ctrl+Y)">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 7v6h-6"/>
                 <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>
               </svg>
               Redo <span id="redo-stack-badge" class="badge" style="display: none; margin-left: 4px; padding: 1px 5px; font-size: 0.65rem; border-radius: 999px; background: rgba(167, 139, 250, 0.25); color: #c4b5fd;">0</span>
             </button>
-            <button id="import-btn" class="btn-secondary" type="button" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; font-size: 0.78rem; font-weight: 600; margin: 0;">
+            <button id="import-btn" class="btn-secondary" type="button">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="17 8 12 3 7 8"/>
@@ -14166,19 +14194,19 @@ body.map-grab-dragging {
               Import KMZ
             </button>
             <input type="file" id="import-file-input" accept=".kmz" style="display: none;">
-            <button id="import-log-to-plan-btn" class="btn-secondary" type="button" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 10px; font-size: 0.78rem; font-weight: 600; margin: 0; color: #34d399; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.08);" title="Import a flight log (CSV, GPX, KML, GeoJSON, TXT, KMZ) and convert it into an exact-path or boxed-in flight plan">
+            <button id="import-log-to-plan-btn" class="btn-secondary" type="button" style="color: #34d399; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.08);" title="Import a flight log (CSV, GPX, KML, GeoJSON, TXT, KMZ) and convert it into an exact-path or boxed-in flight plan">
               <span>🧭</span>
               Log → Plan
             </button>
             <input type="file" id="import-log-file-input" accept=".csv,.gpx,.kml,.wpml,.geojson,.json,.txt,.kmz" style="display: none;">
-            <button id="clear-mission-btn" class="btn-secondary" type="button" style="flex: 1; padding: 8px 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--accent-red); border-color: rgba(239, 68, 68, 0.3); margin: 0; font-size: 0.78rem; font-weight: 600;" title="Clear Map Mission">
+            <button id="clear-mission-btn" class="btn-secondary" type="button" style="color: var(--accent-red); border-color: rgba(239, 68, 68, 0.3);" title="Clear Map Mission">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
               </svg>
               Clear Mission
             </button>
-            <button id="clear-imported-btn" class="btn-secondary hidden" type="button" style="color: var(--accent-red); border-color: rgba(239, 68, 68, 0.3); padding: 8px;">✕</button>
+            <button id="clear-imported-btn" class="btn-secondary hidden" type="button" style="color: var(--accent-red); border-color: rgba(239, 68, 68, 0.3);">✕</button>
           </div>
 
           <button id="show-guide-btn" class="btn-secondary" type="button" style="margin-top: 4px; width: 100%; font-size: 0.72rem; padding: 6px;">Show DJI RC 2 File Transfer Instructions</button>
@@ -19330,7 +19358,7 @@ body.map-grab-dragging {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.305.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.305.1</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -19541,6 +19569,12 @@ body.map-grab-dragging {
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.305.1):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>Section 4 Sidebar Action Buttons Layout Fix (Closes #417):</strong> Replaced the non-wrapping flex row in <strong>4. Actions &amp; Live Sync</strong> with a responsive balanced wrapping <code>.sidebar-action-buttons</code> container so <strong>Undo</strong>, <strong>Redo</strong>, <strong>Import KMZ</strong>, <strong>Log → Plan</strong>, and <strong>Clear Mission</strong> stay cleanly inside the sidebar in two single-line rows with zero right-edge clipping.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.305.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>ODM 3D Mesh (.GLB) &amp; Point Cloud UTM Georeferencing + 6-DOF Trim (Closes #416):</strong> Automatically anchors OpenDroneMap <code>.GLB</code> 3D meshes and classified point clouds to their exact <code>odm_georeferencing/coords.txt</code> UTM origin with meridian convergence yaw alignment (including lazy backfill for cached missions), uses a decoupled 2-node Y-up anchor hierarchy, and adds live <strong>Yaw, Shift E-W, Shift N-S, Pitch, Roll, Ground Offset</strong>, and <strong>Reset</strong> controls with per-mission persistence.</li>

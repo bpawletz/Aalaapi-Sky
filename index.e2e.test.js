@@ -17863,5 +17863,36 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.yawAfterReset, '0');
       assert.strictEqual(result.xAfterReset, '0');
     });
+
+    test('Issue #417: Section 4 Actions & Live Sync buttons wrap cleanly inside sidebar without right-edge overflow', async () => {
+      const result = await page.evaluate(() => {
+        const sidebar = document.querySelector('aside.sidebar');
+        const row = document.querySelector('#actions-and-sync-section .sidebar-action-buttons');
+        if (!sidebar || !row) return { ok: false, reason: 'missing sidebar or .sidebar-action-buttons' };
+        row.scrollIntoView({ block: 'center' });
+        const sbRect = sidebar.getBoundingClientRect();
+        const btnIds = ['undo-mission-btn', 'redo-mission-btn', 'import-btn', 'import-log-to-plan-btn', 'clear-mission-btn'];
+        const rects = btnIds.map(id => {
+          const el = document.getElementById(id);
+          const r = el ? el.getBoundingClientRect() : null;
+          return {
+            id,
+            left: r ? r.left : -1,
+            right: r ? r.right : 99999,
+            width: r ? r.width : 0,
+            height: r ? r.height : 0
+          };
+        });
+        const allInside = rects.every(r => r.left >= sbRect.left - 1 && r.right <= sbRect.right + 1 && r.width > 40 && r.height > 20);
+        return { ok: true, sbLeft: sbRect.left, sbRight: sbRect.right, rects, allInside };
+      });
+
+      assert.strictEqual(result.ok, true, result.reason || 'Sidebar action buttons container must exist');
+      assert.strictEqual(
+        result.allInside,
+        true,
+        `All Section 4 action buttons must fit inside sidebar [${result.sbLeft}, ${result.sbRight}], got: ${JSON.stringify(result.rects)}`
+      );
+    });
   });
 });

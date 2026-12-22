@@ -10609,3 +10609,31 @@ body.map-grab-dragging {
   color: var(--text-main);
   cursor: pointer;
 }
+
+/* Section 4: Actions & Live Sync responsive balanced button rows (Issue #417) */
+.sidebar-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 6px;
+  margin-block-end: 8px;
+}
+
+.sidebar-action-buttons > button {
+  flex: 1 1 100px;
+  min-inline-size: 0;
+  white-space: nowrap;
+  padding: 7px 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.sidebar-action-buttons > #clear-imported-btn {
+  flex: 0 0 auto;
+  padding-inline: 10px;
+}
