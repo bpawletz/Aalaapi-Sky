@@ -17824,5 +17824,44 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.ok(result.blobSize > 500, `Generated .3mf blob must be non-empty, got ${result.blobSize} bytes`);
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');
     });
+
+    test('Issue #416: ODM 3D Mesh (.GLB) alignment trim sliders, UTM Georef badge, and Reset button', async () => {
+      const result = await page.evaluate(() => {
+        const ids = [
+          'diag-odm-glb-controls',
+          'diag-odm-glb-georef-badge',
+          'diag-btn-odm-glb-reset',
+          'diag-odm-glb-y-offset',
+          'diag-odm-glb-yaw',
+          'diag-odm-glb-x-offset',
+          'diag-odm-glb-z-offset',
+          'diag-odm-glb-pitch',
+          'diag-odm-glb-roll'
+        ];
+        const allPresent = ids.every(id => Boolean(document.getElementById(id)));
+        const dt = window.DigitalTwin || window.FlightDiagnostics;
+        dt._syncNodeOdmGlbTrimUI(
+          { offsetX: 1.5, offsetY: -0.5, offsetZ: 2.25, yawDeg: 4.5, pitchDeg: 1.0, rollDeg: -0.6 },
+          { crs: 'WGS84 UTM 16N', originLat: 41.3215, originLon: -88.9950, gridConvergenceDeg: -1.35 }
+        );
+        const badgeText = document.getElementById('diag-odm-glb-georef-badge')?.textContent?.trim();
+        const yawVal = document.getElementById('diag-odm-glb-yaw-val')?.textContent?.trim();
+        const pitchVal = document.getElementById('diag-odm-glb-pitch-val')?.textContent?.trim();
+        const rollVal = document.getElementById('diag-odm-glb-roll-val')?.textContent?.trim();
+
+        dt.resetNodeOdmGlbTransform();
+        const yawAfterReset = document.getElementById('diag-odm-glb-yaw')?.value;
+        const xAfterReset = document.getElementById('diag-odm-glb-x-offset')?.value;
+        return { allPresent, badgeText, yawVal, pitchVal, rollVal, yawAfterReset, xAfterReset };
+      });
+
+      assert.strictEqual(result.allPresent, true, 'All ODM GLB alignment trim controls must exist in DOM');
+      assert.strictEqual(result.badgeText, '🎯 UTM Georef');
+      assert.strictEqual(result.yawVal, '+4.5°');
+      assert.strictEqual(result.pitchVal, '+1.0°');
+      assert.strictEqual(result.rollVal, '-0.6°');
+      assert.strictEqual(result.yawAfterReset, '0');
+      assert.strictEqual(result.xAfterReset, '0');
+    });
   });
 });

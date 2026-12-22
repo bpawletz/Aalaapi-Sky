@@ -2296,19 +2296,32 @@ const FlightDiagnostics = {
       });
     }
 
-    const diagOdmGlbYOffsetIn = document.getElementById('diag-odm-glb-y-offset');
-    if (diagOdmGlbYOffsetIn && typeof diagOdmGlbYOffsetIn.addEventListener === 'function') {
-      diagOdmGlbYOffsetIn.addEventListener('input', (e) => {
-        const val = parseFloat(e.target.value) || 0;
-        const lbl = document.getElementById('diag-odm-glb-y-offset-val');
-        if (lbl) lbl.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(2)}m`;
-        if (this.nodeOdmGlbGroup && typeof this._nodeOdmGlbBaseY === 'number') {
-          this.nodeOdmGlbGroup.position.y = this._nodeOdmGlbBaseY + val;
-          this._threeDirty = true;
-          if (this.threeRenderer && this.threeScene && this.threeCamera) {
-            this.threeRenderer.render(this.threeScene, this.threeCamera);
-          }
-        }
+    const wireGlbTrimSlider = (id, key, fmtFn) => {
+      const el = document.getElementById(id);
+      if (el && typeof el.addEventListener === 'function') {
+        el.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value) || 0;
+          const lbl = document.getElementById(`${id}-val`);
+          if (lbl) lbl.textContent = fmtFn(val);
+          const cur = this._getNodeOdmGlbTrimFromUI();
+          cur[key] = val;
+          this.applyNodeOdmGlbTransform(cur, { persist: true });
+        });
+      }
+    };
+    const fmtM = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}m`;
+    const fmtDeg = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°`;
+    wireGlbTrimSlider('diag-odm-glb-y-offset', 'offsetY', fmtM);
+    wireGlbTrimSlider('diag-odm-glb-yaw', 'yawDeg', fmtDeg);
+    wireGlbTrimSlider('diag-odm-glb-x-offset', 'offsetX', fmtM);
+    wireGlbTrimSlider('diag-odm-glb-z-offset', 'offsetZ', fmtM);
+    wireGlbTrimSlider('diag-odm-glb-pitch', 'pitchDeg', fmtDeg);
+    wireGlbTrimSlider('diag-odm-glb-roll', 'rollDeg', fmtDeg);
+
+    const diagOdmGlbResetBtn = document.getElementById('diag-btn-odm-glb-reset');
+    if (diagOdmGlbResetBtn && typeof diagOdmGlbResetBtn.addEventListener === 'function') {
+      diagOdmGlbResetBtn.addEventListener('click', () => {
+        this.resetNodeOdmGlbTransform();
       });
     }
 
@@ -12226,12 +12239,155 @@ const FlightDiagnostics = {
     this._nodeOdmGlbTextureUrls = [];
     this.nodeOdmGlbGroup = null;
     this._nodeOdmGlbBaseY = null;
+    this._nodeOdmGlbBasePose = null;
     const glbCtrlBox = document.getElementById('diag-odm-glb-controls');
     if (glbCtrlBox) glbCtrlBox.classList.add('hidden');
     this._threeDirty = true;
     if (this.threeRenderer && this.threeScene && this.threeCamera) {
       this.threeRenderer.render(this.threeScene, this.threeCamera);
     }
+  },
+
+  _getNodeOdmGlbTrimStorageKey() {
+    const missionUuid = this.lastNodeOdmResult?.missionUuid
+      || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+      || this.activeInspectionManifest?.missionUuid
+      || 'default';
+    return `aalaapi_odm_glb_trim_${String(missionUuid).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  },
+
+  _loadNodeOdmGlbTrim() {
+    const defaults = { offsetX: 0, offsetY: 0, offsetZ: 0, yawDeg: 0, pitchDeg: 0, rollDeg: 0 };
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(this._getNodeOdmGlbTrimStorageKey());
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              offsetX: Number.isFinite(Number(parsed.offsetX)) ? Number(parsed.offsetX) : 0,
+              offsetY: Number.isFinite(Number(parsed.offsetY)) ? Number(parsed.offsetY) : 0,
+              offsetZ: Number.isFinite(Number(parsed.offsetZ)) ? Number(parsed.offsetZ) : 0,
+              yawDeg: Number.isFinite(Number(parsed.yawDeg)) ? Number(parsed.yawDeg) : 0,
+              pitchDeg: Number.isFinite(Number(parsed.pitchDeg)) ? Number(parsed.pitchDeg) : 0,
+              rollDeg: Number.isFinite(Number(parsed.rollDeg)) ? Number(parsed.rollDeg) : 0
+            };
+          }
+        }
+      }
+    } catch (_) {}
+    return defaults;
+  },
+
+  _saveNodeOdmGlbTrim(trim) {
+    try {
+      if (typeof localStorage !== 'undefined' && trim) {
+        localStorage.setItem(this._getNodeOdmGlbTrimStorageKey(), JSON.stringify(trim));
+      }
+    } catch (_) {}
+  },
+
+  _getNodeOdmGlbTrimFromUI() {
+    const readVal = (id) => {
+      if (typeof document === 'undefined') return 0;
+      const el = document.getElementById(id);
+      const v = el ? parseFloat(el.value) : 0;
+      return Number.isFinite(v) ? v : 0;
+    };
+    return {
+      offsetX: readVal('diag-odm-glb-x-offset'),
+      offsetY: readVal('diag-odm-glb-y-offset'),
+      offsetZ: readVal('diag-odm-glb-z-offset'),
+      yawDeg: readVal('diag-odm-glb-yaw'),
+      pitchDeg: readVal('diag-odm-glb-pitch'),
+      rollDeg: readVal('diag-odm-glb-roll')
+    };
+  },
+
+  _syncNodeOdmGlbTrimUI(trim = null, georef = null) {
+    if (typeof document === 'undefined') return;
+    const t = trim || { offsetX: 0, offsetY: 0, offsetZ: 0, yawDeg: 0, pitchDeg: 0, rollDeg: 0 };
+    const setSlider = (id, val, fmtFn) => {
+      const el = document.getElementById(id);
+      if (el) el.value = String(val);
+      const lbl = document.getElementById(`${id}-val`);
+      if (lbl) lbl.textContent = fmtFn(val);
+    };
+    const fmtM = (v) => `${v >= 0 ? '+' : ''}${Number(v || 0).toFixed(2)}m`;
+    const fmtDeg = (v) => `${v >= 0 ? '+' : ''}${Number(v || 0).toFixed(1)}°`;
+    setSlider('diag-odm-glb-y-offset', t.offsetY || 0, fmtM);
+    setSlider('diag-odm-glb-yaw', t.yawDeg || 0, fmtDeg);
+    setSlider('diag-odm-glb-x-offset', t.offsetX || 0, fmtM);
+    setSlider('diag-odm-glb-z-offset', t.offsetZ || 0, fmtM);
+    setSlider('diag-odm-glb-pitch', t.pitchDeg || 0, fmtDeg);
+    setSlider('diag-odm-glb-roll', t.rollDeg || 0, fmtDeg);
+
+    const badge = document.getElementById('diag-odm-glb-georef-badge');
+    if (badge) {
+      if (georef && Number.isFinite(georef.originLat) && Number.isFinite(georef.originLon)) {
+        const conv = Number.isFinite(georef.gridConvergenceDeg) ? ` (${georef.gridConvergenceDeg >= 0 ? '+' : ''}${georef.gridConvergenceDeg.toFixed(2)}°)` : '';
+        badge.textContent = '🎯 UTM Georef';
+        badge.style.color = '#34d399';
+        badge.style.borderColor = 'rgba(52, 211, 153, 0.4)';
+        badge.style.background = 'rgba(16, 185, 129, 0.14)';
+        badge.title = `Georeferenced from ${georef.crs || 'UTM'} coords.txt with meridian convergence${conv}`;
+      } else {
+        badge.textContent = '📐 Centered';
+        badge.style.color = '#fbbf24';
+        badge.style.borderColor = 'rgba(251, 191, 36, 0.35)';
+        badge.style.background = 'rgba(245, 158, 11, 0.12)';
+        badge.title = 'No UTM coords.txt found — centered on scene origin. Use sliders to align.';
+      }
+    }
+  },
+
+  applyNodeOdmGlbTransform(trim = null, options = {}) {
+    if (!this.nodeOdmGlbGroup) return;
+    const base = this._nodeOdmGlbBasePose || {
+      baseX: 0,
+      baseY: typeof this._nodeOdmGlbBaseY === 'number' ? this._nodeOdmGlbBaseY : 0,
+      baseZ: 0,
+      autoYawRad: 0,
+      georef: null
+    };
+    const t = trim || this._getNodeOdmGlbTrimFromUI();
+    const ox = Number(t.offsetX) || 0;
+    const oy = Number(t.offsetY) || 0;
+    const oz = Number(t.offsetZ) || 0;
+    const yawRad = ((Number(t.yawDeg) || 0) * Math.PI) / 180;
+    const pitchRad = ((Number(t.pitchDeg) || 0) * Math.PI) / 180;
+    const rollRad = ((Number(t.rollDeg) || 0) * Math.PI) / 180;
+
+    if (this.nodeOdmGlbGroup.rotation) {
+      this.nodeOdmGlbGroup.rotation.order = 'YXZ';
+      this.nodeOdmGlbGroup.rotation.y = (base.autoYawRad || 0) + yawRad;
+      this.nodeOdmGlbGroup.rotation.x = pitchRad;
+      this.nodeOdmGlbGroup.rotation.z = rollRad;
+    }
+    if (this.nodeOdmGlbGroup.position && typeof this.nodeOdmGlbGroup.position.set === 'function') {
+      this.nodeOdmGlbGroup.position.set(base.baseX + ox, base.baseY + oy, base.baseZ + oz);
+    }
+    if (typeof this.nodeOdmGlbGroup.updateMatrixWorld === 'function') {
+      this.nodeOdmGlbGroup.updateMatrixWorld(true);
+    }
+    if (options.persist) {
+      this._saveNodeOdmGlbTrim({ offsetX: ox, offsetY: oy, offsetZ: oz, yawDeg: Number(t.yawDeg) || 0, pitchDeg: Number(t.pitchDeg) || 0, rollDeg: Number(t.rollDeg) || 0 });
+    }
+    this._threeDirty = true;
+    if (this.threeRenderer && this.threeScene && this.threeCamera) {
+      this.threeRenderer.render(this.threeScene, this.threeCamera);
+    }
+  },
+
+  resetNodeOdmGlbTransform() {
+    const zero = { offsetX: 0, offsetY: 0, offsetZ: 0, yawDeg: 0, pitchDeg: 0, rollDeg: 0 };
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(this._getNodeOdmGlbTrimStorageKey());
+      }
+    } catch (_) {}
+    this._syncNodeOdmGlbTrimUI(zero, this._nodeOdmGlbBasePose?.georef || null);
+    this.applyNodeOdmGlbTransform(zero, { persist: false });
   },
 
   async loadNodeOdmGlbInto3dViewer(resultOrUrl = null, options = {}) {
@@ -12242,6 +12398,7 @@ const FlightDiagnostics = {
     let glbUrl = typeof resultOrUrl === 'string'
       ? resultOrUrl
       : (r?.assets?.glbWebGl?.url || r?.assets?.glb?.url);
+    let glbGeoref = options.glbGeoref || r?.glbGeoref || this.lastNodeOdmResult?.glbGeoref || null;
 
     if (!(resultOrUrl instanceof ArrayBuffer) && !glbUrl) {
       if (typeof showToast === 'function') showToast('No NodeODM .glb 3D model available for this mission. Run a 3D / Ultra / Native preset first.', 'warning');
@@ -12252,12 +12409,13 @@ const FlightDiagnostics = {
     if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Optimizing .GLB...'; }
 
     try {
+      const missionUuid = r?.missionUuid
+        || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
+        || this.activeInspectionManifest?.missionUuid;
+
       // If only the raw full-res .glb exists (which may contain >4096px textures like 24576x24576),
       // ask the Companion Bridge to generate a cached WebGL-safe textured_model_webgl.glb first.
       if (!(resultOrUrl instanceof ArrayBuffer) && typeof resultOrUrl !== 'string' && !r?.assets?.glbWebGl?.url && r?.assets?.glb?.url) {
-        const missionUuid = r?.missionUuid
-          || (typeof this.resolveCurrentMissionUuid === 'function' ? this.resolveCurrentMissionUuid() : null)
-          || this.activeInspectionManifest?.missionUuid;
         if (missionUuid) {
           try {
             const prepRes = await (await fetch(`${apiBase}/api/process/nodeodm/glb/prepare`, {
@@ -12272,8 +12430,23 @@ const FlightDiagnostics = {
                 this.lastNodeOdmResult.assets.glbWebGl = prepRes.glbWebGl;
               }
             }
+            if (prepRes && prepRes.glbGeoref) {
+              glbGeoref = prepRes.glbGeoref;
+              if (this.lastNodeOdmResult) this.lastNodeOdmResult.glbGeoref = glbGeoref;
+            }
           } catch (_) {}
         }
+      }
+
+      // If glbWebGl was already cached before Issue #416, lazily fetch glbGeoref from the mission manifest
+      if (!glbGeoref && !(resultOrUrl instanceof ArrayBuffer) && typeof resultOrUrl !== 'string' && missionUuid) {
+        try {
+          const mRes = await (await fetch(`${apiBase}/api/process/nodeodm/task?missionUuid=${encodeURIComponent(missionUuid)}`)).json();
+          if (mRes && mRes.manifest && mRes.manifest.glbGeoref) {
+            glbGeoref = mRes.manifest.glbGeoref;
+            if (this.lastNodeOdmResult) this.lastNodeOdmResult.glbGeoref = glbGeoref;
+          }
+        } catch (_) {}
       }
 
       if (btn) btn.innerHTML = '⏳ Loading .GLB...';
@@ -12286,32 +12459,58 @@ const FlightDiagnostics = {
       this._nodeOdmGlbTextureUrls = parsed.textureUrls || [];
 
       if (parsed.group && typeof THREE !== 'undefined' && this.threeScene) {
+        // Decoupled two-node hierarchy:
+        //   anchorGroup (World Y-up, Euler 'YXZ') -> zUpPivot (Z-up -> Y-up -90 deg X) -> parsed.group
+        // This guarantees Yaw/Pitch/Roll trims operate cleanly in world axes with zero Euler coupling.
+        const anchorGroup = new THREE.Group();
+        anchorGroup.name = 'nodeOdmGlbAnchor';
+        if (anchorGroup.rotation) anchorGroup.rotation.order = 'YXZ';
+
+        const zUpPivot = new THREE.Group();
+        zUpPivot.name = 'nodeOdmGlbZUpPivot';
+        zUpPivot.add(parsed.group);
+        anchorGroup.add(zUpPivot);
+
         // OpenDroneMap exports odm_textured_model_geo.glb in geospatial Z-up (+X=East, +Y=North, +Z=Up).
         // Detect Z-up outdoor terrain/structure geometry and rotate -90 deg around X into Three.js Y-up
         // (+X=East, +Y=Up, -Z=North) so it lies flat on the ground plane aligned with flight waypoints.
-        const rawBox = new THREE.Box3().setFromObject(parsed.group);
+        const rawBox = new THREE.Box3().setFromObject(zUpPivot);
         if (!rawBox.isEmpty()) {
           const rawSize = rawBox.getSize(new THREE.Vector3());
           const looksZUp = rawSize.z > 0 && rawSize.z < rawSize.y * 0.75 && rawSize.z < rawSize.x * 0.75;
           if (looksZUp || options.forceZUp === true) {
-            parsed.group.rotation.x = -Math.PI / 2;
-            parsed.group.updateMatrixWorld(true);
+            zUpPivot.rotation.x = -Math.PI / 2;
+            zUpPivot.updateMatrixWorld(true);
             parsed.rotatedZUpToYUp = true;
           }
         }
-        const box = new THREE.Box3().setFromObject(parsed.group);
+
+        const box = new THREE.Box3().setFromObject(zUpPivot);
+        let baseX = 0;
+        let baseY = 0;
+        let baseZ = 0;
+        let autoYawRad = 0;
+        const hasValidGeoref = Boolean(
+          glbGeoref
+          && Number.isFinite(glbGeoref.originLat)
+          && Number.isFinite(glbGeoref.originLon)
+          && typeof this.projectToWorld === 'function'
+        );
+
         if (!box.isEmpty()) {
           const center = box.getCenter(new THREE.Vector3());
           const size = box.getSize(new THREE.Vector3());
           const maxSpan = Math.max(size.x, size.y, size.z, 1e-3);
           const targetSpan = Math.min(Math.max((this.planeSize || 120) * 0.65, 40), 220);
-          const scale = (maxSpan > 1000 || maxSpan < 1) ? (targetSpan / maxSpan) : 1.0;
+          const scale = hasValidGeoref
+            ? 1.0
+            : ((maxSpan > 1000 || maxSpan < 1) ? (targetSpan / maxSpan) : 1.0);
 
           // Compute 5th-percentile world Y across mesh vertices so a single low perimeter outlier
           // doesn't float the entire yard several meters above the ground plane.
           const sampledYs = [];
           const tmpV = new THREE.Vector3();
-          parsed.group.traverse((child) => {
+          zUpPivot.traverse((child) => {
             const posAttr = child.geometry?.attributes?.position;
             if (!posAttr) return;
             const step = Math.max(1, Math.floor(posAttr.count / 4000));
@@ -12326,23 +12525,33 @@ const FlightDiagnostics = {
             groundY = sampledYs[Math.floor(sampledYs.length * 0.05)];
           }
 
-          parsed.group.scale.setScalar(scale);
-          // Center over the flight origin (0, 0, 0) with the 5th-percentile ground flush at y = -0.15
-          const baseY = -groundY * scale - 0.15;
-          this._nodeOdmGlbBaseY = baseY;
-          const userOffset = parseFloat(document.getElementById('diag-odm-glb-y-offset')?.value) || 0;
-          parsed.group.position.set(
-            -center.x * scale,
-            baseY + userOffset,
-            -center.z * scale
-          );
+          zUpPivot.scale.setScalar(scale);
+          baseY = -groundY * scale - 0.15;
+
+          if (hasValidGeoref) {
+            const worldOrigin = this.projectToWorld(glbGeoref.originLat, glbGeoref.originLon, 0);
+            baseX = Number.isFinite(worldOrigin?.x) ? worldOrigin.x : 0;
+            baseZ = Number.isFinite(worldOrigin?.z) ? worldOrigin.z : 0;
+            // Align UTM Grid North to Web Mercator True North using -gridConvergenceDeg
+            autoYawRad = -((Number(glbGeoref.gridConvergenceDeg) || 0) * Math.PI) / 180;
+            parsed.georeferenced = true;
+            parsed.glbGeoref = glbGeoref;
+          } else {
+            // Non-georeferenced fallback: center local pivot on mesh bbox so yaw/pitch/roll pivot cleanly
+            zUpPivot.position.set(-center.x * scale, 0, -center.z * scale);
+            parsed.georeferenced = false;
+          }
         }
-        this.nodeOdmGlbGroup = parsed.group;
+
+        this._nodeOdmGlbBaseY = baseY;
+        this._nodeOdmGlbBasePose = { baseX, baseY, baseZ, autoYawRad, georef: hasValidGeoref ? glbGeoref : null };
+        this.nodeOdmGlbGroup = anchorGroup;
+        parsed.anchorGroup = anchorGroup;
         this.threeScene.add(this.nodeOdmGlbGroup);
-        this._threeDirty = true;
-        if (this.threeRenderer && this.threeScene && this.threeCamera) {
-          this.threeRenderer.render(this.threeScene, this.threeCamera);
-        }
+
+        const savedTrim = options.resetTrim ? { offsetX: 0, offsetY: 0, offsetZ: 0, yawDeg: 0, pitchDeg: 0, rollDeg: 0 } : this._loadNodeOdmGlbTrim();
+        this._syncNodeOdmGlbTrimUI(savedTrim, hasValidGeoref ? glbGeoref : null);
+        this.applyNodeOdmGlbTransform(savedTrim, { persist: false });
       }
 
       const glbCtrlBox = document.getElementById('diag-odm-glb-controls');
@@ -12355,7 +12564,8 @@ const FlightDiagnostics = {
         btn.innerHTML = '🧊 Hide 3D Mesh (.GLB)';
       }
       if (!options.silent && typeof showToast === 'function') {
-        showToast(`🧊 Loaded ODM 3D Mesh (${parsed.triangleCount.toLocaleString()} tris) into Three.js 3D Viewer!`, 'success');
+        const geoTag = parsed.georeferenced ? ' • 🎯 UTM Georeferenced' : '';
+        showToast(`🧊 Loaded ODM 3D Mesh (${parsed.triangleCount.toLocaleString()} tris${geoTag}) into Three.js 3D Viewer!`, 'success');
       }
       return parsed;
     } catch (err) {
@@ -12522,6 +12732,7 @@ const FlightDiagnostics = {
             this.lastNodeOdmResult.assets = this.lastNodeOdmResult.assets || {};
             this.lastNodeOdmResult.assets.pointCloudPreview = prepRes.pointCloudPreview;
             if (prepRes.pointCloudLaz) this.lastNodeOdmResult.assets.pointCloudLaz = prepRes.pointCloudLaz;
+            if (prepRes.glbGeoref) this.lastNodeOdmResult.glbGeoref = prepRes.glbGeoref;
           }
           const pcLazLink = document.getElementById('diag-link-nodeodm-pc');
           if (pcLazLink && prepRes.pointCloudLaz?.url) {
@@ -12569,6 +12780,43 @@ const FlightDiagnostics = {
 
         const cloud = new THREE.Points(geom, mat);
         cloud.name = 'nodeOdmPointCloud';
+        // Align ODM Point Cloud 1:1 with UTM georeferencing + meridian convergence when available
+        const pcGeoref = options.glbGeoref || r?.glbGeoref || this.lastNodeOdmResult?.glbGeoref || null;
+        const pcMeta = r?.assets?.pointCloudPreview || this.lastNodeOdmResult?.assets?.pointCloudPreview || null;
+        if (pcGeoref && Number.isFinite(pcGeoref.originLat) && Number.isFinite(pcGeoref.originLon) && typeof this.projectToWorld === 'function') {
+          const worldOrigin = this.projectToWorld(pcGeoref.originLat, pcGeoref.originLon, 0);
+          const autoYawRad = -((Number(pcGeoref.gridConvergenceDeg) || 0) * Math.PI) / 180;
+          let localE = 0;
+          let localN = 0;
+          if (pcMeta && Number.isFinite(pcMeta.centroidX) && Number.isFinite(pcMeta.centroidY)) {
+            if (Number.isFinite(pcGeoref.easting) && Number.isFinite(pcGeoref.northing)
+                && Math.abs(pcMeta.centroidX - pcGeoref.easting) < 50000
+                && Math.abs(pcMeta.centroidY - pcGeoref.northing) < 50000) {
+              localE = pcMeta.centroidX - pcGeoref.easting;
+              localN = pcMeta.centroidY - pcGeoref.northing;
+            } else if (Math.abs(pcMeta.centroidX) < 10000 && Math.abs(pcMeta.centroidY) < 10000) {
+              localE = pcMeta.centroidX;
+              localN = pcMeta.centroidY;
+            }
+          }
+          const cosY = Math.cos(autoYawRad);
+          const sinY = Math.sin(autoYawRad);
+          // Rotate local Three.js vector (localE, 0, -localN) by autoYawRad around +Y
+          const rotX = localE * cosY + (-localN) * sinY;
+          const rotZ = -localE * sinY + (-localN) * cosY;
+          if (cloud.rotation) {
+            cloud.rotation.order = 'YXZ';
+            cloud.rotation.y = autoYawRad;
+          }
+          if (cloud.position && typeof cloud.position.set === 'function') {
+            cloud.position.set(
+              (Number.isFinite(worldOrigin?.x) ? worldOrigin.x : 0) + rotX,
+              -0.15,
+              (Number.isFinite(worldOrigin?.z) ? worldOrigin.z : 0) + rotZ
+            );
+          }
+          parsed.georeferenced = true;
+        }
         this.nodeOdmPointCloudMesh = cloud;
         this.threeScene.add(cloud);
         this._threeDirty = true;

@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.304.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.305.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5408,6 +5408,15 @@
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(244, 114, 182, 0.12); border: 1px solid rgba(244, 114, 182, 0.4); border-radius: 8px; padding: 12px;">
+            <strong style="color: #f472b6; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🎯</span>
+              Automatic ODM 3D Mesh &amp; Point Cloud UTM Georeferencing + 6-DOF Trim (v1.305.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              OpenDroneMap <code>.GLB</code> 3D meshes and classified point clouds in <strong>3D Telemetry Replay</strong> now automatically anchor to their exact <code>coords.txt</code> UTM geospatial origin with meridian convergence yaw alignment so they sit squarely on satellite imagery, OSM building footprints, and flown GPS paths—plus live <strong>Yaw, Shift E-W/N-S, Ground Offset, Pitch, Roll</strong>, and <strong>Reset</strong> trim controls.
+            </p>
+          </div>
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
@@ -8708,7 +8717,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.304.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.305.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8919,6 +8928,12 @@
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.305.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>ODM 3D Mesh (.GLB) &amp; Point Cloud UTM Georeferencing + 6-DOF Trim (Closes #416):</strong> Automatically anchors OpenDroneMap <code>.GLB</code> 3D meshes and classified point clouds to their exact <code>odm_georeferencing/coords.txt</code> UTM origin with meridian convergence yaw alignment (including lazy backfill for cached missions), uses a decoupled 2-node Y-up anchor hierarchy, and adds live <strong>Yaw, Shift E-W, Shift N-S, Pitch, Roll, Ground Offset</strong>, and <strong>Reset</strong> controls with per-mission persistence.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.304.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>4-Color 3D Print Studio &amp; Watertight .3MF Exporter (Closes #415):</strong> Added browser-native 4-color <code>.3mf</code> (and 4-part Multi-STL ZIP) export for AI 3D Meshes, ODM/RealityScan <code>.glb</code> models, and uploaded <code>.glb</code>/<code>.obj</code> scans. Features automatic watertight plinth solidification, Y-up→Z-up millimeter scaling, X/Y/Z crop &amp; ground cut, floating debris removal, hole patching, edge-preserving Taubin roof/wall smoothing, CIELAB K-Means++ 4-color quantization, and interactive 3D Paint / Erase / Fix Surface brushes compatible with Anycubic Slicer Next (Kobra 3 + ACE Pro), Creality Print (CFS), OrcaSlicer, Bambu Studio, and PrusaSlicer.</li>
@@ -14896,18 +14911,47 @@
                     </div>
                   </div>
                 </div>
-                <!-- OpenDroneMap 3D Mesh (.GLB) Controls (v1.276.1, Issue #359) -->
+                <!-- OpenDroneMap 3D Mesh (.GLB) Controls (v1.276.1, Issue #359; v1.305.0, Issue #416) -->
                 <div id="diag-odm-glb-controls" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(244, 114, 182, 0.28); display: flex; flex-direction: column; gap: 4px;">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
                     <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.63rem; font-weight: 600; color: #f472b6; cursor: pointer;">
                       <input id="diag-odm-glb-visible" type="checkbox" checked style="accent-color: #ec4899; margin: 0;" />
                       <span>🧊 ODM 3D Mesh (.GLB)</span>
                     </label>
+                    <div style="display: inline-flex; align-items: center; gap: 4px;">
+                      <span id="diag-odm-glb-georef-badge" style="font-size: 0.54rem; font-weight: 600; padding: 1px 4px; border-radius: 3px; color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); background: rgba(16, 185, 129, 0.14);">🎯 UTM Georef</span>
+                      <button id="diag-btn-odm-glb-reset" type="button" class="btn-secondary" style="padding: 1px 5px; font-size: 0.55rem; line-height: 1.2;" title="Reset all ODM 3D Mesh alignment trim sliders back to georeferenced origin">↺ Reset</button>
+                    </div>
                   </div>
                   <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
                     <span>Ground Offset</span>
                     <input id="diag-odm-glb-y-offset" type="range" min="-10.0" max="10.0" step="0.25" value="0.00" style="width: 90px; accent-color: #ec4899;" />
-                    <span id="diag-odm-glb-y-offset-val" style="width: 38px; text-align: right; font-family: monospace;">0.00m</span>
+                    <span id="diag-odm-glb-y-offset-val" style="width: 42px; text-align: right; font-family: monospace;">+0.00m</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Yaw Trim</span>
+                    <input id="diag-odm-glb-yaw" type="range" min="-180.0" max="180.0" step="0.5" value="0.0" style="width: 90px; accent-color: #ec4899;" />
+                    <span id="diag-odm-glb-yaw-val" style="width: 42px; text-align: right; font-family: monospace;">+0.0°</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Shift E-W</span>
+                    <input id="diag-odm-glb-x-offset" type="range" min="-30.0" max="30.0" step="0.25" value="0.00" style="width: 90px; accent-color: #ec4899;" />
+                    <span id="diag-odm-glb-x-offset-val" style="width: 42px; text-align: right; font-family: monospace;">+0.00m</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Shift N-S</span>
+                    <input id="diag-odm-glb-z-offset" type="range" min="-30.0" max="30.0" step="0.25" value="0.00" style="width: 90px; accent-color: #ec4899;" />
+                    <span id="diag-odm-glb-z-offset-val" style="width: 42px; text-align: right; font-family: monospace;">+0.00m</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Pitch Tilt</span>
+                    <input id="diag-odm-glb-pitch" type="range" min="-15.0" max="15.0" step="0.2" value="0.0" style="width: 90px; accent-color: #ec4899;" />
+                    <span id="diag-odm-glb-pitch-val" style="width: 42px; text-align: right; font-family: monospace;">+0.0°</span>
+                  </label>
+                  <label style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.60rem; color: #cbd5e1;">
+                    <span>Roll Tilt</span>
+                    <input id="diag-odm-glb-roll" type="range" min="-15.0" max="15.0" step="0.2" value="0.0" style="width: 90px; accent-color: #ec4899;" />
+                    <span id="diag-odm-glb-roll-val" style="width: 42px; text-align: right; font-family: monospace;">+0.0°</span>
                   </label>
                   <button id="diag-btn-odm-glb-3mf" type="button" class="btn-secondary" style="width: 100%; margin-top: 2px; padding: 3px 6px; font-size: 0.62rem; color: #34d399; border-color: rgba(52,211,153,0.45); background: rgba(16,185,129,0.12);" title="Open 4-Color 3D Print Studio to crop, repair, solidify, and export .3mf">🖨️ 4-Color 3D Print (.3MF)</button>
                 </div>

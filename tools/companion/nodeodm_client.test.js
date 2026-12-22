@@ -1263,3 +1263,56 @@ test('Issue #359: buildWebGlOptimizedGlb and prepareNodeOdmWebGlGlb downscale ov
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Issue #416: utmToLatLon & parseOdmCoordsTxt convert UTM origin and compute meridian convergence', () => {
+  // Synthetic Utica, IL area (~41.3215, -88.9950 -> UTM 16N, central meridian -87 deg -> west of CM -> negative gamma)
+  const sampleCoords = 'WGS84 UTM 16N\n333000 4576000\n1.0 2.0 30.0\n';
+  const parsed = nodeodm.parseOdmCoordsTxt(sampleCoords);
+  assert.ok(parsed, 'parseOdmCoordsTxt should parse WGS84 UTM 16N header');
+  assert.equal(parsed.utmZone, 16);
+  assert.equal(parsed.northern, true);
+  assert.equal(parsed.easting, 333000);
+  assert.equal(parsed.northing, 4576000);
+  assert.ok(Math.abs(parsed.originLat - 41.32) < 0.05, `Expected lat ~41.32, got ${parsed.originLat}`);
+  assert.ok(Math.abs(parsed.originLon - (-88.995)) < 0.05, `Expected lon ~-88.995, got ${parsed.originLon}`);
+  assert.ok(parsed.gridConvergenceDeg < -1.0 && parsed.gridConvergenceDeg > -2.0, `Expected negative convergence ~-1.3 deg, got ${parsed.gridConvergenceDeg}`);
+
+  // EPSG:32756 (Southern hemisphere, east of central meridian -> negative gamma in SH)
+  const sh = nodeodm.parseOdmCoordsTxt('EPSG:32756\n550000 6250000\n');
+  assert.ok(sh && sh.utmZone === 56 && sh.northern === false);
+  assert.ok(sh.originLat < -30 && sh.originLat > -40);
+});
+
+test('Issue #416: getMissionNodeOdmManifest lazily extracts glbGeoref from all.zip coords.txt', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aalaapi-odm-georef-'));
+  try {
+    const missionUuid = 'mission-georef-416';
+    const outDir = path.join(tmpDir, missionUuid, 'nodeodm');
+    fs.mkdirSync(outDir, { recursive: true });
+    const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      success: true,
+      missionUuid,
+      assets: { glb: { filename: 'textured_model.glb', url: 'http://127.0.0.1:8765/fake.glb' } }
+    }), 'utf8');
+
+    const allZip = path.join(outDir, 'all.zip');
+    const { execFileSync } = require('node:child_process');
+    const pyBin = process.platform === 'win32' ? 'python' : 'python3';
+    execFileSync(pyBin, ['-c', [
+      'import sys, zipfile',
+      'with zipfile.ZipFile(sys.argv[1], "w") as zf:',
+      '  zf.writestr("odm_georeferencing/coords.txt", "WGS84 UTM 16N\\n333000 4576000\\n")'
+    ].join('\n'), allZip]);
+
+    const manifest = nodeodm.getMissionNodeOdmManifest(missionUuid, tmpDir);
+    assert.ok(manifest && manifest.glbGeoref, 'getMissionNodeOdmManifest should lazily populate glbGeoref');
+    assert.equal(manifest.glbGeoref.utmZone, 16);
+    assert.ok(Math.abs(manifest.glbGeoref.originLat - 41.32) < 0.05);
+    // Persisted back to disk
+    const persisted = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    assert.equal(persisted.glbGeoref.utmZone, 16);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

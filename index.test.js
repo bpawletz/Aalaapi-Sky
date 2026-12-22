@@ -50712,6 +50712,151 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(stlFiles.length, 4, 'Multi-STL ZIP must contain 4 slot STL files');
     assert.ok(stlBundle['filament_palette.txt'], 'Multi-STL ZIP must include filament_palette.txt');
   });
+
+  test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
+    const dt = window.DigitalTwin || window.FlightDiagnostics;
+    assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');
+    assert.ok(typeof dt.resetNodeOdmGlbTransform === 'function', 'resetNodeOdmGlbTransform must exist');
+
+    const prevThree = global.THREE;
+    const prevWinThree = window.THREE;
+    const prevScene = dt.threeScene;
+    const prevProject = dt.projectToWorld;
+    try {
+
+    // Minimal Three.js mock supporting decoupled anchorGroup + zUpPivot
+    const makeVec3 = (x = 0, y = 0, z = 0) => ({
+      x, y, z,
+      set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; return this; },
+      setScalar(s) { this.x = s; this.y = s; this.z = s; return this; },
+      fromArray(a) { this.x = a[0] || 0; this.y = a[1] || 0; this.z = a[2] || 0; return this; },
+      fromBufferAttribute(attr, idx) {
+        this.x = attr.array[idx * 3] || 0;
+        this.y = attr.array[idx * 3 + 1] || 0;
+        this.z = attr.array[idx * 3 + 2] || 0;
+        return this;
+      },
+      applyMatrix4() { return this; }
+    });
+    class MockGroup {
+      constructor() {
+        this.children = [];
+        this.position = makeVec3();
+        this.scale = makeVec3(1, 1, 1);
+        this.rotation = { x: 0, y: 0, z: 0, order: 'XYZ' };
+        this.quaternion = { fromArray() {} };
+        this.matrixWorld = {};
+        this.visible = true;
+      }
+      add(c) { this.children.push(c); }
+      remove(c) { this.children = this.children.filter(x => x !== c); }
+      updateMatrixWorld() {}
+      traverse(fn) { fn(this); this.children.forEach(c => c.traverse && c.traverse(fn)); }
+    }
+    class MockBox3 {
+      setFromObject() {
+        this.min = makeVec3(-25, -25, 100);
+        this.max = makeVec3(25, 25, 112);
+        return this;
+      }
+      isEmpty() { return false; }
+      getSize(v) { return v.set(this.max.x - this.min.x, this.max.y - this.min.y, this.max.z - this.min.z); }
+      getCenter(v) { return v.set((this.min.x + this.max.x) / 2, (this.min.y + this.max.y) / 2, (this.min.z + this.max.z) / 2); }
+    }
+    const mockThree = {
+      Group: MockGroup,
+      Box3: MockBox3,
+      Vector3: function (x, y, z) { return makeVec3(x, y, z); },
+      BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } setIndex() {} computeVertexNormals() {} dispose() {} },
+      BufferAttribute: class { constructor(arr, itemSize) { this.array = arr; this.itemSize = itemSize; this.count = arr.length / itemSize; } },
+      Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } traverse(fn) { fn(this); } },
+      MeshStandardMaterial: class { dispose() {} },
+      DoubleSide: 2
+    };
+    global.THREE = mockThree;
+    window.THREE = mockThree;
+
+    // Build minimal valid GLB binary buffer (1 triangle in Z-up)
+    const verts = new Float32Array([0, 0, 100, 10, 0, 100, 0, 10, 105]);
+    const binBytes = new Uint8Array(verts.buffer);
+    const gltf = {
+      asset: { version: '2.0' },
+      buffers: [{ byteLength: binBytes.byteLength }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: binBytes.byteLength }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      nodes: [{ mesh: 0 }],
+      scenes: [{ nodes: [0] }],
+      scene: 0
+    };
+    let jsonStr = JSON.stringify(gltf);
+    while (jsonStr.length % 4 !== 0) jsonStr += ' ';
+    const jsonBytes = new TextEncoder().encode(jsonStr);
+    const totalLen = 12 + 8 + jsonBytes.byteLength + 8 + binBytes.byteLength;
+    const glbBuf = new ArrayBuffer(totalLen);
+    const dv = new DataView(glbBuf);
+    dv.setUint32(0, 0x46546c67, true);
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, totalLen, true);
+    dv.setUint32(12, jsonBytes.byteLength, true);
+    dv.setUint32(16, 0x4e4f534a, true);
+    new Uint8Array(glbBuf, 20, jsonBytes.byteLength).set(jsonBytes);
+    const binOff = 20 + jsonBytes.byteLength;
+    dv.setUint32(binOff, binBytes.byteLength, true);
+    dv.setUint32(binOff + 4, 0x004e4942, true);
+    new Uint8Array(glbBuf, binOff + 8, binBytes.byteLength).set(binBytes);
+
+    dt.threeScene = new MockGroup();
+    dt.projectToWorld = () => makeVec3(12.5, 0, -8.25);
+
+    const parsed = await dt.loadNodeOdmGlbInto3dViewer(glbBuf, {
+      silent: true,
+      resetTrim: true,
+      glbGeoref: {
+        crs: 'WGS84 UTM 16N',
+        utmZone: 16,
+        northern: true,
+        easting: 333000,
+        northing: 4576000,
+        originLat: 41.3215,
+        originLon: -88.9950,
+        gridConvergenceDeg: -1.4
+      }
+    });
+
+    assert.strictEqual(parsed.georeferenced, true, 'GLB should be marked georeferenced');
+    assert.strictEqual(parsed.rotatedZUpToYUp, true, 'Z-up GLB should rotate -90 deg X on inner pivot');
+    assert.strictEqual(dt.nodeOdmGlbGroup.rotation.order, 'YXZ', 'Outer anchorGroup must use YXZ Euler order');
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.position.x - 12.5) < 1e-6, 'Outer anchor X must match projectToWorld.x');
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.position.z - (-8.25)) < 1e-6, 'Outer anchor Z must match projectToWorld.z');
+    const expectedAutoYaw = (1.4 * Math.PI) / 180;
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.rotation.y - expectedAutoYaw) < 1e-6, 'Outer anchor Y rotation must apply -gridConvergenceDeg');
+    assert.strictEqual(dt.nodeOdmGlbGroup.rotation.x, 0, 'Outer anchor pitch must start at 0 (decoupled from inner Z-up pivot)');
+    const zUpPivot = dt.nodeOdmGlbGroup.children[0];
+    assert.ok(Math.abs(zUpPivot.rotation.x - (-Math.PI / 2)) < 1e-6, 'Inner zUpPivot must hold -PI/2 X rotation');
+
+    // Apply live trim and verify decoupled world transform
+    dt.applyNodeOdmGlbTransform({ offsetX: 2.0, offsetY: 1.5, offsetZ: -3.0, yawDeg: 5.0, pitchDeg: 1.2, rollDeg: -0.8 });
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.position.x - 14.5) < 1e-6);
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.position.z - (-11.25)) < 1e-6);
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.rotation.y - ((1.4 + 5.0) * Math.PI) / 180) < 1e-6);
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.rotation.x - (1.2 * Math.PI) / 180) < 1e-6);
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.rotation.z - (-0.8 * Math.PI) / 180) < 1e-6);
+
+    // Reset snaps cleanly back to georeferenced pose
+    dt.resetNodeOdmGlbTransform();
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.position.x - 12.5) < 1e-6);
+    assert.ok(Math.abs(dt.nodeOdmGlbGroup.rotation.y - expectedAutoYaw) < 1e-6);
+    assert.strictEqual(dt.nodeOdmGlbGroup.rotation.x, 0);
+    assert.strictEqual(dt.nodeOdmGlbGroup.rotation.z, 0);
+    } finally {
+      dt.disposeNodeOdmGlbMesh();
+      global.THREE = prevThree;
+      window.THREE = prevWinThree;
+      dt.threeScene = prevScene;
+      dt.projectToWorld = prevProject;
+    }
+  });
 });
 });
 

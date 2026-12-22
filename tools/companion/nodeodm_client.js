@@ -1963,6 +1963,7 @@ function inspectGeoTiffFile(filePath) {
             if (extracted.pointCloudLaz) downloadedFiles.pointCloudLaz = extracted.pointCloudLaz;
             if (extracted.pointCloudPreview) downloadedFiles.pointCloudPreview = extracted.pointCloudPreview;
             if (extracted.pointCloudMeta) pointCloudMeta = extracted.pointCloudMeta;
+            if (extracted.glbGeoref) downloadedFiles.glbGeoref = extracted.glbGeoref;
             if (extracted.obstacleHeightStats) extractedObstacleStats = extracted.obstacleHeightStats;
           }
         } catch (_) {}
@@ -2137,7 +2138,10 @@ function inspectGeoTiffFile(filePath) {
         fileBytes: fs.statSync(downloadedFiles.pointCloudPreview).size,
         pointCount: pointCloudMeta?.pointCount || null,
         originalPointCount: pointCloudMeta?.originalPointCount || null,
-        hasClassification: Boolean(pointCloudMeta?.hasClassification)
+        hasClassification: Boolean(pointCloudMeta?.hasClassification),
+        centroidX: typeof pointCloudMeta?.centroidX === 'number' ? pointCloudMeta.centroidX : null,
+        centroidY: typeof pointCloudMeta?.centroidY === 'number' ? pointCloudMeta.centroidY : null,
+        minZ: typeof pointCloudMeta?.minZ === 'number' ? pointCloudMeta.minZ : null
       } : null,
       allZip: (downloadedFiles.allZip && fs.existsSync(downloadedFiles.allZip)) ? {
         filename: 'all.zip',
@@ -2145,6 +2149,7 @@ function inspectGeoTiffFile(filePath) {
         fileBytes: fs.statSync(downloadedFiles.allZip).size
       } : null
     },
+    glbGeoref: downloadedFiles.glbGeoref || resolveNodeOdmGlbGeoref(outDir) || null,
     timestamp: new Date().toISOString()
   };
 
@@ -2289,10 +2294,21 @@ async function cancelNodeOdmTask(taskUuid, options = {}) {
 function getMissionNodeOdmManifest(missionUuid, archivesRootDir = DEFAULT_ARCHIVES_DIR) {
   if (!missionUuid) return null;
   const safe = String(missionUuid).replace(/[^a-zA-Z0-9._-]/g, '_');
-  const manifestPath = path.join(archivesRootDir, safe, 'nodeodm', 'nodeodm_manifest.json');
+  const outDir = path.join(archivesRootDir, safe, 'nodeodm');
+  const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
   if (!fs.existsSync(manifestPath)) return null;
   try {
-    return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (manifest && !manifest.glbGeoref) {
+      const georef = resolveNodeOdmGlbGeoref(outDir);
+      if (georef) {
+        manifest.glbGeoref = georef;
+        try {
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+        } catch (_) {}
+      }
+    }
+    return manifest;
   } catch (_) {
     return null;
   }
@@ -2433,6 +2449,156 @@ function computeObstacleHeightStats(dsmMeta, dtmMeta) {
 }
 
 /**
+ * Pure-JS WGS84 UTM to Geodetic (lat, lon) converter with exact meridian convergence angle (gamma).
+ * Gamma = atan(tan(lon - lon0) * sin(lat)) in degrees:
+ *   - Negative west of the zone central meridian in the Northern Hemisphere (Grid North is CCW of True North).
+ *   - To align a UTM-grid-aligned 3D mesh to Web Mercator True North in Three.js Y-up, rotate Y by -gamma.
+ */
+function utmToLatLon(easting, northing, zone, northern = true) {
+  const E = Number(easting);
+  const N = Number(northing);
+  const z = parseInt(zone, 10);
+  if (!Number.isFinite(E) || !Number.isFinite(N) || !Number.isFinite(z) || z < 1 || z > 60) {
+    return null;
+  }
+  const a = 6378137.0;
+  const e = 0.081819190842622;
+  const eSq = e * e;
+  const e1Sq = eSq / (1.0 - eSq);
+  const k0 = 0.9996;
+
+  const x = E - 500000.0;
+  const y = northern ? N : N - 10000000.0;
+
+  const M = y / k0;
+  const mu = M / (a * (1.0 - eSq / 4.0 - (3.0 * eSq * eSq) / 64.0 - (5.0 * eSq * eSq * eSq) / 256.0));
+  const e1 = (1.0 - Math.sqrt(1.0 - eSq)) / (1.0 + Math.sqrt(1.0 - eSq));
+
+  const phi1 = mu
+    + ((3.0 * e1) / 2.0 - (27.0 * Math.pow(e1, 3)) / 32.0) * Math.sin(2.0 * mu)
+    + ((21.0 * e1 * e1) / 16.0 - (55.0 * Math.pow(e1, 4)) / 32.0) * Math.sin(4.0 * mu)
+    + ((151.0 * Math.pow(e1, 3)) / 96.0) * Math.sin(6.0 * mu);
+
+  const sinPhi1 = Math.sin(phi1);
+  const cosPhi1 = Math.cos(phi1);
+  const tanPhi1 = Math.tan(phi1);
+
+  const C1 = e1Sq * cosPhi1 * cosPhi1;
+  const T1 = tanPhi1 * tanPhi1;
+  const N1 = a / Math.sqrt(1.0 - eSq * sinPhi1 * sinPhi1);
+  const R1 = (a * (1.0 - eSq)) / Math.pow(1.0 - eSq * sinPhi1 * sinPhi1, 1.5);
+  const D = x / (N1 * k0);
+
+  const latRad = phi1 - ((N1 * tanPhi1) / R1) * (
+    (D * D) / 2.0
+    - (5.0 + 3.0 * T1 + 10.0 * C1 - 4.0 * C1 * C1 - 9.0 * e1Sq) * Math.pow(D, 4) / 24.0
+    + (61.0 + 90.0 * T1 + 298.0 * C1 + 45.0 * T1 * T1 - 252.0 * e1Sq - 3.0 * C1 * C1) * Math.pow(D, 6) / 720.0
+  );
+
+  const lon0Rad = ((z - 1) * 6 - 180 + 3) * (Math.PI / 180.0);
+  const lonRad = lon0Rad + (
+    D
+    - (1.0 + 2.0 * T1 + C1) * Math.pow(D, 3) / 6.0
+    + (5.0 - 2.0 * C1 + 28.0 * T1 - 3.0 * C1 * C1 + 8.0 * e1Sq + 24.0 * T1 * T1) * Math.pow(D, 5) / 120.0
+  ) / cosPhi1;
+
+  const gammaRad = Math.atan(Math.tan(lonRad - lon0Rad) * Math.sin(latRad));
+  return {
+    lat: latRad * (180.0 / Math.PI),
+    lon: lonRad * (180.0 / Math.PI),
+    gridConvergenceDeg: Math.round(gammaRad * (180.0 / Math.PI) * 10000) / 10000
+  };
+}
+
+/**
+ * Parse OpenDroneMap odm_georeferencing/coords.txt into a WGS84 origin & UTM convergence descriptor.
+ * Format:
+ *   Line 0: WGS84 UTM 17N (or EPSG:32617 / +proj=utm +zone=17 ...)
+ *   Line 1: <easting> <northing>
+ */
+function parseOdmCoordsTxt(text) {
+  if (!text || typeof text !== 'string') return null;
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  const crsLine = lines[0];
+  let utmZone = null;
+  let northern = true;
+
+  const utmMatch = crsLine.match(/UTM\s+(\d{1,2})\s*([NS])/i);
+  if (utmMatch) {
+    utmZone = parseInt(utmMatch[1], 10);
+    northern = utmMatch[2].toUpperCase() !== 'S';
+  } else {
+    const epsgMatch = crsLine.match(/EPSG:?:?(326|327)(\d{2})/i);
+    if (epsgMatch) {
+      northern = epsgMatch[1] === '326';
+      utmZone = parseInt(epsgMatch[2], 10);
+    } else {
+      const projMatch = crsLine.match(/\+zone=(\d{1,2})/i);
+      if (projMatch) {
+        utmZone = parseInt(projMatch[1], 10);
+        northern = !/\+south\b/i.test(crsLine);
+      }
+    }
+  }
+  if (!utmZone) return null;
+
+  const parts = lines[1].split(/\s+/);
+  if (parts.length < 2) return null;
+  const easting = parseFloat(parts[0]);
+  const northing = parseFloat(parts[1]);
+  if (!Number.isFinite(easting) || !Number.isFinite(northing)) return null;
+
+  const geo = utmToLatLon(easting, northing, utmZone, northern);
+  if (!geo) return null;
+  return {
+    crs: crsLine,
+    utmZone,
+    northern,
+    easting,
+    northing,
+    originLat: geo.lat,
+    originLon: geo.lon,
+    gridConvergenceDeg: geo.gridConvergenceDeg
+  };
+}
+
+/**
+ * Resolve GLB/PointCloud UTM georeferencing metadata from coords.txt in outDir,
+ * lazily extracting odm_georeferencing/coords.txt from all.zip if needed.
+ */
+function resolveNodeOdmGlbGeoref(outDir) {
+  if (!outDir || !fs.existsSync(outDir)) return null;
+  const coordsPath = path.join(outDir, 'coords.txt');
+  const allZipPath = path.join(outDir, 'all.zip');
+  if (!fs.existsSync(coordsPath) && fs.existsSync(allZipPath)) {
+    const pyExtract = [
+      'import sys, zipfile',
+      'zp, dest = sys.argv[1], sys.argv[2]',
+      'with zipfile.ZipFile(zp, "r") as zf:',
+      '  names = zf.namelist()',
+      '  m = "odm_georeferencing/coords.txt" if "odm_georeferencing/coords.txt" in names else next((n for n in names if n.endswith("/coords.txt") or n == "coords.txt"), None)',
+      '  if m:',
+      '    with zf.open(m) as src, open(dest, "wb") as dst:',
+      '      dst.write(src.read())'
+    ].join('\n');
+    const pyCandidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
+    for (const pyBin of pyCandidates) {
+      try {
+        execFileSync(pyBin, ['-c', pyExtract, allZipPath, coordsPath], { timeout: 30000, stdio: 'ignore' });
+        if (fs.existsSync(coordsPath)) break;
+      } catch (_) {}
+    }
+  }
+  if (!fs.existsSync(coordsPath)) return null;
+  try {
+    return parseOdmCoordsTxt(fs.readFileSync(coordsPath, 'utf8'));
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
  * Downscale any oversized embedded textures (> maxTexDim, e.g. 24576x24576 atlases from ODM)
  * inside a binary glTF 2.0 (.glb) into a WebGL-safe textured_model_webgl.glb (<= 4096px JPEG Q=88)
  * so WebGL MAX_TEXTURE_SIZE never rejects the texture and renders black.
@@ -2564,16 +2730,18 @@ function prepareNodeOdmWebGlGlb(payload = {}) {
     fileBytes: opt.fileBytes,
     resizedCount: opt.resizedCount
   };
+  const glbGeoref = resolveNodeOdmGlbGeoref(outDir);
   const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
   if (fs.existsSync(manifestPath)) {
     try {
       const mObj = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
       mObj.assets = mObj.assets || {};
       mObj.assets.glbWebGl = glbWebGlAsset;
+      if (glbGeoref) mObj.glbGeoref = glbGeoref;
       fs.writeFileSync(manifestPath, JSON.stringify(mObj, null, 2), 'utf8');
     } catch (_) {}
   }
-  return { success: true, glbWebGl: glbWebGlAsset, resizedCount: opt.resizedCount, origBytes: opt.origBytes, fileBytes: opt.fileBytes };
+  return { success: true, glbWebGl: glbWebGlAsset, glbGeoref: glbGeoref || null, resizedCount: opt.resizedCount, origBytes: opt.origBytes, fileBytes: opt.fileBytes };
 }
 
 /**
@@ -2701,7 +2869,7 @@ function buildWebGlPointCloudPly(srcPath, destPlyPath, maxPoints = 500000) {
     'with open(dest_path, "wb") as f:',
     '  f.write(header)',
     '  f.write(out_arr.tobytes())',
-    'print(json.dumps({"success": True, "pointCount": n, "originalPointCount": orig_count, "hasClassification": has_class, "fileBytes": os.path.getsize(dest_path)}))'
+    'print(json.dumps({"success": True, "pointCount": n, "originalPointCount": orig_count, "hasClassification": has_class, "centroidX": cx, "centroidY": cy, "minZ": min_z, "fileBytes": os.path.getsize(dest_path)}))'
   ].join('\n');
 
   const pyCandidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'];
@@ -2788,13 +2956,17 @@ function prepareNodeOdmPointCloud(payload = {}) {
     fileBytes: conv.fileBytes,
     pointCount: conv.pointCount,
     originalPointCount: conv.originalPointCount,
-    hasClassification: Boolean(conv.hasClassification)
+    hasClassification: Boolean(conv.hasClassification),
+    centroidX: typeof conv.centroidX === 'number' ? conv.centroidX : null,
+    centroidY: typeof conv.centroidY === 'number' ? conv.centroidY : null,
+    minZ: typeof conv.minZ === 'number' ? conv.minZ : null
   };
   const pcLazAsset = {
     filename: 'pointcloud.laz',
     url: assetUrl('pointcloud.laz'),
     fileBytes: fs.statSync(lazPath).size
   };
+  const glbGeoref = resolveNodeOdmGlbGeoref(outDir);
 
   // Update nodeodm_manifest.json so future opens immediately know pointCloudPreview is ready
   const manifestPath = path.join(outDir, 'nodeodm_manifest.json');
@@ -2804,6 +2976,7 @@ function prepareNodeOdmPointCloud(payload = {}) {
       mObj.assets = mObj.assets || {};
       mObj.assets.pointCloudPreview = pcPreviewAsset;
       mObj.assets.pointCloudLaz = pcLazAsset;
+      if (glbGeoref) mObj.glbGeoref = glbGeoref;
       fs.writeFileSync(manifestPath, JSON.stringify(mObj, null, 2), 'utf8');
     } catch (_) {}
   }
@@ -2811,7 +2984,8 @@ function prepareNodeOdmPointCloud(payload = {}) {
   return {
     success: true,
     pointCloudPreview: pcPreviewAsset,
-    pointCloudLaz: pcLazAsset
+    pointCloudLaz: pcLazAsset,
+    glbGeoref: glbGeoref || null
   };
 }
 
@@ -2832,6 +3006,7 @@ function extractGeoTiffsFromAllZip(zipPath, outDir) {
     pointCloudLaz: null,
     pointCloudPreview: null,
     pointCloudMeta: null,
+    glbGeoref: null,
     obstacleHeightStats: null
   };
   if (!zipPath || !fs.existsSync(zipPath)) return result;
@@ -2839,7 +3014,7 @@ function extractGeoTiffsFromAllZip(zipPath, outDir) {
   const pyScript = [
     'import json, os, sys, zipfile',
     'zip_path, out_dir = sys.argv[1], sys.argv[2]',
-    'out = {"orthophoto": None, "dsm": None, "dtm": None, "preview": None, "report": None, "stats": None, "glb": None, "pointCloudLaz": None, "obstacleHeightStats": None}',
+    'out = {"orthophoto": None, "dsm": None, "dtm": None, "preview": None, "report": None, "stats": None, "glb": None, "pointCloudLaz": None, "coordsTxt": None, "obstacleHeightStats": None}',
     'targets = {',
     '  "orthophoto": ("odm_orthophoto/odm_orthophoto.tif", "orthophoto.tif"),',
     '  "dsm": ("odm_dem/dsm.tif", "dsm.tif"),',
@@ -2847,7 +3022,8 @@ function extractGeoTiffsFromAllZip(zipPath, outDir) {
     '  "report": ("odm_report/report.pdf", "report.pdf"),',
     '  "stats": ("odm_report/stats.json", "odm_stats.json"),',
     '  "glb": ("odm_texturing/odm_textured_model_geo.glb", "textured_model.glb"),',
-    '  "pointCloudLaz": ("odm_georeferencing/odm_georeferenced_model.laz", "pointcloud.laz")',
+    '  "pointCloudLaz": ("odm_georeferencing/odm_georeferenced_model.laz", "pointcloud.laz"),',
+    '  "coordsTxt": ("odm_georeferencing/coords.txt", "coords.txt")',
     '}',
     'with zipfile.ZipFile(zip_path, "r") as zf:',
     '  names = zf.namelist()',
@@ -2942,6 +3118,11 @@ function extractGeoTiffsFromAllZip(zipPath, outDir) {
           result.pointCloudPreview = previewPlyPath;
           result.pointCloudMeta = conv;
         }
+      }
+      if (parsed.coordsTxt && fs.existsSync(parsed.coordsTxt)) {
+        try {
+          result.glbGeoref = parseOdmCoordsTxt(fs.readFileSync(parsed.coordsTxt, 'utf8'));
+        } catch (_) {}
       }
       if (parsed.obstacleHeightStats && typeof parsed.obstacleHeightStats === 'object') {
         result.obstacleHeightStats = parsed.obstacleHeightStats;
@@ -3344,6 +3525,9 @@ module.exports = {
   isValidTiffFile,
   parseOdmStatsFile,
   computeObstacleHeightStats,
+  utmToLatLon,
+  parseOdmCoordsTxt,
+  resolveNodeOdmGlbGeoref,
   buildWebGlOptimizedGlb,
   prepareNodeOdmWebGlGlb,
   buildWebGlPointCloudPly,

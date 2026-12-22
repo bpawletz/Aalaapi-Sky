@@ -1,3 +1,22 @@
+## [1.305.0] - 2026-12-21
+
+Fixes OpenDroneMap `.GLB` 3D meshes and Point Clouds loading misaligned ("cock-eyed") in **3D Telemetry Replay** by automatically anchoring them to their exact UTM `coords.txt` geospatial origin with meridian convergence rotation, plus live 6-DOF alignment trim controls.
+
+### 🐛 Fixed & 🚀 Added
+
+#### Pilot & Operational Features
+- **Automatic ODM `.GLB` & Point Cloud UTM Georeferencing (Closes #416)**:
+  - OpenDroneMap 3D meshes (`.GLB`) and classified point clouds now anchor directly to their true `odm_georeferencing/coords.txt` UTM origin via `projectToWorld()` instead of blindly snapping their bounding-box center onto the drone's takeoff point (`GCS`).
+  - Automatically applies the exact **UTM meridian convergence angle** ($\gamma = \arctan(\tan(\lambda - \lambda_0)\sin\phi)$) so UTM Grid North aligns cleanly with Web Mercator True North, satellite ground tiles, OSM building footprints, and flown GPS trajectories.
+  - Existing completed NodeODM missions automatically backfill `glbGeoref` on load from cached `all.zip` archives without re-running photogrammetry.
+- **6-DOF ODM 3D Mesh Alignment Trim Controls**:
+  - Added compact **Yaw Trim (°)**, **Shift E-W (m)**, **Shift N-S (m)**, **Pitch Tilt (°)**, **Roll Tilt (°)**, **Ground Offset (m)**, a **🎯 UTM Georef / 📐 Centered** status badge, and a one-click **↺ Reset** button in `#diag-odm-glb-controls`, with per-mission persistence in `localStorage`.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/nodeodm_client.js`**: Added pure-JS `utmToLatLon()`, `parseOdmCoordsTxt()`, and lazy `resolveNodeOdmGlbGeoref()` helpers; wired `glbGeoref` into `extractGeoTiffsFromAllZip()`, `submitNodeOdmTask()`, `getMissionNodeOdmManifest()`, `prepareNodeOdmWebGlGlb()`, and `prepareNodeOdmPointCloud()`; exported point-cloud `(centroidX, centroidY, minZ)` metadata in `buildWebGlPointCloudPly()`.
+- **`src/3d/DigitalTwin.js` & `index_template.html`**: Refactored `loadNodeOdmGlbInto3dViewer()` to use a decoupled two-node hierarchy (`anchorGroup` in World Y-up `'YXZ'` order → `zUpPivot` with `rotation.x = -Math.PI / 2`) eliminating Euler axis coupling; added `applyNodeOdmGlbTransform()`, `resetNodeOdmGlbTransform()`, per-mission `localStorage` trim persistence, and matching UTM georeferencing in `loadNodeOdmPointCloudInto3dViewer()`.
+- **`tools/companion/nodeodm_client.test.js`, `index.test.js` & `index.e2e.test.js`**: Added unit and Playwright E2E regression tests for UTM conversion, meridian convergence sign, lazy `all.zip` georef extraction, decoupled 2-node GLB transform, and UI trim controls.
+
 ## [1.304.0] - 2026-12-21
 
 Introduces a browser-native **4-Color 3D Print Studio & Watertight `.3mf` Exporter** that turns Aalaapi Sky's reconstructed 3D meshes into build-plate-ready multi-color 3D prints with interactive crop, roof/wall repair, and 3D paint/erase tools.
