@@ -1,3 +1,23 @@
+## [1.304.0] - 2026-12-21
+
+Introduces a browser-native **4-Color 3D Print Studio & Watertight `.3mf` Exporter** that turns Aalaapi Sky's reconstructed 3D meshes into build-plate-ready multi-color 3D prints with interactive crop, roof/wall repair, and 3D paint/erase tools.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **4-Color 3D Print Studio & Watertight `.3MF` Exporter (Closes #415)**:
+  - Launch directly from **AI 3D Mesh Tools**, **OpenDroneMap / RealityScan `.GLB`**, or the **3D Planner Custom Object** panel—or upload any `.glb`/`.obj` file directly inside the studio.
+  - **Watertight Plinth Solidifier**: Automatically detects open 2.5D shell edges, lifts the mesh by configurable base thickness (`mm`), extrudes an outward-wound perimeter skirt, and caps a flat `Z = 0` base plate so slicers open models with zero non-manifold warnings.
+  - **Build Plate & Relief Controls**: One-click bed presets (`120 mm Mini`, `180 mm Compact`, `220 mm K3 / 250 mm Bed`, `240 mm Max`), vertical Z relief exaggeration (`0.5×–3.0×`), and automatic Three.js Y-up meters → slicer Z-up millimeters conversion.
+  - **Crop, Clean & Roof/Wall Repair Toolkit**: Interactive X/Y/Z crop sliders with flat ground cut, automatic floating-debris removal, small roof/wall hole patching, edge-preserving Taubin surface smoothing, plus live 3D preview brushes (**🎨 Paint Slot 1–4**, **🧹 Erase Item**, **🧱 Fix Surface**) with multi-step Undo.
+  - **4-Color Filament Mapping**: Supports **Auto Photo RGB** (CIELAB K-Means++ `k = 4` from vertex colors or UV-sampled textures), **Match My 4 Filament Swatches**, **Smart Architectural** (Ground / Walls / Roof / Peak), and **Elevation Bands** (only 3 filament swaps total for minimal purge waste), with speckle cleanup.
+  - **Universal Multi-Color Export**: Exports `.3mf` ready for **Anycubic Slicer Next (Kobra 3 + ACE Pro)**, **Creality Print (CFS)**, **OrcaSlicer**, **Bambu Studio (AMS)**, and **PrusaSlicer (MMU)**, plus a **4-Part Multi-STL ZIP** fallback.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js` & `src/main.js`**: Added self-contained client-side geometry preparation, vertex welding, connected-component island filtering, edge-preserving Taubin smoothing, interior hole loop fan-patching, 2-manifold boundary-edge skirt/cap solidification, perceptual CIELAB K-Means++ quantization, Orca/Bambu/Prusa `paint_color` (`4`, `8`, `0C`, `1C`) & `slic3rpe:mmu_segmentation` 3MF XML generation, `Metadata/model_settings.config` / `Metadata/project_settings.config` packaging via `JSZip`, and binary multi-STL ZIP builder.
+- **`src/3d/DigitalTwin.js`, `src/3d/SceneManager.js`, `index_template.html` & `index.css`**: Wired `#print-3mf-modal`, `#diag-btn-export-ai-mesh-3mf`, `#diag-btn-odm-glb-3mf`, and `#btn-3d-print-3mf`; updated `PlannerCustom3dObject.loadFromFile()` to attach parsed `THREE.Group` meshes returned by `DigitalTwin.parseGlbBinary()`.
+- **`index.test.js` & `index.e2e.test.js`**: Added unit and Playwright E2E regression tests covering watertight solidification, coordinate/mm scaling, crop/debris/Taubin repair, CIELAB 4-color quantization, `.3mf` archive structure, Multi-STL export, and modal UI workflows.
+
 ## [1.303.2] - 2026-12-18
 
 ### 🐛 Fixed

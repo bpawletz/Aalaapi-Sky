@@ -50556,6 +50556,163 @@ describe('2D Map Flight Height & Speed HUD (v1.303.0 - Issue #410)', () => {
     assert.strictEqual(computeMapFlightHudAnchorLatLng(null), null);
   });
 });
+
+describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () => {
+  // Helper: build an open 2.5D 4x4 grid heightfield in Three.js Y-up meters with 4 distinct RGB zones
+  function buildSynthetic4ColorGridMesh() {
+    const nx = 5, nz = 5;
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const x = ix * 2.0; // 0..8m
+        const z = iz * 2.0; // 0..8m
+        const isHouse = ix >= 1 && ix <= 3 && iz >= 1 && iz <= 3;
+        const isPeak = ix === 2 && iz === 2;
+        const y = isPeak ? 6.0 : (isHouse ? 3.0 : 0.2); // Y-up elevation
+        positions.push(x, y, z);
+        if (isPeak) colors.push(0.20, 0.25, 0.35);       // dark slate peak
+        else if (isHouse && ix === 2) colors.push(0.65, 0.22, 0.12); // terracotta roof
+        else if (isHouse) colors.push(0.92, 0.92, 0.90); // white walls
+        else colors.push(0.18, 0.55, 0.15);              // green lawn
+      }
+    }
+    for (let iz = 0; iz < nz - 1; iz++) {
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const a = iz * nx + ix;
+        const b = a + 1;
+        const c = a + nx;
+        const d = c + 1;
+        // CCW in Three.js XZ (normal +Y): (a, c, b) and (b, c, d) -> in Z-up (x, -z, y) these are CCW (+Z)
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    return { positions, indices, colors };
+  }
+
+  test('Print3mfExporter prepares Y-up meters to Z-up millimeters and solidifies open 2.5D shells into 0-open-edge watertight manifolds', () => {
+    const raw = Print3mfExporter.extractMeshData(buildSynthetic4ColorGridMesh());
+    assert.ok(raw && raw.positions.length > 0 && raw.indices.length > 0);
+
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 220, zExaggeration: 1.5 });
+    const bounds = Print3mfExporter.computeBounds(prepared.positions);
+    assert.ok(Math.abs(Math.max(bounds.sizeX, bounds.sizeY) - 220) < 0.5, 'XY footprint must scale to 220mm');
+    assert.ok(Math.abs(bounds.minZ) < 1e-4, 'minZ must rest at 0');
+
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(prepared, { baseThicknessMm: 4.0, solidify: true });
+    assert.strictEqual(solid.isWatertight, true, 'Solidified plinth mesh must be 100% watertight');
+    assert.strictEqual(solid.openEdgeCount, 0, 'Watertight mesh must have 0 open boundary edges');
+    assert.ok(solid.dimensionsMm.z >= bounds.sizeZ + 3.9, 'Solid height must include baseThicknessMm');
+    let topNzSum = 0;
+    for (let t = 0; t < solid.topTriCount; t++) {
+      const ia = solid.indices[t * 3] * 3, ib = solid.indices[t * 3 + 1] * 3, ic = solid.indices[t * 3 + 2] * 3;
+      topNzSum += (solid.positions[ib] - solid.positions[ia]) * (solid.positions[ic + 1] - solid.positions[ia + 1]) -
+                  (solid.positions[ib + 1] - solid.positions[ia + 1]) * (solid.positions[ic] - solid.positions[ia]);
+    }
+    assert.ok(topNzSum > 0, 'Top surface triangles must be auto-oriented with outward +Z normals');
+    for (let i = 0; i < solid.positions.length; i++) {
+      assert.ok(Number.isFinite(solid.positions[i]), 'No NaN/Infinity coordinates allowed');
+    }
+  });
+
+  test('cropMeshBounds, removeFloatingIslands, and smoothMeshTaubin clean unwanted items and smooth surfaces without NaN', () => {
+    const raw = Print3mfExporter.extractMeshData(buildSynthetic4ColorGridMesh());
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 200 });
+
+    // Add a tiny floating debris triangle far away
+    const posWithDebris = new Float32Array(prepared.positions.length + 9);
+    posWithDebris.set(prepared.positions, 0);
+    posWithDebris.set([500, 500, 50, 502, 500, 50, 500, 502, 50], prepared.positions.length);
+    const vStart = prepared.positions.length / 3;
+    const idxWithDebris = new Uint32Array(prepared.indices.length + 3);
+    idxWithDebris.set(prepared.indices, 0);
+    idxWithDebris.set([vStart, vStart + 1, vStart + 2], prepared.indices.length);
+    const colWithDebris = new Float32Array(prepared.triColors.length + 3);
+    colWithDebris.set(prepared.triColors, 0);
+    colWithDebris.set([1, 0, 0], prepared.triColors.length);
+
+    const cleaned = Print3mfExporter.removeFloatingIslands({
+      positions: posWithDebris,
+      indices: idxWithDebris,
+      triColors: colWithDebris
+    }, 0.1);
+    assert.strictEqual(cleaned.indices.length, prepared.indices.length, 'Floating debris island must be removed');
+
+    const cropped = Print3mfExporter.cropMeshBounds(cleaned, { xMinPct: 15, xMaxPct: 85, yMinPct: 15, yMaxPct: 85, zMinPct: 10 });
+    assert.ok(cropped.indices.length > 0 && cropped.indices.length < cleaned.indices.length, 'Cropping must trim outer triangles');
+
+    const smoothed = Print3mfExporter.smoothMeshTaubin(cropped, { iterations: 2 });
+    assert.strictEqual(smoothed.indices.length, cropped.indices.length);
+    for (let i = 0; i < smoothed.positions.length; i++) {
+      assert.ok(Number.isFinite(smoothed.positions[i]), 'Taubin smoothing must produce finite positions');
+    }
+  });
+
+  test('quantizeTrianglesTo4Colors supports Auto CIELAB K-Means++, Elevation Bands, Smart Surface, and exact Orca/Bambu/Prusa paint_color nibbles', () => {
+    const raw = Print3mfExporter.extractMeshData(buildSynthetic4ColorGridMesh());
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 220 });
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(prepared, { baseThicknessMm: 4.0, solidify: true });
+
+    const autoQ = Print3mfExporter.quantizeTrianglesTo4Colors(solid, { colorMode: 'auto', islandCleanup: true });
+    assert.strictEqual(autoQ.palette.length, 4);
+    assert.ok(autoQ.palette.every(h => /^#[0-9A-F]{6}$/.test(h)), 'Palette must contain 4 valid hex colors');
+    assert.strictEqual(autoQ.slotIds.length, solid.indices.length / 3);
+
+    const elevQ = Print3mfExporter.quantizeTrianglesTo4Colors(solid, { colorMode: 'elevation' });
+    assert.strictEqual(elevQ.palette.length, 4);
+    assert.ok(elevQ.slotCounts.some(c => c > 0));
+
+    const smartQ = Print3mfExporter.quantizeTrianglesTo4Colors(solid, { colorMode: 'smart_surface' });
+    assert.strictEqual(smartQ.palette.length, 4);
+
+    assert.strictEqual(Print3mfExporter.encodePaintColorNibble(0), '4');
+    assert.strictEqual(Print3mfExporter.encodePaintColorNibble(1), '8');
+    assert.strictEqual(Print3mfExporter.encodePaintColorNibble(2), '0C');
+    assert.strictEqual(Print3mfExporter.encodePaintColorNibble(3), '1C');
+  });
+
+  test('build3mfModelXml, build3mfConfigFiles, and exportTo3mfArchive / Multi-STL ZIP produce valid multi-color archives', async () => {
+    const raw = Print3mfExporter.extractMeshData(buildSynthetic4ColorGridMesh());
+    const prepared = Print3mfExporter.preparePrintGeometry(raw, { maxDimensionMm: 220 });
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(prepared, { baseThicknessMm: 4.0, solidify: true });
+    const q = Print3mfExporter.quantizeTrianglesTo4Colors(solid, { colorMode: 'auto' });
+
+    const xml = Print3mfExporter.build3mfModelXml(solid, q.slotIds, q.palette, { modelName: 'Test_House' });
+    assert.ok(xml.includes('unit="millimeter"'), '3MF model must declare unit="millimeter"');
+    assert.ok(xml.includes('<basematerials id="2">'), '3MF model must include basematerials');
+    assert.ok(xml.includes('paint_color="4"'), '3MF must include Slot 1 paint_color="4"');
+    assert.ok(xml.includes('slic3rpe:mmu_segmentation='), '3MF must include PrusaSlicer mmu_segmentation attributes');
+
+    const cfgs = Print3mfExporter.build3mfConfigFiles(q.palette, { modelName: 'Test_House' });
+    const proj = JSON.parse(cfgs.projectSettingsJson);
+    assert.deepStrictEqual(proj.filament_colour, q.palette);
+    assert.ok(cfgs.modelSettingsXml.includes('<metadata key="extruder" value="1" />'));
+
+    // Verify ZIP packaging with a minimal JSZip-compatible mock
+    const zipEntries = {};
+    class MockZip {
+      file(name, data) { zipEntries[name] = data; }
+      async generateAsync() { return zipEntries; }
+    }
+    const archive = await Print3mfExporter.exportTo3mfArchive(solid, q.slotIds, q.palette, { JSZip: MockZip, modelName: 'Test_House' });
+    assert.ok(archive['[Content_Types].xml']);
+    assert.ok(archive['_rels/.rels']);
+    assert.ok(archive['3D/3dmodel.model']);
+    assert.ok(archive['Metadata/model_settings.config']);
+    assert.ok(archive['Metadata/project_settings.config']);
+
+    const stlEntries = {};
+    class MockStlZip {
+      file(name, data) { stlEntries[name] = data; }
+      async generateAsync() { return stlEntries; }
+    }
+    const stlBundle = await Print3mfExporter.exportToMultiStlZip(solid, q.slotIds, q.palette, { JSZip: MockStlZip, modelName: 'Test_House' });
+    const stlFiles = Object.keys(stlBundle).filter(k => k.endsWith('.stl'));
+    assert.strictEqual(stlFiles.length, 4, 'Multi-STL ZIP must contain 4 slot STL files');
+    assert.ok(stlBundle['filament_palette.txt'], 'Multi-STL ZIP must include filament_palette.txt');
+  });
+});
 });
 
 

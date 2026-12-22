@@ -10372,3 +10372,240 @@ body.map-grab-dragging {
   color: #0369a1;
   box-shadow: inset 0 0 0 1.5px #0284c7;
 }
+
+/* 4-Color 3D Print Studio Modal (v1.304.0, Issue #415) */
+.print-3mf-dialog {
+  max-width: 980px;
+  width: 95vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+  border-radius: 14px;
+}
+
+.print-3mf-body {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+@media (max-width: 780px) {
+  .print-3mf-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.print-3mf-preview-col,
+.print-3mf-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.print-3mf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.print-3mf-preview-wrap {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: #0b1120;
+  min-height: 290px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+#print-3mf-preview-canvas {
+  width: 100%;
+  height: 290px;
+  display: block;
+  touch-action: none;
+}
+
+.print-3mf-brush-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.print-3mf-tool-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 0.66rem;
+  cursor: pointer;
+}
+
+.print-3mf-tool-btn.is-active {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: #34d399;
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.print-3mf-tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.print-3mf-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.68rem;
+  color: #cbd5e1;
+}
+
+.print-3mf-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.print-3mf-slot-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.print-3mf-slot-card.is-active-brush {
+  border-color: #34d399;
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.45);
+}
+
+.print-3mf-slot-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.print-3mf-slot-top input[type="color"] {
+  width: 26px;
+  height: 24px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.print-3mf-slot-meter {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.print-3mf-slot-meter > div {
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.print-3mf-section {
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.print-3mf-section-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #34d399;
+}
+
+.print-3mf-preset-btn,
+.print-3mf-mini-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 0.63rem;
+  cursor: pointer;
+}
+
+.print-3mf-preset-btn:hover,
+.print-3mf-mini-btn:hover {
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+.print-3mf-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.print-3mf-grid-3 label,
+.print-3mf-crop-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.64rem;
+  color: var(--text-muted);
+}
+
+.print-3mf-grid-3 input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-main);
+  font-size: 0.7rem;
+  padding: 3px 5px;
+  box-sizing: border-box;
+}
+
+.print-3mf-crop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.print-3mf-crop-grid input[type="range"] {
+  width: 100%;
+  accent-color: #38bdf8;
+}
+
+.print-3mf-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  color: var(--text-main);
+  cursor: pointer;
+}

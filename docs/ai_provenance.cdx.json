@@ -4,13 +4,13 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-19T00:41:54Z",
+    "timestamp": "2026-12-22T00:53:04Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "aalaapi-provenance-bom",
-          "version": "1.303.2"
+          "version": "1.304.0"
         },
         {
           "type": "application",
@@ -29,9 +29,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/aalaapi-sky@1.303.2",
+      "bom-ref": "pkg:generic/aalaapi-sky@1.304.0",
       "name": "aalaapi-sky",
-      "version": "1.303.2",
+      "version": "1.304.0",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
       "licenses": [
         {
@@ -54,7 +54,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "597a52432f38435f065b20d57d5a097ec5e83ef1865ae4c1d369a467ca1157b6"
+          "content": "706e2b72f18c2a89fc12b0333cbfe92fcc2d7bfe3b825660649a736b27261414"
         }
       ],
       "properties": [
@@ -684,21 +684,21 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5258c89c5f2756dc489a795c2d1eafcb3dad53855dc20260bd62df072f011309"
+          "content": "878944a36b80e837be169b0046fad052542a2e4885c46d8ffd7e17159de33839"
         }
       ],
       "properties": [
         {
           "name": "aalaapi:ai-origin",
-          "value": "ai-generated"
+          "value": "ai-assisted"
         },
         {
           "name": "aalaapi:ai-tool",
-          "value": "Antigravity"
+          "value": "AI-Coding-Agent"
         },
         {
           "name": "aalaapi:ai-source",
-          "value": "git-trailer"
+          "value": "default"
         },
         {
           "name": "aalaapi:purpose",
@@ -719,7 +719,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "eb90327a160ad12fe1bee2b98a8f66ee59dd312c478455da15f300cea99a8dd3"
+          "content": "d7f19a1310aa00aaf65272b298a617ea0f0c81ad7b84bebab685b4d516f363cd"
         }
       ],
       "properties": [
@@ -754,7 +754,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "98b0bc2ce1f6d79230b378b484c83c7c145ad3a78ec0a8eb9e6b2b527cbfd9cf"
+          "content": "39b02a6edde0280b175019095fdc090c90bfe1b7355e884f2629f31d3a14b5c4"
         }
       ],
       "properties": [
@@ -789,7 +789,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8493423427bb11cf4c44c5d72afc3e22d70a24b0daefd34d3af2890ecc5dc6ac"
+          "content": "1702fd5d5cef74df97b1be299075d164a7335e0892c025a84b56a5b2de282424"
         }
       ],
       "properties": [
@@ -859,7 +859,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "23d499bf679ce32b65db8b8939709b208da5c23672afe7a67f2c30c743785832"
+          "content": "e0f2feedb34c3d88abb9c7baa23f81fe8ce2d4245446875174e773385354322c"
         }
       ],
       "properties": [
@@ -988,6 +988,41 @@
     },
     {
       "type": "file",
+      "bom-ref": "file:src/3d/Print3mfExporter.js",
+      "name": "src/3d/Print3mfExporter.js",
+      "copyright": "Copyright (c) Aalaapi Sky Contributors",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-only"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9079907ba4ef8799131cb86407f7b5eaa055dfdde99ad7f5fe139cfb6193df3d"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aalaapi:ai-origin",
+          "value": "ai-assisted"
+        },
+        {
+          "name": "aalaapi:ai-tool",
+          "value": "AI-Coding-Agent"
+        },
+        {
+          "name": "aalaapi:ai-source",
+          "value": "override"
+        },
+        {
+          "name": "aalaapi:purpose",
+          "value": "source"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "bom-ref": "file:src/3d/SceneManager.js",
       "name": "src/3d/SceneManager.js",
       "copyright": "Copyright (c) Aalaapi Sky Contributors",
@@ -999,7 +1034,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d20347e770f25c08d5d5a60d1d573189f25925cd4ab3bdf0e30508df3cb641dc"
+          "content": "557cd7316de81881daee01079338f8ed08e8fb658c56ffef1b64578ae2c1d940"
         }
       ],
       "properties": [
@@ -2084,7 +2119,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "163b2c514e303ea5165c69cd5ee0fa333ab4f7538b3fe6149f42b77ed6672064"
+          "content": "684eb270be3c1c32dd8c363c040c6de5721f2dcdfaadaab1606350d6afd05924"
         }
       ],
       "properties": [
@@ -7114,7 +7149,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/aalaapi-sky@1.303.2",
+      "ref": "pkg:generic/aalaapi-sky@1.304.0",
       "dependsOn": [
         "file:android/app/build.gradle.kts",
         "file:android/app/src/main/java/com/aalaapi/sky/AndroidAdsbBridge.kt",
@@ -7143,6 +7178,7 @@
         "file:src/3d/FlightSimulation.js",
         "file:src/3d/FpvHud.js",
         "file:src/3d/GeometryBuilder.js",
+        "file:src/3d/Print3mfExporter.js",
         "file:src/3d/SceneManager.js",
         "file:src/airspace/TfrNotam.js",
         "file:src/bridge/AndroidNativeBridge.js",

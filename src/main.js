@@ -53,6 +53,7 @@ import './import/FlightLogConverter.js';
 import './import/KmzImporter.js';
 import './3d/FlightSimulation.js';
 import './3d/SceneManager.js';
+import './3d/Print3mfExporter.js';
 import './3d/FpvHud.js';
 import './patterns/AutoPlan.js';
 import './airspace/TfrNotam.js';

@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.303.2</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.304.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5408,6 +5408,15 @@
 
         <!-- Pane 2: What's New & Feature Highlights (Hidden by default) -->
         <div id="intro-pane-features" class="intro-pane hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
+            <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
+              <span>🖨️</span>
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0)
+            </strong>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
+              Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes X/Y/Z crop &amp; ground cut, floating debris removal, edge-preserving roof/wall Taubin smoothing, hole patching, CIELAB 4-color quantization, and live 3D Paint / Erase / Fix Surface brushes.
+            </p>
+          </div>
           <div style="background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(6, 182, 212, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #38bdf8; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>↕</span>
@@ -8699,7 +8708,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.303.2</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.304.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8910,6 +8919,12 @@
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.304.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>4-Color 3D Print Studio &amp; Watertight .3MF Exporter (Closes #415):</strong> Added browser-native 4-color <code>.3mf</code> (and 4-part Multi-STL ZIP) export for AI 3D Meshes, ODM/RealityScan <code>.glb</code> models, and uploaded <code>.glb</code>/<code>.obj</code> scans. Features automatic watertight plinth solidification, Y-up→Z-up millimeter scaling, X/Y/Z crop &amp; ground cut, floating debris removal, hole patching, edge-preserving Taubin roof/wall smoothing, CIELAB K-Means++ 4-color quantization, and interactive 3D Paint / Erase / Fix Surface brushes compatible with Anycubic Slicer Next (Kobra 3 + ACE Pro), Creality Print (CFS), OrcaSlicer, Bambu Studio, and PrusaSlicer.</li>
+                </ul>
+              </li>
+              <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.303.2):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>Startup Null-Coordinate Guard in 2D Map Grab Bars (Closes #412):</strong> Fixed <code>computeMapFlightHudAnchorLatLng()</code> treating <code>null</code> layer center coordinates as finite during initial <code>DOMContentLoaded</code> before a pattern is placed, restoring clean FPV 3D nudge/save listener initialization.</li>
@@ -14172,6 +14187,7 @@
                   <label>Scale<input id="input-3d-obj-scale" type="number" step="0.1" min="0.05" value="1" /></label>
                   <label>Opac<input id="input-3d-obj-opacity" type="number" step="0.1" min="0.1" max="1" value="0.85" /></label>
                 </div>
+                <button id="btn-3d-print-3mf" type="button" class="btn-secondary" style="width: 100%; margin-top: 6px; padding: 4px 6px; font-size: 0.66rem; color: #34d399; border-color: rgba(52,211,153,0.45); background: rgba(16,185,129,0.12);" title="Open 4-Color 3D Print Studio to crop, repair, solidify, and export .3mf for Kobra 3 / Creality / Orca / Bambu / Prusa">🖨️ 4-Color .3MF</button>
               </div>
             </div>
           </div>
@@ -14893,6 +14909,7 @@
                     <input id="diag-odm-glb-y-offset" type="range" min="-10.0" max="10.0" step="0.25" value="0.00" style="width: 90px; accent-color: #ec4899;" />
                     <span id="diag-odm-glb-y-offset-val" style="width: 38px; text-align: right; font-family: monospace;">0.00m</span>
                   </label>
+                  <button id="diag-btn-odm-glb-3mf" type="button" class="btn-secondary" style="width: 100%; margin-top: 2px; padding: 3px 6px; font-size: 0.62rem; color: #34d399; border-color: rgba(52,211,153,0.45); background: rgba(16,185,129,0.12);" title="Open 4-Color 3D Print Studio to crop, repair, solidify, and export .3mf">🖨️ 4-Color 3D Print (.3MF)</button>
                 </div>
                 <!-- OpenDroneMap Classified Point Cloud Controls (v1.276.0, Issue #358) -->
                 <div id="diag-odm-pc-controls" class="hidden" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(56, 189, 248, 0.25); display: flex; flex-direction: column; gap: 4px;">
@@ -15041,6 +15058,7 @@
                       <button id="diag-btn-export-ai-mesh-glb" type="button" class="btn-secondary" style="padding: 3px 6px; font-size: 0.65rem; color: #38bdf8; border-color: rgba(56,189,248,0.35);" title="Download indexed Binary glTF 2.0 (.glb) with smooth normals and RGB vertex colors">⬇ .GLB</button>
                       <button id="diag-btn-export-ai-mesh-obj" type="button" class="btn-secondary" style="padding: 3px 6px; font-size: 0.65rem; color: #c084fc; border-color: rgba(192,132,252,0.35);" title="Download Wavefront OBJ (.obj) with smooth normals and RGB vertex colors">⬇ .OBJ</button>
                     </div>
+                    <button id="diag-btn-export-ai-mesh-3mf" type="button" class="btn-secondary" style="width: 100%; padding: 4px 8px; font-size: 0.66rem; font-weight: 600; color: #34d399; border-color: rgba(52,211,153,0.45); background: rgba(16,185,129,0.12);" title="Open 4-Color 3D Print Studio to crop, repair roofs/walls, solidify base, and export .3mf for Kobra 3 / Creality / Orca / Bambu / Prusa">🖨️ 4-Color 3D Print (.3MF)</button>
                   </div>
                 </div>
               </div>
@@ -17537,6 +17555,186 @@
         <div style="display: flex; gap: 8px; margin-top: 6px;">
           <button id="offline-pack-start-btn" type="button" class="btn-primary" style="flex: 1; padding: 9px 16px; font-weight: 700; font-size: 0.82rem; background: #22c55e; border-color: #16a34a;">Start Field Pack</button>
           <button id="offline-pack-clear-btn" type="button" class="btn-secondary" style="padding: 9px 14px; font-size: 0.78rem; color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">Clear Cache</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Color 3D Print Studio Modal (v1.304.0, Issue #415) -->
+  <div id="print-3mf-modal" class="modal-overlay hidden" data-draggable-modal="true" style="z-index: 10060; display: none;">
+    <div class="modal glass print-3mf-dialog">
+      <div class="modal-header" data-modal-drag-handle="true" style="padding: 12px 18px; background: rgba(15, 23, 42, 0.96); border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; cursor: grab;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 1.25rem;">🖨️</span>
+          <div>
+            <h3 style="margin: 0; font-size: 0.96rem; color: var(--text-main); font-weight: 700;">4-Color 3D Print Studio (.3MF)</h3>
+            <span style="font-size: 0.7rem; color: var(--text-muted);">Crop, repair roofs/walls, solidify plinth &amp; export for Kobra 3 / Creality / Orca / Bambu / Prusa</span>
+          </div>
+        </div>
+        <button id="btn-close-print-3mf" type="button" class="close-btn" style="font-size: 1.25rem;">&times;</button>
+      </div>
+
+      <div class="print-3mf-body">
+        <!-- Left: Interactive 3D Preview + Brush Toolbar -->
+        <div class="print-3mf-preview-col">
+          <div class="print-3mf-toolbar">
+            <select id="print-3mf-source-select" class="form-select" style="font-size: 0.72rem; padding: 4px 8px; flex: 1; min-width: 150px;">
+              <option value="auto">Auto-Detect Loaded 3D Mesh</option>
+              <option value="aiMesh">AI 3D Reconstructed Mesh</option>
+              <option value="odmGlb">ODM / RealityScan .GLB</option>
+              <option value="plannerObj">3D Planner Custom Object</option>
+            </select>
+            <button id="btn-print-3mf-upload" type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; color: #38bdf8; border-color: rgba(56,189,248,0.4);">📂 Upload .GLB/.OBJ</button>
+            <input id="input-print-3mf-upload" type="file" accept=".glb,.obj" style="display: none;" />
+          </div>
+
+          <div class="print-3mf-preview-wrap">
+            <canvas id="print-3mf-preview-canvas"></canvas>
+            <div class="print-3mf-brush-bar">
+              <button id="btn-print-3mf-tool-orbit" type="button" class="print-3mf-tool-btn is-active" title="Orbit / Zoom 3D Preview">🔄 Orbit</button>
+              <button id="btn-print-3mf-tool-paint" type="button" class="print-3mf-tool-btn" title="Paint triangles with active Filament Slot 1-4">🎨 Paint</button>
+              <button id="btn-print-3mf-tool-erase" type="button" class="print-3mf-tool-btn" title="Flatten / remove unwanted cars, bushes, or yard items down to plinth base">🧹 Erase Item</button>
+              <button id="btn-print-3mf-tool-smooth" type="button" class="print-3mf-tool-btn" title="Smooth/flatten bumpy roof or wall patches">🧱 Fix Surface</button>
+              <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.66rem; color: #cbd5e1; margin-left: 4px;">
+                <span>Size</span>
+                <input id="print-3mf-brush-radius" type="range" min="3" max="45" step="1" value="12" style="width: 64px; accent-color: #34d399;" />
+                <span id="print-3mf-brush-radius-val" style="font-family: monospace; width: 32px;">12mm</span>
+              </label>
+              <button id="btn-print-3mf-undo" type="button" class="print-3mf-tool-btn" disabled title="Undo last brush edit">↩ Undo</button>
+            </div>
+          </div>
+
+          <div id="print-3mf-stats-bar" class="print-3mf-stats-bar">
+            <span>Ready to prepare 3D model...</span>
+          </div>
+
+          <!-- 4 Filament Slots -->
+          <div class="print-3mf-slots-grid">
+            <div id="print-3mf-slot-card-0" class="print-3mf-slot-card">
+              <div class="print-3mf-slot-top">
+                <input id="print-3mf-slot-color-0" type="color" value="#E5E7EB" title="Filament Slot 1 Color" />
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 1</div>
+                  <div id="print-3mf-slot-hex-0" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#E5E7EB</div>
+                </div>
+                <span id="print-3mf-slot-pct-0" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
+                <button id="print-3mf-slot-pick-0" type="button" class="print-3mf-mini-btn" title="Paint with Slot 1">🖌️</button>
+              </div>
+              <div class="print-3mf-slot-meter"><div id="print-3mf-slot-bar-0" style="width:0%; background:#E5E7EB;"></div></div>
+            </div>
+            <div id="print-3mf-slot-card-1" class="print-3mf-slot-card">
+              <div class="print-3mf-slot-top">
+                <input id="print-3mf-slot-color-1" type="color" value="#4D7C0F" title="Filament Slot 2 Color" />
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 2</div>
+                  <div id="print-3mf-slot-hex-1" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#4D7C0F</div>
+                </div>
+                <span id="print-3mf-slot-pct-1" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
+                <button id="print-3mf-slot-pick-1" type="button" class="print-3mf-mini-btn" title="Paint with Slot 2">🖌️</button>
+              </div>
+              <div class="print-3mf-slot-meter"><div id="print-3mf-slot-bar-1" style="width:0%; background:#4D7C0F;"></div></div>
+            </div>
+            <div id="print-3mf-slot-card-2" class="print-3mf-slot-card">
+              <div class="print-3mf-slot-top">
+                <input id="print-3mf-slot-color-2" type="color" value="#92400E" title="Filament Slot 3 Color" />
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 3</div>
+                  <div id="print-3mf-slot-hex-2" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#92400E</div>
+                </div>
+                <span id="print-3mf-slot-pct-2" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
+                <button id="print-3mf-slot-pick-2" type="button" class="print-3mf-mini-btn" title="Paint with Slot 3">🖌️</button>
+              </div>
+              <div class="print-3mf-slot-meter"><div id="print-3mf-slot-bar-2" style="width:0%; background:#92400E;"></div></div>
+            </div>
+            <div id="print-3mf-slot-card-3" class="print-3mf-slot-card">
+              <div class="print-3mf-slot-top">
+                <input id="print-3mf-slot-color-3" type="color" value="#475569" title="Filament Slot 4 Color" />
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-main);">Slot 4</div>
+                  <div id="print-3mf-slot-hex-3" style="font-size: 0.62rem; font-family: monospace; color: var(--text-muted);">#475569</div>
+                </div>
+                <span id="print-3mf-slot-pct-3" style="font-size: 0.68rem; font-weight: 700; color: #38bdf8;">0%</span>
+                <button id="print-3mf-slot-pick-3" type="button" class="print-3mf-mini-btn" title="Paint with Slot 4">🖌️</button>
+              </div>
+              <div class="print-3mf-slot-meter"><div id="print-3mf-slot-bar-3" style="width:0%; background:#475569;"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Build Plate, Crop/Repair, Color Mode & Export -->
+        <div class="print-3mf-controls-col">
+          <div class="print-3mf-section">
+            <div class="print-3mf-section-title">📐 Build Plate &amp; Solid Plinth</div>
+            <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px;">
+              <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="120">120mm Mini</button>
+              <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="180">180mm Compact</button>
+              <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="220">220mm K3/250</button>
+              <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="240">240mm Max</button>
+            </div>
+            <div class="print-3mf-grid-3">
+              <label>Max XY (mm)<input id="print-3mf-max-mm" type="number" min="40" max="450" step="5" value="220" /></label>
+              <label>Base (mm)<input id="print-3mf-base-mm" type="number" min="1" max="30" step="0.5" value="4" /></label>
+              <label>Z Relief ×<input id="print-3mf-z-exag" type="number" min="0.5" max="3.0" step="0.1" value="1.0" /></label>
+            </div>
+            <label class="print-3mf-check">
+              <input id="print-3mf-solidify" type="checkbox" checked />
+              <span>Solidify Open Shell (Watertight Skirt + Flat Z=0 Base)</span>
+            </label>
+          </div>
+
+          <div class="print-3mf-section">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="print-3mf-section-title">✂️ Crop, Clean &amp; Fix Walls/Roofs</span>
+              <button id="btn-print-3mf-reset-crop" type="button" class="print-3mf-mini-btn">Reset</button>
+            </div>
+            <div class="print-3mf-crop-grid">
+              <label>X Min %<input id="print-3mf-crop-xmin" type="range" min="0" max="80" value="0" /></label>
+              <label>X Max %<input id="print-3mf-crop-xmax" type="range" min="20" max="100" value="100" /></label>
+              <label>Y Min %<input id="print-3mf-crop-ymin" type="range" min="0" max="80" value="0" /></label>
+              <label>Y Max %<input id="print-3mf-crop-ymax" type="range" min="20" max="100" value="100" /></label>
+              <label style="grid-column: span 2;">Ground Cut Z % (Slice uneven lawn flat)<input id="print-3mf-crop-zmin" type="range" min="0" max="60" value="0" /></label>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 6px;">
+              <label class="print-3mf-check"><input id="print-3mf-remove-debris" type="checkbox" checked /><span>Auto-Remove Floating Debris / Sky Artifacts</span></label>
+              <label class="print-3mf-check"><input id="print-3mf-fill-holes" type="checkbox" checked /><span>Auto-Patch Small Roof &amp; Wall Holes</span></label>
+              <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted);">
+                <span>Roof/Wall Smooth (Edge-Safe Taubin):</span>
+                <select id="print-3mf-smooth-iters" style="background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.68rem; padding: 2px 5px;">
+                  <option value="0">Off</option>
+                  <option value="1" selected>Light (1 pass)</option>
+                  <option value="3">Medium (3 passes)</option>
+                  <option value="6">Strong (6 passes)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="print-3mf-section">
+            <div class="print-3mf-section-title">🎨 4-Color Filament Mapping</div>
+            <select id="print-3mf-color-mode" style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(56,189,248,0.35); border-radius: 5px; color: var(--text-main); font-size: 0.72rem; padding: 5px 6px; margin-bottom: 6px;">
+              <option value="auto" selected>Auto Photo RGB (CIELAB K-Means++ 4-Color)</option>
+              <option value="custom">Match My 4 Filament Swatches</option>
+              <option value="smart_surface">Smart Architectural (Ground / Walls / Roof / Peak)</option>
+              <option value="elevation">Elevation Bands (3 Swaps Total — Lowest Waste)</option>
+            </select>
+            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px;">
+              <button id="btn-print-3mf-remap-palette" type="button" class="btn-secondary" style="flex: 1; padding: 4px 6px; font-size: 0.66rem;">🔄 Re-Map to My 4 Swatches</button>
+              <select id="print-3mf-base-color-mode" style="flex: 1; background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-main); font-size: 0.66rem; padding: 4px 5px;" title="Plinth base & skirt color">
+                <option value="slot0" selected>Base: Slot 1 Uniform</option>
+                <option value="match">Base: Match Edge Color</option>
+              </select>
+            </div>
+            <label class="print-3mf-check"><input id="print-3mf-island-cleanup" type="checkbox" checked /><span>Speckle Cleanup (Reduce single-tri purge swaps)</span></label>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 6px; margin-top: auto;">
+            <button id="btn-print-3mf-export" type="button" class="btn-primary" style="width: 100%; padding: 9px 12px; font-size: 0.78rem; font-weight: 700; background: linear-gradient(135deg, #10b981, #0ea5e9); border: none;">
+              ⬇ Export 4-Color .3MF (Kobra 3 / Creality / Orca / Bambu)
+            </button>
+            <button id="btn-print-3mf-export-stl" type="button" class="btn-secondary" style="width: 100%; padding: 6px 10px; font-size: 0.7rem; color: #cbd5e1;">
+              📦 Export 4-Part Multi-STL ZIP (Universal Fallback)
+            </button>
+          </div>
         </div>
       </div>
     </div>

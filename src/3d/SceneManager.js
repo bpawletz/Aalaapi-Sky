@@ -871,6 +871,14 @@ const Planner3dObjectManager = {
     if (clearBtn) {
       clearBtn.addEventListener('click', () => this.clear());
     }
+    const print3mfBtn = document.getElementById('btn-3d-print-3mf');
+    if (print3mfBtn) {
+      print3mfBtn.addEventListener('click', () => {
+        if (typeof Print3mfExporter !== 'undefined' && typeof Print3mfExporter.openModal === 'function') {
+          Print3mfExporter.openModal({ source: 'plannerObj' });
+        }
+      });
+    }
 
     const bindNum = (id, key) => {
       const el = document.getElementById(id);
@@ -915,6 +923,18 @@ const Planner3dObjectManager = {
           const glb = DigitalTwin.parseGlbBinary(buf);
           if (glb && glb.positions && glb.positions.length >= 3) {
             this._setGeometryData(glb.positions, glb.colors || null, false, name, 'upload');
+            return true;
+          }
+          if (glb && glb.group) {
+            this.state.positions = null;
+            this.state.colors = null;
+            this.state.isPointCloud = false;
+            this.state.diagCloneSource = glb.group;
+            this.state.name = name;
+            this.state.source = 'upload';
+            this.state.visible = true;
+            this.attachToScene();
+            this._syncUi();
             return true;
           }
         }

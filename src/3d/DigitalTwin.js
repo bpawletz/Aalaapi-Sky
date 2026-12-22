@@ -1682,6 +1682,15 @@ const FlightDiagnostics = {
       });
     }
 
+    const diagMeshExport3mfBtn = document.getElementById('diag-btn-export-ai-mesh-3mf');
+    if (diagMeshExport3mfBtn && typeof diagMeshExport3mfBtn.addEventListener === 'function') {
+      diagMeshExport3mfBtn.addEventListener('click', () => {
+        if (typeof Print3mfExporter !== 'undefined' && typeof Print3mfExporter.openModal === 'function') {
+          Print3mfExporter.openModal({ source: 'aiMesh' });
+        }
+      });
+    }
+
     // Near-Real-Time Rough 3D Preview controls (Issue #328)
     const diagBtnRough3d = document.getElementById('diag-btn-generate-rough-3d');
     if (diagBtnRough3d && typeof diagBtnRough3d.addEventListener === 'function') {
@@ -2299,6 +2308,15 @@ const FlightDiagnostics = {
           if (this.threeRenderer && this.threeScene && this.threeCamera) {
             this.threeRenderer.render(this.threeScene, this.threeCamera);
           }
+        }
+      });
+    }
+
+    const diagOdmGlb3mfBtn = document.getElementById('diag-btn-odm-glb-3mf');
+    if (diagOdmGlb3mfBtn && typeof diagOdmGlb3mfBtn.addEventListener === 'function') {
+      diagOdmGlb3mfBtn.addEventListener('click', () => {
+        if (typeof Print3mfExporter !== 'undefined' && typeof Print3mfExporter.openModal === 'function') {
+          Print3mfExporter.openModal({ source: 'odmGlb' });
         }
       });
     }

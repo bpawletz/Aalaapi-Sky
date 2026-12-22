@@ -17757,5 +17757,72 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(toggleCheck.visibleAfterBtn, true, 'Clicking ↕ toggle must restore the grab bars');
       assert.strictEqual(toggleCheck.storedTrue, 'true');
     });
+
+    test('4-Color 3D Print Studio modal opens, solidifies mesh, switches color modes, and packages .3mf (Issue #415)', async () => {
+      const result = await page.evaluate(async () => {
+        // Build a synthetic 4-color roof/wall/lawn 2.5D grid mesh
+        const nx = 4, nz = 4;
+        const positions = [], colors = [], indices = [];
+        for (let iz = 0; iz < nz; iz++) {
+          for (let ix = 0; ix < nx; ix++) {
+            const isCenter = ix >= 1 && ix <= 2 && iz >= 1 && iz <= 2;
+            const y = isCenter ? 4.0 : 0.2;
+            positions.push(ix * 2.0, y, iz * 2.0);
+            if (isCenter && ix === 1) colors.push(0.70, 0.20, 0.12);
+            else if (isCenter) colors.push(0.92, 0.92, 0.90);
+            else if (iz === 0) colors.push(0.25, 0.30, 0.40);
+            else colors.push(0.18, 0.55, 0.16);
+          }
+        }
+        for (let iz = 0; iz < nz - 1; iz++) {
+          for (let ix = 0; ix < nx - 1; ix++) {
+            const a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
+            indices.push(a, b, c, b, d, c);
+          }
+        }
+
+        Print3mfExporter.openModal({
+          rawMesh: { positions, indices, colors },
+          label: 'Utica_Test_Building'
+        });
+
+        const modalVisible = !document.getElementById('print-3mf-modal').classList.contains('hidden');
+        const statsText = document.getElementById('print-3mf-stats-bar').textContent || '';
+        const slot0Hex = document.getElementById('print-3mf-slot-hex-0').textContent || '';
+
+        // Switch to Elevation Bands mode
+        const modeSel = document.getElementById('print-3mf-color-mode');
+        modeSel.value = 'elevation';
+        modeSel.dispatchEvent(new Event('change', { bubbles: true }));
+        const elevPalette = Print3mfExporter._palette.slice();
+
+        // Click 180mm bed preset
+        const preset180 = document.querySelector('[data-print-bed-mm="180"]');
+        preset180.click();
+        const maxMmVal = document.getElementById('print-3mf-max-mm').value;
+
+        // Verify in-browser JSZip .3mf generation produces a non-empty Blob
+        const blob = await Print3mfExporter.exportTo3mfArchive(
+          Print3mfExporter._solidMesh,
+          Print3mfExporter._solidMesh.slotIds,
+          Print3mfExporter._palette,
+          { modelName: 'Utica_Test_Building', outputType: 'blob' }
+        );
+        const blobSize = blob ? blob.size : 0;
+
+        Print3mfExporter.closeModal();
+        const modalClosed = document.getElementById('print-3mf-modal').classList.contains('hidden');
+
+        return { modalVisible, statsText, slot0Hex, elevPalette, maxMmVal, blobSize, modalClosed };
+      });
+
+      assert.strictEqual(result.modalVisible, true, '4-Color 3D Print Studio modal must open');
+      assert.ok(result.statsText.includes('Watertight Manifold'), `Stats must report Watertight Manifold, got: ${result.statsText}`);
+      assert.match(result.slot0Hex, /^#[0-9A-F]{6}$/, 'Slot 1 hex swatch must be populated');
+      assert.strictEqual(result.elevPalette.length, 4, 'Elevation Bands mode must produce 4 filament slots');
+      assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Max XY (mm)');
+      assert.ok(result.blobSize > 500, `Generated .3mf blob must be non-empty, got ${result.blobSize} bytes`);
+      assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');
+    });
   });
 });
