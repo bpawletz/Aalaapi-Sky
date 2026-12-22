@@ -1,3 +1,19 @@
+## [1.307.1] - 2026-12-22
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Flatten Walls & Roofs Inside-Out ("Clear" Walls) & Open-Edge Fix (Closes #421)**:
+  - Fixed turning **Flatten Walls & Roofs (Planar Snap)** on (especially `Architectural Flat (100%)`) on cut 3D OpenDroneMap `.GLB` buildings causing front walls and roofs facing the camera to turn invisible ("clear" / backface-culled).
+  - Preserved stepped-back porch walls, dormers, and window recesses on their own parallel planes instead of collapsing them onto adjacent walls, and eliminated residual open edges on pinched decimated edges.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**:
+  - Added `_shouldFlipWindingOutward()` combining 3D outward centroid flux (`V_flux`) with upper-envelope `+Z` normal check so cut 3D buildings whose global 2D `sumNz` hovers near zero are never inverted.
+  - Updated `solidifyHeightfieldMesh()` to emit exact `(count - twinCount)` skirt quad pairs for every excess half-edge where `count > twinCount`.
+  - Added a plane-depth thickness gate (`maxPlaneOffsetMm`), per-vertex displacement clamping, and a 2-pass triangle-inversion relaxation guard to `flattenWallsAndRoofs()`, plus `THREE.DoubleSide` preview rendering when `Solidify Open Shell` is unchecked.
+- **`index.test.js`**: Added regression tests asserting outward-wound 3D buildings with negative global `sumNz` stay outward-wound after flattening + solidification, stepped-back walls remain distinct, and pinched non-manifold edges close to `0` open edges.
+
 ## [1.307.0] - 2026-12-21
 
 Adds **1-Click `🎯 Keep Object` Smart Building Isolation**, **Architectural Planar Wall & Roof Flattening**, and **Automatic Vertical-Wall Window Detection** to the 4-Color 3D Print Studio.

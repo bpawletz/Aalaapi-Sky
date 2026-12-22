@@ -1303,10 +1303,11 @@ const Print3mfExporter = {
     const triCount = Math.floor(geom.indices.length / 3);
     if (triCount < 8) return geom;
 
-    const wallMaxDeg = Number(opts.wallAngleTolDeg ?? 24);
-    const roofMaxDeg = Number(opts.roofAngleTolDeg ?? 20);
+    const wallMaxDeg = Number(opts.wallAngleTolDeg ?? 16);
+    const roofMaxDeg = Number(opts.roofAngleTolDeg ?? 16);
     const cosWallTol = Math.cos((wallMaxDeg * Math.PI) / 180);
     const cosRoofTol = Math.cos((roofMaxDeg * Math.PI) / 180);
+    const cosSeedTol = Math.cos((18 * Math.PI) / 180);
     const cosWallClass = Math.cos((65 * Math.PI) / 180); // |nz| <= 0.4226 -> wall
     const minPatchTris = Math.max(4, Math.floor(Number(opts.minPatchTris ?? 6)));
 
@@ -1314,6 +1315,10 @@ const Print3mfExporter = {
     const idx = geom.indices;
     const b = this.computeBounds(srcPos);
     const groundRoofCutoffZ = b.minZ + Math.max(0.8, b.sizeZ * 0.12);
+    // Plane-thickness gate: flattens local photogrammetry ripples without collapsing recessed porches/step-outs
+    const maxPlaneOffsetMm = Number.isFinite(Number(opts.maxPlaneOffsetMm))
+      ? Math.max(0.2, Number(opts.maxPlaneOffsetMm))
+      : Math.max(0.8, Math.min(4.0, Math.max(b.sizeX, b.sizeY) * 0.025));
 
     const triNormals = new Float32Array(triCount * 3);
     const triAreas = new Float32Array(triCount);
@@ -1372,7 +1377,6 @@ const Print3mfExporter = {
       const cls = triClass[start];
       if (cls === 0 || visited[start]) continue;
       const cosTol = cls === 1 ? cosWallTol : cosRoofTol;
-      const cosSeedTol = Math.max(0.5, cosTol - 0.08);
 
       let head = 0, tail = 0;
       queue[tail++] = start;
@@ -1381,6 +1385,10 @@ const Print3mfExporter = {
       const seedNx = triNormals[start * 3];
       const seedNy = triNormals[start * 3 + 1];
       const seedNz = triNormals[start * 3 + 2];
+      const sia = idx[start * 3] * 3, sib = idx[start * 3 + 1] * 3, sic = idx[start * 3 + 2] * 3;
+      const seedCx = (srcPos[sia] + srcPos[sib] + srcPos[sic]) / 3;
+      const seedCy = (srcPos[sia + 1] + srcPos[sib + 1] + srcPos[sic + 1]) / 3;
+      const seedCz = (srcPos[sia + 2] + srcPos[sib + 2] + srcPos[sic + 2]) / 3;
 
       let areaSum = 0;
       let cx = 0, cy = 0, cz = 0;
@@ -1414,10 +1422,18 @@ const Print3mfExporter = {
           const nbz = triNormals[nb * 3 + 2];
           const dotLocal = cnx * nbx + cny * nby + cnz * nbz;
           const dotSeed = seedNx * nbx + seedNy * nby + seedNz * nbz;
-          if (dotLocal >= cosTol && dotSeed >= cosSeedTol) {
-            visited[nb] = 1;
-            queue[tail++] = nb;
-          }
+          if (dotLocal < cosTol || dotSeed < cosSeedTol) continue;
+
+          // Plane-depth thickness gate: keep stepped-back porches/dormers on their own parallel planes
+          const nia = idx[nb * 3] * 3, nib = idx[nb * 3 + 1] * 3, nic = idx[nb * 3 + 2] * 3;
+          const nbCx = (srcPos[nia] + srcPos[nib] + srcPos[nic]) / 3;
+          const nbCy = (srcPos[nia + 1] + srcPos[nib + 1] + srcPos[nic + 1]) / 3;
+          const nbCz = (srcPos[nia + 2] + srcPos[nib + 2] + srcPos[nic + 2]) / 3;
+          const planeDist = Math.abs((nbCx - seedCx) * seedNx + (nbCy - seedCy) * seedNy + (nbCz - seedCz) * seedNz);
+          if (planeDist > maxPlaneOffsetMm) continue;
+
+          visited[nb] = 1;
+          queue[tail++] = nb;
         }
       }
 
@@ -1448,9 +1464,10 @@ const Print3mfExporter = {
           const py = srcPos[vi * 3 + 1];
           const pz = srcPos[vi * 3 + 2];
           const signedDist = (px - cx) * mnx + (py - cy) * mny + (pz - cz) * mnz;
-          vSumPos[vi * 3] += px - signedDist * mnx;
-          vSumPos[vi * 3 + 1] += py - signedDist * mny;
-          vSumPos[vi * 3 + 2] += pz - signedDist * mnz;
+          const clampedDist = Math.max(-maxPlaneOffsetMm, Math.min(maxPlaneOffsetMm, signedDist));
+          vSumPos[vi * 3] += px - clampedDist * mnx;
+          vSumPos[vi * 3 + 1] += py - clampedDist * mny;
+          vSumPos[vi * 3 + 2] += pz - clampedDist * mnz;
           if (vProjCount[vi] < 65535) vProjCount[vi]++;
         }
       }
@@ -1468,6 +1485,37 @@ const Print3mfExporter = {
       outPos[i3] = srcPos[i3] + strength * (tx - srcPos[i3]);
       outPos[i3 + 1] = srcPos[i3 + 1] + strength * (ty - srcPos[i3 + 1]);
       outPos[i3 + 2] = Math.max(b.minZ, srcPos[i3 + 2] + strength * (tz - srcPos[i3 + 2]));
+    }
+
+    // Triangle-inversion guard: relax any vertex move that would fold or invert an incident triangle
+    for (let pass = 0; pass < 2; pass++) {
+      const relaxFactor = pass === 0 ? 0.5 : 0.0;
+      let invertedCount = 0;
+      for (let t = 0; t < triCount; t++) {
+        if (triAreas[t] < 1e-10) continue;
+        const a = idx[t * 3] * 3, b3 = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
+        const ax = outPos[a], ay = outPos[a + 1], az = outPos[a + 2];
+        const bx = outPos[b3], by = outPos[b3 + 1], bz = outPos[b3 + 2];
+        const cx = outPos[c], cy = outPos[c + 1], cz = outPos[c + 2];
+        const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+        const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        const len = Math.hypot(nx, ny, nz);
+        const dot = len > 1e-10
+          ? (nx * triNormals[t * 3] + ny * triNormals[t * 3 + 1] + nz * triNormals[t * 3 + 2]) / len
+          : -1;
+        if (dot < 0.15) {
+          invertedCount++;
+          const verts = [a, b3, c];
+          for (let k = 0; k < 3; k++) {
+            const vi3 = verts[k];
+            outPos[vi3] = srcPos[vi3] + relaxFactor * (outPos[vi3] - srcPos[vi3]);
+            outPos[vi3 + 1] = srcPos[vi3 + 1] + relaxFactor * (outPos[vi3 + 1] - srcPos[vi3 + 1]);
+            outPos[vi3 + 2] = srcPos[vi3 + 2] + relaxFactor * (outPos[vi3 + 2] - srcPos[vi3 + 2]);
+          }
+        }
+      }
+      if (invertedCount === 0) break;
     }
 
     return {
@@ -2009,6 +2057,51 @@ const Print3mfExporter = {
     return { isWatertight: openEdgeCount === 0 && triCount >= 4, openEdgeCount, triangleCount: triCount };
   },
 
+  /**
+   * Robust 3D Outward Winding Check (Issue #421):
+   * Determines whether a mesh's triangles are genuinely wound inside-out without
+   * being fooled by cut 3D ODM buildings whose global 2D sumNz hovers near 0.
+   */
+  _shouldFlipWindingOutward(positions, indices) {
+    const triCount = Math.floor(indices.length / 3);
+    if (triCount < 1) return false;
+    const b = this.computeBounds(positions);
+    const cx = (b.minX + b.maxX) * 0.5;
+    const cy = (b.minY + b.maxY) * 0.5;
+    const cz = (b.minZ + b.maxZ) * 0.5;
+
+    if (b.sizeZ < 1e-3) {
+      let sumNz = 0;
+      for (let t = 0; t < triCount; t++) {
+        const ia = indices[t * 3] * 3, ib = indices[t * 3 + 1] * 3, ic = indices[t * 3 + 2] * 3;
+        sumNz += (positions[ib] - positions[ia]) * (positions[ic + 1] - positions[ia + 1]) -
+                 (positions[ib + 1] - positions[ia + 1]) * (positions[ic] - positions[ia]);
+      }
+      return sumNz < 0;
+    }
+
+    const upperCutoffZ = b.minZ + b.sizeZ * 0.35;
+    let upperSumNz = 0;
+    let outwardFlux = 0;
+    for (let t = 0; t < triCount; t++) {
+      const ia = indices[t * 3] * 3, ib = indices[t * 3 + 1] * 3, ic = indices[t * 3 + 2] * 3;
+      const ax = positions[ia], ay = positions[ia + 1], az = positions[ia + 2];
+      const bx = positions[ib], by = positions[ib + 1], bz = positions[ib + 2];
+      const cxp = positions[ic], cyp = positions[ic + 1], czp = positions[ic + 2];
+      const ex1 = bx - ax, ey1 = by - ay, ez1 = bz - az;
+      const ex2 = cxp - ax, ey2 = cyp - ay, ez2 = czp - az;
+      const nx = ey1 * ez2 - ez1 * ey2;
+      const ny = ez1 * ex2 - ex1 * ez2;
+      const nz = ex1 * ey2 - ey1 * ex2;
+      outwardFlux += (ax - cx) * nx + (ay - cy) * ny + (az - cz) * nz;
+      if ((az + bz + czp) / 3 >= upperCutoffZ) {
+        upperSumNz += nz;
+      }
+    }
+    if (upperSumNz > 1e-6 || outwardFlux > 1e-6) return false;
+    return (upperSumNz < -1e-6 && outwardFlux <= 0) || (Math.abs(upperSumNz) <= 1e-6 && outwardFlux < -1e-6);
+  },
+
   solidifyHeightfieldMesh(geom, opts = {}) {
     if (!geom || !geom.positions || !geom.indices) return null;
     const baseThicknessMm = Math.max(1.0, Math.min(40.0, Number(opts.baseThicknessMm) || 4.0));
@@ -2017,19 +2110,9 @@ const Print3mfExporter = {
     const topVCount = Math.floor(geom.positions.length / 3);
     const topTriCount = Math.floor(geom.indices.length / 3);
 
-    // Ensure open 2.5D top surface has outward (+Z) winding before building skirt/bottom cap
-    let sumNz = 0;
-    for (let t = 0; t < topTriCount; t++) {
-      const ia = geom.indices[t * 3] * 3;
-      const ib = geom.indices[t * 3 + 1] * 3;
-      const ic = geom.indices[t * 3 + 2] * 3;
-      const ax = geom.positions[ia], ay = geom.positions[ia + 1];
-      const bx = geom.positions[ib], by = geom.positions[ib + 1];
-      const cx = geom.positions[ic], cy = geom.positions[ic + 1];
-      sumNz += (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    }
+    // Ensure outward winding via 3D flux + upper-envelope check (never flips cut 3D ODM buildings inside-out)
     const topIndices = new Uint32Array(geom.indices);
-    if (sumNz < 0) {
+    if (this._shouldFlipWindingOutward(geom.positions, topIndices)) {
       for (let t = 0; t < topTriCount; t++) {
         const tmp = topIndices[t * 3 + 1];
         topIndices[t * 3 + 1] = topIndices[t * 3 + 2];
@@ -2037,15 +2120,18 @@ const Print3mfExporter = {
       }
     }
 
-    // Find open boundary directed edges (a -> b) lacking twin (b -> a) via flat hash table
+    // Find every excess directed half-edge (a -> b) where count > twinCount (closes pinched edges cleanly)
     const halfEdges = this._buildDirectedEdgeTable(topIndices, topTriCount);
-    const { cap, keyA, keyB, tri } = halfEdges;
+    const { cap, keyA, keyB, tri, count } = halfEdges;
     const boundaryEdges = [];
     for (let s = 0; s < cap; s++) {
       const a = keyA[s];
       if (a === -1) continue;
       const b = keyB[s];
-      if (this._findDirectedEdgeSlot(halfEdges, b, a) === -1) {
+      const c = count[s];
+      const twinSlot = this._findDirectedEdgeSlot(halfEdges, b, a);
+      const twinCount = twinSlot !== -1 ? count[twinSlot] : 0;
+      for (let d = c - twinCount; d > 0; d--) {
         boundaryEdges.push({ a, b, triIdx: tri[s] });
       }
     }
@@ -3839,11 +3925,13 @@ const Print3mfExporter = {
     geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geom.computeVertexNormals();
 
+    const solidifyOn = this._readUiOptions().solidify;
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.62,
       metalness: 0.06,
-      flatShading: true
+      flatShading: true,
+      side: solidifyOn ? THREE.FrontSide : THREE.DoubleSide
     });
     this._previewMesh = new THREE.Mesh(geom, mat);
     this._previewScene.add(this._previewMesh);

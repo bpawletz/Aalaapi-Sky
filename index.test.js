@@ -50990,6 +50990,92 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(winCount, 8, `Auto window detector must find the exact 8-tri window pane and ignore the 1-tri speck, got ${winCount}`);
   });
 
+  test('Issue #421: solidifyHeightfieldMesh never flips cut 3D ODM buildings inside-out, closes pinched edges to 0 open edges, and flattenWallsAndRoofs prevents foldovers', () => {
+    // 1. Outward-wound 3D house box with slightly wider underside base (global sumNz < 0, yet 100% outward-wound!)
+    const boxPos = new Float32Array([
+      // Bottom floor corners (slightly wider: -52..52 -> -Z area > +Z roof area!)
+      -52, -52, 0,   52, -52, 0,   52, 52, 0,   -52, 52, 0,
+      // Top roof corners (-50..50 at Z=40)
+      -50, -50, 40,  50, -50, 40,  50, 50, 40,  -50, 50, 40
+    ]);
+    const boxIdx = new Uint32Array([
+      // Roof (+Z outward)
+      4, 5, 6,  4, 6, 7,
+      // Bottom floor (-Z outward, larger area so global sumNz < 0!)
+      0, 2, 1,  0, 3, 2,
+      // 4 exterior walls (outward normals)
+      0, 1, 5,  0, 5, 4,
+      1, 2, 6,  1, 6, 5,
+      2, 3, 7,  2, 7, 6,
+      3, 0, 4,  3, 4, 7
+    ]);
+    assert.strictEqual(Print3mfExporter._shouldFlipWindingOutward(boxPos, boxIdx), false,
+      'Outward-wound 3D building with negative global sumNz must NEVER be flipped inside-out');
+
+    // Reversing every triangle (genuinely inside-out) MUST be detected and flipped back outward
+    const invIdx = new Uint32Array(boxIdx);
+    for (let t = 0; t < invIdx.length; t += 3) {
+      const tmp = invIdx[t + 1]; invIdx[t + 1] = invIdx[t + 2]; invIdx[t + 2] = tmp;
+    }
+    assert.strictEqual(Print3mfExporter._shouldFlipWindingOutward(boxPos, invIdx), true,
+      'Genuinely inverted 3D building must be detected and flipped outward');
+
+    // Solidifying the outward box preserves +Z roof winding
+    const boxCols = new Float32Array((boxIdx.length / 3) * 3).fill(0.7);
+    const solidBox = Print3mfExporter.solidifyHeightfieldMesh({
+      positions: boxPos, indices: boxIdx, triColors: boxCols
+    }, { baseThicknessMm: 4.0, solidify: true });
+    const ia = solidBox.indices[0] * 3, ib = solidBox.indices[1] * 3, ic = solidBox.indices[2] * 3;
+    const roofNz = (solidBox.positions[ib] - solidBox.positions[ia]) * (solidBox.positions[ic + 1] - solidBox.positions[ia + 1]) -
+                   (solidBox.positions[ib + 1] - solidBox.positions[ia + 1]) * (solidBox.positions[ic] - solidBox.positions[ia]);
+    assert.ok(roofNz > 0, 'Roof normal must remain outward +Z (never flipped clear/backface-culled)');
+    assert.strictEqual(solidBox.isWatertight, true);
+    assert.strictEqual(solidBox.openEdgeCount, 0);
+
+    // 2. Pinched non-manifold edge (edge 0->1 used twice while 1->0 used once -> excess 1) must still solidify to 0 open edges
+    const pinchPos = new Float32Array([
+      0, 0, 10,  20, 0, 10,  10, 20, 10,  10, -20, 10,  10, 15, 22
+    ]);
+    const pinchIdx = new Uint32Array([
+      0, 1, 2,  // edge 0->1
+      1, 0, 3,  // twin 1->0
+      0, 1, 4   // duplicate excess edge 0->1!
+    ]);
+    const pinchCols = new Float32Array(9).fill(0.5);
+    const solidPinch = Print3mfExporter.solidifyHeightfieldMesh({
+      positions: pinchPos, indices: pinchIdx, triColors: pinchCols
+    }, { baseThicknessMm: 4.0, solidify: true });
+    assert.strictEqual(solidPinch.openEdgeCount, 0, 'Exact multiplicity skirt closure must yield 0 open edges even on pinched edges');
+    assert.strictEqual(solidPinch.isWatertight, true);
+
+    // 3. Plane-depth thickness gate keeps a stepped-back wall (12mm recessed) distinct from the front wall
+    const wPos = new Float32Array(20 * 3);
+    // Front wall at y=0 (x=0..40, z=0..20), stepped-back porch wall at y=12 (x=40..80, z=0..20)
+    const wallPts = [
+      [0, 0, 0], [20, 0, 0], [40, 0, 0], [40, 12, 0], [60, 12, 0], [80, 12, 0],
+      [0, 0, 10], [20, 0, 10], [40, 0, 10], [40, 12, 10], [60, 12, 10], [80, 12, 10],
+      [0, 0, 20], [20, 0, 20], [40, 0, 20], [40, 12, 20], [60, 12, 20], [80, 12, 20]
+    ];
+    for (let i = 0; i < wallPts.length; i++) {
+      wPos[i * 3] = wallPts[i][0]; wPos[i * 3 + 1] = wallPts[i][1]; wPos[i * 3 + 2] = wallPts[i][2];
+    }
+    const wTris = [];
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 5; c++) {
+        const a = r * 6 + c, b = a + 1, d = a + 6, e = d + 1;
+        wTris.push(a, b, e, a, e, d);
+      }
+    }
+    const flatWall = Print3mfExporter.flattenWallsAndRoofs({
+      positions: wPos.slice(0, wallPts.length * 3),
+      indices: new Uint32Array(wTris),
+      triColors: new Float32Array(wTris.length).fill(0.6)
+    }, { strength: 1.0, maxPlaneOffsetMm: 2.5 });
+    // Front wall stays near y=0 and recessed porch wall stays near y=12 (NOT collapsed to y=6!)
+    assert.ok(Math.abs(flatWall.positions[1 * 3 + 1] - 0) < 2.6, 'Front wall must stay near y=0');
+    assert.ok(Math.abs(flatWall.positions[4 * 3 + 1] - 12) < 2.6, 'Recessed 12mm porch wall must stay near y=12');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');
