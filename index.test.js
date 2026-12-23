@@ -52284,6 +52284,115 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     }
   });
 
+  test('Issue #433: First-class Dormer / Upper-Story Step-Walls support Align Wall without punching roof holes & 3D-recessed dormer windows', () => {
+    assert.ok(Print3mfExporter, 'Print3mfExporter must be defined');
+
+    // Synthesize a 2-story house with a central 2nd-story Dormer rising above a lower 1st-story roof,
+    // featuring an intentional 4.5mm protruding bump-out on the dormer's South face AND a dark window on the dormer face.
+    const pos = [], idx = [], col = [];
+    const addQuad = (a, b, c, d, rgb) => {
+      const base = pos.length / 3;
+      pos.push(...a, ...b, ...c, ...d);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      col.push(...rgb, ...rgb);
+    };
+    const wallRgb = [0.92, 0.92, 0.90];
+    const roofRgb = [0.18, 0.28, 0.42];
+    const winRgb = [0.08, 0.10, 0.15];
+    const step = 1.5;
+
+    const isDormer = (x, y) => {
+      // Main dormer box: x in [21..69], y in [24..54], plus a 4.5mm south bump-out at x in [39..51], y in [19.5..24]
+      if (x >= 21 && x < 69 && y >= 24 && y < 54) return true;
+      if (x >= 39 && x < 51 && y >= 19.5 && y < 24) return true;
+      return false;
+    };
+
+    for (let x = 0; x < 90; x += step) {
+      for (let y = 0; y < 60; y += step) {
+        const d = isDormer(x + 0.5 * step, y + 0.5 * step);
+        const z = d ? 42.0 : 20.0;
+        addQuad([x, y, z], [x + step, y, z], [x + step, y + step, z], [x, y + step, z], roofRgb);
+      }
+    }
+    // Exterior perimeter walls
+    for (let x = 0; x < 90; x += step) {
+      addQuad([x, 0, 0], [x + step, 0, 0], [x + step, 0, 20], [x, 0, 20], wallRgb);
+      addQuad([x + step, 60, 0], [x, 60, 0], [x, 60, 20], [x + step, 60, 20], wallRgb);
+    }
+    for (let y = 0; y < 60; y += step) {
+      addQuad([0, y + step, 0], [0, y, 0], [0, y, 20], [0, y + step, 20], wallRgb);
+      addQuad([90, y, 0], [90, y + step, 0], [90, y + step, 20], [90, y, 20], wallRgb);
+    }
+    // Vertical South dormer wall face at y=24 with a dark dormer window at x in [27..34.5], z in [26..36]
+    for (let x = 21; x < 69; x += step) {
+      const yFace = (x >= 39 && x < 51) ? 19.5 : 24.0;
+      for (let z = 20; z < 42; z += step) {
+        const isWin = (x >= 27 && x < 34.5 && z >= 26 && z < 36);
+        addQuad([x, yFace, z], [x + step, yFace, z], [x + step, yFace, z + step], [x, yFace, z + step], isWin ? winRgb : wallRgb);
+      }
+    }
+
+    const cad = Print3mfExporter.reconstructArchitecturalCadModel({
+      positions: new Float32Array(pos),
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(col)
+    }, {
+      archMode: 'cad_lod3',
+      archCellMm: 1.5,
+      archRecessMm: 1.5,
+      baseThicknessMm: 4.0
+    });
+    assert.strictEqual(cad.isWatertight, true, 'Dormer CAD model must be 100% Watertight Manifold');
+    assert.strictEqual(cad.openEdgeCount, 0, 'Dormer CAD model must have 0 open edges');
+
+    const cs = cad._cadState;
+    const stepWalls = cs.facadeData.walls.filter(w => w.isStepWall);
+    assert.ok(stepWalls.length >= 2, `Expected first-class dormer step-walls in facadeData.walls, got ${stepWalls.length}`);
+
+    // Find South-facing dormer step-walls (dirCode === 0, isStepWall === true)
+    const southDormerIdxs = [];
+    cs.facadeData.walls.forEach((w, wi) => {
+      if (w.isStepWall && w.dirCode === 0) southDormerIdxs.push(wi);
+    });
+    assert.ok(southDormerIdxs.length >= 2, `Expected >=2 South dormer step-wall segments (main + bump-out), got ${southDormerIdxs.length}`);
+
+    // Verify dormer window auto-detected on dormer wall (above lower roof colBotZ)
+    const detectedDormerWins = stepWalls.reduce((sum, w) => sum + (w.openings ? w.openings.length : 0), 0);
+    assert.ok(detectedDormerWins >= 1, `Expected >=1 auto-detected dormer window on dormer step-wall, got ${detectedDormerWins}`);
+
+    // Count occupied footprint cells BEFORE aligning dormer bump-out (must NOT punch holes in lower 1st-story roof!)
+    let occBefore = 0;
+    for (let i = 0; i < cs.grid.occ.length; i++) if (cs.grid.occ[i]) occBefore++;
+
+    // Align the protruding South dormer bump-out flush to the larger main South dormer wall
+    southDormerIdxs.sort((a, b) => cs.facadeData.walls[b].nCols - cs.facadeData.walls[a].nCols);
+    const refDormer = southDormerIdxs[0];
+    const bumpDormer = southDormerIdxs.find(wi => Math.abs(cs.facadeData.walls[wi].planeCoord - cs.facadeData.walls[refDormer].planeCoord) > 1.0);
+    assert.ok(bumpDormer !== undefined, 'Must find offset dormer bump-out step-wall');
+    const cadAligned = Print3mfExporter.applyCadWallAlignment(refDormer, bumpDormer, cs);
+    assert.ok(cadAligned && cadAligned.isWatertight && cadAligned.openEdgeCount === 0, 'Dormer Align Wall must produce 100% Watertight Manifold');
+
+    let occAfter = 0;
+    for (let i = 0; i < cs.grid.occ.length; i++) if (cs.grid.occ[i]) occAfter++;
+    assert.strictEqual(occAfter, occBefore, 'Aligning a dormer step-wall must NEVER punch holes in the 1st-story roof below');
+
+    // Add a manual 3D-recessed dormer window on the aligned dormer step-wall & verify watertight + above colBotZ
+    const mainDormerAfter = cs.facadeData.walls.findIndex(w => w.isStepWall && w.dirCode === 0 && w.nCols >= 8);
+    assert.ok(mainDormerAfter >= 0, 'Aligned South dormer wall must exist');
+    const wDorm = cs.facadeData.walls[mainDormerAfter];
+    const cadDormWin = Print3mfExporter.addCadWallOpening(mainDormerAfter, {
+      kind: 'window',
+      cCenter: Math.floor(wDorm.nCols * 0.7),
+      zCenter: 0.5 * (wDorm.minZ + wDorm.maxZ),
+      widthMm: 8,
+      heightMm: 10
+    }, cs);
+    assert.ok(cadDormWin && cadDormWin.isWatertight && cadDormWin.openEdgeCount === 0, 'Adding a 3D-recessed window on a dormer step-wall must stay 100% Watertight Manifold');
+    const lastOp = wDorm.openings[wDorm.openings.length - 1];
+    assert.ok(lastOp.z0 >= wDorm.minZ + 0.5, `Dormer window sill (${lastOp.z0}) must stay strictly above lower roof (${wDorm.minZ})`);
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

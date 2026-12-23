@@ -4,7 +4,7 @@
     "playwright": "^1.65.2"
   },
   "name": "aalaapi-sky",
-  "version": "1.314.0",
+  "version": "1.315.0",
   "description": "Aalaapi-Sky Drone Flight Planner & Editor for DJI Fly",
   "main": "src/main.js",
   "scripts": {

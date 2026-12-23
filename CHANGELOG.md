@@ -1,3 +1,19 @@
+## [1.315.0] - 2026-12-23
+
+Promotes **Dormer & Upper-Story Step-Walls** (interior vertical walls rising above a lower roof) to first-class CAD walls in **4-Color 3D Print Studio**, enabling **`🧱 Align Wall`**, automatic dormer cliff straightening, automatic LoD3 dormer window detection, and interactive **`🪟 +Opening` / `📐 Resize / Align` / `🗑️ Delete`** on dormers and 2nd-story setbacks.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: First-Class Dormer & Upper-Story Step-Wall Support (Closes #433)**:
+  - **Dormer Wall Alignment (`🧱 Align Wall`)**: Click any Reference Dormer Wall (or parallel Exterior Wall) and click a jagged/protruding Dormer Step-Wall (or Double-Click / Shift+Click to auto-flush) to snap dormer walls 100% straight and coplanar without punching holes in the lower roof underneath.
+  - **Dormer Windows (Auto-Detected & Interactive)**: Automatically detects 3D-recessed windows on dormer and 2nd-story step-walls and supports placing, moving, resizing, aligning, and deleting dormer openings strictly above the lower roof slope while preserving `100% Watertight Manifold` (`0` open edges).
+  - **Auto-Straightened Dormer Edges**: Automatically flattens isolated 1-cell jagged cliff teeth along dormer and 2nd-story roof step transitions during CAD reconstruction.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `_appendCadStepWalls()` registering interior step-walls (`isStepWall: true`, `colBotZ`, `colTopZ`, `minZ`, `maxZ`, `upperPlaneId`, `lowerPlaneId`, edge keys `s_${dirCode}_${fixedCoord}_${segIdx}`), 2-pass majority cliff-tooth smoother in `_fitArchitecturalRoofPlanes()`, roof-label boundary shifting for `isStepWall` targets in `applyCadWallAlignment()` / `autoFlushCadBumpOut()`, vertical-band `[minZ..maxZ]` filtering in `_extractWallWindowsAndDoors()` and `_raycastCadTarget()`, and `colBotZ` sill clamping in `addCadWallOpening()` / `updateCadWallOpening()`.
+- **`index.test.js`**: Added Issue #433 regression test verifying first-class dormer step-wall extraction, auto-detected dormer windows, hole-free dormer `Align Wall`, and manual 3D-recessed dormer window placement with `0` open edges.
+
 ## [1.314.0] - 2026-12-23
 
 Permanently eliminates dark-blue `RoofSurface` waterfalls across photogrammetry overhang curtains in **Architectural CAD LoD2/LoD3** mode, and completes the interactive CAD facade toolset with **Window/Door/Garage Resize & Align**, a dedicated top-level **Delete** tool, **1-Car & 2-Car Garage Door** placement/auto-detection, and 1-click **Merge Roof** auto-heal.
