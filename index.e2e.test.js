@@ -17899,15 +17899,39 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         );
         const blobSize = blob ? blob.size : 0;
 
-        // Verify Scan-to-Architectural CAD Rebuild (LoD3) + Blender .GLB + CityJSON 2.0 export (Issue #428)
+        // Verify Scan-to-Architectural CAD Rebuild (LoD3) + Blender .GLB + CityJSON 2.0 + Interactive CAD Tools (Issues #428, #431)
         const archSel = document.getElementById('print-3mf-arch-mode');
         const archOpts = document.getElementById('print-3mf-arch-options');
         const surfDoorsSel = document.getElementById('print-3mf-surf-doors');
         let archOptsVisible = false, archCadWatertight = false, archGlbMagicOk = false, archCityJsonOk = false;
+        let cadToolbarSwapped = false, cadAddWinWatertight = false, cadUndoRestored = false;
         if (archSel) {
           archSel.value = 'cad_lod3';
           archSel.dispatchEvent(new Event('change', { bubbles: true }));
           archOptsVisible = Boolean(archOpts && archOpts.style.display === 'grid');
+          const alignBtn = document.getElementById('btn-print-3mf-tool-alignwall');
+          const addWinBtn = document.getElementById('btn-print-3mf-tool-addwindow');
+          const eraseBtn = document.getElementById('btn-print-3mf-tool-erase');
+          cadToolbarSwapped = Boolean(
+            alignBtn && alignBtn.style.display !== 'none' &&
+            addWinBtn && addWinBtn.style.display !== 'none' &&
+            eraseBtn && eraseBtn.style.display === 'none'
+          );
+          if (addWinBtn) addWinBtn.click();
+          const winCountBefore = Print3mfExporter._solidMesh.archMeta.windowCount;
+          if (Print3mfExporter._cadState && Print3mfExporter._cadState.facadeData.walls.length > 0) {
+            const targetW = Print3mfExporter._cadState.facadeData.walls.findIndex(w => w.nCols >= 4);
+            if (targetW >= 0) {
+              Print3mfExporter.addCadWallOpening(targetW, { role: 3, widthMm: 6, heightMm: 6 });
+              cadAddWinWatertight = Boolean(
+                Print3mfExporter._solidMesh.isWatertight &&
+                Print3mfExporter._solidMesh.openEdgeCount === 0 &&
+                Print3mfExporter._solidMesh.archMeta.windowCount >= winCountBefore + 1
+              );
+              Print3mfExporter.undoLastEdit();
+              cadUndoRestored = Print3mfExporter._solidMesh.archMeta.windowCount === winCountBefore;
+            }
+          }
           archCadWatertight = Boolean(
             Print3mfExporter._solidMesh &&
             Print3mfExporter._solidMesh.isWatertight &&
@@ -17972,6 +17996,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           elevPalette, maxMmVal, noShrinkDrift, topDownActive, cutInsideEnabled, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize,
           archOptsVisible, archCadWatertight, archGlbMagicOk, archCityJsonOk, surfDoorsExists, hybridModeWorks,
+          cadToolbarSwapped, cadAddWinWatertight, cadUndoRestored,
           p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
@@ -18003,6 +18028,9 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.archCityJsonOk, true, 'exportToCityJson must emit a valid OGC CityJSON 2.0 Building Solid');
       assert.strictEqual(result.surfDoorsExists, true, 'Auto Doors filament slot selector must exist');
       assert.strictEqual(result.hybridModeWorks, true, 'Hybrid Architectural color mode must switch and assign 4 swatches cleanly');
+      assert.strictEqual(result.cadToolbarSwapped, true, 'CAD mode must swap Erase/Smooth for Align Wall & +Window buttons');
+      assert.strictEqual(result.cadAddWinWatertight, true, 'Interactive CAD +Window must stay 100% Watertight Manifold');
+      assert.strictEqual(result.cadUndoRestored, true, 'CAD Undo must cleanly restore prior window count');
       assert.strictEqual(result.p3mfOverlayActive, true, 'Print3mfExporter.setBusy(true) must activate #print-3mf-loading-overlay');
       assert.strictEqual(result.p3mfOverlayCleared, true, 'Print3mfExporter.setBusy(false) must hide #print-3mf-loading-overlay');
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');

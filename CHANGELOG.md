@@ -1,3 +1,28 @@
+## [1.313.0] - 2026-12-23
+
+Eliminates remaining shallow wall bump-outs and inter-roof waterfall cliffs in **Architectural CAD LoD2/LoD3** mode, and replaces organic clay-sculpting brushes in CAD mode with dedicated interactive **Architectural CAD Editing Tools** (`🧱 Align Wall`, `🪟 +Window / 🚪 +Door / ✕ Remove`, and `🏠 Merge Roof`) with full `↩ Undo` support.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: Interactive Architectural CAD Editing Tools (Closes #431)**:
+  - Contextually swaps organic `Erase` and `Smooth` brushes for dedicated CAD tools whenever **Architectural CAD LoD3** or **Massing LoD2** is active:
+    - **Align Wall** (`#btn-print-3mf-tool-alignwall`): Click a Reference Wall then click any protruding/recessed Bump-Out Wall to snap it 100% flush and coplanar (or Double-Click / Shift+Click a bump-out to auto-flush against the adjacent parent wall in 1 click).
+    - **+Window / +Door / Remove Opening** (`#btn-print-3mf-tool-addwindow`): Click or drag on any 3D wall face to cut a 3D-recessed rectangular Window or ground-threshold Door with automatic **Snap Story** sill/header height alignment; switch to **Remove Opening** (or Shift+Click) to heal unwanted openings back into flat wall siding.
+    - **Merge Roof** (`#btn-print-3mf-tool-mergeroof`): Click a Reference Roof Plane then an adjacent fractured roof facet to unify them onto a single dead-flat slope.
+  - Added **Flatten Small Wall Bump-Outs** (`#print-3mf-arch-bump-mm`: `Off`, `Subtle ≤ 2.5 mm`, `Standard ≤ 4.5 mm`, `Strong ≤ 7.5 mm`) in CAD options to automatically absorb shallow gutter, eave, and pilaster jogs across multi-wing footprints.
+  - All CAD edits maintain `100% Watertight Manifold` (`0` open edges), support `↩ Undo`, and export cleanly to `.3MF`, Multi-STL, **Blender CAD `.GLB`**, and **OGC CityJSON 2.0**.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3D Print Studio: Eliminated Inter-Roof "Waterfall" Steps Between Intersecting Roof Slopes (Closes #431)**:
+  - Added an inter-plane height-continuity term during roof facet regularization, analytical 2D ridge/valley vertex projection onto $P_A(u, v) = P_B(u, v)$, and vertical-wall-backed cliff gating so intersecting gable/hip roof slopes weld into a razor-clean continuous crease with zero hanging vertical waterfall strips while genuine 2nd-story and dormer walls remain crisp.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `_absorbShallowFootprintBumpOuts()`, `cellWallSupport` vertical-scan gating, continuity-penalized Potts MRF, analytical 2D roof crease vertex projection, `_rebuildCadWallsFromOcc()`, `_reevalCadCornersFromPlanes()`, `_pushCadUndoSnapshot()`, `_rebuildFromCadState()`, `applyCadWallAlignment()`, `autoFlushCadBumpOut()`, `addCadWallOpening()`, `removeCadWallOpening()`, `applyCadRoofMerge()`, `_raycastCadTarget()`, and `_renderCadOverlay()`.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#print-3mf-arch-bump-mm`, `#btn-print-3mf-tool-alignwall`, `#btn-print-3mf-tool-addwindow`, `#btn-print-3mf-tool-mergeroof`, `#print-3mf-cad-tool-bar`, and Issue #431 unit & Playwright E2E regression tests.
+
 ## [1.312.1] - 2026-12-23
 
 ### 🐛 Fixed

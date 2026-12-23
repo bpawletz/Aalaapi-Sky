@@ -52028,6 +52028,114 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.ok(wallSlot0 > 50 && winSlot2 > 4, `Hybrid Architectural must separate walls(${wallSlot0}) and Photo-RGB windows(${winSlot2})`);
   });
 
+  test('Issue #431: Shallow bump-out filter, zero roof-valley waterfall & interactive CAD tools (Align Wall, +Window/+Door, Remove, Merge Roof, Undo)', () => {
+    // Build a 60x40 house with an intentional 3.5 mm pilaster bump-out on the south wall (U=[-6..6], V=[-23.5..-20])
+    // and a gable roof (ridge along V=0)
+    const pos = [], idx = [], col = [];
+    const addQuad = (pts, rgb) => {
+      const b = pos.length / 3;
+      for (let i = 0; i < 4; i++) pos.push(pts[i][0], pts[i][1], pts[i][2]);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      col.push(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
+    };
+    const isInside = (u, v) =>
+      (u >= -30 && u <= 30 && v >= -20 && v <= 20) ||
+      (u >= -5 && u <= 5 && v >= -23.5 && v <= -20);
+    const roofZ = (v) => 38 - (Math.abs(v) / 20) * 14;
+    const step = 2.0;
+    for (let u = -30; u < 30; u += step) {
+      for (let v = -24; v < 20; v += step) {
+        if (!isInside(u + 1, v + 1)) continue;
+        addQuad([
+          [u, v, roofZ(v)], [u + step, v, roofZ(v)],
+          [u + step, v + step, roofZ(v + step)], [u, v + step, roofZ(v + step)]
+        ], [0.20, 0.26, 0.34]);
+      }
+    }
+    const addWall = (u0, v0, u1, v1) => {
+      addQuad([[u0, v0, 0], [u1, v1, 0], [u1, v1, 24], [u0, v0, 24]], [0.86, 0.87, 0.85]);
+    };
+    addWall(-30, -20, -5, -20);
+    addWall(-5, -20, -5, -23.5);
+    addWall(-5, -23.5, 5, -23.5);
+    addWall(5, -23.5, 5, -20);
+    addWall(5, -20, 30, -20);
+    addWall(30, -20, 30, 20);
+    addWall(30, 20, -30, 20);
+    addWall(-30, 20, -30, -20);
+
+    const scan = { positions: new Float32Array(pos), indices: new Uint32Array(idx), triColors: new Float32Array(col) };
+
+    // 1. With archBumpMm = 4.5 (default), the 3.5 mm south-wall bump-out is automatically absorbed!
+    const cadClean = Print3mfExporter.reconstructArchitecturalCadModel(scan, {
+      archMode: 'cad_lod3', archCellMm: 1.4, archRecessMm: 1.5, archBumpMm: 4.5, baseThicknessMm: 4.0
+    });
+    assert.strictEqual(cadClean.isWatertight, true);
+    assert.strictEqual(cadClean.openEdgeCount, 0);
+    const southWallsClean = cadClean._cadState.facadeData.walls.filter(w => w.dirCode === 0);
+    assert.strictEqual(southWallsClean.length, 1, `Standard bump-out filter must flatten 3.5 mm pilaster into 1 flush south wall, got ${southWallsClean.length}`);
+
+    // 2. With archBumpMm = 0 (Off), the 3.5 mm bump-out is preserved -> then interactively flattened via Align Wall!
+    const cadWithBump = Print3mfExporter.reconstructArchitecturalCadModel(scan, {
+      archMode: 'cad_lod2', archCellMm: 1.4, archRecessMm: 1.5, archBumpMm: 0, baseThicknessMm: 4.0
+    });
+    const southWallsRaw = cadWithBump._cadState.facadeData.walls
+      .map((w, i) => ({ w, i }))
+      .filter(x => x.w.dirCode === 0);
+    assert.ok(southWallsRaw.length >= 2, `With bump filter Off, south wall bump-out must appear as separate wall segments, got ${southWallsRaw.length}`);
+    // Pick the bump-out (smallest planeCoord on South dirCode=0) and auto-flush it!
+    southWallsRaw.sort((a, b) => a.w.planeCoord - b.w.planeCoord);
+    const alignedCad = Print3mfExporter.autoFlushCadBumpOut(southWallsRaw[0].i, cadWithBump._cadState);
+    assert.ok(alignedCad && alignedCad.isWatertight && alignedCad.openEdgeCount === 0, 'Align Wall / autoFlushCadBumpOut must produce 100% Watertight Manifold');
+    const southWallsAfterAlign = cadWithBump._cadState.facadeData.walls.filter(w => w.dirCode === 0);
+    assert.strictEqual(southWallsAfterAlign.length, 1, `Align Wall must merge bump-out into 1 flush south wall, got ${southWallsAfterAlign.length}`);
+
+    // 3. Interactive +Window (with Story Z-snap), +Door, Remove Opening & Merge Roof
+    const southIdx = cadWithBump._cadState.facadeData.walls.findIndex(w => w.dirCode === 0);
+    const wObj = cadWithBump._cadState.facadeData.walls[southIdx];
+    const cadW1 = Print3mfExporter.addCadWallOpening(southIdx, {
+      role: 3, cCenter: Math.floor(wObj.nCols * 0.25), zCenter: 16, widthMm: 8, heightMm: 8, snapStory: true
+    }, cadWithBump._cadState);
+    assert.strictEqual(cadW1.isWatertight, true);
+    assert.strictEqual(cadW1.openEdgeCount, 0);
+    assert.strictEqual(cadW1.archMeta.lod, '3.0', 'Adding a window to LoD2 massing must upgrade lod to 3.0');
+    assert.strictEqual(cadW1.archMeta.windowCount, 1);
+
+    // Second window slightly off in Z (18mm vs 16mm) must auto-snap to first window's story sill/header!
+    const cadW2 = Print3mfExporter.addCadWallOpening(southIdx, {
+      role: 3, cCenter: Math.floor(wObj.nCols * 0.75), zCenter: 18, widthMm: 8, heightMm: 8, snapStory: true
+    }, cadWithBump._cadState);
+    assert.strictEqual(cadW2.archMeta.windowCount, 2);
+    assert.strictEqual(wObj.openings[0].z0, wObj.openings[1].z0, 'Snap Story must align second window sill Z with first window');
+    assert.strictEqual(wObj.openings[0].z1, wObj.openings[1].z1, 'Snap Story must align second window header Z with first window');
+
+    // Add centered ground-level Door
+    const cadDoor = Print3mfExporter.addCadWallOpening(southIdx, {
+      role: 4, cCenter: Math.floor(wObj.nCols * 0.5), widthMm: 7, heightMm: 14
+    }, cadWithBump._cadState);
+    assert.strictEqual(cadDoor.isWatertight, true);
+    assert.strictEqual(cadDoor.openEdgeCount, 0);
+    assert.strictEqual(cadDoor.archMeta.doorCount, 1);
+
+    // Verify Blender .GLB and CityJSON 2.0 include the manually added Windows & Door
+    const cityDoc = Print3mfExporter.exportToCityJson(cadDoor, { outputType: 'json' });
+    const surfTypes = cityDoc.CityObjects.building_1.geometry[0].semantics.surfaces.map(s => s.type);
+    assert.ok(surfTypes.includes('Window') && surfTypes.includes('Door'), 'CityJSON must export manually added CAD Window & Door semantics');
+
+    // Remove the first window and confirm count drops back to 1 while staying watertight
+    const cadRem = Print3mfExporter.removeCadWallOpening(southIdx, 0, cadWithBump._cadState);
+    assert.strictEqual(cadRem.isWatertight, true);
+    assert.strictEqual(cadRem.openEdgeCount, 0);
+    assert.strictEqual(cadRem.archMeta.windowCount, 1);
+
+    // Merge Roof: merge plane 1 onto plane 0 and confirm 100% watertight
+    if (cadWithBump._cadState.roofData.planes.length >= 2) {
+      const cadMerged = Print3mfExporter.applyCadRoofMerge(0, 1, cadWithBump._cadState);
+      assert.strictEqual(cadMerged.isWatertight, true);
+      assert.strictEqual(cadMerged.openEdgeCount, 0);
+    }
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');
