@@ -79,6 +79,9 @@ const Print3mfExporter = {
   _pointerMode: 'tool', // 'tool' | 'orbit' | 'pan'
   _lastPointer: { x: 0, y: 0 },
   _rafId: null,
+  _cadSelectedOpenings: [],
+  _cadEditDrag: null,
+  _cadDeleteDrag: null,
 
   // ---------------------------------------------------------------------------
   // 1. Color Math (sRGB <-> Hex <-> CIELAB)
@@ -3394,7 +3397,7 @@ const Print3mfExporter = {
       const len = Math.hypot(nx, ny, nz);
       if (len < 1e-9) continue;
       const nzUnit = nz / len;
-      const isUpwardRoof = nzUnit > 0.25;
+      const isUpwardRoof = nzUnit >= 0.53; // Reject 60°-85° photogrammetry eave-curtain webbing (Issue #432)
       const r = triColors ? triColors[t * 3] : 0.65;
       const g = triColors ? triColors[t * 3 + 1] : 0.65;
       const b = triColors ? triColors[t * 3 + 2] : 0.65;
@@ -3440,16 +3443,20 @@ const Print3mfExporter = {
     // Build initial occupancy mask above floor level
     const zCutoff = zMin + Math.max(0.4, spanZ * 0.04);
     const occ = new Uint8Array(N);
+    const hasTrueRoof = new Uint8Array(N);
     const cellRoofZ = new Float32Array(N);
     cellRoofZ.fill(-1e9);
     const cellColor = new Float32Array(N * 3);
     let initialOccCount = 0;
+    let trueRoofCount = 0;
 
     for (let i = 0; i < N; i++) {
       if (cellMaxZ[i] > zCutoff) {
         occ[i] = 1;
         initialOccCount++;
         if (cellRoofW[i] > 0) {
+          hasTrueRoof[i] = 1;
+          trueRoofCount++;
           cellRoofZ[i] = cellRoofSumZ[i] / cellRoofW[i];
           cellColor[i * 3] = cellRoofR[i] / cellRoofW[i];
           cellColor[i * 3 + 1] = cellRoofG[i] / cellRoofW[i];
@@ -3462,6 +3469,40 @@ const Print3mfExporter = {
             cellColor[i * 3 + 2] = cellAnyB[i] / cellAnyW[i];
           } else {
             cellColor[i * 3] = 0.6; cellColor[i * 3 + 1] = 0.6; cellColor[i * 3 + 2] = 0.6;
+          }
+        }
+      }
+    }
+
+    // Multi-source nearest-true-roof Voronoi BFS infill (Issue #432):
+    // Curtain/wall-only cells snap sharply to nearest upper or lower true roof instead of forming sloped ramps
+    if (trueRoofCount > 0 && trueRoofCount < initialOccCount) {
+      const infillQ = new Int32Array(N);
+      const infillVis = new Uint8Array(N);
+      let iqH = 0, iqT = 0;
+      for (let i = 0; i < N; i++) {
+        if (occ[i] && hasTrueRoof[i]) {
+          infillVis[i] = 1;
+          infillQ[iqT++] = i;
+        }
+      }
+      while (iqH < iqT) {
+        const cur = infillQ[iqH++];
+        const ci = cur % W, cj = (cur - ci) / W;
+        const nbs = [];
+        if (ci > 0) nbs.push(cur - 1);
+        if (ci + 1 < W) nbs.push(cur + 1);
+        if (cj > 0) nbs.push(cur - W);
+        if (cj + 1 < H) nbs.push(cur + W);
+        for (let k = 0; k < nbs.length; k++) {
+          const nb = nbs[k];
+          if (occ[nb] && !infillVis[nb]) {
+            infillVis[nb] = 1;
+            cellRoofZ[nb] = cellRoofZ[cur];
+            cellColor[nb * 3] = cellColor[cur * 3];
+            cellColor[nb * 3 + 1] = cellColor[cur * 3 + 1];
+            cellColor[nb * 3 + 2] = cellColor[cur * 3 + 2];
+            infillQ[iqT++] = nb;
           }
         }
       }
@@ -3887,7 +3928,7 @@ const Print3mfExporter = {
       }
     }
 
-    return { W, H, cellMm, gridU0, gridV0, zMin, zMax, spanZ, occ, cellRoofZ, cellColor, cellWallSupport: wallSupDilated, vertU, vertV, isBndVert };
+    return { W, H, cellMm, gridU0, gridV0, zMin, zMax, spanZ, occ, hasTrueRoof, cellRoofZ, cellColor, cellWallSupport: wallSupDilated, vertU, vertV, isBndVert };
   },
 
   _absorbShallowFootprintBumpOuts(occ, W, H, cellMm, maxBumpMm = 4.5) {
@@ -4015,7 +4056,7 @@ const Print3mfExporter = {
   },
 
   _fitArchitecturalRoofPlanes(grid, opts = {}) {
-    const { W, H, cellMm, gridU0, gridV0, zMin, zMax, spanZ, occ, cellRoofZ, cellColor, cellWallSupport, vertU, vertV, isBndVert } = grid;
+    const { W, H, cellMm, gridU0, gridV0, zMin, zMax, spanZ, occ, hasTrueRoof, cellRoofZ, cellColor, cellWallSupport, vertU, vertV, isBndVert } = grid;
     const N = W * H;
     const GW = W + 1;
     const occCells = [];
@@ -4087,8 +4128,8 @@ const Print3mfExporter = {
         b = (suu * svz - suv * suz) / det;
       }
       const slope = Math.hypot(a, b);
-      if (slope > 2.2) {
-        const s = 2.2 / slope;
+      if (slope > 1.28) { // Cap architectural roof pitch at <= 52 deg (rejects steep curtain waterfalls, Issue #432)
+        const s = 1.28 / slope;
         a *= s; b *= s;
       }
       const c = mz - a * mu - b * mv;
@@ -4142,8 +4183,10 @@ const Print3mfExporter = {
       cSmooth[ci] = minDot;
     }
 
-    // 3. Spatially Connected Planar Roof Facet Growing (up to 28 facets; zero cross-wing extrapolation!)
-    const sortedSeeds = occCells.slice().sort((a, b) => cSmooth[b] - cSmooth[a]);
+    // 3. Spatially Connected Planar Roof Facet Growing (up to 28 facets; seeded strictly on true roof cells)
+    const trueRoofSeeds = hasTrueRoof ? occCells.filter(ci => hasTrueRoof[ci]) : [];
+    const seedPool = trueRoofSeeds.length >= 4 ? trueRoofSeeds : occCells;
+    const sortedSeeds = seedPool.slice().sort((a, b) => cSmooth[b] - cSmooth[a]);
     const rawReg = new Int16Array(N).fill(-1);
     const q = new Int32Array(N);
     const cosStep = Math.cos((16 * Math.PI) / 180);
@@ -4174,6 +4217,7 @@ const Print3mfExporter = {
         for (let k = 0; k < nbs.length; k++) {
           const nb = nbs[k];
           if (!occ[nb] || rawReg[nb] !== -1) continue;
+          if (trueRoofSeeds.length >= 4 && !hasTrueRoof[nb]) continue;
           if (Math.abs(filtZ[nb] - filtZ[cur]) > maxStepZ) continue;
           const dStep = cNx[cur] * cNx[nb] + cNy[cur] * cNy[nb] + cNz[cur] * cNz[nb];
           if (dStep < cosStep) continue;
@@ -4299,10 +4343,61 @@ const Print3mfExporter = {
       if (label[ci] < 0) label[ci] = 0;
     }
 
-    // 5. Continuity-Aware Neighbor-Restricted Potts Smoothing (6 passes):
+    // 4b. Absorb narrow transition/valley/curtain strip facets into best-fitting larger adjacent roof planes (Issue #432)
+    const P = planes.length;
+    if (P > 1) {
+      const pCounts = new Int32Array(P);
+      const pPerim = new Int32Array(P);
+      const pAdj = Array.from({ length: P }, () => new Set());
+      for (let idx = 0; idx < occCells.length; idx++) {
+        const ci = occCells[idx];
+        const lp = label[ci];
+        if (lp < 0) continue;
+        pCounts[lp]++;
+        const i = ci % W, j = (ci - i) / W;
+        const chkNb = (nb) => {
+          if (occ[nb] && label[nb] >= 0 && label[nb] !== lp) {
+            pPerim[lp]++;
+            pAdj[lp].add(label[nb]);
+          }
+        };
+        if (i > 0) chkNb(ci - 1);
+        if (i + 1 < W) chkNb(ci + 1);
+        if (j > 0) chkNb(ci - W);
+        if (j + 1 < H) chkNb(ci + W);
+      }
+      const smallStripMax = Math.max(14, Math.floor(occCells.length * 0.014));
+      const thinStripMax = Math.floor(occCells.length * 0.06);
+      const absorbSet = new Uint8Array(P);
+      for (let k = 0; k < P; k++) {
+        if (pCounts[k] === 0 || pAdj[k].size === 0) continue;
+        const isSmall = pCounts[k] < smallStripMax;
+        const isThinStrip = pCounts[k] < thinStripMax && (pPerim[k] / Math.max(1, pCounts[k])) > 1.35;
+        if (isSmall || isThinStrip) {
+          let hasLargerNb = false;
+          pAdj[k].forEach(nbL => { if (pCounts[nbL] > pCounts[k] * 1.4) hasLargerNb = true; });
+          if (hasLargerNb) absorbSet[k] = 1;
+        }
+      }
+      for (let idx = 0; idx < occCells.length; idx++) {
+        const ci = occCells[idx];
+        const lp = label[ci];
+        if (lp < 0 || !absorbSet[lp]) continue;
+        const u = cellU(ci), v = cellV(ci), z = filtZ[ci];
+        let bestL = lp, bestErr = Infinity;
+        pAdj[lp].forEach(nbL => {
+          if (absorbSet[nbL]) return;
+          const pn = planes[nbL];
+          const err = Math.abs(pn.a * u + pn.b * v + pn.c - z);
+          if (err < bestErr) { bestErr = err; bestL = nbL; }
+        });
+        label[ci] = bestL;
+      }
+    }
+
+    // 5. Continuity-Aware Neighbor-Restricted Potts Smoothing (16 passes):
     //    Adds an inter-plane height-continuity penalty on non-wall seams so intersecting roof planes
     //    snap their boundary directly onto their analytical 3D intersection line P_A(u,v) = P_B(u,v) (zero waterfalls!)
-    const P = planes.length;
     const storyCliffThresh = Math.max(8.0, spanZ * 0.09);
     const hardCliffThresh = Math.max(14.0, spanZ * 0.14);
     const isRealStoryWallEdge = (c1, c2) => {
@@ -4315,7 +4410,7 @@ const Print3mfExporter = {
     if (P > 1) {
       const pottsLambda = Math.max(1.2, cellMm * 1.1);
       const capErr = Math.max(4.5, spanZ * 0.06);
-      for (let pass = 0; pass < 6; pass++) {
+      for (let pass = 0; pass < 16; pass++) {
         let changed = 0;
         for (let parity = 0; parity < 2; parity++) {
           for (let j = 0; j < H; j++) {
@@ -4345,7 +4440,7 @@ const Print3mfExporter = {
                       const um = 0.5 * (u + cellU(nb)), vm = 0.5 * (v + cellV(nb));
                       const pn = planes[ln];
                       const seamGap = Math.abs((pk.a - pn.a) * um + (pk.b - pn.b) * vm + (pk.c - pn.c));
-                      e += 0.65 * Math.min(12.0, seamGap);
+                      e += 1.25 * Math.min(14.0, seamGap);
                     }
                   }
                 }
@@ -4430,12 +4525,11 @@ const Print3mfExporter = {
       }
     }
 
-    // Evaluate per-cell 4 corner Z heights using straightened (vertU, vertV) & clamp local deviation to prevent extrapolation fins
+    // Evaluate per-cell 4 corner Z heights directly from pure plane equations (no filtZ dent-clamping, Issue #432)
     const rawBase = opts.baseThicknessMm !== undefined ? Number(opts.baseThicknessMm) : 4.0;
     const baseLiftMm = Number.isFinite(rawBase) ? Math.max(0.0, Math.min(30.0, rawBase)) : 4.0;
     const minRoofZ = baseLiftMm + Math.max(1.5, spanZ * 0.04);
     const maxRoofZ = baseLiftMm + spanZ * 1.08 + 2.0;
-    const maxLocalDev = Math.max(4.5, spanZ * 0.065);
 
     const cornersZ = new Float32Array(N * 4);
     for (let j = 0; j < H; j++) {
@@ -4444,13 +4538,7 @@ const Print3mfExporter = {
         if (!occ[ci]) continue;
         const p = planes[label[ci]];
         const g00 = j * GW + i, g10 = g00 + 1, g11 = g00 + GW + 1, g01 = g00 + GW;
-        const refZ = (filtZ[ci] - zMin) + baseLiftMm;
-        const evalZ = (u, v) => {
-          let z = (p.a * u + p.b * v + p.c - zMin) + baseLiftMm;
-          if (z > refZ + maxLocalDev) z = refZ + maxLocalDev;
-          else if (z < refZ - maxLocalDev) z = refZ - maxLocalDev;
-          return Math.max(minRoofZ, Math.min(maxRoofZ, z));
-        };
+        const evalZ = (u, v) => Math.max(minRoofZ, Math.min(maxRoofZ, (p.a * u + p.b * v + p.c - zMin) + baseLiftMm));
         cornersZ[ci * 4] = evalZ(vertU[g00], vertV[g00]);
         cornersZ[ci * 4 + 1] = evalZ(vertU[g10], vertV[g10]);
         cornersZ[ci * 4 + 2] = evalZ(vertU[g11], vertV[g11]);
@@ -4458,9 +4546,11 @@ const Print3mfExporter = {
       }
     }
 
-    // 6. Vertical-Wall-Gated Continuous Roof Welding (ZERO Waterfalls Between Intersecting Roof Slopes!):
-    //    Unconditionally weld shared roof vertices unless a genuine vertical story wall (backed by vertical scan triangles)
-    //    separates the two cells. Eliminates all stair-stepped roof waterfalls while keeping 2nd-story & dormer walls sharp!
+    // 6. Strict Anti-Waterfall Weld Gate (Issue #432):
+    //    ONLY weld incident roof corners when their evaluated plane heights already agree within maxWeldGap!
+    //    True ridges/hips/valleys (projected onto P_A=P_B) weld cleanly, while upper-over-lower roof drops stay
+    //    100% dead-flat and connect via crisp vertical white WallSurface step-walls (ZERO 80° blue waterfalls!).
+    const maxWeldGap = Math.max(2.4, cellMm * 1.75);
     for (let gj = 0; gj <= H; gj++) {
       for (let gi = 0; gi <= W; gi++) {
         const refs = [];
@@ -4477,14 +4567,20 @@ const Print3mfExporter = {
           const grp = [a];
           used[a] = 1;
           let sumZ = cornersZ[refs[a]];
+          let grpMinZ = cornersZ[refs[a]], grpMaxZ = cornersZ[refs[a]];
           for (let g = 0; g < grp.length; g++) {
             const cur = grp[g];
             for (let b = 0; b < refs.length; b++) {
               if (used[b]) continue;
+              const zb = cornersZ[refs[b]];
+              if (Math.abs(cornersZ[refs[cur]] - zb) > maxWeldGap) continue;
+              const nMin = Math.min(grpMinZ, zb), nMax = Math.max(grpMaxZ, zb);
+              if (nMax - nMin > maxWeldGap * 1.15) continue;
               if (!isRealStoryWallEdge(cIds[cur], cIds[b])) {
                 used[b] = 1;
                 grp.push(b);
-                sumZ += cornersZ[refs[b]];
+                sumZ += zb;
+                grpMinZ = nMin; grpMaxZ = nMax;
               }
             }
           }
@@ -4927,11 +5023,21 @@ const Print3mfExporter = {
         const hMm = z1 - z0;
         const aspect = hMm / Math.max(1e-3, wMm);
 
-        // Classify Door (ground-reaching & upright) vs Window (elevated)
+        // Classify Door (ground-reaching & upright) or Framed Garage Door (wide ground-reaching) vs Window
         let role = 3; // Window
+        let kind = 'window';
         const nearGround = z0 <= baseLiftMm + Math.max(4.5, wallHeight * 0.16);
+        const has3SideFrame = (leftL >= 0 && leftL - coreMeanL >= minFrameContrast) &&
+          (rightL >= 0 && rightL - coreMeanL >= minFrameContrast) &&
+          (topL >= 0 && topL - coreMeanL >= minFrameContrast);
         if (nearGround && aspect >= 1.05 && hMm <= wallHeight * 0.78) {
-          role = 4; // Door
+          role = 4; // Entry Door
+          kind = 'door';
+          z0 = Math.max(0.6, baseLiftMm);
+        } else if (nearGround && has3SideFrame && aspect >= 0.35 && aspect < 1.05 &&
+          hMm >= Math.max(8.5, wallHeight * 0.20) && wMm <= w.nCols * cellMm * 0.68) {
+          role = 4; // Framed 1-Car / 2-Car Garage Door (Issue #432)
+          kind = 'garage';
           z0 = Math.max(0.6, baseLiftMm);
         } else {
           if (z0 < baseLiftMm + Math.max(1.2, wallHeight * 0.06)) {
@@ -4941,7 +5047,7 @@ const Print3mfExporter = {
         }
         if (z1 <= z0 + 1.5) continue;
         rawOpenings.push({
-          c0: minC, c1: maxC, z0, z1, role,
+          c0: minC, c1: maxC, z0, z1, role, kind,
           color: [sumR / tail, sumG / tail, sumB / tail]
         });
       }
@@ -5273,7 +5379,7 @@ const Print3mfExporter = {
           const zB0 = cornersZ[cB * 4 + 3], zB1 = cornersZ[cB * 4 + 2];
           const zT0 = cornersZ[cT * 4 + 0], zT1 = cornersZ[cT * 4 + 1];
           const maxStep = Math.max(Math.abs(zT0 - zB0), Math.abs(zT1 - zB1));
-          const isRoofRidgeSeam = maxStep < Math.max(2.5, cellMm * 1.9);
+          const isRoofRidgeSeam = maxStep <= Math.max(2.4, cellMm * 1.75);
           if (zT0 > zB0 + 1e-3 || zT1 > zB1 + 1e-3) {
             const sCol = isRoofRidgeSeam ? (planeColors[label[cT]] || defaultWallCol) : defaultWallCol;
             emitWallStrip(i, j, zB0, zT0, i + 1, j, zB1, zT1, sCol, null, isRoofRidgeSeam ? 2 : 1);
@@ -5309,7 +5415,7 @@ const Print3mfExporter = {
           const zL0 = cornersZ[cL * 4 + 1], zL1 = cornersZ[cL * 4 + 2];
           const zR0 = cornersZ[cR * 4 + 0], zR1 = cornersZ[cR * 4 + 3];
           const maxStep = Math.max(Math.abs(zL0 - zR0), Math.abs(zL1 - zR1));
-          const isRoofRidgeSeam = maxStep < Math.max(2.5, cellMm * 1.9);
+          const isRoofRidgeSeam = maxStep <= Math.max(2.4, cellMm * 1.75);
           if (zL0 > zR0 + 1e-3 || zL1 > zR1 + 1e-3) {
             const sCol = isRoofRidgeSeam ? (planeColors[label[cL]] || defaultWallCol) : defaultWallCol;
             emitWallStrip(i, j, zR0, zL0, i, j + 1, zR1, zL1, sCol, null, isRoofRidgeSeam ? 2 : 1);
@@ -5443,7 +5549,11 @@ const Print3mfExporter = {
             const z1 = Math.min(op.z1, minTop - 0.8);
             const z0 = Math.max(0.6, op.z0);
             if (z1 - z0 >= 1.5) {
-              openings.push({ c0, c1, z0, z1, role: op.role, color: op.color ? op.color.slice() : [0.12, 0.16, 0.22] });
+              openings.push({
+                c0, c1, z0, z1, role: op.role,
+                kind: op.kind || (op.role === 4 ? 'door' : 'window'),
+                color: op.color ? op.color.slice() : [0.12, 0.16, 0.22]
+              });
             }
           }
         }
@@ -5573,6 +5683,7 @@ const Print3mfExporter = {
       return false;
     };
 
+    const maxWeldGap = Math.max(2.4, cellMm * 1.75);
     for (let gj = 0; gj <= H; gj++) {
       for (let gi = 0; gi <= W; gi++) {
         const refs = [], cIds = [];
@@ -5586,10 +5697,18 @@ const Print3mfExporter = {
           if (used[a]) continue;
           const grp = [a]; used[a] = 1;
           let sumZ = cornersZ[refs[a]];
+          let grpMinZ = cornersZ[refs[a]], grpMaxZ = cornersZ[refs[a]];
           for (let g = 0; g < grp.length; g++) {
+            const cur = grp[g];
             for (let b = 0; b < refs.length; b++) {
-              if (!used[b] && !isStoryCliff(cIds[grp[g]], cIds[b])) {
-                used[b] = 1; grp.push(b); sumZ += cornersZ[refs[b]];
+              if (used[b]) continue;
+              const zb = cornersZ[refs[b]];
+              if (Math.abs(cornersZ[refs[cur]] - zb) > maxWeldGap) continue;
+              const nMin = Math.min(grpMinZ, zb), nMax = Math.max(grpMaxZ, zb);
+              if (nMax - nMin > maxWeldGap * 1.15) continue;
+              if (!isStoryCliff(cIds[cur], cIds[b])) {
+                used[b] = 1; grp.push(b); sumZ += zb;
+                grpMinZ = nMin; grpMaxZ = nMax;
               }
             }
           }
@@ -5810,7 +5929,12 @@ const Print3mfExporter = {
 
     const cellMm = cs.grid.cellMm;
     const baseLiftMm = cs.roofData.baseLiftMm || 4.0;
-    const role = spec.role === 4 ? 4 : 3;
+    const rawKind = String(spec.kind || '').toLowerCase();
+    const isGarage = rawKind === 'garage' || rawKind === 'garage1' || rawKind === 'garage2';
+    const role = (spec.role === 4 || rawKind === 'door' || isGarage) ? 4 : 3;
+    const kind = isGarage ? 'garage' : (role === 4 ? 'door' : 'window');
+    const defW = rawKind === 'garage2' ? 40 : (isGarage ? 22 : (role === 4 ? 9 : 10));
+    const defH = (role === 4) ? 18 : 12;
     let c0, c1, z0, z1;
 
     if (Number.isFinite(spec.c0) && Number.isFinite(spec.c1) && Number.isFinite(spec.z0) && Number.isFinite(spec.z1)) {
@@ -5819,11 +5943,11 @@ const Print3mfExporter = {
       z0 = Math.min(spec.z0, spec.z1);
       z1 = Math.max(spec.z0, spec.z1);
     } else {
-      const halfCols = Math.max(1, Math.round(((spec.widthMm || (role === 4 ? 9 : 10)) * 0.5) / cellMm));
+      const targetCols = Math.max(2, Math.round((Number(spec.widthMm) || defW) / cellMm));
       const cMid = Number.isFinite(spec.cCenter) ? Math.round(spec.cCenter) : Math.floor(w.nCols * 0.5);
-      c0 = cMid - halfCols;
-      c1 = cMid + halfCols - 1;
-      const hMm = Math.max(2.5, Number(spec.heightMm) || (role === 4 ? 18 : 12));
+      c0 = cMid - Math.floor(targetCols * 0.5);
+      c1 = c0 + targetCols - 1;
+      const hMm = Math.max(2.5, Number(spec.heightMm) || defH);
       if (role === 4) {
         z0 = Math.max(0.6, baseLiftMm);
         z1 = z0 + hMm;
@@ -5863,8 +5987,8 @@ const Print3mfExporter = {
       return !(cOverlap && zOverlap);
     });
     w.openings.push({
-      c0, c1, z0, z1, role,
-      color: role === 4 ? [0.30, 0.17, 0.10] : [0.10, 0.14, 0.20]
+      c0, c1, z0, z1, role, kind,
+      color: kind === 'garage' ? [0.38, 0.36, 0.33] : (role === 4 ? [0.30, 0.17, 0.10] : [0.10, 0.14, 0.20])
     });
 
     let tw = 0, td = 0;
@@ -5881,6 +6005,394 @@ const Print3mfExporter = {
       return this._synthesizeWatertightCadMesh(cs.grid, cs.roofData, cs.facadeData, cs.yawRad, cs.centerXY, cs.opts);
     }
     return this._rebuildFromCadState();
+  },
+
+  _recountCadOpenings(cs) {
+    let tw = 0, td = 0;
+    const walls = (cs && cs.facadeData && cs.facadeData.walls) ? cs.facadeData.walls : [];
+    for (let wi = 0; wi < walls.length; wi++) {
+      const ops = walls[wi].openings || [];
+      for (let k = 0; k < ops.length; k++) {
+        if (ops[k].role === 4) td++; else tw++;
+      }
+    }
+    if (cs && cs.facadeData) {
+      cs.facadeData.totalWindows = tw;
+      cs.facadeData.totalDoors = td;
+    }
+  },
+
+  /**
+   * Resize, move, or convert an existing CAD Window / Door / Garage Door (Issue #432).
+   */
+  updateCadWallOpening(wallIdx, openingIdx, patch = {}, cadStateOverride = null) {
+    const cs = cadStateOverride || this._cadState;
+    if (!cs || !cs.facadeData || !cs.facadeData.walls) return null;
+    const w = cs.facadeData.walls[wallIdx];
+    if (!w || !Array.isArray(w.openings) || openingIdx < 0 || openingIdx >= w.openings.length) return null;
+
+    if (!cadStateOverride && !patch.skipUndo) this._pushCadUndoSnapshot();
+
+    const op = w.openings[openingIdx];
+    const cellMm = cs.grid.cellMm;
+    const baseLiftMm = cs.roofData.baseLiftMm || 4.0;
+
+    let kind = op.kind || (op.role === 4 ? 'door' : 'window');
+    let role = op.role;
+    if (patch.kind) {
+      const pk = String(patch.kind).toLowerCase();
+      if (pk === 'garage' || pk === 'garage1' || pk === 'garage2') { kind = 'garage'; role = 4; }
+      else if (pk === 'door') { kind = 'door'; role = 4; }
+      else { kind = 'window'; role = 3; }
+    } else if (patch.role === 3 || patch.role === 4) {
+      role = patch.role;
+      if (role === 3) kind = 'window';
+      else if (kind === 'window') kind = 'door';
+    }
+
+    let c0 = Number.isFinite(patch.c0) ? Math.round(patch.c0) : op.c0;
+    let c1 = Number.isFinite(patch.c1) ? Math.round(patch.c1) : op.c1;
+    let z0 = Number.isFinite(patch.z0) ? patch.z0 : op.z0;
+    let z1 = Number.isFinite(patch.z1) ? patch.z1 : op.z1;
+
+    if (Number.isFinite(patch.widthMm) && patch.widthMm >= 2.0) {
+      const spanCols = Math.max(1, Math.round(patch.widthMm / cellMm));
+      const cMid = Number.isFinite(patch.cCenter) ? patch.cCenter : (0.5 * (c0 + c1));
+      c0 = Math.round(cMid - (spanCols - 1) * 0.5);
+      c1 = c0 + spanCols - 1;
+    } else if (Number.isFinite(patch.cCenter)) {
+      const spanCols = Math.max(1, c1 - c0 + 1);
+      c0 = Math.round(patch.cCenter - (spanCols - 1) * 0.5);
+      c1 = c0 + spanCols - 1;
+    }
+
+    if (Number.isFinite(patch.heightMm) && patch.heightMm >= 2.0) {
+      if (role === 4) {
+        z0 = Math.max(0.6, baseLiftMm);
+        z1 = z0 + patch.heightMm;
+      } else {
+        const zMid = Number.isFinite(patch.zCenter) ? patch.zCenter : (0.5 * (z0 + z1));
+        z0 = zMid - patch.heightMm * 0.5;
+        z1 = zMid + patch.heightMm * 0.5;
+      }
+    } else if (Number.isFinite(patch.zCenter) && role !== 4) {
+      const hCur = Math.max(2.0, z1 - z0);
+      z0 = patch.zCenter - hCur * 0.5;
+      z1 = patch.zCenter + hCur * 0.5;
+    }
+
+    if (c1 < c0) { const t = c0; c0 = c1; c1 = t; }
+    c0 = Math.max(1, Math.min(w.nCols - 2, c0));
+    c1 = Math.max(c0, Math.min(w.nCols - 2, c1));
+    if (role === 4) z0 = Math.max(0.6, baseLiftMm);
+
+    let minTop = Infinity;
+    for (let cc = c0; cc <= c1; cc++) if (w.colTopZ[cc] < minTop) minTop = w.colTopZ[cc];
+    z1 = Math.min(z1, minTop - 0.8);
+    z0 = Math.max(0.6, Math.min(z0, z1 - 1.8));
+    if (z1 - z0 < 1.6) return null;
+
+    op.c0 = c0; op.c1 = c1; op.z0 = z0; op.z1 = z1;
+    op.role = role;
+    op.kind = kind;
+    op.color = kind === 'garage' ? [0.38, 0.36, 0.33] : (role === 4 ? [0.30, 0.17, 0.10] : [0.10, 0.14, 0.20]);
+
+    this._recountCadOpenings(cs);
+    if (patch.skipRebuild) return true;
+    if (cadStateOverride) {
+      return this._synthesizeWatertightCadMesh(cs.grid, cs.roofData, cs.facadeData, cs.yawRad, cs.centerXY, cs.opts);
+    }
+    return this._rebuildFromCadState();
+  },
+
+  /**
+   * Align selected CAD openings by Column ('col'), Story Z ('story'), or Size ('size') (Issue #432).
+   * When >=2 openings are selected, sel[0] is the Reference; when 1 is selected, snaps to nearest neighbor.
+   */
+  alignSelectedCadOpenings(mode = 'col', selectionsOverride = null, cadStateOverride = null) {
+    const cs = cadStateOverride || this._cadState;
+    if (!cs || !cs.facadeData || !cs.facadeData.walls) return null;
+    const walls = cs.facadeData.walls;
+    const sel = (Array.isArray(selectionsOverride) ? selectionsOverride : (this._cadSelectedOpenings || []))
+      .filter(s => s && walls[s.wallIdx] && walls[s.wallIdx].openings && walls[s.wallIdx].openings[s.openingIdx]);
+    if (sel.length === 0) return null;
+
+    const cellMm = cs.grid.cellMm;
+    const refSel = sel[0];
+    const refWall = walls[refSel.wallIdx];
+    const refOp = refWall.openings[refSel.openingIdx];
+
+    let refObj = refOp;
+    let targets = sel.slice(1);
+
+    // Single-selection smart partner lookup on the same wall
+    if (targets.length === 0) {
+      const ops = refWall.openings;
+      let bestK = -1, bestScore = Infinity;
+      const refCMid = 0.5 * (refOp.c0 + refOp.c1);
+      const refZMid = 0.5 * (refOp.z0 + refOp.z1);
+      for (let k = 0; k < ops.length; k++) {
+        if (k === refSel.openingIdx) continue;
+        const cand = ops[k];
+        const cMid = 0.5 * (cand.c0 + cand.c1);
+        const zMid = 0.5 * (cand.z0 + cand.z1);
+        if (mode === 'col') {
+          const dc = Math.abs(cMid - refCMid);
+          if (dc <= Math.max(5, Math.round(10 / cellMm)) && Math.abs(zMid - refZMid) > 2.0 && dc < bestScore) {
+            bestScore = dc; bestK = k;
+          }
+        } else if (mode === 'story') {
+          const dz = Math.abs(zMid - refZMid);
+          if (dz <= 10.0 && Math.abs(cMid - refCMid) > 1.0 && dz < bestScore) {
+            bestScore = dz; bestK = k;
+          }
+        } else {
+          const dist = Math.hypot((cMid - refCMid) * cellMm, zMid - refZMid);
+          if (dist < bestScore) { bestScore = dist; bestK = k; }
+        }
+      }
+      if (bestK < 0) return null;
+      refObj = ops[bestK];
+      targets = [refSel];
+    }
+
+    if (!cadStateOverride) this._pushCadUndoSnapshot();
+
+    const refCMid = 0.5 * (refObj.c0 + refObj.c1);
+    const refWidthMm = (refObj.c1 - refObj.c0 + 1) * cellMm;
+    const refHeightMm = refObj.z1 - refObj.z0;
+    let changed = 0;
+
+    for (let t = 0; t < targets.length; t++) {
+      const tgt = targets[t];
+      const patch = { skipUndo: true, skipRebuild: true };
+      if (mode === 'col') {
+        if (tgt.wallIdx !== refSel.wallIdx && sel.length >= 2) continue;
+        patch.cCenter = refCMid;
+      } else if (mode === 'story') {
+        patch.z0 = refObj.z0;
+        patch.z1 = refObj.z1;
+      } else if (mode === 'size') {
+        patch.widthMm = refWidthMm;
+        patch.heightMm = refHeightMm;
+      }
+      if (this.updateCadWallOpening(tgt.wallIdx, tgt.openingIdx, patch, cs)) changed++;
+    }
+    if (changed === 0) return null;
+    if (cadStateOverride) {
+      return this._synthesizeWatertightCadMesh(cs.grid, cs.roofData, cs.facadeData, cs.yawRad, cs.centerXY, cs.opts);
+    }
+    return this._rebuildFromCadState();
+  },
+
+  /**
+   * 1-Click Auto-Align Wall Grid (Issue #432):
+   * Automatically aligns all vertically-stacked window columns (center + width) and horizontal story rows (sill + header Z).
+   */
+  autoAlignCadWallOpenings(wallIdx, cadStateOverride = null) {
+    const cs = cadStateOverride || this._cadState;
+    if (!cs || !cs.facadeData || !cs.facadeData.walls) return null;
+    const w = cs.facadeData.walls[wallIdx];
+    if (!w || !Array.isArray(w.openings) || w.openings.length < 2) return null;
+    const winIdxs = [];
+    for (let k = 0; k < w.openings.length; k++) {
+      if (w.openings[k].role === 3) winIdxs.push(k);
+    }
+    if (winIdxs.length < 2) return null;
+
+    if (!cadStateOverride) this._pushCadUndoSnapshot();
+
+    const cellMm = cs.grid.cellMm;
+    const baseLiftMm = cs.roofData.baseLiftMm || 4.0;
+    const wallHeight = Math.max(1, w.maxZ - baseLiftMm);
+    const colTol = Math.max(2.5, 4.5 / cellMm);
+    const storyTol = Math.max(3.5, wallHeight * 0.09);
+
+    // 1. Cluster vertical columns & unify horizontal center + width
+    const usedCol = new Uint8Array(winIdxs.length);
+    for (let a = 0; a < winIdxs.length; a++) {
+      if (usedCol[a]) continue;
+      const opA = w.openings[winIdxs[a]];
+      const cMidA = 0.5 * (opA.c0 + opA.c1);
+      const grp = [winIdxs[a]]; usedCol[a] = 1;
+      for (let b = a + 1; b < winIdxs.length; b++) {
+        if (usedCol[b]) continue;
+        const opB = w.openings[winIdxs[b]];
+        if (Math.abs(0.5 * (opB.c0 + opB.c1) - cMidA) <= colTol) {
+          usedCol[b] = 1; grp.push(winIdxs[b]);
+        }
+      }
+      if (grp.length >= 2) {
+        const mids = grp.map(k => 0.5 * (w.openings[k].c0 + w.openings[k].c1)).sort((x, y) => x - y);
+        const spans = grp.map(k => w.openings[k].c1 - w.openings[k].c0 + 1).sort((x, y) => x - y);
+        const medMid = mids[Math.floor(mids.length * 0.5)];
+        const medSpan = spans[Math.floor(spans.length * 0.5)];
+        const nc0 = Math.max(1, Math.min(w.nCols - 2, Math.round(medMid - (medSpan - 1) * 0.5)));
+        const nc1 = Math.max(nc0, Math.min(w.nCols - 2, nc0 + medSpan - 1));
+        for (let g = 0; g < grp.length; g++) {
+          w.openings[grp[g]].c0 = nc0;
+          w.openings[grp[g]].c1 = nc1;
+        }
+      }
+    }
+
+    // 2. Cluster horizontal story rows & unify sill z0 + header z1
+    const usedRow = new Uint8Array(winIdxs.length);
+    for (let a = 0; a < winIdxs.length; a++) {
+      if (usedRow[a]) continue;
+      const opA = w.openings[winIdxs[a]];
+      const zMidA = 0.5 * (opA.z0 + opA.z1);
+      const grp = [winIdxs[a]]; usedRow[a] = 1;
+      for (let b = a + 1; b < winIdxs.length; b++) {
+        if (usedRow[b]) continue;
+        const opB = w.openings[winIdxs[b]];
+        if (Math.abs(0.5 * (opB.z0 + opB.z1) - zMidA) <= storyTol) {
+          usedRow[b] = 1; grp.push(winIdxs[b]);
+        }
+      }
+      if (grp.length >= 2) {
+        const z0s = grp.map(k => w.openings[k].z0).sort((x, y) => x - y);
+        const z1s = grp.map(k => w.openings[k].z1).sort((x, y) => x - y);
+        const medZ0 = z0s[Math.floor(z0s.length * 0.5)];
+        const medZ1 = z1s[Math.floor(z1s.length * 0.5)];
+        for (let g = 0; g < grp.length; g++) {
+          const op = w.openings[grp[g]];
+          let minTop = Infinity;
+          for (let cc = op.c0; cc <= op.c1; cc++) if (w.colTopZ[cc] < minTop) minTop = w.colTopZ[cc];
+          op.z1 = Math.min(medZ1, minTop - 0.8);
+          op.z0 = Math.max(0.6, Math.min(medZ0, op.z1 - 1.8));
+        }
+      }
+    }
+
+    if (cadStateOverride) {
+      return this._synthesizeWatertightCadMesh(cs.grid, cs.roofData, cs.facadeData, cs.yawRad, cs.centerXY, cs.opts);
+    }
+    return this._rebuildFromCadState();
+  },
+
+  /**
+   * Delete CAD Footprint Block / Appendage Cells (Issue #432):
+   * Carves unwanted protruding wall/roof grid cells while keeping the main building watertight.
+   */
+  deleteCadFootprintCells(u0, v0, u1, v1, cadStateOverride = null) {
+    const cs = cadStateOverride || this._cadState;
+    if (!cs || !cs.grid || !cs.grid.occ) return null;
+    const { W, H, cellMm, gridU0, gridV0, occ } = cs.grid;
+    const minU = Math.min(u0, u1), maxU = Math.max(u0, u1);
+    const minV = Math.min(v0, v1), maxV = Math.max(v0, v1);
+
+    let totalOcc = 0, toRemove = 0;
+    const rmMask = new Uint8Array(W * H);
+    for (let j = 0; j < H; j++) {
+      const cv = gridV0 + (j + 0.5) * cellMm;
+      for (let i = 0; i < W; i++) {
+        const ci = j * W + i;
+        if (!occ[ci]) continue;
+        totalOcc++;
+        const cu = gridU0 + (i + 0.5) * cellMm;
+        if (cu >= minU - cellMm * 0.5 && cu <= maxU + cellMm * 0.5 &&
+            cv >= minV - cellMm * 0.5 && cv <= maxV + cellMm * 0.5) {
+          rmMask[ci] = 1;
+          toRemove++;
+        }
+      }
+    }
+    if (toRemove === 0 || toRemove >= totalOcc * 0.85) return null;
+
+    if (!cadStateOverride) this._pushCadUndoSnapshot();
+
+    for (let ci = 0; ci < occ.length; ci++) {
+      if (rmMask[ci]) occ[ci] = 0;
+    }
+
+    // Keep largest connected component so deleting a connector never leaves floating debris
+    const vis = new Uint8Array(W * H);
+    const q = new Int32Array(W * H);
+    let bestComp = null;
+    for (let start = 0; start < occ.length; start++) {
+      if (!occ[start] || vis[start]) continue;
+      let h = 0, t = 0;
+      vis[start] = 1; q[t++] = start;
+      while (h < t) {
+        const cur = q[h++];
+        const i = cur % W, j = (cur - i) / W;
+        if (i > 0 && occ[cur - 1] && !vis[cur - 1]) { vis[cur - 1] = 1; q[t++] = cur - 1; }
+        if (i + 1 < W && occ[cur + 1] && !vis[cur + 1]) { vis[cur + 1] = 1; q[t++] = cur + 1; }
+        if (j > 0 && occ[cur - W] && !vis[cur - W]) { vis[cur - W] = 1; q[t++] = cur - W; }
+        if (j + 1 < H && occ[cur + W] && !vis[cur + W]) { vis[cur + W] = 1; q[t++] = cur + W; }
+      }
+      if (!bestComp || t > bestComp.length) bestComp = q.slice(0, t);
+    }
+    if (bestComp && bestComp.length > 0) {
+      occ.fill(0);
+      for (let k = 0; k < bestComp.length; k++) occ[bestComp[k]] = 1;
+    }
+
+    // Eliminate checkerboard diagonal pinches for strict manifoldness
+    for (let j = 0; j < H - 1; j++) {
+      for (let i = 0; i < W - 1; i++) {
+        const a = occ[j * W + i], b = occ[j * W + i + 1], c = occ[(j + 1) * W + i], d = occ[(j + 1) * W + i + 1];
+        if (a && d && !b && !c) occ[j * W + i] = 0;
+        else if (!a && !d && b && c) occ[j * W + i + 1] = 0;
+      }
+    }
+
+    const GW = W + 1, GH = H + 1;
+    if (cs.grid.vertU && cs.grid.vertV) {
+      for (let gj = 0; gj < GH; gj++) {
+        for (let gi = 0; gi < GW; gi++) {
+          cs.grid.vertU[gj * GW + gi] = gridU0 + gi * cellMm;
+          cs.grid.vertV[gj * GW + gi] = gridV0 + gj * cellMm;
+        }
+      }
+    }
+
+    this._reevalCadCornersFromPlanes(cs);
+    this._rebuildCadWallsFromOcc(cs);
+    this._cadSelectedOpenings = [];
+    if (cadStateOverride) {
+      return this._synthesizeWatertightCadMesh(cs.grid, cs.roofData, cs.facadeData, cs.yawRad, cs.centerXY, cs.opts);
+    }
+    return this._rebuildFromCadState();
+  },
+
+  /**
+   * 1-Click Auto-Heal Merge Roof (Issue #432):
+   * Merges targetPlaneId into its largest spatially adjacent roof facet.
+   */
+  autoMergeCadRoofFacet(targetPlaneId, cadStateOverride = null) {
+    const cs = cadStateOverride || this._cadState;
+    if (!cs || !cs.grid || !cs.roofData || targetPlaneId < 0) return null;
+    const { W, H, occ } = cs.grid;
+    const { label } = cs.roofData;
+    const counts = new Map();
+    const shared = new Map();
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const ci = j * W + i;
+        if (!occ[ci]) continue;
+        const l = label[ci];
+        counts.set(l, (counts.get(l) || 0) + 1);
+        if (l !== targetPlaneId) continue;
+        const chk = (nb) => {
+          if (occ[nb] && label[nb] >= 0 && label[nb] !== targetPlaneId) {
+            shared.set(label[nb], (shared.get(label[nb]) || 0) + 1);
+          }
+        };
+        if (i > 0) chk(ci - 1);
+        if (i + 1 < W) chk(ci + 1);
+        if (j > 0) chk(ci - W);
+        if (j + 1 < H) chk(ci + W);
+      }
+    }
+    let bestRef = -1, bestScore = -1;
+    shared.forEach((edges, nbL) => {
+      const score = edges * 10 + (counts.get(nbL) || 0) * 0.25;
+      if (score > bestScore) { bestScore = score; bestRef = nbL; }
+    });
+    if (bestRef < 0) return null;
+    return this.applyCadRoofMerge(bestRef, targetPlaneId, cadStateOverride);
   },
 
   removeCadWallOpening(wallIdx, openingIdx, cadStateOverride = null) {
@@ -8019,7 +8531,9 @@ const Print3mfExporter = {
       ['btn-print-3mf-tool-smooth', 'smooth'],
       ['btn-print-3mf-tool-alignwall', 'alignwall'],
       ['btn-print-3mf-tool-addwindow', 'addwindow'],
-      ['btn-print-3mf-tool-mergeroof', 'mergeroof']
+      ['btn-print-3mf-tool-editopening', 'editopening'],
+      ['btn-print-3mf-tool-mergeroof', 'mergeroof'],
+      ['btn-print-3mf-tool-caddelete', 'caddelete']
     ];
     toolButtons.forEach(([id, tool]) => {
       const btn = document.getElementById(id);
@@ -8031,7 +8545,10 @@ const Print3mfExporter = {
       cadClearRefBtn.addEventListener('click', () => {
         this._cadRefWallIdx = -1;
         this._cadRefRoofPlane = -1;
+        this._cadSelectedOpenings = [];
         this._cadDragRect = null;
+        this._cadEditDrag = null;
+        this._cadDeleteDrag = null;
         this._renderCadOverlay();
         this._syncCadToolBarUi();
       });
@@ -8041,14 +8558,86 @@ const Print3mfExporter = {
       cadOpenTypeSel.addEventListener('change', () => {
         const wEl = document.getElementById('print-3mf-cad-win-w');
         const hEl = document.getElementById('print-3mf-cad-win-h');
-        if (cadOpenTypeSel.value === 'door' && wEl && hEl) {
-          wEl.value = '9'; hEl.value = '18';
-        } else if (cadOpenTypeSel.value === 'window' && wEl && hEl) {
-          wEl.value = '10'; hEl.value = '12';
+        if (wEl && hEl) {
+          if (cadOpenTypeSel.value === 'door') { wEl.value = '9'; hEl.value = '18'; }
+          else if (cadOpenTypeSel.value === 'garage1') { wEl.value = '22'; hEl.value = '18'; }
+          else if (cadOpenTypeSel.value === 'garage2') { wEl.value = '40'; hEl.value = '18'; }
+          else if (cadOpenTypeSel.value === 'window') { wEl.value = '10'; hEl.value = '12'; }
         }
         this._syncCadToolBarUi();
       });
     }
+    const cadDelTargetSel = document.getElementById('print-3mf-cad-delete-target');
+    if (cadDelTargetSel) {
+      cadDelTargetSel.addEventListener('change', () => this._syncCadToolBarUi());
+    }
+
+    // CAD Resize & Align sub-bar controls (Issue #432)
+    const applySelectedEditPatch = (patch) => {
+      if (!this._cadState || !this._cadSelectedOpenings || this._cadSelectedOpenings.length === 0) return;
+      this._pushCadUndoSnapshot();
+      for (let i = 0; i < this._cadSelectedOpenings.length; i++) {
+        const s = this._cadSelectedOpenings[i];
+        this.updateCadWallOpening(s.wallIdx, s.openingIdx, { ...patch, skipUndo: true, skipRebuild: true });
+      }
+      this._rebuildFromCadState();
+      this._syncCadToolBarUi();
+    };
+    const cadEditW = document.getElementById('print-3mf-cad-edit-w');
+    const cadEditH = document.getElementById('print-3mf-cad-edit-h');
+    const cadEditKind = document.getElementById('print-3mf-cad-edit-kind');
+    if (cadEditW) cadEditW.addEventListener('change', () => {
+      const v = parseFloat(cadEditW.value);
+      if (Number.isFinite(v) && v >= 2) applySelectedEditPatch({ widthMm: v });
+    });
+    if (cadEditH) cadEditH.addEventListener('change', () => {
+      const v = parseFloat(cadEditH.value);
+      if (Number.isFinite(v) && v >= 2) applySelectedEditPatch({ heightMm: v });
+    });
+    if (cadEditKind) cadEditKind.addEventListener('change', () => {
+      applySelectedEditPatch({ kind: cadEditKind.value });
+    });
+
+    const alignColBtn = document.getElementById('btn-print-3mf-cad-align-col');
+    if (alignColBtn) alignColBtn.addEventListener('click', () => {
+      this.alignSelectedCadOpenings('col');
+      this._syncCadToolBarUi();
+    });
+    const alignRowBtn = document.getElementById('btn-print-3mf-cad-align-row');
+    if (alignRowBtn) alignRowBtn.addEventListener('click', () => {
+      this.alignSelectedCadOpenings('story');
+      this._syncCadToolBarUi();
+    });
+    const matchSizeBtn = document.getElementById('btn-print-3mf-cad-match-size');
+    if (matchSizeBtn) matchSizeBtn.addEventListener('click', () => {
+      this.alignSelectedCadOpenings('size');
+      this._syncCadToolBarUi();
+    });
+    const autoGridBtn = document.getElementById('btn-print-3mf-cad-auto-grid');
+    if (autoGridBtn) autoGridBtn.addEventListener('click', () => {
+      if (!this._cadState) return;
+      const wallIdx = (this._cadSelectedOpenings && this._cadSelectedOpenings.length > 0)
+        ? this._cadSelectedOpenings[0].wallIdx : -1;
+      if (wallIdx >= 0) {
+        this.autoAlignCadWallOpenings(wallIdx);
+      } else {
+        // Align every wall that has >=2 windows
+        const walls = (this._cadState.facadeData && this._cadState.facadeData.walls) || [];
+        let alignedAny = false;
+        for (let wi = 0; wi < walls.length; wi++) {
+          if (walls[wi].openings && walls[wi].openings.filter(o => o.role === 3).length >= 2) {
+            this.autoAlignCadWallOpenings(wi);
+            alignedAny = true;
+          }
+        }
+        if (alignedAny && typeof showToast === 'function') {
+          showToast('✨ Auto-aligned stacked window columns & story rows across CAD walls!', 'success');
+        }
+      }
+      this._syncCadToolBarUi();
+    });
+    const editDelBtn = document.getElementById('btn-print-3mf-cad-edit-del');
+    if (editDelBtn) editDelBtn.addEventListener('click', () => this._deleteSelectedCadOpenings());
 
     const keepApplyBtn = document.getElementById('btn-print-3mf-keep-apply');
     if (keepApplyBtn) keepApplyBtn.addEventListener('click', () => this.applyKeepObjectCut());
@@ -8104,11 +8693,18 @@ const Print3mfExporter = {
       });
     }
 
-    // Keyboard shortcuts while modal is open (Enter = apply cut, Esc = cancel draft, Backspace = undo point)
+    // Keyboard shortcuts while modal is open (Enter = apply cut, Esc = cancel draft, Backspace/Delete = undo point or delete selected CAD opening)
     document.addEventListener('keydown', (e) => {
-      if (!this._modalOpen || (this._activeTool !== 'polycut' && this._activeTool !== 'keepobj')) return;
+      if (!this._modalOpen) return;
       const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (this._activeTool === 'editopening' && (e.key === 'Delete' || e.key === 'Backspace') &&
+          this._cadSelectedOpenings && this._cadSelectedOpenings.length > 0) {
+        e.preventDefault();
+        this._deleteSelectedCadOpenings();
+        return;
+      }
+      if (this._activeTool !== 'polycut' && this._activeTool !== 'keepobj') return;
       if (e.key === 'Enter') {
         if (this._activeTool === 'keepobj' && this._draftCropPolys.length > 0) {
           e.preventDefault();
@@ -8158,7 +8754,7 @@ const Print3mfExporter = {
 
     // Contextually swap organic mesh-sculpting tools (Erase / Smooth) for CAD architectural tools in LoD2/LoD3 mode
     const scanOnlyIds = ['btn-print-3mf-tool-erase', 'btn-print-3mf-tool-smooth'];
-    const cadOnlyIds = ['btn-print-3mf-tool-alignwall', 'btn-print-3mf-tool-addwindow', 'btn-print-3mf-tool-mergeroof'];
+    const cadOnlyIds = ['btn-print-3mf-tool-alignwall', 'btn-print-3mf-tool-addwindow', 'btn-print-3mf-tool-editopening', 'btn-print-3mf-tool-mergeroof', 'btn-print-3mf-tool-caddelete'];
     scanOnlyIds.forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = isCad ? 'none' : '';
@@ -8167,11 +8763,32 @@ const Print3mfExporter = {
       const el = document.getElementById(id);
       if (el) el.style.display = isCad ? '' : 'none';
     });
+    const isCadActiveTool = this._activeTool === 'alignwall' || this._activeTool === 'addwindow' ||
+      this._activeTool === 'editopening' || this._activeTool === 'mergeroof' || this._activeTool === 'caddelete';
     if (isCad && (this._activeTool === 'erase' || this._activeTool === 'smooth')) {
       this._setActiveTool('orbit');
-    } else if (!isCad && (this._activeTool === 'alignwall' || this._activeTool === 'addwindow' || this._activeTool === 'mergeroof')) {
+    } else if (!isCad && isCadActiveTool) {
       this._setActiveTool('orbit');
     }
+    this._syncCadToolBarUi();
+  },
+
+  _deleteSelectedCadOpenings() {
+    if (!this._cadState || !this._cadSelectedOpenings || this._cadSelectedOpenings.length === 0) return;
+    const cs = this._cadState;
+    const walls = (cs.facadeData && cs.facadeData.walls) || [];
+    // Sort descending by openingIdx per wall so splicing preserves earlier indices
+    const sorted = this._cadSelectedOpenings.slice()
+      .filter(s => s && walls[s.wallIdx] && walls[s.wallIdx].openings && walls[s.wallIdx].openings[s.openingIdx])
+      .sort((a, b) => (b.wallIdx - a.wallIdx) || (b.openingIdx - a.openingIdx));
+    if (sorted.length === 0) return;
+    this._pushCadUndoSnapshot();
+    for (let i = 0; i < sorted.length; i++) {
+      walls[sorted[i].wallIdx].openings.splice(sorted[i].openingIdx, 1);
+    }
+    this._recountCadOpenings(cs);
+    this._cadSelectedOpenings = [];
+    this._rebuildFromCadState();
     this._syncCadToolBarUi();
   },
 
@@ -8180,14 +8797,37 @@ const Print3mfExporter = {
     const bar = document.getElementById('print-3mf-cad-tool-bar');
     const status = document.getElementById('print-3mf-cad-status');
     const winOpts = document.getElementById('print-3mf-cad-window-opts');
+    const editOpts = document.getElementById('print-3mf-cad-edit-opts');
+    const delOpts = document.getElementById('print-3mf-cad-delete-opts');
     const clearBtn = document.getElementById('btn-print-3mf-cad-clear-ref');
-    const isCadTool = this._activeTool === 'alignwall' || this._activeTool === 'addwindow' || this._activeTool === 'mergeroof';
+    const isCadTool = this._activeTool === 'alignwall' || this._activeTool === 'addwindow' ||
+      this._activeTool === 'editopening' || this._activeTool === 'mergeroof' || this._activeTool === 'caddelete';
     if (bar) bar.style.display = isCadTool ? 'flex' : 'none';
     if (!isCadTool) return;
     if (winOpts) winOpts.style.display = this._activeTool === 'addwindow' ? 'inline-flex' : 'none';
+    if (editOpts) editOpts.style.display = this._activeTool === 'editopening' ? 'inline-flex' : 'none';
+    if (delOpts) delOpts.style.display = this._activeTool === 'caddelete' ? 'inline-flex' : 'none';
+
+    const sel = this._cadSelectedOpenings || [];
+    if (this._activeTool === 'editopening' && sel.length > 0 && this._cadState && this._cadState.facadeData) {
+      const ref = sel[0];
+      const w = this._cadState.facadeData.walls[ref.wallIdx];
+      const op = w && w.openings ? w.openings[ref.openingIdx] : null;
+      if (op) {
+        const cellMm = this._cadState.grid.cellMm;
+        const wEl = document.getElementById('print-3mf-cad-edit-w');
+        const hEl = document.getElementById('print-3mf-cad-edit-h');
+        const kEl = document.getElementById('print-3mf-cad-edit-kind');
+        if (wEl && document.activeElement !== wEl) wEl.value = String(Math.round((op.c1 - op.c0 + 1) * cellMm * 10) / 10);
+        if (hEl && document.activeElement !== hEl) hEl.value = String(Math.round((op.z1 - op.z0) * 10) / 10);
+        if (kEl && document.activeElement !== kEl) kEl.value = op.kind || (op.role === 4 ? 'door' : 'window');
+      }
+    }
+
     if (clearBtn) {
       const hasRef = (this._activeTool === 'alignwall' && this._cadRefWallIdx >= 0) ||
-        (this._activeTool === 'mergeroof' && this._cadRefRoofPlane >= 0);
+        (this._activeTool === 'mergeroof' && this._cadRefRoofPlane >= 0) ||
+        (this._activeTool === 'editopening' && sel.length > 0);
       clearBtn.style.display = hasRef ? '' : 'none';
     }
     if (status) {
@@ -8197,15 +8837,26 @@ const Print3mfExporter = {
           : '🧱 Click Reference Wall, then click Bump-Out Wall (or Double-Click bump-out to auto-flush)';
       } else if (this._activeTool === 'addwindow') {
         const sub = (document.getElementById('print-3mf-cad-open-type') || {}).value || 'window';
-        status.textContent = sub === 'remove'
-          ? '✕ Click any existing Window or Door on a wall to remove it'
-          : (sub === 'door'
-            ? '🚪 Click or drag on any wall to place a 3D-recessed Door (Shift+Click removes)'
-            : '🪟 Click or drag on any wall to place a 3D-recessed Window (Shift+Click removes)');
+        if (sub === 'garage1' || sub === 'garage2') {
+          status.textContent = '🚗 Click or drag on a ground wall to place a 3D-recessed Garage Door';
+        } else if (sub === 'door') {
+          status.textContent = '🚪 Click or drag on any wall to place a 3D-recessed Entry Door';
+        } else {
+          status.textContent = '🪟 Click or drag on any wall to place a 3D-recessed Window';
+        }
+      } else if (this._activeTool === 'editopening') {
+        status.textContent = sel.length > 0
+          ? `📐 ${sel.length} opening${sel.length > 1 ? 's' : ''} selected — drag edge to resize, center to move, Shift+Click to multi-select, or click Align`
+          : '📐 Click any Window/Door/Garage to select, resize & align (or click ✨ Auto-Align Wall)';
       } else if (this._activeTool === 'mergeroof') {
         status.textContent = this._cadRefRoofPlane >= 0
-          ? '🏠 Reference roof locked (cyan) — click an adjacent roof facet to merge flat'
-          : '🏠 Click Reference Roof Plane, then click an adjacent facet to merge flat';
+          ? '🏠 Reference roof locked (cyan) — click an adjacent facet to merge flat'
+          : '🏠 Click Reference Roof Plane then adjacent facet (or Double-Click / Shift+Click any facet to auto-heal)';
+      } else if (this._activeTool === 'caddelete') {
+        const delMode = (document.getElementById('print-3mf-cad-delete-target') || {}).value || 'opening';
+        status.textContent = delMode === 'block'
+          ? '🗑️ Drag or click on an unwanted CAD wall/roof stub to delete those footprint blocks'
+          : '🗑️ Click any Window, Door, or Garage Door to delete it (1-click)';
       }
     }
   },
@@ -8261,13 +8912,20 @@ const Print3mfExporter = {
       this._brushCursorRing.visible = (tool === 'paint' || tool === 'erase' || tool === 'smooth');
     }
     if (typeof document === 'undefined') return;
-    ['orbit', 'keepobj', 'polycut', 'paint', 'erase', 'smooth', 'alignwall', 'addwindow', 'mergeroof'].forEach(t => {
+    ['orbit', 'keepobj', 'polycut', 'paint', 'erase', 'smooth', 'alignwall', 'addwindow', 'editopening', 'mergeroof', 'caddelete'].forEach(t => {
       const btn = document.getElementById(`btn-print-3mf-tool-${t}`);
       if (btn) btn.classList.toggle('is-active', t === tool);
     });
+    const brushSizeWrap = document.getElementById('print-3mf-brush-size-wrap');
+    if (brushSizeWrap) {
+      brushSizeWrap.style.display = (tool === 'paint' || tool === 'erase' || tool === 'smooth') ? 'inline-flex' : 'none';
+    }
     if (tool !== 'alignwall') this._cadRefWallIdx = -1;
     if (tool !== 'mergeroof') this._cadRefRoofPlane = -1;
+    if (tool !== 'editopening') this._cadSelectedOpenings = [];
     this._cadDragRect = null;
+    this._cadEditDrag = null;
+    this._cadDeleteDrag = null;
     this._renderCadOverlay();
     this._syncCadToolBarUi();
     const polyBar = document.getElementById('print-3mf-polycut-bar');
@@ -8566,7 +9224,10 @@ const Print3mfExporter = {
     this._cadState = null;
     this._cadRefWallIdx = -1;
     this._cadRefRoofPlane = -1;
+    this._cadSelectedOpenings = [];
     this._cadDragRect = null;
+    this._cadEditDrag = null;
+    this._cadDeleteDrag = null;
     this._renderCadOverlay();
     this._appliedCropPolysRaw = [];
     this._draftCropPoly = [];
@@ -8786,12 +9447,18 @@ const Print3mfExporter = {
       this._cadState = geom && geom._cadState ? geom._cadState : null;
       this._cadRefWallIdx = -1;
       this._cadRefRoofPlane = -1;
+      this._cadSelectedOpenings = [];
       this._cadDragRect = null;
+      this._cadEditDrag = null;
+      this._cadDeleteDrag = null;
     } else {
       this._cadState = null;
       this._cadRefWallIdx = -1;
       this._cadRefRoofPlane = -1;
+      this._cadSelectedOpenings = [];
       this._cadDragRect = null;
+      this._cadEditDrag = null;
+      this._cadDeleteDrag = null;
       if (opts.overhangMode && opts.overhangMode !== 'off') {
         geom = this.cleanupOverhangs(geom, { mode: opts.overhangMode });
       }
@@ -8871,7 +9538,7 @@ const Print3mfExporter = {
         nameInp.value = this._slotNames[k] || this.getColorName(this._palette[k]);
       }
       if (hexEl) hexEl.textContent = this._palette[k];
-      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (pctEl) pctEl.textContent = (this._slotCounts[k] > 0 && pct === 0) ? '<1%' : `${pct}%`;
       if (barEl) {
         barEl.style.width = `${pct}%`;
         barEl.style.background = this._palette[k];
@@ -9267,7 +9934,8 @@ const Print3mfExporter = {
         return;
       }
 
-      if (this._activeTool === 'alignwall' || this._activeTool === 'addwindow' || this._activeTool === 'mergeroof') {
+      if (this._activeTool === 'alignwall' || this._activeTool === 'addwindow' ||
+          this._activeTool === 'editopening' || this._activeTool === 'mergeroof' || this._activeTool === 'caddelete') {
         this._handleCadPointerDown(e);
         return;
       }
@@ -9312,7 +9980,9 @@ const Print3mfExporter = {
           this._previewOrbit.targetY += (dx * cosT - dy * sinT) * panScale;
         }
         this._updatePreviewCamera();
-      } else if (this._activeTool === 'addwindow' && this._cadDragStart) {
+      } else if ((this._activeTool === 'addwindow' && this._cadDragStart) ||
+          (this._activeTool === 'editopening' && this._cadEditDrag) ||
+          (this._activeTool === 'caddelete' && this._cadDeleteDrag)) {
         this._handleCadPointerMove(e);
       } else if (this._activeTool === 'paint' || this._activeTool === 'erase' || this._activeTool === 'smooth') {
         this._applyBrushAtEvent(e, false);
@@ -9327,11 +9997,19 @@ const Print3mfExporter = {
       } else if (this._activeTool === 'alignwall') {
         const hit = this._raycastCadTarget(e);
         if (hit && hit.wallIdx >= 0) this.autoFlushCadBumpOut(hit.wallIdx);
+      } else if (this._activeTool === 'mergeroof') {
+        const hit = this._raycastCadTarget(e);
+        if (hit && hit.planeId >= 0) {
+          this.autoMergeCadRoofFacet(hit.planeId);
+          this._syncCadToolBarUi();
+        }
       }
     });
 
     const stopPtr = (e) => {
-      if (this._activeTool === 'addwindow' && this._cadDragStart) {
+      if ((this._activeTool === 'addwindow' && this._cadDragStart) ||
+          (this._activeTool === 'editopening' && this._cadEditDrag) ||
+          (this._activeTool === 'caddelete' && this._cadDeleteDrag)) {
         this._handleCadPointerUp(e);
       }
       this._isPointerDown = false;
@@ -9416,6 +10094,7 @@ const Print3mfExporter = {
       this._cadState.opts.archMode = snap.lodOverride;
       this._cadRefWallIdx = -1;
       this._cadRefRoofPlane = -1;
+      this._cadSelectedOpenings = [];
       this._rebuildFromCadState();
       this._syncCadToolBarUi();
       this._updateUndoButton();
@@ -9519,6 +10198,11 @@ const Print3mfExporter = {
 
     if (this._activeTool === 'mergeroof') {
       if (hit.planeId < 0) return;
+      if (e.shiftKey) {
+        this.autoMergeCadRoofFacet(hit.planeId);
+        this._syncCadToolBarUi();
+        return;
+      }
       if (this._cadRefRoofPlane < 0 || this._cadRefRoofPlane === hit.planeId) {
         this._cadRefRoofPlane = hit.planeId;
         this._renderCadOverlay();
@@ -9527,6 +10211,72 @@ const Print3mfExporter = {
         this.applyCadRoofMerge(this._cadRefRoofPlane, hit.planeId);
         this._syncCadToolBarUi();
       }
+      return;
+    }
+
+    if (this._activeTool === 'caddelete') {
+      const delMode = (typeof document !== 'undefined' && document.getElementById('print-3mf-cad-delete-target'))
+        ? document.getElementById('print-3mf-cad-delete-target').value : 'opening';
+      if (delMode === 'block') {
+        this._cadDeleteDrag = { u0: hit.u, v0: hit.v, u1: hit.u, v1: hit.v, z: hit.z };
+        this._renderCadOverlay();
+      } else if (hit.wallIdx >= 0 && hit.openingIdx >= 0) {
+        this.removeCadWallOpening(hit.wallIdx, hit.openingIdx);
+        this._syncCadToolBarUi();
+      }
+      return;
+    }
+
+    if (this._activeTool === 'editopening') {
+      if (hit.wallIdx < 0 || hit.openingIdx < 0) {
+        if (!e.shiftKey) {
+          this._cadSelectedOpenings = [];
+          this._renderCadOverlay();
+          this._syncCadToolBarUi();
+        }
+        return;
+      }
+      const keyMatch = (s) => s.wallIdx === hit.wallIdx && s.openingIdx === hit.openingIdx;
+      const existingIdx = (this._cadSelectedOpenings || []).findIndex(keyMatch);
+      if (e.shiftKey) {
+        if (existingIdx >= 0) this._cadSelectedOpenings.splice(existingIdx, 1);
+        else this._cadSelectedOpenings.push({ wallIdx: hit.wallIdx, openingIdx: hit.openingIdx });
+      } else {
+        if (existingIdx < 0) {
+          this._cadSelectedOpenings = [{ wallIdx: hit.wallIdx, openingIdx: hit.openingIdx }];
+        }
+        // Start direct 3D edge-resize or center-move drag on the clicked opening
+        const w = this._cadState.facadeData.walls[hit.wallIdx];
+        const op = w && w.openings ? w.openings[hit.openingIdx] : null;
+        if (op) {
+          const spanC = Math.max(1, op.c1 - op.c0);
+          const spanZ = Math.max(1.5, op.z1 - op.z0);
+          const nearL = Math.abs(hit.col - op.c0) <= Math.max(1, spanC * 0.22);
+          const nearR = Math.abs(hit.col - op.c1) <= Math.max(1, spanC * 0.22);
+          const nearB = Math.abs(hit.z - op.z0) <= Math.max(1.8, spanZ * 0.22);
+          const nearT = Math.abs(hit.z - op.z1) <= Math.max(1.8, spanZ * 0.22);
+          let dragMode = 'move';
+          if (nearL || nearR || nearB || nearT) {
+            dragMode = 'resize';
+          }
+          this._cadEditDrag = {
+            wallIdx: hit.wallIdx,
+            openingIdx: hit.openingIdx,
+            mode: dragMode,
+            edgeL: nearL && !nearR,
+            edgeR: nearR,
+            edgeB: nearB && !nearT && op.role !== 4,
+            edgeT: nearT,
+            startCol: hit.col,
+            startZ: hit.z,
+            orig: { c0: op.c0, c1: op.c1, z0: op.z0, z1: op.z1, role: op.role },
+            cur: { c0: op.c0, c1: op.c1, z0: op.z0, z1: op.z1 },
+            moved: false
+          };
+        }
+      }
+      this._renderCadOverlay();
+      this._syncCadToolBarUi();
       return;
     }
 
@@ -9544,6 +10294,37 @@ const Print3mfExporter = {
   },
 
   _handleCadPointerMove(e) {
+    if (this._cadDeleteDrag) {
+      const hit = this._raycastCadTarget(e);
+      if (!hit) return;
+      this._cadDeleteDrag.u1 = hit.u;
+      this._cadDeleteDrag.v1 = hit.v;
+      this._renderCadOverlay();
+      return;
+    }
+    if (this._cadEditDrag) {
+      const hit = this._raycastCadTarget(e);
+      if (!hit || hit.wallIdx !== this._cadEditDrag.wallIdx) return;
+      const d = this._cadEditDrag;
+      const dc = hit.col - d.startCol;
+      const dz = hit.z - d.startZ;
+      if (Math.abs(dc) < 1 && Math.abs(dz) < 0.8) return;
+      d.moved = true;
+      let { c0, c1, z0, z1 } = d.orig;
+      if (d.mode === 'move') {
+        c0 += dc; c1 += dc;
+        if (d.orig.role !== 4) { z0 += dz; z1 += dz; }
+      } else {
+        if (d.edgeL) c0 = Math.min(c1 - 1, c0 + dc);
+        if (d.edgeR) c1 = Math.max(c0 + 1, c1 + dc);
+        if (d.edgeB) z0 = Math.min(z1 - 2.0, z0 + dz);
+        if (d.edgeT) z1 = Math.max(z0 + 2.0, z1 + dz);
+      }
+      d.cur = { c0, c1, z0, z1 };
+      this._cadDragRect = { wallIdx: d.wallIdx, c0, c1, z0, z1 };
+      this._renderCadOverlay();
+      return;
+    }
     if (!this._cadDragStart) return;
     const hit = this._raycastCadTarget(e);
     if (!hit || hit.wallIdx !== this._cadDragStart.wallIdx) return;
@@ -9558,6 +10339,31 @@ const Print3mfExporter = {
   },
 
   _handleCadPointerUp(e) {
+    if (this._cadDeleteDrag) {
+      const d = this._cadDeleteDrag;
+      this._cadDeleteDrag = null;
+      const pad = Math.max(1.5, (this._cadState ? this._cadState.grid.cellMm : 1.4) * 1.2);
+      const uSpan = Math.abs(d.u1 - d.u0), vSpan = Math.abs(d.v1 - d.v0);
+      const u0 = uSpan < pad ? d.u0 - pad : Math.min(d.u0, d.u1);
+      const u1 = uSpan < pad ? d.u0 + pad : Math.max(d.u0, d.u1);
+      const v0 = vSpan < pad ? d.v0 - pad : Math.min(d.v0, d.v1);
+      const v1 = vSpan < pad ? d.v0 + pad : Math.max(d.v0, d.v1);
+      this.deleteCadFootprintCells(u0, v0, u1, v1);
+      this._renderCadOverlay();
+      this._syncCadToolBarUi();
+      return;
+    }
+    if (this._cadEditDrag) {
+      const d = this._cadEditDrag;
+      this._cadEditDrag = null;
+      this._cadDragRect = null;
+      if (d.moved) {
+        this.updateCadWallOpening(d.wallIdx, d.openingIdx, d.cur);
+      }
+      this._renderCadOverlay();
+      this._syncCadToolBarUi();
+      return;
+    }
     const start = this._cadDragStart;
     const rect = this._cadDragRect;
     this._cadDragStart = null;
@@ -9565,7 +10371,9 @@ const Print3mfExporter = {
     this._renderCadOverlay();
     if (!start) return;
 
-    const role = start.sub === 'door' ? 4 : 3;
+    const kind = start.sub || 'window';
+    const isGarage = kind === 'garage1' || kind === 'garage2' || kind === 'garage';
+    const role = (kind === 'door' || isGarage) ? 4 : 3;
     const wEl = typeof document !== 'undefined' ? document.getElementById('print-3mf-cad-win-w') : null;
     const hEl = typeof document !== 'undefined' ? document.getElementById('print-3mf-cad-win-h') : null;
     const snapEl = typeof document !== 'undefined' ? document.getElementById('print-3mf-cad-snap-story') : null;
@@ -9574,14 +10382,17 @@ const Print3mfExporter = {
     const draggedCols = rect ? (rect.c1 - rect.c0) : 0;
     const draggedZ = rect ? (rect.z1 - rect.z0) : 0;
     if (rect && draggedCols >= 2 && draggedZ >= 2.5) {
-      this.addCadWallOpening(start.wallIdx, { role, c0: rect.c0, c1: rect.c1, z0: rect.z0, z1: rect.z1, snapStory: false });
+      this.addCadWallOpening(start.wallIdx, { role, kind, c0: rect.c0, c1: rect.c1, z0: rect.z0, z1: rect.z1, snapStory: false });
     } else {
+      const defW = kind === 'garage2' ? 40 : (isGarage ? 22 : (role === 4 ? 9 : 10));
+      const defH = role === 4 ? 18 : 12;
       this.addCadWallOpening(start.wallIdx, {
         role,
+        kind,
         cCenter: start.col,
         zCenter: start.z,
-        widthMm: wEl ? parseFloat(wEl.value) : (role === 4 ? 9 : 10),
-        heightMm: hEl ? parseFloat(hEl.value) : (role === 4 ? 18 : 12),
+        widthMm: wEl ? parseFloat(wEl.value) : defW,
+        heightMm: hEl ? parseFloat(hEl.value) : defH,
         snapStory
       });
     }
@@ -9601,7 +10412,9 @@ const Print3mfExporter = {
     const cs = this._cadState;
     const hasWallRef = this._cadRefWallIdx >= 0 && cs.facadeData.walls && cs.facadeData.walls[this._cadRefWallIdx];
     const hasDrag = Boolean(this._cadDragRect && cs.facadeData.walls && cs.facadeData.walls[this._cadDragRect.wallIdx]);
-    if (!hasWallRef && !hasDrag) return;
+    const hasSel = Array.isArray(this._cadSelectedOpenings) && this._cadSelectedOpenings.length > 0;
+    const hasDelDrag = Boolean(this._cadDeleteDrag);
+    if (!hasWallRef && !hasDrag && !hasSel && !hasDelDrag) return;
 
     const grp = new THREE.Group();
     const cosY = Math.cos(cs.yawRad), sinY = Math.sin(cs.yawRad);
@@ -9611,7 +10424,7 @@ const Print3mfExporter = {
     const addWallRectLine = (w, c0, c1, z0, z1, colorHex) => {
       const s0 = w.sOrigin + w.sSign * c0 * cellMm;
       const s1 = w.sOrigin + w.sSign * (c1 + 1) * cellMm;
-      const pOff = w.planeCoord + (w.nx !== 0 ? w.nx : w.ny) * 0.6;
+      const pOff = w.planeCoord + (w.nx !== 0 ? w.nx : w.ny) * 0.7;
       const mk = (s, z) => (w.nx !== 0 ? toWorld(pOff, s, z) : toWorld(s, pOff, z));
       const pts = [mk(s0, z0), mk(s1, z0), mk(s1, z1), mk(s0, z1), mk(s0, z0)];
       const geom = new THREE.BufferGeometry().setFromPoints(pts);
@@ -9625,9 +10438,29 @@ const Print3mfExporter = {
       const w = cs.facadeData.walls[this._cadRefWallIdx];
       addWallRectLine(w, 0, w.nCols - 1, 0.5, w.maxZ, 0x38bdf8);
     }
+    if (hasSel) {
+      for (let i = 0; i < this._cadSelectedOpenings.length; i++) {
+        const s = this._cadSelectedOpenings[i];
+        const w = cs.facadeData.walls && cs.facadeData.walls[s.wallIdx];
+        const op = w && w.openings ? w.openings[s.openingIdx] : null;
+        if (op) addWallRectLine(w, op.c0, op.c1, op.z0, op.z1, i === 0 ? 0x38bdf8 : 0xfbbf24);
+      }
+    }
     if (hasDrag) {
       const r = this._cadDragRect;
       addWallRectLine(cs.facadeData.walls[r.wallIdx], r.c0, r.c1, r.z0, r.z1, 0x34d399);
+    }
+    if (hasDelDrag) {
+      const d = this._cadDeleteDrag;
+      const zHi = (this._solidMesh && this._solidMesh.dimensionsMm ? this._solidMesh.dimensionsMm.z : 60) + 1.5;
+      const u0 = Math.min(d.u0, d.u1), u1 = Math.max(d.u0, d.u1);
+      const v0 = Math.min(d.v0, d.v1), v1 = Math.max(d.v0, d.v1);
+      const pts = [toWorld(u0, v0, zHi), toWorld(u1, v0, zHi), toWorld(u1, v1, zHi), toWorld(u0, v1, zHi), toWorld(u0, v0, zHi)];
+      const geom = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: 0xf87171, depthTest: false });
+      const line = new THREE.Line(geom, mat);
+      line.renderOrder = 32;
+      grp.add(line);
     }
 
     this._cadOverlayGroup = grp;

@@ -1,3 +1,27 @@
+## [1.314.0] - 2026-12-23
+
+Permanently eliminates dark-blue `RoofSurface` waterfalls across photogrammetry overhang curtains in **Architectural CAD LoD2/LoD3** mode, and completes the interactive CAD facade toolset with **Window/Door/Garage Resize & Align**, a dedicated top-level **Delete** tool, **1-Car & 2-Car Garage Door** placement/auto-detection, and 1-click **Merge Roof** auto-heal.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: CAD Resize/Align, Dedicated Delete & Garage Door Tools (Closes #432)**:
+  - **Resize & Align Openings** (`#btn-print-3mf-tool-editopening`): Click or Shift+Click any Window, Entry Door, or Garage Door to drag-move along the wall, drag edges/corners to resize, edit exact `W × H` (mm) or convert opening type, or align with 1-click actions (`↔ Align Col`, `↕ Align Story`, `📐 Match W×H`, and `✨ Auto-Align Wall` to unify stacked columns and story rows across the entire facade).
+  - **Dedicated Delete Tool** (`#btn-print-3mf-tool-caddelete`): Top-level 1-click deletion for unwanted Windows, Doors, or Garage Doors, plus a **Wall / Roof Block** sub-mode to carve out unwanted protruding CAD footprint stubs cleanly (and `Delete`/`Backspace` shortcut on selected openings).
+  - **Garage Door Support (`🚗 1-Car` / `🚙 2-Car`)**: Added ground-anchored 1-Car (`22 × 18 mm`) and 2-Car (`40 × 18 mm`) Garage Door presets in **+Opening** (`#print-3mf-cad-open-type`), plus automatic detection of wide framed ground-level garage doors (`0.35 ≤ H/W < 1.05` with 3-side bright siding surround).
+  - **1-Click Merge Roof Auto-Heal**: Double-Click or Shift+Click any roof facet in **Merge Roof** mode to merge it into its largest adjacent roof slope in one click.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3D Print Studio: Eliminated LoD3 Roof Waterfalls Across Eave Overhang Curtains (Closes #432)**:
+  - Excluded steep `60°–85°` photogrammetry overhang-curtain webbing (`nz < 0.53`) from roof plane fitting, replaced `cellMaxZ` ramp fallbacks with nearest-true-roof Voronoi BFS infill, absorbed narrow transition strip facets, removed `filtZ ± maxLocalDev` dent-clamping, and enforced a strict `maxWeldGap` anti-waterfall weld gate so upper and lower roofs stay dead-flat and connect via crisp vertical white `WallSurface` step-walls with zero tilted blue roof waterfalls.
+  - Updated filament slot percentages to display `<1%` instead of `0%` whenever a slot contains mapped triangles (such as recessed windows or doors).
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Upgraded `_regularizeOrthogonalFootprint()` (`nzUnit >= 0.53`, `hasTrueRoof` Voronoi BFS infill), `_fitArchitecturalRoofPlanes()` (max roof slope `1.28`, narrow strip facet absorption, 16-pass continuity Potts MRF, pure plane evaluation, strict `maxWeldGap` weld gate), `_reevalCadCornersFromPlanes()`, and `_extractWallWindowsAndDoors()` (3-side framed garage door detection). Added `updateCadWallOpening()`, `alignSelectedCadOpenings()`, `autoAlignCadWallOpenings()`, `deleteCadFootprintCells()`, `autoMergeCadRoofFacet()`, `_deleteSelectedCadOpenings()`, and 3D selection/drag/delete overlays.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#btn-print-3mf-tool-editopening`, `#btn-print-3mf-tool-caddelete`, `#print-3mf-cad-edit-opts`, `#print-3mf-cad-delete-opts`, `garage1`/`garage2` opening presets, contextual brush size slider hiding in CAD mode, and Issue #432 unit & Playwright E2E regression tests.
+
 ## [1.313.0] - 2026-12-23
 
 Eliminates remaining shallow wall bump-outs and inter-roof waterfall cliffs in **Architectural CAD LoD2/LoD3** mode, and replaces organic clay-sculpting brushes in CAD mode with dedicated interactive **Architectural CAD Editing Tools** (`🧱 Align Wall`, `🪟 +Window / 🚪 +Door / ✕ Remove`, and `🏠 Merge Roof`) with full `↩ Undo` support.

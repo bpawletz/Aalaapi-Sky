@@ -52136,6 +52136,154 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     }
   });
 
+  test('Issue #432: Zero roof waterfalls across 72° eave curtains, Window Resize/Align, Auto-Align Wall, Delete & Garage Door tools', () => {
+    assert.ok(Print3mfExporter, 'Print3mfExporter must be defined');
+
+    // Synthesize a 2-story cross-gable house with an EXPLICIT 72-deg photogrammetry eave-curtain waterfall
+    // draping from the upper 2nd-story roof (x in [0..45], Z=44) down onto the lower 1st-story roof (x in [49..95], Z=24)
+    // across x in [45..49] (a 3-cell smeared ramp!).
+    const pos = [], idx = [], col = [];
+    const addQuad = (a, b, c, d, rgb) => {
+      const base = pos.length / 3;
+      pos.push(...a, ...b, ...c, ...d);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      col.push(...rgb, ...rgb);
+    };
+    const wallRgb = [0.92, 0.92, 0.90];
+    const roofRgb = [0.18, 0.28, 0.42];
+    const garageRgb = [0.10, 0.12, 0.16];
+    const step = 1.5;
+
+    for (let x = 0; x < 96; x += step) {
+      for (let y = 0; y < 60; y += step) {
+        const zAt = (px, py) => {
+          if (px <= 45) return 44 - Math.abs(py - 30) * 0.25; // Upper 2nd-story gable roof
+          if (px >= 49) return 24 - Math.abs(py - 30) * 0.20; // Lower 1st-story gable roof
+          // 72-deg photogrammetry eave-curtain webbing draping across 4mm between upper & lower roofs!
+          const t = (px - 45) / 4.0;
+          const zHi = 44 - Math.abs(py - 30) * 0.25;
+          const zLo = 24 - Math.abs(py - 30) * 0.20;
+          return zHi + (zLo - zHi) * t;
+        };
+        addQuad(
+          [x, y, zAt(x, y)],
+          [x + step, y, zAt(x + step, y)],
+          [x + step, y + step, zAt(x + step, y + step)],
+          [x, y + step, zAt(x, y + step)],
+          roofRgb
+        );
+      }
+    }
+    // South wall (y=0) with a framed wide ground-level 2-car garage door (x in [56..86], z in [0..14])
+    for (let x = 0; x < 96; x += step) {
+      const topZ = x <= 45 ? 36.5 : 18.0;
+      for (let z = 0; z < topZ; z += step) {
+        const zNext = Math.min(topZ, z + step);
+        const isGarage = (x >= 56 && x < 86 && z < 14);
+        addQuad([x, 0, z], [x + step, 0, z], [x + step, 0, zNext], [x, 0, zNext], isGarage ? garageRgb : wallRgb);
+      }
+    }
+    // North, West, East exterior walls
+    for (let x = 0; x < 96; x += step) {
+      const topZ = x <= 45 ? 36.5 : 18.0;
+      addQuad([x + step, 60, 0], [x, 60, 0], [x, 60, topZ], [x + step, 60, topZ], wallRgb);
+    }
+    for (let y = 0; y < 60; y += step) {
+      addQuad([0, y + step, 0], [0, y, 0], [0, y, 44 - Math.abs(y - 30) * 0.25], [0, y + step, 44 - Math.abs(y + step - 30) * 0.25], wallRgb);
+      addQuad([96, y, 0], [96, y + step, 0], [96, y + step, 24 - Math.abs(y + step - 30) * 0.20], [96, y, 24 - Math.abs(y - 30) * 0.20], wallRgb);
+    }
+
+    const scanGeom = {
+      positions: new Float32Array(pos),
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(col)
+    };
+    const cad = Print3mfExporter.reconstructArchitecturalCadModel(scanGeom, {
+      archMode: 'cad_lod3',
+      archCellMm: 1.5,
+      archRecessMm: 1.5,
+      baseThicknessMm: 4.0
+    });
+    assert.strictEqual(cad.isWatertight, true, '2-story CAD model must be 100% Watertight Manifold');
+    assert.strictEqual(cad.openEdgeCount, 0, '2-story CAD model must have 0 open edges');
+
+    // HARD ANTI-WATERFALL PROOF: 0 RoofSurface (role=2) triangles anywhere may have steep waterfall tilt (> 56 deg)
+    const cos56 = Math.cos((56 * Math.PI) / 180);
+    let steepRoofWaterfallTris = 0;
+    let interiorStepWallTris = 0;
+    const tCount = Math.floor(cad.indices.length / 3);
+    for (let t = 0; t < tCount; t++) {
+      const role = cad.triArchRole[t];
+      const ia = cad.indices[t * 3] * 3, ib = cad.indices[t * 3 + 1] * 3, ic = cad.indices[t * 3 + 2] * 3;
+      const ax = cad.positions[ia], ay = cad.positions[ia + 1], az = cad.positions[ia + 2];
+      const bx = cad.positions[ib], by = cad.positions[ib + 1], bz = cad.positions[ib + 2];
+      const cx = cad.positions[ic], cy = cad.positions[ic + 1], cz = cad.positions[ic + 2];
+      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const len = Math.hypot(nx, ny, nz);
+      if (len < 1e-6) continue;
+      const absNz = Math.abs(nz / len);
+      if (role === 2 && absNz < cos56) steepRoofWaterfallTris++;
+      const mx = (ax + bx + cx) / 3;
+      if (role === 1 && absNz < 0.15 && mx > 35 && mx < 58 && (az + bz + cz) / 3 > 18) interiorStepWallTris++;
+    }
+    assert.strictEqual(steepRoofWaterfallTris, 0, `Expected 0 steep RoofSurface waterfall triangles (>56°), got ${steepRoofWaterfallTris}`);
+    assert.ok(interiorStepWallTris > 0, `Upper-to-lower roof drop must be bridged by vertical WallSurface step-wall triangles (got ${interiorStepWallTris})`);
+
+    // Verify wide framed 2-car garage door was auto-detected as role=4 (Door/Garage)
+    const cs = cad._cadState;
+    const southIdx = cs.facadeData.walls.findIndex(w => w.dirCode === 0 && w.nCols >= 12);
+    assert.ok(southIdx >= 0, 'Must have a south facade wall');
+    assert.ok(cad.archMeta.doorCount >= 1, `Wide framed ground-level garage door must be auto-detected as Door/Garage (got ${cad.archMeta.doorCount})`);
+
+    // Interactive Garage Door Add (1-Car & 2-Car presets) + staggered multi-story windows
+    const cadGar = Print3mfExporter.addCadWallOpening(southIdx, { kind: 'garage2', cCenter: 44, zCenter: 10 }, cs);
+    assert.strictEqual(cadGar.isWatertight, true);
+    assert.strictEqual(cadGar.openEdgeCount, 0);
+    const placedGar = cs.facadeData.walls[southIdx].openings.find(o => o.kind === 'garage');
+    assert.ok(placedGar && placedGar.role === 4 && (placedGar.c1 - placedGar.c0 + 1) * cs.grid.cellMm >= 30, '2-Car Garage Door must be wide & role=4');
+
+    // Add 2 misaligned stacked windows on the tall left section of south wall, then test Resize, Align Col, Match WxH & Auto-Align Wall
+    Print3mfExporter.addCadWallOpening(southIdx, { kind: 'window', c0: 5, c1: 10, z0: 10, z1: 18, snapStory: false }, cs);
+    Print3mfExporter.addCadWallOpening(southIdx, { kind: 'window', c0: 7, c1: 11, z0: 23, z1: 30, snapStory: false }, cs);
+    const ops = cs.facadeData.walls[southIdx].openings;
+    const idxA = ops.length - 2;
+    const idxB = ops.length - 1;
+
+    // Resize opening B via updateCadWallOpening
+    const cadResized = Print3mfExporter.updateCadWallOpening(southIdx, idxB, { widthMm: 12, heightMm: 9 }, cs);
+    assert.strictEqual(cadResized.isWatertight, true);
+    assert.strictEqual(cadResized.openEdgeCount, 0);
+
+    // Align Column + Match Size of B to A
+    const cadAligned = Print3mfExporter.alignSelectedCadOpenings('col', [{ wallIdx: southIdx, openingIdx: idxA }, { wallIdx: southIdx, openingIdx: idxB }], cs);
+    assert.strictEqual(cadAligned.isWatertight, true);
+    const cadMatched = Print3mfExporter.alignSelectedCadOpenings('size', [{ wallIdx: southIdx, openingIdx: idxA }, { wallIdx: southIdx, openingIdx: idxB }], cs);
+    assert.strictEqual(cadMatched.isWatertight, true);
+    assert.strictEqual(ops[idxB].c1 - ops[idxB].c0, ops[idxA].c1 - ops[idxA].c0, 'Match Size must equalize column span');
+    assert.ok(Math.abs((ops[idxB].z1 - ops[idxB].z0) - (ops[idxA].z1 - ops[idxA].z0)) < 0.25, 'Match Size must equalize height');
+
+    // 1-Click Auto-Align Wall
+    ops[idxB].c0 += 1; ops[idxB].c1 += 1;
+    const cadAuto = Print3mfExporter.autoAlignCadWallOpenings(southIdx, cs);
+    assert.strictEqual(cadAuto.isWatertight, true);
+    assert.strictEqual(ops[idxA].c0, ops[idxB].c0, 'Auto-Align Wall must snap stacked window columns flush');
+
+    // Dedicated Delete Footprint Block (trim right-most 6mm slice of lower wing)
+    const cadTrimmed = Print3mfExporter.deleteCadFootprintCells(40, -35, 50, 35, cs);
+    assert.ok(cadTrimmed && cadTrimmed.isWatertight && cadTrimmed.openEdgeCount === 0, 'deleteCadFootprintCells must remain 100% Watertight Manifold');
+
+    // 1-Click Auto-Heal Merge Roof
+    const planesPresent = new Set();
+    for (let i = 0; i < cs.grid.occ.length; i++) if (cs.grid.occ[i]) planesPresent.add(cs.roofData.label[i]);
+    if (planesPresent.size >= 2) {
+      const targetPlane = Array.from(planesPresent)[planesPresent.size - 1];
+      const cadHeal = Print3mfExporter.autoMergeCadRoofFacet(targetPlane, cs);
+      assert.ok(cadHeal && cadHeal.isWatertight && cadHeal.openEdgeCount === 0, 'autoMergeCadRoofFacet must heal cleanly and stay watertight');
+    }
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

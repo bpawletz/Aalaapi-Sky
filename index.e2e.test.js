@@ -17905,17 +17905,34 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const surfDoorsSel = document.getElementById('print-3mf-surf-doors');
         let archOptsVisible = false, archCadWatertight = false, archGlbMagicOk = false, archCityJsonOk = false;
         let cadToolbarSwapped = false, cadAddWinWatertight = false, cadUndoRestored = false;
+        let cadEditAndDeleteToolsReady = false, cadGarageOptionReady = false;
         if (archSel) {
           archSel.value = 'cad_lod3';
           archSel.dispatchEvent(new Event('change', { bubbles: true }));
           archOptsVisible = Boolean(archOpts && archOpts.style.display === 'grid');
           const alignBtn = document.getElementById('btn-print-3mf-tool-alignwall');
           const addWinBtn = document.getElementById('btn-print-3mf-tool-addwindow');
+          const editOpenBtn = document.getElementById('btn-print-3mf-tool-editopening');
+          const cadDelBtn = document.getElementById('btn-print-3mf-tool-caddelete');
+          const openTypeSel = document.getElementById('print-3mf-cad-open-type');
           const eraseBtn = document.getElementById('btn-print-3mf-tool-erase');
           cadToolbarSwapped = Boolean(
             alignBtn && alignBtn.style.display !== 'none' &&
             addWinBtn && addWinBtn.style.display !== 'none' &&
             eraseBtn && eraseBtn.style.display === 'none'
+          );
+          cadEditAndDeleteToolsReady = Boolean(
+            editOpenBtn && editOpenBtn.style.display !== 'none' &&
+            cadDelBtn && cadDelBtn.style.display !== 'none' &&
+            document.getElementById('btn-print-3mf-cad-align-col') &&
+            document.getElementById('btn-print-3mf-cad-align-row') &&
+            document.getElementById('btn-print-3mf-cad-match-size') &&
+            document.getElementById('btn-print-3mf-cad-auto-grid')
+          );
+          cadGarageOptionReady = Boolean(
+            openTypeSel &&
+            Array.from(openTypeSel.options).some(o => o.value === 'garage1') &&
+            Array.from(openTypeSel.options).some(o => o.value === 'garage2')
           );
           if (addWinBtn) addWinBtn.click();
           const winCountBefore = Print3mfExporter._solidMesh.archMeta.windowCount;
@@ -17996,7 +18013,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           elevPalette, maxMmVal, noShrinkDrift, topDownActive, cutInsideEnabled, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize,
           archOptsVisible, archCadWatertight, archGlbMagicOk, archCityJsonOk, surfDoorsExists, hybridModeWorks,
-          cadToolbarSwapped, cadAddWinWatertight, cadUndoRestored,
+          cadToolbarSwapped, cadAddWinWatertight, cadUndoRestored, cadEditAndDeleteToolsReady, cadGarageOptionReady,
           p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
@@ -18028,9 +18045,11 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.archCityJsonOk, true, 'exportToCityJson must emit a valid OGC CityJSON 2.0 Building Solid');
       assert.strictEqual(result.surfDoorsExists, true, 'Auto Doors filament slot selector must exist');
       assert.strictEqual(result.hybridModeWorks, true, 'Hybrid Architectural color mode must switch and assign 4 swatches cleanly');
-      assert.strictEqual(result.cadToolbarSwapped, true, 'CAD mode must swap Erase/Smooth for Align Wall & +Window buttons');
-      assert.strictEqual(result.cadAddWinWatertight, true, 'Interactive CAD +Window must stay 100% Watertight Manifold');
+      assert.strictEqual(result.cadToolbarSwapped, true, 'CAD mode must swap Erase/Smooth for Align Wall & +Opening buttons');
+      assert.strictEqual(result.cadAddWinWatertight, true, 'Interactive CAD +Opening must stay 100% Watertight Manifold');
       assert.strictEqual(result.cadUndoRestored, true, 'CAD Undo must cleanly restore prior window count');
+      assert.strictEqual(result.cadEditAndDeleteToolsReady, true, 'CAD Resize/Align & Delete buttons must appear in CAD mode');
+      assert.strictEqual(result.cadGarageOptionReady, true, '1-Car & 2-Car Garage Door presets must exist in +Opening dropdown');
       assert.strictEqual(result.p3mfOverlayActive, true, 'Print3mfExporter.setBusy(true) must activate #print-3mf-loading-overlay');
       assert.strictEqual(result.p3mfOverlayCleared, true, 'Print3mfExporter.setBusy(false) must hide #print-3mf-loading-overlay');
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');
