@@ -17862,11 +17862,17 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         const dimAfterToggle = Math.max(Print3mfExporter._solidMesh.dimensionsMm.x, Print3mfExporter._solidMesh.dimensionsMm.y);
         const noShrinkDrift = Math.abs(dimAfterToggle - dimBeforeToggle) < 1.0;
 
-        // Test Top-Down Polygon Cut (Issue #419): activate Cut -> Top View engages -> drop W×L Box -> Cut Outside
+        // Test Top-Down Polygon Cut (Issue #419 & #427): Cut Outside + Cut Inside
         document.getElementById('btn-print-3mf-tool-polycut').click();
         const topDownActive = Print3mfExporter._topDownMode;
         document.getElementById('btn-print-3mf-poly-box').click();
+        const cutInsideBtn = document.getElementById('btn-print-3mf-poly-cut-inside');
+        const cutInsideEnabled = Boolean(cutInsideBtn && !cutInsideBtn.disabled);
         document.getElementById('btn-print-3mf-poly-apply').click();
+        // Now draw a small corner cutout and click Cut Inside
+        Print3mfExporter._draftCropPoly = [{ x: 20, y: 20 }, { x: 95, y: 20 }, { x: 95, y: 95 }, { x: 20, y: 95 }];
+        Print3mfExporter._updatePolyCutBarUi();
+        if (cutInsideBtn) cutInsideBtn.click();
         const postCutWatertight = Boolean(Print3mfExporter._solidMesh && Print3mfExporter._solidMesh.isWatertight);
 
         // Verify zoomed-in camera radius does NOT snap out on _renderPreviewMesh(false) (Issue #419)
@@ -17907,7 +17913,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         return {
           modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel, winRectDefaultChecked,
           keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
-          elevPalette, maxMmVal, noShrinkDrift, topDownActive, postCutWatertight, radiusPreserved,
+          elevPalette, maxMmVal, noShrinkDrift, topDownActive, cutInsideEnabled, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize, p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
@@ -17927,7 +17933,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Width X (mm)');
       assert.strictEqual(result.noShrinkDrift, true, 'Toggling repair checkboxes must not shrink print dimensions');
       assert.strictEqual(result.topDownActive, true, 'Activating Cut tool must engage Orthographic Top-Down view');
-      assert.strictEqual(result.postCutWatertight, true, 'Polygon-cut mesh must remain 100% Watertight Manifold');
+      assert.strictEqual(result.cutInsideEnabled, true, 'Cut Inside button must enable when a polygon is drawn');
+      assert.strictEqual(result.postCutWatertight, true, 'Polygon-cut mesh (Cut Outside + Cut Inside) must remain 100% Watertight Manifold');
       assert.strictEqual(result.radiusPreserved, 55, 'Zoomed-in camera radius must stay 55mm on non-autoFrame updates');
       assert.strictEqual(result.defaultMaxTris, '150000', 'Mesh Detail budget must default to 150000');
       assert.strictEqual(result.updatedMaxTris, '60000', 'Mesh Detail budget must update cleanly');

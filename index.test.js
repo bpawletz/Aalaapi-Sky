@@ -51617,6 +51617,78 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(hasCoveredFloor, true, 'Covered porch floor underneath porch roof must be preserved');
   });
 
+  test('Issue #427: subtractPolygonFromMeshXY (Cut Inside) cleanly slices out box & concave corner polygons, supports chained cuts, and stays 100% watertight', () => {
+    // Build a 10x10 flat-roofed grid mesh spanning X=[0..100], Y=[0..100], Z=20
+    const gN = 10;
+    const gPos = new Float32Array((gN + 1) * (gN + 1) * 3);
+    for (let iy = 0; iy <= gN; iy++) {
+      for (let ix = 0; ix <= gN; ix++) {
+        const i3 = (iy * (gN + 1) + ix) * 3;
+        gPos[i3] = ix * 10;
+        gPos[i3 + 1] = iy * 10;
+        gPos[i3 + 2] = 20;
+      }
+    }
+    const gIdx = new Uint32Array(gN * gN * 6);
+    let gp = 0;
+    for (let iy = 0; iy < gN; iy++) {
+      for (let ix = 0; ix < gN; ix++) {
+        const a = iy * (gN + 1) + ix, b = a + 1, c = a + (gN + 1), d = c + 1;
+        gIdx[gp++] = a; gIdx[gp++] = b; gIdx[gp++] = d;
+        gIdx[gp++] = a; gIdx[gp++] = d; gIdx[gp++] = c;
+      }
+    }
+    const gCol = new Float32Array((gIdx.length / 3) * 3).fill(0.8);
+    const baseGeom = { positions: gPos, indices: gIdx, triColors: gCol };
+
+    // 1. Box Cut Inside: cut out X=[35..65], Y=[35..65] (crosses grid edges mid-cell!)
+    const boxCut = [
+      { x: 35, y: 35 }, { x: 65, y: 35 }, { x: 65, y: 65 }, { x: 35, y: 65 }
+    ];
+    const notched = Print3mfExporter.subtractPolygonFromMeshXY(baseGeom, boxCut, 0.01);
+    let insideTris = 0;
+    for (let t = 0; t < notched.indices.length / 3; t++) {
+      const ia = notched.indices[t * 3] * 3, ib = notched.indices[t * 3 + 1] * 3, ic = notched.indices[t * 3 + 2] * 3;
+      const mx = (notched.positions[ia] + notched.positions[ib] + notched.positions[ic]) / 3;
+      const my = (notched.positions[ia + 1] + notched.positions[ib + 1] + notched.positions[ic + 1]) / 3;
+      if (mx > 35.1 && mx < 64.9 && my > 35.1 && my < 64.9) insideTris++;
+    }
+    assert.strictEqual(insideTris, 0, `Cut Inside must leave 0 triangles inside the cutout box, got ${insideTris}`);
+    assert.ok(notched.indices.length / 3 > 100, 'Cut Inside must preserve all surrounding triangles outside the cutout box');
+    const solidNotched = Print3mfExporter.solidifyHeightfieldMesh(notched, { baseThicknessMm: 4, solidify: true });
+    assert.strictEqual(solidNotched.isWatertight, true, 'Cut Inside mesh must solidify to 100% Watertight Manifold');
+    assert.strictEqual(solidNotched.openEdgeCount, 0);
+
+    // 2. Concave 6-point corner notch (trimming a stray corner blob off top-right X=[70..110], Y=[70..110])
+    const concaveCut = [
+      { x: 65, y: 80 }, { x: 80, y: 80 }, { x: 80, y: 65 },
+      { x: 110, y: 65 }, { x: 110, y: 110 }, { x: 65, y: 110 }
+    ];
+    const cornerTrimmed = Print3mfExporter.subtractPolygonFromMeshXY(baseGeom, concaveCut, 0.01);
+    let cornerBlobTris = 0;
+    for (let t = 0; t < cornerTrimmed.indices.length / 3; t++) {
+      const ia = cornerTrimmed.indices[t * 3] * 3, ib = cornerTrimmed.indices[t * 3 + 1] * 3, ic = cornerTrimmed.indices[t * 3 + 2] * 3;
+      const mx = (cornerTrimmed.positions[ia] + cornerTrimmed.positions[ib] + cornerTrimmed.positions[ic]) / 3;
+      const my = (cornerTrimmed.positions[ia + 1] + cornerTrimmed.positions[ib + 1] + cornerTrimmed.positions[ic + 1]) / 3;
+      if (mx > 81 && my > 81) cornerBlobTris++;
+    }
+    assert.strictEqual(cornerBlobTris, 0, `Concave corner Cut Inside must remove corner blob, got ${cornerBlobTris} tris`);
+
+    // 3. Chained Cut Outside + Cut Inside in preparePrintGeometry()
+    const chained = Print3mfExporter.preparePrintGeometry(
+      { positions: gPos, indices: gIdx, triColors: gCol, alreadyZUp: true },
+      {
+        maxDimensionMm: 200,
+        cropPolygonsRaw: [
+          [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }, { x: 10, y: 90 }],
+          { mode: 'cut_inside', polys: [[{ x: 60, y: 60 }, { x: 95, y: 60 }, { x: 95, y: 95 }, { x: 60, y: 95 }]] }
+        ]
+      }
+    );
+    const solidChained = Print3mfExporter.solidifyHeightfieldMesh(chained, { baseThicknessMm: 4, solidify: true });
+    assert.strictEqual(solidChained.isWatertight, true, 'Chained Cut Outside + Cut Inside must remain 100% Watertight Manifold');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

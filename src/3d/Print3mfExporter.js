@@ -907,6 +907,209 @@ const Print3mfExporter = {
     );
   },
 
+  _polyArea2D(poly) {
+    if (!poly || poly.length < 3) return 0;
+    let sum = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      sum += a[0] * b[1] - b[0] * a[1];
+    }
+    return Math.abs(sum) * 0.5;
+  },
+
+  _splitConvexPolyByLine2D(poly, p0, p1) {
+    const ex = p1.x - p0.x;
+    const ey = p1.y - p0.y;
+    const posOut = [];
+    const negOut = [];
+    const n = poly.length;
+    if (n < 3) return { posOut: null, negOut: null };
+
+    const eps = 1e-7;
+    let prev = poly[n - 1];
+    let prevD = ex * (prev[1] - p0.y) - ey * (prev[0] - p0.x);
+    let prevPos = prevD >= -eps;
+    let prevNeg = prevD <= eps;
+
+    for (let i = 0; i < n; i++) {
+      const cur = poly[i];
+      const curD = ex * (cur[1] - p0.y) - ey * (cur[0] - p0.x);
+      const curPos = curD >= -eps;
+      const curNeg = curD <= eps;
+
+      let ipt = null;
+      const getIpt = () => {
+        if (!ipt) {
+          const denom = prevD - curD;
+          const t = Math.abs(denom) > 1e-12 ? (prevD / denom) : 0;
+          ipt = [
+            prev[0] + t * (cur[0] - prev[0]),
+            prev[1] + t * (cur[1] - prev[1]),
+            prev[2] + t * (cur[2] - prev[2])
+          ];
+        }
+        return ipt;
+      };
+
+      if (curPos) {
+        if (!prevPos) posOut.push(getIpt());
+        posOut.push(cur);
+      } else if (prevPos) {
+        posOut.push(getIpt());
+      }
+
+      if (curNeg) {
+        if (!prevNeg) negOut.push(getIpt());
+        negOut.push(cur);
+      } else if (prevNeg) {
+        negOut.push(getIpt());
+      }
+
+      prev = cur;
+      prevD = curD;
+      prevPos = curPos;
+      prevNeg = curNeg;
+    }
+
+    return {
+      posOut: posOut.length >= 3 && this._polyArea2D(posOut) > 1e-9 ? posOut : null,
+      negOut: negOut.length >= 3 && this._polyArea2D(negOut) > 1e-9 ? negOut : null
+    };
+  },
+
+  _subtractConvexTri2D(poly, ear) {
+    const outsidePieces = [];
+    let inside = poly;
+    for (let e = 0; e < 3; e++) {
+      const { posOut, negOut } = this._splitConvexPolyByLine2D(inside, ear[e], ear[(e + 1) % 3]);
+      if (negOut) outsidePieces.push(negOut);
+      if (!posOut) {
+        inside = null;
+        break;
+      }
+      inside = posOut;
+    }
+    return outsidePieces;
+  },
+
+  /**
+   * Exact 2D Polygon Subtraction ("✂️ Cut Inside", Issue #427):
+   * Removes everything inside the drawn polygon(s) while slicing crossing triangles
+   * cleanly along exact polygon edges with interpolated Z and welding cut vertices.
+   */
+  subtractPolygonFromMeshXY(geom, polyOrPolys, weldCellSize = 0.01) {
+    if (!geom || !geom.positions || !geom.indices || !Array.isArray(polyOrPolys) || polyOrPolys.length === 0) {
+      return geom;
+    }
+    const polyList = Array.isArray(polyOrPolys[0]) ? polyOrPolys : [polyOrPolys];
+    const ears = [];
+    for (let pi = 0; pi < polyList.length; pi++) {
+      const p = polyList[pi];
+      if (!Array.isArray(p) || p.length < 3) continue;
+      const triList = this._triangulatePolygon2D(p);
+      for (let ti = 0; ti < triList.length; ti++) ears.push(triList[ti]);
+    }
+    if (ears.length === 0) return geom;
+
+    let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+    const earBounds = ears.map(([a, b, c]) => {
+      const minX = Math.min(a.x, b.x, c.x);
+      const maxX = Math.max(a.x, b.x, c.x);
+      const minY = Math.min(a.y, b.y, c.y);
+      const maxY = Math.max(a.y, b.y, c.y);
+      if (minX < pMinX) pMinX = minX;
+      if (maxX > pMaxX) pMaxX = maxX;
+      if (minY < pMinY) pMinY = minY;
+      if (maxY > pMaxY) pMaxY = maxY;
+      return { minX, maxX, minY, maxY };
+    });
+
+    const pos = geom.positions;
+    const idx = geom.indices;
+    const cols = geom.triColors;
+    const triCount = Math.floor(idx.length / 3);
+
+    let outCap = Math.max(128, triCount + 4096);
+    let outPos = new Float32Array(outCap * 9);
+    let outCol = new Float32Array(outCap * 3);
+    let outTris = 0;
+
+    const ensureCap = (neededTris) => {
+      if (neededTris <= outCap) return;
+      while (outCap < neededTris) outCap *= 2;
+      const nextPos = new Float32Array(outCap * 9);
+      nextPos.set(outPos.subarray(0, outTris * 9), 0);
+      outPos = nextPos;
+      const nextCol = new Float32Array(outCap * 3);
+      nextCol.set(outCol.subarray(0, outTris * 3), 0);
+      outCol = nextCol;
+    };
+
+    const emitTri = (v0, v1, v2, r, g, bl) => {
+      ensureCap(outTris + 1);
+      const pOff = outTris * 9;
+      outPos[pOff] = v0[0]; outPos[pOff + 1] = v0[1]; outPos[pOff + 2] = v0[2];
+      outPos[pOff + 3] = v1[0]; outPos[pOff + 4] = v1[1]; outPos[pOff + 5] = v1[2];
+      outPos[pOff + 6] = v2[0]; outPos[pOff + 7] = v2[1]; outPos[pOff + 8] = v2[2];
+      const cOff = outTris * 3;
+      outCol[cOff] = r; outCol[cOff + 1] = g; outCol[cOff + 2] = bl;
+      outTris++;
+    };
+
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+      const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+      const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+      const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
+
+      const tMinX = Math.min(ax, bx, cx);
+      const tMaxX = Math.max(ax, bx, cx);
+      const tMinY = Math.min(ay, by, cy);
+      const tMaxY = Math.max(ay, by, cy);
+
+      // O(1) fast-path: triangle completely outside cutout polygon's AABB -> keep untouched
+      if (tMaxX < pMinX || tMinX > pMaxX || tMaxY < pMinY || tMinY > pMaxY) {
+        emitTri([ax, ay, az], [bx, by, bz], [cx, cy, cz], r, g, bl);
+        continue;
+      }
+
+      let remaining = [[[ax, ay, az], [bx, by, bz], [cx, cy, cz]]];
+      for (let ei = 0; ei < ears.length && remaining.length > 0; ei++) {
+        const eb = earBounds[ei];
+        if (tMaxX < eb.minX || tMinX > eb.maxX || tMaxY < eb.minY || tMinY > eb.maxY) continue;
+        const ear = ears[ei];
+        const nextRemaining = [];
+        for (let ri = 0; ri < remaining.length; ri++) {
+          const pieces = this._subtractConvexTri2D(remaining[ri], ear);
+          for (let pi = 0; pi < pieces.length; pi++) nextRemaining.push(pieces[pi]);
+        }
+        remaining = nextRemaining;
+      }
+
+      for (let ri = 0; ri < remaining.length; ri++) {
+        const poly = remaining[ri];
+        for (let k = 1; k < poly.length - 1; k++) {
+          emitTri(poly[0], poly[k], poly[k + 1], r, g, bl);
+        }
+      }
+    }
+
+    if (outTris < 1) return geom;
+    const flatIdx = new Uint32Array(outTris * 3);
+    for (let i = 0; i < outTris * 3; i++) flatIdx[i] = i;
+    return this._clusterVerticesSpatial(
+      outPos.subarray(0, outTris * 9),
+      flatIdx,
+      outCol.subarray(0, outTris * 3),
+      Math.max(1e-4, weldCellSize),
+      'first'
+    );
+  },
+
   preparePrintGeometry(rawMesh, opts = {}) {
     if (!rawMesh || !rawMesh.positions || !rawMesh.indices) return null;
     const maxDimensionMm = Math.max(20, Math.min(500, Number(opts.maxDimensionMm) || 220));
@@ -948,8 +1151,12 @@ const Print3mfExporter = {
       const rawWeld = Math.max(1e-4, Math.max(rawBounds.sizeX, rawBounds.sizeY) * 1e-5);
       for (let pi = 0; pi < rawPolys.length; pi++) {
         const entry = rawPolys[pi];
-        if (Array.isArray(entry) && entry.length > 0) {
+        if (entry && !Array.isArray(entry) && entry.mode === 'cut_inside' && Array.isArray(entry.polys) && entry.polys.length > 0) {
+          working = this.subtractPolygonFromMeshXY(working, entry.polys, rawWeld);
+        } else if (Array.isArray(entry) && entry.length > 0) {
           working = this.clipMeshToPolygonXY(working, entry, rawWeld);
+        } else if (entry && Array.isArray(entry.polys) && entry.polys.length > 0) {
+          working = this.clipMeshToPolygonXY(working, entry.polys, rawWeld);
         }
       }
     }
@@ -4495,7 +4702,9 @@ const Print3mfExporter = {
     }
 
     const polyApplyBtn = document.getElementById('btn-print-3mf-poly-apply');
-    if (polyApplyBtn) polyApplyBtn.addEventListener('click', () => this.applyPolygonCut());
+    if (polyApplyBtn) polyApplyBtn.addEventListener('click', () => this.applyPolygonCut('keep_inside'));
+    const polyCutInsideBtn = document.getElementById('btn-print-3mf-poly-cut-inside');
+    if (polyCutInsideBtn) polyCutInsideBtn.addEventListener('click', () => this.applyPolygonCut('cut_inside'));
     const polyUndoBtn = document.getElementById('btn-print-3mf-poly-undo');
     if (polyUndoBtn) polyUndoBtn.addEventListener('click', () => this.undoDraftPolygonPoint());
     const polyBoxBtn = document.getElementById('btn-print-3mf-poly-box');
@@ -4660,6 +4869,7 @@ const Print3mfExporter = {
     if (typeof document === 'undefined') return;
     const statusEl = document.getElementById('print-3mf-poly-status');
     const applyBtn = document.getElementById('btn-print-3mf-poly-apply');
+    const cutInsideBtn = document.getElementById('btn-print-3mf-poly-cut-inside');
     const undoBtn = document.getElementById('btn-print-3mf-poly-undo');
     const resetBtn = document.getElementById('btn-print-3mf-poly-reset');
     const keepApplyBtn = document.getElementById('btn-print-3mf-keep-apply');
@@ -4670,6 +4880,7 @@ const Print3mfExporter = {
       polyBar.style.display = (this._activeTool === 'polycut' || this._activeTool === 'keepobj' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
     }
     if (applyBtn) applyBtn.disabled = n < 3;
+    if (cutInsideBtn) cutInsideBtn.disabled = n < 3;
     if (undoBtn) undoBtn.disabled = n === 0;
     if (keepApplyBtn) keepApplyBtn.disabled = objCount === 0;
     if (resetBtn) resetBtn.disabled = (n === 0 && objCount === 0 && this._appliedCropPolysRaw.length === 0);
@@ -4795,7 +5006,7 @@ const Print3mfExporter = {
     this._updatePolyCutBarUi();
   },
 
-  applyPolygonCut() {
+  applyPolygonCut(mode = 'keep_inside') {
     if (!this._rawMesh || this._draftCropPoly.length < 3) return;
     const tf = this._lastScaleTransform;
     if (!tf || !tf.scaleX || !tf.scaleY) return;
@@ -4803,7 +5014,11 @@ const Print3mfExporter = {
       x: (p.x / tf.scaleX) + tf.cx,
       y: (p.y / tf.scaleY) + tf.cy
     }));
-    this._appliedCropPolysRaw.push(rawPoly);
+    if (mode === 'cut_inside') {
+      this._appliedCropPolysRaw.push({ mode: 'cut_inside', polys: [rawPoly] });
+    } else {
+      this._appliedCropPolysRaw.push(rawPoly);
+    }
     this._draftCropPoly = [];
     this._draftHoverPt = null;
     this._renderPolyOverlay();

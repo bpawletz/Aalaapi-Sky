@@ -10836,7 +10836,7 @@ body.map-grab-dragging {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.309.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.310.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -16166,7 +16166,7 @@ body.map-grab-dragging {
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.309.1)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.310.0)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
               Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes <strong>1-Click Keep Object</strong> smart building isolation &amp; Top-Down Polygon Cut, <strong>Remove Ground / Lawn Apron</strong> with <code>0–30 mm</code> base sizing, <strong>House-Hugging Bush Removal</strong>, <strong>Overhang Cleanup</strong> (Clean Jagged Eaves &amp; Support-Free Solid), <strong>Planar Wall &amp; Roof Flattening</strong>, auto-named filament slots, and <strong>Surface Angle Coloring + Auto Windows</strong>.
@@ -19463,7 +19463,7 @@ body.map-grab-dragging {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.309.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.310.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -19674,7 +19674,13 @@ body.map-grab-dragging {
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
-                                <strong style="color: var(--text-main);">Changelog (v1.309.1):</strong>
+                                <strong style="color: var(--text-main);">Changelog (v1.310.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D Print Studio: ✂️ Cut Inside Exact Polygon Subtraction (Closes #427):</strong> Added <strong>✂️ Cut Inside</strong> alongside <strong>✓ Cut Outside</strong> in Top-Down Cut mode so you can trace around any unwanted bush, vehicle, or corner blob and cleanly slice it out while keeping the building 100% watertight.</li>
+                </ul>
+                </li>
+                <li style="margin-bottom: 8px;">
+                <strong style="color: var(--text-main);">v1.309.1:</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>3D Print Studio: Fixed Surface Angle Auto Windows Clearing Recessed Windows &amp; Porch Waterfall Skirt (Closes #426):</strong> Restricted corner-seam exclusion to major building wall junctions so recessed windows are preserved in Surface Angle Rules, expanded interior hole patching to 400 edges to stop porch openings from extruding vertical waterfall skirts, and protected covered porch floors from ground apron peeling.</li>
                 </ul>
@@ -28447,7 +28453,8 @@ body.map-grab-dragging {
                 <button id="btn-print-3mf-keep-apply" type="button" class="print-3mf-mini-btn" disabled style="color:#34d399; border-color:rgba(52,211,153,0.55); font-weight:700;" title="Keep only the selected object(s) and cut everything else (Enter)">✓ Keep Selected</button>
               </span>
               <span id="print-3mf-poly-controls" style="display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;">
-                <button id="btn-print-3mf-poly-apply" type="button" class="print-3mf-mini-btn" disabled style="color:#34d399; border-color:rgba(52,211,153,0.5);" title="Cut away everything outside the drawn polygon (Enter)">✓ Cut Outside</button>
+                <button id="btn-print-3mf-poly-apply" type="button" class="print-3mf-mini-btn" disabled style="color:#34d399; border-color:rgba(52,211,153,0.5);" title="Keep inside the drawn polygon and cut away everything outside (Enter)">✓ Cut Outside</button>
+                <button id="btn-print-3mf-poly-cut-inside" type="button" class="print-3mf-mini-btn" disabled style="color:#fb7185; border-color:rgba(251,113,133,0.55);" title="Cut away everything inside the drawn polygon and keep the rest">✂️ Cut Inside</button>
                 <button id="btn-print-3mf-poly-undo" type="button" class="print-3mf-mini-btn" disabled title="Remove last polygon point (Backspace)">↩ Pt</button>
                 <button id="btn-print-3mf-poly-box" type="button" class="print-3mf-mini-btn" title="Drop a 4-point rectangle matching your Width X × Length Y ratio">▭ W×L Box</button>
               </span>
@@ -131089,6 +131096,209 @@ const Print3mfExporter = {
     );
   },
 
+  _polyArea2D(poly) {
+    if (!poly || poly.length < 3) return 0;
+    let sum = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      sum += a[0] * b[1] - b[0] * a[1];
+    }
+    return Math.abs(sum) * 0.5;
+  },
+
+  _splitConvexPolyByLine2D(poly, p0, p1) {
+    const ex = p1.x - p0.x;
+    const ey = p1.y - p0.y;
+    const posOut = [];
+    const negOut = [];
+    const n = poly.length;
+    if (n < 3) return { posOut: null, negOut: null };
+
+    const eps = 1e-7;
+    let prev = poly[n - 1];
+    let prevD = ex * (prev[1] - p0.y) - ey * (prev[0] - p0.x);
+    let prevPos = prevD >= -eps;
+    let prevNeg = prevD <= eps;
+
+    for (let i = 0; i < n; i++) {
+      const cur = poly[i];
+      const curD = ex * (cur[1] - p0.y) - ey * (cur[0] - p0.x);
+      const curPos = curD >= -eps;
+      const curNeg = curD <= eps;
+
+      let ipt = null;
+      const getIpt = () => {
+        if (!ipt) {
+          const denom = prevD - curD;
+          const t = Math.abs(denom) > 1e-12 ? (prevD / denom) : 0;
+          ipt = [
+            prev[0] + t * (cur[0] - prev[0]),
+            prev[1] + t * (cur[1] - prev[1]),
+            prev[2] + t * (cur[2] - prev[2])
+          ];
+        }
+        return ipt;
+      };
+
+      if (curPos) {
+        if (!prevPos) posOut.push(getIpt());
+        posOut.push(cur);
+      } else if (prevPos) {
+        posOut.push(getIpt());
+      }
+
+      if (curNeg) {
+        if (!prevNeg) negOut.push(getIpt());
+        negOut.push(cur);
+      } else if (prevNeg) {
+        negOut.push(getIpt());
+      }
+
+      prev = cur;
+      prevD = curD;
+      prevPos = curPos;
+      prevNeg = curNeg;
+    }
+
+    return {
+      posOut: posOut.length >= 3 && this._polyArea2D(posOut) > 1e-9 ? posOut : null,
+      negOut: negOut.length >= 3 && this._polyArea2D(negOut) > 1e-9 ? negOut : null
+    };
+  },
+
+  _subtractConvexTri2D(poly, ear) {
+    const outsidePieces = [];
+    let inside = poly;
+    for (let e = 0; e < 3; e++) {
+      const { posOut, negOut } = this._splitConvexPolyByLine2D(inside, ear[e], ear[(e + 1) % 3]);
+      if (negOut) outsidePieces.push(negOut);
+      if (!posOut) {
+        inside = null;
+        break;
+      }
+      inside = posOut;
+    }
+    return outsidePieces;
+  },
+
+  /**
+   * Exact 2D Polygon Subtraction ("✂️ Cut Inside", Issue #427):
+   * Removes everything inside the drawn polygon(s) while slicing crossing triangles
+   * cleanly along exact polygon edges with interpolated Z and welding cut vertices.
+   */
+  subtractPolygonFromMeshXY(geom, polyOrPolys, weldCellSize = 0.01) {
+    if (!geom || !geom.positions || !geom.indices || !Array.isArray(polyOrPolys) || polyOrPolys.length === 0) {
+      return geom;
+    }
+    const polyList = Array.isArray(polyOrPolys[0]) ? polyOrPolys : [polyOrPolys];
+    const ears = [];
+    for (let pi = 0; pi < polyList.length; pi++) {
+      const p = polyList[pi];
+      if (!Array.isArray(p) || p.length < 3) continue;
+      const triList = this._triangulatePolygon2D(p);
+      for (let ti = 0; ti < triList.length; ti++) ears.push(triList[ti]);
+    }
+    if (ears.length === 0) return geom;
+
+    let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+    const earBounds = ears.map(([a, b, c]) => {
+      const minX = Math.min(a.x, b.x, c.x);
+      const maxX = Math.max(a.x, b.x, c.x);
+      const minY = Math.min(a.y, b.y, c.y);
+      const maxY = Math.max(a.y, b.y, c.y);
+      if (minX < pMinX) pMinX = minX;
+      if (maxX > pMaxX) pMaxX = maxX;
+      if (minY < pMinY) pMinY = minY;
+      if (maxY > pMaxY) pMaxY = maxY;
+      return { minX, maxX, minY, maxY };
+    });
+
+    const pos = geom.positions;
+    const idx = geom.indices;
+    const cols = geom.triColors;
+    const triCount = Math.floor(idx.length / 3);
+
+    let outCap = Math.max(128, triCount + 4096);
+    let outPos = new Float32Array(outCap * 9);
+    let outCol = new Float32Array(outCap * 3);
+    let outTris = 0;
+
+    const ensureCap = (neededTris) => {
+      if (neededTris <= outCap) return;
+      while (outCap < neededTris) outCap *= 2;
+      const nextPos = new Float32Array(outCap * 9);
+      nextPos.set(outPos.subarray(0, outTris * 9), 0);
+      outPos = nextPos;
+      const nextCol = new Float32Array(outCap * 3);
+      nextCol.set(outCol.subarray(0, outTris * 3), 0);
+      outCol = nextCol;
+    };
+
+    const emitTri = (v0, v1, v2, r, g, bl) => {
+      ensureCap(outTris + 1);
+      const pOff = outTris * 9;
+      outPos[pOff] = v0[0]; outPos[pOff + 1] = v0[1]; outPos[pOff + 2] = v0[2];
+      outPos[pOff + 3] = v1[0]; outPos[pOff + 4] = v1[1]; outPos[pOff + 5] = v1[2];
+      outPos[pOff + 6] = v2[0]; outPos[pOff + 7] = v2[1]; outPos[pOff + 8] = v2[2];
+      const cOff = outTris * 3;
+      outCol[cOff] = r; outCol[cOff + 1] = g; outCol[cOff + 2] = bl;
+      outTris++;
+    };
+
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3;
+      const ib = idx[t * 3 + 1] * 3;
+      const ic = idx[t * 3 + 2] * 3;
+      const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+      const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+      const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+      const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
+
+      const tMinX = Math.min(ax, bx, cx);
+      const tMaxX = Math.max(ax, bx, cx);
+      const tMinY = Math.min(ay, by, cy);
+      const tMaxY = Math.max(ay, by, cy);
+
+      // O(1) fast-path: triangle completely outside cutout polygon's AABB -> keep untouched
+      if (tMaxX < pMinX || tMinX > pMaxX || tMaxY < pMinY || tMinY > pMaxY) {
+        emitTri([ax, ay, az], [bx, by, bz], [cx, cy, cz], r, g, bl);
+        continue;
+      }
+
+      let remaining = [[[ax, ay, az], [bx, by, bz], [cx, cy, cz]]];
+      for (let ei = 0; ei < ears.length && remaining.length > 0; ei++) {
+        const eb = earBounds[ei];
+        if (tMaxX < eb.minX || tMinX > eb.maxX || tMaxY < eb.minY || tMinY > eb.maxY) continue;
+        const ear = ears[ei];
+        const nextRemaining = [];
+        for (let ri = 0; ri < remaining.length; ri++) {
+          const pieces = this._subtractConvexTri2D(remaining[ri], ear);
+          for (let pi = 0; pi < pieces.length; pi++) nextRemaining.push(pieces[pi]);
+        }
+        remaining = nextRemaining;
+      }
+
+      for (let ri = 0; ri < remaining.length; ri++) {
+        const poly = remaining[ri];
+        for (let k = 1; k < poly.length - 1; k++) {
+          emitTri(poly[0], poly[k], poly[k + 1], r, g, bl);
+        }
+      }
+    }
+
+    if (outTris < 1) return geom;
+    const flatIdx = new Uint32Array(outTris * 3);
+    for (let i = 0; i < outTris * 3; i++) flatIdx[i] = i;
+    return this._clusterVerticesSpatial(
+      outPos.subarray(0, outTris * 9),
+      flatIdx,
+      outCol.subarray(0, outTris * 3),
+      Math.max(1e-4, weldCellSize),
+      'first'
+    );
+  },
+
   preparePrintGeometry(rawMesh, opts = {}) {
     if (!rawMesh || !rawMesh.positions || !rawMesh.indices) return null;
     const maxDimensionMm = Math.max(20, Math.min(500, Number(opts.maxDimensionMm) || 220));
@@ -131130,8 +131340,12 @@ const Print3mfExporter = {
       const rawWeld = Math.max(1e-4, Math.max(rawBounds.sizeX, rawBounds.sizeY) * 1e-5);
       for (let pi = 0; pi < rawPolys.length; pi++) {
         const entry = rawPolys[pi];
-        if (Array.isArray(entry) && entry.length > 0) {
+        if (entry && !Array.isArray(entry) && entry.mode === 'cut_inside' && Array.isArray(entry.polys) && entry.polys.length > 0) {
+          working = this.subtractPolygonFromMeshXY(working, entry.polys, rawWeld);
+        } else if (Array.isArray(entry) && entry.length > 0) {
           working = this.clipMeshToPolygonXY(working, entry, rawWeld);
+        } else if (entry && Array.isArray(entry.polys) && entry.polys.length > 0) {
+          working = this.clipMeshToPolygonXY(working, entry.polys, rawWeld);
         }
       }
     }
@@ -134677,7 +134891,9 @@ const Print3mfExporter = {
     }
 
     const polyApplyBtn = document.getElementById('btn-print-3mf-poly-apply');
-    if (polyApplyBtn) polyApplyBtn.addEventListener('click', () => this.applyPolygonCut());
+    if (polyApplyBtn) polyApplyBtn.addEventListener('click', () => this.applyPolygonCut('keep_inside'));
+    const polyCutInsideBtn = document.getElementById('btn-print-3mf-poly-cut-inside');
+    if (polyCutInsideBtn) polyCutInsideBtn.addEventListener('click', () => this.applyPolygonCut('cut_inside'));
     const polyUndoBtn = document.getElementById('btn-print-3mf-poly-undo');
     if (polyUndoBtn) polyUndoBtn.addEventListener('click', () => this.undoDraftPolygonPoint());
     const polyBoxBtn = document.getElementById('btn-print-3mf-poly-box');
@@ -134842,6 +135058,7 @@ const Print3mfExporter = {
     if (typeof document === 'undefined') return;
     const statusEl = document.getElementById('print-3mf-poly-status');
     const applyBtn = document.getElementById('btn-print-3mf-poly-apply');
+    const cutInsideBtn = document.getElementById('btn-print-3mf-poly-cut-inside');
     const undoBtn = document.getElementById('btn-print-3mf-poly-undo');
     const resetBtn = document.getElementById('btn-print-3mf-poly-reset');
     const keepApplyBtn = document.getElementById('btn-print-3mf-keep-apply');
@@ -134852,6 +135069,7 @@ const Print3mfExporter = {
       polyBar.style.display = (this._activeTool === 'polycut' || this._activeTool === 'keepobj' || this._appliedCropPolysRaw.length > 0) ? 'flex' : 'none';
     }
     if (applyBtn) applyBtn.disabled = n < 3;
+    if (cutInsideBtn) cutInsideBtn.disabled = n < 3;
     if (undoBtn) undoBtn.disabled = n === 0;
     if (keepApplyBtn) keepApplyBtn.disabled = objCount === 0;
     if (resetBtn) resetBtn.disabled = (n === 0 && objCount === 0 && this._appliedCropPolysRaw.length === 0);
@@ -134977,7 +135195,7 @@ const Print3mfExporter = {
     this._updatePolyCutBarUi();
   },
 
-  applyPolygonCut() {
+  applyPolygonCut(mode = 'keep_inside') {
     if (!this._rawMesh || this._draftCropPoly.length < 3) return;
     const tf = this._lastScaleTransform;
     if (!tf || !tf.scaleX || !tf.scaleY) return;
@@ -134985,7 +135203,11 @@ const Print3mfExporter = {
       x: (p.x / tf.scaleX) + tf.cx,
       y: (p.y / tf.scaleY) + tf.cy
     }));
-    this._appliedCropPolysRaw.push(rawPoly);
+    if (mode === 'cut_inside') {
+      this._appliedCropPolysRaw.push({ mode: 'cut_inside', polys: [rawPoly] });
+    } else {
+      this._appliedCropPolysRaw.push(rawPoly);
+    }
     this._draftCropPoly = [];
     this._draftHoverPt = null;
     this._renderPolyOverlay();

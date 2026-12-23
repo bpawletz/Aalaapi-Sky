@@ -1,3 +1,18 @@
+## [1.310.0] - 2026-12-23
+
+Adds **✂️ Cut Inside** (exact 2D polygon subtraction) right next to **✓ Cut Outside** in the 4-Color 3D Print Studio Top-Down Cut toolbar so users can trace and remove stray bushes, tree limbs, cars, or corner artifacts while keeping the building intact and 100% watertight.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: `✂️ Cut Inside` Exact 2D Polygon Subtraction (Closes #427)**:
+  - Added **✂️ Cut Inside** (`#btn-print-3mf-poly-cut-inside`) directly alongside **✓ Cut Outside** in the Top-Down Cut toolbar.
+  - Supports convex boxes (`W×L Box`) and concave custom multi-point polygons, slicing crossing triangles cleanly along exact polygon edges with interpolated Z and chaining seamlessly with **Keep Object** and **Cut Outside** cuts while staying 100% Watertight Manifold.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `_polyArea2D()`, `_splitConvexPolyByLine2D()`, `_subtractConvexTri2D()`, and `subtractPolygonFromMeshXY()` with an O(1) AABB fast-path; extended `applyPolygonCut(mode)` and `preparePrintGeometry()` to process mixed `keep_inside` and `{ mode: 'cut_inside', polys }` entries sequentially.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#btn-print-3mf-poly-cut-inside` and unit/Playwright E2E tests covering box cutouts, concave corner notches, chained cuts, and watertight solidification.
+
 ## [1.309.1] - 2026-12-23
 
 ### 🐛 Fixed
