@@ -17939,6 +17939,22 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         }
         const surfDoorsExists = Boolean(surfDoorsSel);
 
+        // Verify Hybrid Architectural color mode exists & switches cleanly (Issue #429)
+        const colorModeSel2 = document.getElementById('print-3mf-color-mode');
+        let hybridModeWorks = false;
+        if (colorModeSel2) {
+          colorModeSel2.value = 'hybrid_arch';
+          colorModeSel2.dispatchEvent(new Event('change', { bubbles: true }));
+          hybridModeWorks = Boolean(
+            colorModeSel2.value === 'hybrid_arch' &&
+            Print3mfExporter._solidMesh &&
+            Print3mfExporter._solidMesh.slotIds &&
+            Print3mfExporter._palette.length === 4
+          );
+          colorModeSel2.value = 'auto';
+          colorModeSel2.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
         // Verify 3D Print Studio busy spinner overlay exists & toggles cleanly (Issue #425)
         const p3mfOverlay = document.getElementById('print-3mf-loading-overlay');
         Print3mfExporter.setBusy(true, 'Packaging 4-Color .3MF...', 'Test spinner');
@@ -17955,7 +17971,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
           elevPalette, maxMmVal, noShrinkDrift, topDownActive, cutInsideEnabled, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize,
-          archOptsVisible, archCadWatertight, archGlbMagicOk, archCityJsonOk, surfDoorsExists,
+          archOptsVisible, archCadWatertight, archGlbMagicOk, archCityJsonOk, surfDoorsExists, hybridModeWorks,
           p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
@@ -17986,6 +18002,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.archGlbMagicOk, true, 'exportToSemanticGlb must emit a valid glTF 2.0 binary header');
       assert.strictEqual(result.archCityJsonOk, true, 'exportToCityJson must emit a valid OGC CityJSON 2.0 Building Solid');
       assert.strictEqual(result.surfDoorsExists, true, 'Auto Doors filament slot selector must exist');
+      assert.strictEqual(result.hybridModeWorks, true, 'Hybrid Architectural color mode must switch and assign 4 swatches cleanly');
       assert.strictEqual(result.p3mfOverlayActive, true, 'Print3mfExporter.setBusy(true) must activate #print-3mf-loading-overlay');
       assert.strictEqual(result.p3mfOverlayCleared, true, 'Print3mfExporter.setBusy(false) must hide #print-3mf-loading-overlay');
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');

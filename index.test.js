@@ -51884,6 +51884,150 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.ok(surfTypes.includes('Door'), 'CityJSON must include Door');
   });
 
+  test('Issue #429: Multi-wing L-shaped LoD3 yaw/valley welding, shadow rejection & Hybrid Architectural color mode', () => {
+    // Synthesize a 23-deg rotated L-shaped multi-wing house with:
+    // - Main gable wing: U=[-36..36], V=[0..24], eave Z=24, ridge Z=38 along V=12
+    // - Protruding front-right wing: U=[8..36], V=[-26..0], eave Z=24, ridge Z=38 along U=22
+    //   (meets main gable seamlessly along a continuous diagonal valley!)
+    // - Sunlit tan roof (#BE9269) on one slope vs shaded slate (#1F2C3A) on opposite slope
+    // - Under-eave cast shadow band at top of front wall (Z=[22.2..24]) + 2 real dark windows (Z=[11..19])
+    const yawDeg = 23;
+    const yawRad = (yawDeg * Math.PI) / 180;
+    const cosY = Math.cos(yawRad), sinY = Math.sin(yawRad);
+    const pos = [], idx = [], col = [];
+    const addQuad = (pts, rgb) => {
+      const base = pos.length / 3;
+      for (let i = 0; i < 4; i++) {
+        const [u, v, z] = pts[i];
+        pos.push(u * cosY - v * sinY, u * sinY + v * cosY, z);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      col.push(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
+    };
+
+    const roofMainZ = (v) => 38 - (Math.abs(v - 12) / 12) * 14;
+    const roofWingZ = (u) => 38 - (Math.abs(u - 22) / 14) * 14;
+    const isInsideL = (u, v) => (u >= -36 && u <= 36 && v >= 0 && v <= 24) || (u >= 8 && u <= 36 && v >= -26 && v <= 0);
+    const roofL = (u, v) => {
+      const inMain = (u >= -36 && u <= 36 && v >= 0 && v <= 24);
+      const inWing = (u >= 8 && u <= 36 && v >= -26 && v <= 0);
+      if (inMain && u >= 8 && v <= 12) return Math.max(roofMainZ(v), roofWingZ(u)); // continuous valley crease!
+      if (inMain) return roofMainZ(v);
+      return inWing ? roofWingZ(u) : 0;
+    };
+
+    const step = 2.0;
+    const noise = (a, b) => Math.sin(a * 1.7 + b * 2.1) * 0.45;
+    // Roof grid over L-shape with sunlit orange (#BE9269) on south/east slopes vs dark slate (#1F2C3A) on north/west
+    for (let u = -36; u < 36; u += step) {
+      for (let v = -26; v < 24; v += step) {
+        const uc = u + step * 0.5, vc = v + step * 0.5;
+        if (!isInsideL(uc, vc)) continue;
+        const sunlit = (vc < 12 && uc < 22);
+        const rgb = sunlit ? [0.75, 0.57, 0.41] : [0.12, 0.17, 0.23];
+        addQuad([
+          [u, v, roofL(u, v) + noise(u, v)],
+          [u + step, v, roofL(u + step, v) + noise(u + step, v)],
+          [u + step, v + step, roofL(u + step, v + step) + noise(u + step, v + step)],
+          [u, v + step, roofL(u, v + step) + noise(u, v + step)]
+        ], rgb);
+      }
+    }
+
+    // Exterior vertical walls around L-shape
+    const addWallSeg = (u0, v0, u1, v1, withWindows = false) => {
+      const len = Math.hypot(u1 - u0, v1 - v0);
+      const nSeg = Math.max(4, Math.round(len / 2.0));
+      const nZ = 12, zTop = 24, dz = zTop / nZ;
+      for (let k = 0; k < nZ; k++) {
+        const za = k * dz, zb = za + dz, zm = 0.5 * (za + zb);
+        for (let s = 0; s < nSeg; s++) {
+          const t0 = s / nSeg, t1 = (s + 1) / nSeg, tm = 0.5 * (t0 + t1);
+          const ua = u0 + (u1 - u0) * t0, va = v0 + (v1 - v0) * t0;
+          const ub = u0 + (u1 - u0) * t1, vb = v0 + (v1 - v0) * t1;
+          const isEaveShadow = withWindows && (zm >= 22.0); // top under-eave cast shadow band
+          const isWin = withWindows && (zm >= 10 && zm <= 18) && ((tm >= 0.18 && tm <= 0.38) || (tm >= 0.62 && tm <= 0.82));
+          const rgb = isWin ? [0.09, 0.12, 0.17] : (isEaveShadow ? [0.22, 0.24, 0.28] : [0.87, 0.88, 0.86]);
+          addQuad([[ua, va, za], [ub, vb, za], [ub, vb, zb], [ua, va, zb]], rgb);
+        }
+      }
+    };
+    addWallSeg(-36, 0, 8, 0, true);    // Main front wall with 2 windows + top eave shadow band
+    addWallSeg(8, 0, 8, -26, false);   // Inner L courtyard wall
+    addWallSeg(8, -26, 36, -26, true); // Garage front wall with 2 windows
+    addWallSeg(36, -26, 36, 24, false);
+    addWallSeg(36, 24, -36, 24, false);
+    addWallSeg(-36, 24, -36, 0, false);
+
+    const multiWingScan = {
+      positions: new Float32Array(pos),
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(col)
+    };
+
+    // 1. Multi-wing Manhattan yaw must NOT lock onto the ~40 deg L-shape convex-hull diagonal!
+    const estYawDeg = (Print3mfExporter._estimateManhattanYaw(multiWingScan) * 180) / Math.PI;
+    assert.ok(Math.abs(estYawDeg - yawDeg) <= 2.5, `Multi-wing Manhattan yaw must recover ~${yawDeg} deg (not convex-hull diagonal), got ${estYawDeg.toFixed(2)}`);
+
+    // 2. LoD3 CAD rebuild must be 100% Watertight Manifold with 0 interior wall cliffs across the continuous roof!
+    const cadL = Print3mfExporter.reconstructArchitecturalCadModel(multiWingScan, {
+      archMode: 'cad_lod3',
+      archCellMm: 1.6,
+      archRecessMm: 1.5,
+      baseThicknessMm: 4.0,
+      windowSensitivity: 'med'
+    });
+    assert.strictEqual(cadL.isWatertight, true, 'Multi-wing LoD3 CAD must be 100% Watertight Manifold');
+    assert.strictEqual(cadL.openEdgeCount, 0, `Multi-wing LoD3 CAD must have 0 open edges, got ${cadL.openEdgeCount}`);
+    assert.ok(cadL.archMeta.windowCount >= 2, `Multi-wing LoD3 must detect real front windows while rejecting eave shadow, got ${cadL.archMeta.windowCount}`);
+
+    // Verify no interior roof-valley step-wall triangles protrude above eave Z=28 inside the continuous L roof
+    let interiorRoofWallTris = 0;
+    for (let t = 0; t < cadL.topTriCount; t++) {
+      if (cadL.triArchRole[t] !== 1) continue;
+      const ia = cadL.indices[t * 3] * 3, ib = cadL.indices[t * 3 + 1] * 3, ic = cadL.indices[t * 3 + 2] * 3;
+      const mz = (cadL.positions[ia + 2] + cadL.positions[ib + 2] + cadL.positions[ic + 2]) / 3;
+      if (mz > 30) {
+        // Transform centroid back to local (u, v) and check if strictly inside the roof footprint
+        const mx = (cadL.positions[ia] + cadL.positions[ib] + cadL.positions[ic]) / 3;
+        const my = (cadL.positions[ia + 1] + cadL.positions[ib + 1] + cadL.positions[ic + 1]) / 3;
+        const lu = mx * cosY + my * sinY;
+        const lv = -mx * sinY + my * cosY;
+        if (lu > -32 && lu < 32 && lv > -22 && lv < 20 && isInsideL(lu, lv)) interiorRoofWallTris++;
+      }
+    }
+    assert.strictEqual(interiorRoofWallTris, 0, `Continuous multi-wing roof valleys/ridges must have 0 staircase WallSurface cliffs, got ${interiorRoofWallTris}`);
+
+    // 3. Hybrid Architectural Mode (hybrid_arch): unites sunlit tan + shaded slate roofs into uniform Slot 1,
+    //    walls into Slot 0 (clean plinth/skirt), and Photo-RGB windows cleanly into Slot 2!
+    const scanSolid = Print3mfExporter.solidifyHeightfieldMesh(multiWingScan, { baseThicknessMm: 4.0, solidify: true });
+    const qHybrid = Print3mfExporter.quantizeTrianglesTo4Colors(scanSolid, {
+      colorMode: 'hybrid_arch',
+      windowSensitivity: 'med',
+      windowRectSnap: true
+    });
+    assert.strictEqual(qHybrid.palette.length, 4, 'Hybrid Architectural mode must produce 4 swatches');
+    let roofUniformSlot1 = 0, roofWrong = 0, winSlot2 = 0, wallSlot0 = 0;
+    for (let t = 0; t < scanSolid.topTriCount; t++) {
+      const ia = scanSolid.indices[t * 3] * 3, ib = scanSolid.indices[t * 3 + 1] * 3, ic = scanSolid.indices[t * 3 + 2] * 3;
+      const nx = (scanSolid.positions[ib + 1] - scanSolid.positions[ia + 1]) * (scanSolid.positions[ic + 2] - scanSolid.positions[ia + 2]) -
+                 (scanSolid.positions[ib + 2] - scanSolid.positions[ia + 2]) * (scanSolid.positions[ic + 1] - scanSolid.positions[ia + 1]);
+      const ny = (scanSolid.positions[ib + 2] - scanSolid.positions[ia + 2]) * (scanSolid.positions[ic] - scanSolid.positions[ia]) -
+                 (scanSolid.positions[ib] - scanSolid.positions[ia]) * (scanSolid.positions[ic + 2] - scanSolid.positions[ia + 2]);
+      const nz = (scanSolid.positions[ib] - scanSolid.positions[ia]) * (scanSolid.positions[ic + 1] - scanSolid.positions[ia + 1]) -
+                 (scanSolid.positions[ib + 1] - scanSolid.positions[ia + 1]) * (scanSolid.positions[ic] - scanSolid.positions[ia]);
+      const absNz = Math.abs(nz / (Math.hypot(nx, ny, nz) || 1));
+      if (absNz > 0.5) {
+        if (qHybrid.slotIds[t] === 1) roofUniformSlot1++; else roofWrong++;
+      } else {
+        if (qHybrid.slotIds[t] === 2) winSlot2++;
+        else if (qHybrid.slotIds[t] === 0) wallSlot0++;
+      }
+    }
+    assert.ok(roofUniformSlot1 > 100 && roofWrong === 0, `Hybrid Architectural must unite sunlit+shaded roofs into Slot 1 (ok=${roofUniformSlot1}, wrong=${roofWrong})`);
+    assert.ok(wallSlot0 > 50 && winSlot2 > 4, `Hybrid Architectural must separate walls(${wallSlot0}) and Photo-RGB windows(${winSlot2})`);
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

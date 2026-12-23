@@ -90,7 +90,7 @@
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.311.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.312.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -5420,10 +5420,10 @@
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.311.0)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.312.0)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
-              Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong>, <strong>4-Part Multi-STL ZIP</strong>, <strong>Blender-Ready Semantic CAD <code>.GLB</code></strong> (5 separate named objects &amp; PBR materials), or <strong>OGC CityJSON 2.0</strong> (<code>.city.json</code>). Includes <strong>Scan-to-Architectural CAD Rebuild (LoD2 / LoD3)</strong> for crisp rectangular walls, planar roofs, and 3D-recessed windows &amp; doors, <strong>1-Click Keep Object</strong>, <strong>Cut Outside &amp; Cut Inside</strong> polygon trimming, <strong>Ground &amp; Bush Removal</strong>, <strong>Overhang Cleanup</strong>, and <strong>Surface Angle Coloring + Auto Windows &amp; Doors</strong>.
+              Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong>, <strong>4-Part Multi-STL ZIP</strong>, <strong>Blender-Ready Semantic CAD <code>.GLB</code></strong> (5 separate named objects &amp; PBR materials), or <strong>OGC CityJSON 2.0</strong> (<code>.city.json</code>). Includes multi-wing <strong>Scan-to-Architectural CAD Rebuild (LoD2 / LoD3)</strong> with seamless roof valleys &amp; 3D-recessed windows/doors, <strong>Hybrid Architectural</strong> (Surface Angle roofs/walls + Photo-RGB windows), <strong>1-Click Keep Object</strong>, <strong>Cut Outside &amp; Cut Inside</strong>, and <strong>Ground &amp; Bush Removal</strong>.
             </p>
           </div>
           <div style="background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(6, 182, 212, 0.45); border-radius: 8px; padding: 12px;">
@@ -8717,7 +8717,7 @@
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.311.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.312.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -8927,6 +8927,12 @@
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.312.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D Print Studio: Multi-Wing CAD LoD3 Shadow/Valley Fix &amp; Hybrid Architectural Mode (Closes #429):</strong> Fixed multi-wing house yaw alignment, straightened diagonal walls via Douglas-Peucker contour fitting, welded continuous diagonal roof valleys (zero vertical roof cliffs or shadow vertices), and added 1-click <strong>Hybrid Architectural (Angle Roofs/Walls + Photo-RGB Windows)</strong> coloring.</li>
+                </ul>
+                </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.311.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -17922,6 +17928,7 @@
             <div class="print-3mf-section-title">🎨 4-Color Filament Mapping</div>
             <select id="print-3mf-color-mode" style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(56,189,248,0.35); border-radius: 5px; color: var(--text-main); font-size: 0.72rem; padding: 5px 6px; margin-bottom: 4px;">
               <option value="auto" selected>Auto Photo RGB (CIELAB K-Means++ 4-Color)</option>
+              <option value="hybrid_arch">🏠 Hybrid Architectural (Angle Roofs/Walls + Photo-RGB Windows)</option>
               <option value="surface_angle">Surface Angle Rules (Vertical / Horizontal / Slanted)</option>
               <option value="custom">Match My 4 Filament Swatches</option>
               <option value="elevation">Elevation Bands (3 Swaps Total — Lowest Waste)</option>

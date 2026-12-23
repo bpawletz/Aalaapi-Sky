@@ -1,3 +1,26 @@
+## [1.312.0] - 2026-12-23
+
+Upgrades **Architectural CAD LoD2/LoD3** reconstruction for complex multi-wing suburban houses—eliminating diagonal stair-step wall ribs, roof-valley step cliffs, and shadow-induced vertices—and adds a 1-click **Hybrid Architectural** coloring mode combining shadow-immune Surface Angle roofs/walls with Auto Photo RGB window detection.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: 1-Click Hybrid Architectural Color Mode (`Angle Roofs/Walls + Photo-RGB Windows`) (Closes #429)**:
+  - Added **Hybrid Architectural (Angle Roofs/Walls + Photo-RGB Windows)** (`hybrid_arch`) in **4-Color Filament Mapping** (`#print-3mf-color-mode`), combining **Surface Angle Rules** (uniting sunlit tan and shaded slate roofs into one clean uniform roof slot) with **Photo-RGB Bimodal CIELAB K-Means** vertical-wall window detection and automatic clean architectural swatch sampling.
+  - Upgraded **Surface Angle Rules → Auto Windows (Walls)** with Photo-RGB 2-cluster wall contrast and automatic UV-seam / un-welded vertex adjacency bridging so multi-pane dormer and facade windows match `Auto Photo RGB` clarity.
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3D Print Studio: Fixed Architectural CAD LoD2/LoD3 Stair-Stepped Walls, Valley Cliffs & Shadow Artifacts on Multi-Wing Houses (Closes #429)**:
+  - Fixed multi-wing L/U-shaped building orientation locking onto the convex-hull diagonal across courtyards—CAD now locks onto true wall and gable normal axes, eliminating diagonal sawtooth wall ribs.
+  - Replaced global 12-plane roof extrapolation with geometry-only bilateral height filtering, spatially connected local roof facet growing (up to 28 facets), and seamless diagonal roof valley/ridge vertex welding so roofs never sprout vertical step-wall cliffs or shadow vertices while preserving real 2nd-story and dormer walls.
+  - Added shadow-proof upper-envelope roof sampling, perimeter low shadow-berm peeling, Douglas-Peucker boundary wall straightening, and local bright-wall surround verification for CAD LoD3 windows/doors.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Replaced Convex Hull OBB in `_estimateManhattanYaw()` with spatial patch-averaged `0.25°` normal histogram (`mod 90°`); added two-pass upper-envelope Z sampling, perimeter berm peeling, and Douglas-Peucker + 4-pass Laplacian boundary straightening (`vertU`/`vertV`) in `_regularizeOrthogonalFootprint()`; replaced global RANSAC in `_fitArchitecturalRoofPlanes()` with `3×3` bilateral Z smoothing, connected facet growing (`MAX_PLANES = 28`), neighbor-restricted Potts MRF, and scan-jump-gated vertex welding; upgraded `_extractWallWindowsAndDoors()`, `detectWallWindows()`, and `quantizeTrianglesTo4Colors()` (`hybrid_arch`).
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#print-3mf-color-mode` `hybrid_arch` option and Issue #429 multi-wing L-shaped house unit & Playwright E2E regression tests.
+
 ## [1.311.0] - 2026-12-23
 
 Introduces a native **Scan-to-Architectural CAD Rebuild (LoD2 / LoD3)** engine in the 4-Color 3D Print Studio that transforms bumpy photogrammetry `.GLB`/`.OBJ` building scans into crisp, watertight rectangular walls, dead-flat planar roofs, and 3D-recessed windows and doors—exportable directly to **4-Color `.3MF` / Multi-STL**, **Blender-Ready Semantic CAD `.GLB`**, and **OGC CityJSON 2.0 (`.city.json`)**.
