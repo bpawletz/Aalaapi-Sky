@@ -51423,6 +51423,90 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(bushOut.positions[topWallIdx + 2], bPos[topWallIdx + 2], 'Wall vertices above bush must remain 100% pinned');
   });
 
+  test('Issue #425: Load .GLB in 3D, DSM GeoTIFF, Splat 3D overlay, and 3D Print Studio show and clear busy spinner overlays & button states cleanly', async () => {
+    const dt = window.DigitalTwin || window.FlightDiagnostics;
+    assert.ok(dt, 'DigitalTwin must be exposed on window');
+
+    // Stateful mock elements so getElementById returns the same element instance across calls
+    const makeMockEl = (id, initHtml = '') => {
+      const classes = new Set();
+      const attrs = {};
+      return {
+        id, innerHTML: initHtml, textContent: '', disabled: false, style: {},
+        classList: {
+          add(c) { classes.add(c); },
+          remove(c) { classes.delete(c); },
+          contains(c) { return classes.has(c); }
+        },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k] ?? null; },
+        removeAttribute(k) { delete attrs[k]; }
+      };
+    };
+    const mockEls = {
+      'diag-loading-overlay': makeMockEl('diag-loading-overlay'),
+      'diag-loading-text': makeMockEl('diag-loading-text'),
+      'diag-loading-subtext': makeMockEl('diag-loading-subtext'),
+      'diag-btn-realityscan-load-glb': makeMockEl('diag-btn-realityscan-load-glb', '🧊 Load .GLB in 3D'),
+      'print-3mf-loading-overlay': makeMockEl('print-3mf-loading-overlay'),
+      'print-3mf-loading-text': makeMockEl('print-3mf-loading-text'),
+      'print-3mf-loading-subtext': makeMockEl('print-3mf-loading-subtext'),
+      'btn-print-3mf-export': makeMockEl('btn-print-3mf-export', '⬇ Export 4-Color .3MF')
+    };
+    const origGetById = document.getElementById.bind(document);
+    document.getElementById = (id) => mockEls[id] || origGetById(id);
+
+    const overlay = mockEls['diag-loading-overlay'];
+    const rsGlbBtn = mockEls['diag-btn-realityscan-load-glb'];
+    const origFetch = global.fetch;
+    const origWinFetch = window.fetch;
+    let fetchCalled = false;
+    let sawOverlayDuringGlb = false;
+    let sawBtnBusyDuringGlb = false;
+    const mockFetch = async () => {
+      fetchCalled = true;
+      sawOverlayDuringGlb = overlay.classList.contains('is-active') && overlay.getAttribute('aria-hidden') === 'false';
+      sawBtnBusyDuringGlb = rsGlbBtn.disabled === true && rsGlbBtn.getAttribute('aria-busy') === 'true' && rsGlbBtn.classList.contains('diag-btn-working');
+      throw new Error('simulated network abort');
+    };
+    global.fetch = mockFetch;
+    window.fetch = mockFetch;
+    try {
+      const origHtml = rsGlbBtn.innerHTML;
+      await dt.loadRealityScanGlbInto3d('http://127.0.0.1:8765/fake_model.glb');
+      assert.strictEqual(fetchCalled, true, 'mockFetch must have been invoked by loadRealityScanGlbInto3d');
+      assert.strictEqual(sawOverlayDuringGlb, true, 'Loading RealityScan .GLB must activate #diag-loading-overlay');
+      assert.strictEqual(sawBtnBusyDuringGlb, true, 'Loading RealityScan .GLB must set busy state on #diag-btn-realityscan-load-glb');
+      assert.strictEqual(overlay.classList.contains('is-active'), false, '#diag-loading-overlay must clear after .GLB load finishes or fails');
+      assert.strictEqual(rsGlbBtn.disabled, false, '#diag-btn-realityscan-load-glb must re-enable after .GLB load');
+      assert.strictEqual(rsGlbBtn.innerHTML, origHtml, '#diag-btn-realityscan-load-glb label must restore after .GLB load');
+
+      // 2. Print3mfExporter.setBusy toggles #print-3mf-loading-overlay & trigger button state cleanly
+      const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      assert.ok(indexHtml.includes('id="print-3mf-loading-overlay"'), '#print-3mf-loading-overlay must exist in compiled index.html');
+      assert.ok(indexHtml.includes('id="print-3mf-loading-spinner"'), '#print-3mf-loading-spinner must exist in compiled index.html');
+      const pOverlay = mockEls['print-3mf-loading-overlay'];
+      const pText = mockEls['print-3mf-loading-text'];
+      const pExpBtn = mockEls['btn-print-3mf-export'];
+      Print3mfExporter.setBusy(true, 'Packaging 4-Color .3MF...', 'Compressing archive', pExpBtn);
+      assert.strictEqual(pOverlay.classList.contains('is-active'), true, 'setBusy(true) must activate #print-3mf-loading-overlay');
+      assert.strictEqual(pOverlay.getAttribute('aria-hidden'), 'false');
+      assert.strictEqual(pText.textContent, 'Packaging 4-Color .3MF...');
+      assert.strictEqual(pExpBtn.disabled, true);
+      assert.strictEqual(pExpBtn.getAttribute('aria-busy'), 'true');
+      assert.strictEqual(pExpBtn.classList.contains('diag-btn-working'), true);
+      Print3mfExporter.setBusy(false, '', '', pExpBtn);
+      assert.strictEqual(pOverlay.classList.contains('is-active'), false, 'setBusy(false) must hide #print-3mf-loading-overlay');
+      assert.strictEqual(pOverlay.getAttribute('aria-hidden'), 'true');
+      assert.strictEqual(pExpBtn.disabled, false);
+      assert.strictEqual(pExpBtn.classList.contains('diag-btn-working'), false);
+    } finally {
+      document.getElementById = origGetById;
+      global.fetch = origFetch;
+      window.fetch = origWinFetch;
+    }
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

@@ -4335,7 +4335,14 @@ const Print3mfExporter = {
           return;
         }
         this._resetInteractiveEdits();
-        this.rebuildPipeline();
+        if (this._rawMesh && this._rawMesh.indices && this._rawMesh.indices.length > 90000) {
+          this.setBusy(true, 'Rebuilding 3D Print Mesh...', 'Applying mesh repairs, solidification & color mapping');
+          this._yieldForPaint().then(() => {
+            try { this.rebuildPipeline(); } finally { this.setBusy(false); }
+          });
+        } else {
+          this.rebuildPipeline();
+        }
       });
     });
 
@@ -4895,15 +4902,53 @@ const Print3mfExporter = {
     return true;
   },
 
+  setBusy(isBusy, statusText = 'Processing 3D mesh...', subText = 'Preparing watertight geometry', triggerBtn = null) {
+    if (typeof document === 'undefined') return;
+    const overlay = document.getElementById('print-3mf-loading-overlay');
+    const textEl = document.getElementById('print-3mf-loading-text');
+    const subEl = document.getElementById('print-3mf-loading-subtext');
+    if (overlay) {
+      if (isBusy) {
+        if (textEl && statusText) textEl.textContent = statusText;
+        if (subEl) subEl.textContent = subText || '';
+        if (overlay.classList && typeof overlay.classList.add === 'function') overlay.classList.add('is-active');
+        if (typeof overlay.setAttribute === 'function') overlay.setAttribute('aria-hidden', 'false');
+      } else {
+        if (overlay.classList && typeof overlay.classList.remove === 'function') overlay.classList.remove('is-active');
+        if (typeof overlay.setAttribute === 'function') overlay.setAttribute('aria-hidden', 'true');
+      }
+    }
+    if (triggerBtn) {
+      if (isBusy) {
+        triggerBtn.disabled = true;
+        if (typeof triggerBtn.setAttribute === 'function') triggerBtn.setAttribute('aria-busy', 'true');
+        if (triggerBtn.classList && typeof triggerBtn.classList.add === 'function') triggerBtn.classList.add('diag-btn-working');
+      } else {
+        triggerBtn.disabled = false;
+        if (typeof triggerBtn.removeAttribute === 'function') triggerBtn.removeAttribute('aria-busy');
+        if (triggerBtn.classList && typeof triggerBtn.classList.remove === 'function') triggerBtn.classList.remove('diag-btn-working');
+      }
+    }
+  },
+
+  _yieldForPaint() {
+    if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+    return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  },
+
   async loadFromUploadedFile(file) {
     if (!file) return false;
     const name = file.name || 'Uploaded_Model';
     const ext = name.split('.').pop().toLowerCase();
+    this.setBusy(true, `Loading ${name}...`, 'Reading & parsing 3D geometry');
     try {
+      await this._yieldForPaint();
       if (ext === 'obj' && typeof parseObjGeometryData === 'function') {
         const txt = await file.text();
         const parsed = parseObjGeometryData(txt);
         if (!parsed || !parsed.positions) throw new Error('Invalid OBJ geometry.');
+        this.setBusy(true, 'Building 3D Print Mesh...', 'Decimating, solidifying & mapping 4 filament colors');
+        await this._yieldForPaint();
         this._rawMesh = this.extractMeshData({ positions: parsed.positions, colors: parsed.colors || null });
         this._sourceLabel = name;
         this._resetInteractiveEdits();
@@ -4914,6 +4959,8 @@ const Print3mfExporter = {
         const buf = await file.arrayBuffer();
         const glb = DigitalTwin.parseGlbBinary(buf);
         if (!glb || !glb.group) throw new Error('Invalid GLB mesh.');
+        this.setBusy(true, 'Building 3D Print Mesh...', 'Decimating, solidifying & mapping 4 filament colors');
+        await this._yieldForPaint();
         this._rawMesh = this.extractMeshData(glb.group);
         this._sourceLabel = name;
         this._resetInteractiveEdits();
@@ -4924,6 +4971,8 @@ const Print3mfExporter = {
     } catch (err) {
       if (typeof showToast === 'function') showToast(`3D Print load failed: ${err.message}`, 'error');
       return false;
+    } finally {
+      this.setBusy(false);
     }
   },
 
@@ -5739,7 +5788,12 @@ const Print3mfExporter = {
       if (typeof showToast === 'function') showToast('Load or reconstruct a 3D mesh first.', 'warning');
       return;
     }
+    const btn = (typeof document !== 'undefined') ? document.getElementById('btn-print-3mf-export') : null;
+    const origHtml = btn ? btn.innerHTML : null;
+    this.setBusy(true, 'Packaging 4-Color .3MF...', 'Writing triangle paint groups & compressing archive', btn);
+    if (btn) btn.innerHTML = '⏳ Packaging .3MF...';
     try {
+      await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
       const blob = await this.exportTo3mfArchive(this._solidMesh, this._solidMesh.slotIds, this._palette, {
         modelName: safeName,
@@ -5752,6 +5806,9 @@ const Print3mfExporter = {
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast(`3MF export failed: ${err.message}`, 'error');
+    } finally {
+      if (btn && origHtml !== null) btn.innerHTML = origHtml;
+      this.setBusy(false, '', '', btn);
     }
   },
 
@@ -5760,7 +5817,12 @@ const Print3mfExporter = {
       if (typeof showToast === 'function') showToast('Load or reconstruct a 3D mesh first.', 'warning');
       return;
     }
+    const btn = (typeof document !== 'undefined') ? document.getElementById('btn-print-3mf-export-stl') : null;
+    const origHtml = btn ? btn.innerHTML : null;
+    this.setBusy(true, 'Packaging 4-Part Multi-STL ZIP...', 'Generating aligned STL parts & compressing archive', btn);
+    if (btn) btn.innerHTML = '⏳ Packaging ZIP...';
     try {
+      await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
       const blob = await this.exportToMultiStlZip(this._solidMesh, this._solidMesh.slotIds, this._palette, {
         modelName: safeName,
@@ -5773,6 +5835,9 @@ const Print3mfExporter = {
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast(`Multi-STL export failed: ${err.message}`, 'error');
+    } finally {
+      if (btn && origHtml !== null) btn.innerHTML = origHtml;
+      this.setBusy(false, '', '', btn);
     }
   },
 

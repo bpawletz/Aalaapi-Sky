@@ -529,6 +529,15 @@ const FlightDiagnostics = {
   },
 
   /**
+   * Yields one browser animation frame so a newly activated loading spinner paints
+   * on screen before synchronous CPU-heavy parsing (e.g. parseGlbBinary / parseSplatBinaryBuffer).
+   */
+  _yieldForPaint(silent = false) {
+    if (silent || typeof requestAnimationFrame !== 'function') return Promise.resolve();
+    return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  },
+
+  /**
    * Executes an asynchronous action while temporarily setting a busy/working state on a button.
    */
   async withButtonWorking(btn, workingHtml, asyncFn, doneHtml = null, doneDurationMs = 1500) {
@@ -2258,14 +2267,14 @@ const FlightDiagnostics = {
     const diagNodeOdmImportDtmBtn = document.getElementById('diag-btn-nodeodm-import-dtm');
     if (diagNodeOdmImportDtmBtn && typeof diagNodeOdmImportDtmBtn.addEventListener === 'function') {
       diagNodeOdmImportDtmBtn.addEventListener('click', () => {
-        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dtm');
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dtm', { triggerBtn: diagNodeOdmImportDtmBtn });
       });
     }
 
     const diagNodeOdmImportDsmBtn = document.getElementById('diag-btn-nodeodm-import-dsm');
     if (diagNodeOdmImportDsmBtn && typeof diagNodeOdmImportDsmBtn.addEventListener === 'function') {
       diagNodeOdmImportDsmBtn.addEventListener('click', () => {
-        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm');
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm', { triggerBtn: diagNodeOdmImportDsmBtn });
       });
     }
 
@@ -11355,6 +11364,13 @@ const FlightDiagnostics = {
       return null;
     }
 
+    const triggerBtn = options.triggerBtn || null;
+    const origBtnHtml = triggerBtn ? triggerBtn.innerHTML : null;
+    if (!options.silent) {
+      this.setWorkingState(true, `Loading ${kind.toUpperCase()} Elevation...`, `Downloading & parsing ${kind.toUpperCase()} GeoTIFF`, triggerBtn);
+      if (triggerBtn) triggerBtn.innerHTML = `⏳ Loading ${kind.toUpperCase()}...`;
+    }
+
     try {
       const dem = await elevationServiceInstance.importGeoTiffDemFromUrl(asset.url, {
         demType: kind,
@@ -11371,6 +11387,11 @@ const FlightDiagnostics = {
         showToast(`Failed to import ${kind.toUpperCase()} GeoTIFF: ${err.message}`, 'warning');
       }
       return null;
+    } finally {
+      if (!options.silent) {
+        if (triggerBtn && origBtnHtml !== null) triggerBtn.innerHTML = origBtnHtml;
+        this.setWorkingState(false, '', '', triggerBtn);
+      }
     }
   },
 
@@ -12405,8 +12426,19 @@ const FlightDiagnostics = {
       return null;
     }
 
-    const btn = document.getElementById('diag-btn-nodeodm-view-glb');
-    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Optimizing .GLB...'; }
+    const odmBtn = document.getElementById('diag-btn-nodeodm-view-glb');
+    const triggerBtn = options.triggerBtn || odmBtn;
+    const origTriggerHtml = triggerBtn ? triggerBtn.innerHTML : null;
+    const isSeparateTrigger = Boolean(triggerBtn && triggerBtn !== odmBtn);
+
+    if (!options.silent) {
+      this.setWorkingState(true, 'Loading 3D .GLB Model...', 'Preparing textured mesh for WebGL', triggerBtn);
+      if (triggerBtn) triggerBtn.innerHTML = '⏳ Loading .GLB...';
+    }
+    if (odmBtn && !isSeparateTrigger) {
+      odmBtn.disabled = true;
+      odmBtn.innerHTML = '⏳ Optimizing .GLB...';
+    }
 
     try {
       const missionUuid = r?.missionUuid
@@ -12417,6 +12449,9 @@ const FlightDiagnostics = {
       // ask the Companion Bridge to generate a cached WebGL-safe textured_model_webgl.glb first.
       if (!(resultOrUrl instanceof ArrayBuffer) && typeof resultOrUrl !== 'string' && !r?.assets?.glbWebGl?.url && r?.assets?.glb?.url) {
         if (missionUuid) {
+          if (!options.silent) {
+            this.setWorkingState(true, 'Optimizing 3D .GLB Textures...', 'Generating WebGL-safe 4K texture atlas', triggerBtn);
+          }
           try {
             const prepRes = await (await fetch(`${apiBase}/api/process/nodeodm/glb/prepare`, {
               method: 'POST',
@@ -12449,11 +12484,18 @@ const FlightDiagnostics = {
         } catch (_) {}
       }
 
-      if (btn) btn.innerHTML = '⏳ Loading .GLB...';
+      if (!options.silent) {
+        this.setWorkingState(true, 'Downloading 3D .GLB Model...', 'Fetching textured binary mesh', triggerBtn);
+      }
+      if (odmBtn && !isSeparateTrigger) odmBtn.innerHTML = '⏳ Loading .GLB...';
       const arrayBuffer = (resultOrUrl instanceof ArrayBuffer)
         ? resultOrUrl
         : await (await fetch(glbUrl)).arrayBuffer();
 
+      if (!options.silent) {
+        this.setWorkingState(true, 'Parsing 3D .GLB Geometry...', 'Decoding vertices, textures & WebGL buffers', triggerBtn);
+        await this._yieldForPaint(false);
+      }
       this.disposeNodeOdmGlbMesh();
       const parsed = this.parseGlbBinary(arrayBuffer);
       this._nodeOdmGlbTextureUrls = parsed.textureUrls || [];
@@ -12559,9 +12601,9 @@ const FlightDiagnostics = {
       if (glbCtrlBox) glbCtrlBox.classList.remove('hidden');
       if (glbVisChk) glbVisChk.checked = true;
 
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = '🧊 Hide 3D Mesh (.GLB)';
+      if (odmBtn && !isSeparateTrigger) {
+        odmBtn.disabled = false;
+        odmBtn.innerHTML = '🧊 Hide 3D Mesh (.GLB)';
       }
       if (!options.silent && typeof showToast === 'function') {
         const geoTag = parsed.georeferenced ? ' • 🎯 UTM Georeferenced' : '';
@@ -12569,14 +12611,21 @@ const FlightDiagnostics = {
       }
       return parsed;
     } catch (err) {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = '🧊 View 3D Mesh (.GLB)';
+      if (odmBtn && !isSeparateTrigger) {
+        odmBtn.disabled = false;
+        odmBtn.innerHTML = '🧊 View 3D Mesh (.GLB)';
       }
       if (!options.silent && typeof showToast === 'function') {
         showToast(`Failed to load ODM .GLB 3D mesh: ${err.message}`, 'warning');
       }
       return null;
+    } finally {
+      if (isSeparateTrigger && triggerBtn && origTriggerHtml !== null) {
+        triggerBtn.innerHTML = origTriggerHtml;
+      }
+      if (!options.silent) {
+        this.setWorkingState(false, '', '', triggerBtn);
+      }
     }
   },
 
@@ -14337,7 +14386,8 @@ const FlightDiagnostics = {
       if (typeof showToast === 'function') showToast('No RealityScan .GLB model available for this run.', 'warning');
       return null;
     }
-    return this.loadNodeOdmGlbInto3dViewer(glbUrl);
+    const rsBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-realityscan-load-glb') : null;
+    return this.loadNodeOdmGlbInto3dViewer(glbUrl, { triggerBtn: rsBtn });
   },
 
   importRealityScanOrthoToMap(manifestOverride = null, options = { fitBounds: true, closeModal: true }) {
@@ -14361,7 +14411,8 @@ const FlightDiagnostics = {
       if (typeof showToast === 'function') showToast('No RealityScan dsm.tif available for this run.', 'warning');
       return null;
     }
-    return this.importNodeOdmDemToTerrainEngine({ assets: { dsm: { url: dsmUrl } } }, 'dsm');
+    const rsDsmBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-realityscan-import-dsm') : null;
+    return this.importNodeOdmDemToTerrainEngine({ assets: { dsm: { url: dsmUrl } } }, 'dsm', { triggerBtn: rsDsmBtn });
   },
 
   onSplatComplete(data) {
@@ -14767,6 +14818,9 @@ const FlightDiagnostics = {
       btn.disabled = true;
       btn.innerHTML = '⏳ Loading .SPLAT...';
     }
+    if (!options.silent) {
+      this.setWorkingState(true, 'Loading 3DGS Splat Overlay...', 'Downloading & parsing Gaussian splats', btn);
+    }
 
     try {
       const sep = splatAsset.proxyUrl.includes('?') ? '&' : '?';
@@ -14774,6 +14828,10 @@ const FlightDiagnostics = {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = await res.arrayBuffer();
+      if (!options.silent) {
+        this.setWorkingState(true, 'Parsing 3DGS Gaussians...', 'Building Three.js splat point cloud', btn);
+        await this._yieldForPaint(false);
+      }
       const parsed = this.parseSplatBinaryBuffer(buf);
 
       // Optional auto-scale from cameras.json + mission photo EXIF GPS
@@ -14849,6 +14907,10 @@ const FlightDiagnostics = {
         showToast(`Failed to load 3DGS overlay: ${err.message}`, 'warning');
       }
       return null;
+    } finally {
+      if (!options.silent) {
+        this.setWorkingState(false, '', '', btn);
+      }
     }
   },
 

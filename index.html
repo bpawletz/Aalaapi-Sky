@@ -5591,6 +5591,13 @@ body.modal-drag-active {
   -webkit-appearance: none;
   background: transparent;
 }
+.loading-spinner::-webkit-progress-bar,
+.loading-spinner::-webkit-progress-value {
+  background: transparent;
+}
+.loading-spinner::-moz-progress-bar {
+  background: transparent;
+}
 
 @keyframes diag-spin {
   to { transform: rotate(360deg); }
@@ -10829,7 +10836,7 @@ body.map-grab-dragging {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.308.2</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.309.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -16159,7 +16166,7 @@ body.map-grab-dragging {
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.308.2)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.309.0)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
               Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes <strong>1-Click Keep Object</strong> smart building isolation &amp; Top-Down Polygon Cut, <strong>Remove Ground / Lawn Apron</strong> with <code>0–30 mm</code> base sizing, <strong>House-Hugging Bush Removal</strong>, <strong>Overhang Cleanup</strong> (Clean Jagged Eaves &amp; Support-Free Solid), <strong>Planar Wall &amp; Roof Flattening</strong>, auto-named filament slots, and <strong>Surface Angle Coloring + Auto Windows</strong>.
@@ -19456,7 +19463,7 @@ body.map-grab-dragging {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.308.2</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.309.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -19667,7 +19674,13 @@ body.map-grab-dragging {
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
-                                <strong style="color: var(--text-main);">Changelog (v1.308.2):</strong>
+                                <strong style="color: var(--text-main);">Changelog (v1.309.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>On-Screen Busy Spinners for 3D .GLB &amp; Heavy Load Actions (Closes #425):</strong> Added staged viewport spinner overlays and button busy states to <strong>RealityScan / NodeODM Load .GLB in 3D</strong>, <strong>DSM/DTM GeoTIFF</strong> imports, <strong>3DGS .SPLAT</strong> overlays, and <strong>4-Color 3D Print Studio</strong> uploads, heavy repairs, and <code>.3MF</code>/Multi-STL ZIP exports.</li>
+                </ul>
+                </li>
+                <li style="margin-bottom: 8px;">
+                <strong style="color: var(--text-main);">v1.308.2:</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>3D Print Studio: Fixed Ground Removal House Shrinking &amp; Foliage "Melting" Effect (Closes #424):</strong> Fixed the <code>Length Y &gt; Width X</code> exponential print-size shrink loop on checkbox toggles, upgraded <strong>✂️ Remove Ground / Lawn Apron</strong> to peel outer flat lawn aprons without chopping first-floor walls, and upgraded <strong>🌿 Remove House-Hugging Bushes / Foliage</strong> to strict green-vegetation clusters with 3D harmonic fairing so shaded walls never melt into vertical streaks.</li>
                 </ul>
@@ -28434,7 +28447,16 @@ body.map-grab-dragging {
               </span>
               <button id="btn-print-3mf-poly-reset" type="button" class="print-3mf-mini-btn" disabled title="Restore uncut 3D mesh">✕ Reset</button>
             </div>
-            <canvas id="print-3mf-preview-canvas"></canvas>
+            <div class="print-3mf-canvas-wrap" style="position: relative; width: 100%;">
+              <canvas id="print-3mf-preview-canvas"></canvas>
+              <div id="print-3mf-loading-overlay" class="diag-loading-overlay" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true" style="border-radius: 6px;">
+                <div class="diag-loading-card">
+                  <progress id="print-3mf-loading-spinner" class="loading-spinner" aria-label="Processing 3D print mesh"></progress>
+                  <div id="print-3mf-loading-text" class="diag-loading-text">Processing 3D mesh...</div>
+                  <div id="print-3mf-loading-subtext" class="diag-loading-subtext">Preparing watertight geometry</div>
+                </div>
+              </div>
+            </div>
             <div class="print-3mf-brush-bar">
               <button id="btn-print-3mf-tool-orbit" type="button" class="print-3mf-tool-btn is-active" title="Orbit / Zoom 3D Preview (Right-drag always orbits while brushing)">🔄 Orbit</button>
               <button id="btn-print-3mf-top-view" type="button" class="print-3mf-tool-btn" title="Toggle Zero-Parallax Orthographic Top-Down View">⬇ Top View</button>
@@ -106199,6 +106221,15 @@ const FlightDiagnostics = {
   },
 
   /**
+   * Yields one browser animation frame so a newly activated loading spinner paints
+   * on screen before synchronous CPU-heavy parsing (e.g. parseGlbBinary / parseSplatBinaryBuffer).
+   */
+  _yieldForPaint(silent = false) {
+    if (silent || typeof requestAnimationFrame !== 'function') return Promise.resolve();
+    return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  },
+
+  /**
    * Executes an asynchronous action while temporarily setting a busy/working state on a button.
    */
   async withButtonWorking(btn, workingHtml, asyncFn, doneHtml = null, doneDurationMs = 1500) {
@@ -107928,14 +107959,14 @@ const FlightDiagnostics = {
     const diagNodeOdmImportDtmBtn = document.getElementById('diag-btn-nodeodm-import-dtm');
     if (diagNodeOdmImportDtmBtn && typeof diagNodeOdmImportDtmBtn.addEventListener === 'function') {
       diagNodeOdmImportDtmBtn.addEventListener('click', () => {
-        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dtm');
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dtm', { triggerBtn: diagNodeOdmImportDtmBtn });
       });
     }
 
     const diagNodeOdmImportDsmBtn = document.getElementById('diag-btn-nodeodm-import-dsm');
     if (diagNodeOdmImportDsmBtn && typeof diagNodeOdmImportDsmBtn.addEventListener === 'function') {
       diagNodeOdmImportDsmBtn.addEventListener('click', () => {
-        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm');
+        this.importNodeOdmDemToTerrainEngine(this.lastNodeOdmResult, 'dsm', { triggerBtn: diagNodeOdmImportDsmBtn });
       });
     }
 
@@ -117025,6 +117056,13 @@ const FlightDiagnostics = {
       return null;
     }
 
+    const triggerBtn = options.triggerBtn || null;
+    const origBtnHtml = triggerBtn ? triggerBtn.innerHTML : null;
+    if (!options.silent) {
+      this.setWorkingState(true, `Loading ${kind.toUpperCase()} Elevation...`, `Downloading & parsing ${kind.toUpperCase()} GeoTIFF`, triggerBtn);
+      if (triggerBtn) triggerBtn.innerHTML = `⏳ Loading ${kind.toUpperCase()}...`;
+    }
+
     try {
       const dem = await elevationServiceInstance.importGeoTiffDemFromUrl(asset.url, {
         demType: kind,
@@ -117041,6 +117079,11 @@ const FlightDiagnostics = {
         showToast(`Failed to import ${kind.toUpperCase()} GeoTIFF: ${err.message}`, 'warning');
       }
       return null;
+    } finally {
+      if (!options.silent) {
+        if (triggerBtn && origBtnHtml !== null) triggerBtn.innerHTML = origBtnHtml;
+        this.setWorkingState(false, '', '', triggerBtn);
+      }
     }
   },
 
@@ -118075,8 +118118,19 @@ const FlightDiagnostics = {
       return null;
     }
 
-    const btn = document.getElementById('diag-btn-nodeodm-view-glb');
-    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Optimizing .GLB...'; }
+    const odmBtn = document.getElementById('diag-btn-nodeodm-view-glb');
+    const triggerBtn = options.triggerBtn || odmBtn;
+    const origTriggerHtml = triggerBtn ? triggerBtn.innerHTML : null;
+    const isSeparateTrigger = Boolean(triggerBtn && triggerBtn !== odmBtn);
+
+    if (!options.silent) {
+      this.setWorkingState(true, 'Loading 3D .GLB Model...', 'Preparing textured mesh for WebGL', triggerBtn);
+      if (triggerBtn) triggerBtn.innerHTML = '⏳ Loading .GLB...';
+    }
+    if (odmBtn && !isSeparateTrigger) {
+      odmBtn.disabled = true;
+      odmBtn.innerHTML = '⏳ Optimizing .GLB...';
+    }
 
     try {
       const missionUuid = r?.missionUuid
@@ -118087,6 +118141,9 @@ const FlightDiagnostics = {
       // ask the Companion Bridge to generate a cached WebGL-safe textured_model_webgl.glb first.
       if (!(resultOrUrl instanceof ArrayBuffer) && typeof resultOrUrl !== 'string' && !r?.assets?.glbWebGl?.url && r?.assets?.glb?.url) {
         if (missionUuid) {
+          if (!options.silent) {
+            this.setWorkingState(true, 'Optimizing 3D .GLB Textures...', 'Generating WebGL-safe 4K texture atlas', triggerBtn);
+          }
           try {
             const prepRes = await (await fetch(`${apiBase}/api/process/nodeodm/glb/prepare`, {
               method: 'POST',
@@ -118119,11 +118176,18 @@ const FlightDiagnostics = {
         } catch (_) {}
       }
 
-      if (btn) btn.innerHTML = '⏳ Loading .GLB...';
+      if (!options.silent) {
+        this.setWorkingState(true, 'Downloading 3D .GLB Model...', 'Fetching textured binary mesh', triggerBtn);
+      }
+      if (odmBtn && !isSeparateTrigger) odmBtn.innerHTML = '⏳ Loading .GLB...';
       const arrayBuffer = (resultOrUrl instanceof ArrayBuffer)
         ? resultOrUrl
         : await (await fetch(glbUrl)).arrayBuffer();
 
+      if (!options.silent) {
+        this.setWorkingState(true, 'Parsing 3D .GLB Geometry...', 'Decoding vertices, textures & WebGL buffers', triggerBtn);
+        await this._yieldForPaint(false);
+      }
       this.disposeNodeOdmGlbMesh();
       const parsed = this.parseGlbBinary(arrayBuffer);
       this._nodeOdmGlbTextureUrls = parsed.textureUrls || [];
@@ -118229,9 +118293,9 @@ const FlightDiagnostics = {
       if (glbCtrlBox) glbCtrlBox.classList.remove('hidden');
       if (glbVisChk) glbVisChk.checked = true;
 
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = '🧊 Hide 3D Mesh (.GLB)';
+      if (odmBtn && !isSeparateTrigger) {
+        odmBtn.disabled = false;
+        odmBtn.innerHTML = '🧊 Hide 3D Mesh (.GLB)';
       }
       if (!options.silent && typeof showToast === 'function') {
         const geoTag = parsed.georeferenced ? ' • 🎯 UTM Georeferenced' : '';
@@ -118239,14 +118303,21 @@ const FlightDiagnostics = {
       }
       return parsed;
     } catch (err) {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = '🧊 View 3D Mesh (.GLB)';
+      if (odmBtn && !isSeparateTrigger) {
+        odmBtn.disabled = false;
+        odmBtn.innerHTML = '🧊 View 3D Mesh (.GLB)';
       }
       if (!options.silent && typeof showToast === 'function') {
         showToast(`Failed to load ODM .GLB 3D mesh: ${err.message}`, 'warning');
       }
       return null;
+    } finally {
+      if (isSeparateTrigger && triggerBtn && origTriggerHtml !== null) {
+        triggerBtn.innerHTML = origTriggerHtml;
+      }
+      if (!options.silent) {
+        this.setWorkingState(false, '', '', triggerBtn);
+      }
     }
   },
 
@@ -120007,7 +120078,8 @@ const FlightDiagnostics = {
       if (typeof showToast === 'function') showToast('No RealityScan .GLB model available for this run.', 'warning');
       return null;
     }
-    return this.loadNodeOdmGlbInto3dViewer(glbUrl);
+    const rsBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-realityscan-load-glb') : null;
+    return this.loadNodeOdmGlbInto3dViewer(glbUrl, { triggerBtn: rsBtn });
   },
 
   importRealityScanOrthoToMap(manifestOverride = null, options = { fitBounds: true, closeModal: true }) {
@@ -120031,7 +120103,8 @@ const FlightDiagnostics = {
       if (typeof showToast === 'function') showToast('No RealityScan dsm.tif available for this run.', 'warning');
       return null;
     }
-    return this.importNodeOdmDemToTerrainEngine({ assets: { dsm: { url: dsmUrl } } }, 'dsm');
+    const rsDsmBtn = (typeof document !== 'undefined') ? document.getElementById('diag-btn-realityscan-import-dsm') : null;
+    return this.importNodeOdmDemToTerrainEngine({ assets: { dsm: { url: dsmUrl } } }, 'dsm', { triggerBtn: rsDsmBtn });
   },
 
   onSplatComplete(data) {
@@ -120437,6 +120510,9 @@ const FlightDiagnostics = {
       btn.disabled = true;
       btn.innerHTML = '⏳ Loading .SPLAT...';
     }
+    if (!options.silent) {
+      this.setWorkingState(true, 'Loading 3DGS Splat Overlay...', 'Downloading & parsing Gaussian splats', btn);
+    }
 
     try {
       const sep = splatAsset.proxyUrl.includes('?') ? '&' : '?';
@@ -120444,6 +120520,10 @@ const FlightDiagnostics = {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = await res.arrayBuffer();
+      if (!options.silent) {
+        this.setWorkingState(true, 'Parsing 3DGS Gaussians...', 'Building Three.js splat point cloud', btn);
+        await this._yieldForPaint(false);
+      }
       const parsed = this.parseSplatBinaryBuffer(buf);
 
       // Optional auto-scale from cameras.json + mission photo EXIF GPS
@@ -120519,6 +120599,10 @@ const FlightDiagnostics = {
         showToast(`Failed to load 3DGS overlay: ${err.message}`, 'warning');
       }
       return null;
+    } finally {
+      if (!options.silent) {
+        this.setWorkingState(false, '', '', btn);
+      }
     }
   },
 
@@ -134427,7 +134511,14 @@ const Print3mfExporter = {
           return;
         }
         this._resetInteractiveEdits();
-        this.rebuildPipeline();
+        if (this._rawMesh && this._rawMesh.indices && this._rawMesh.indices.length > 90000) {
+          this.setBusy(true, 'Rebuilding 3D Print Mesh...', 'Applying mesh repairs, solidification & color mapping');
+          this._yieldForPaint().then(() => {
+            try { this.rebuildPipeline(); } finally { this.setBusy(false); }
+          });
+        } else {
+          this.rebuildPipeline();
+        }
       });
     });
 
@@ -134987,15 +135078,53 @@ const Print3mfExporter = {
     return true;
   },
 
+  setBusy(isBusy, statusText = 'Processing 3D mesh...', subText = 'Preparing watertight geometry', triggerBtn = null) {
+    if (typeof document === 'undefined') return;
+    const overlay = document.getElementById('print-3mf-loading-overlay');
+    const textEl = document.getElementById('print-3mf-loading-text');
+    const subEl = document.getElementById('print-3mf-loading-subtext');
+    if (overlay) {
+      if (isBusy) {
+        if (textEl && statusText) textEl.textContent = statusText;
+        if (subEl) subEl.textContent = subText || '';
+        if (overlay.classList && typeof overlay.classList.add === 'function') overlay.classList.add('is-active');
+        if (typeof overlay.setAttribute === 'function') overlay.setAttribute('aria-hidden', 'false');
+      } else {
+        if (overlay.classList && typeof overlay.classList.remove === 'function') overlay.classList.remove('is-active');
+        if (typeof overlay.setAttribute === 'function') overlay.setAttribute('aria-hidden', 'true');
+      }
+    }
+    if (triggerBtn) {
+      if (isBusy) {
+        triggerBtn.disabled = true;
+        if (typeof triggerBtn.setAttribute === 'function') triggerBtn.setAttribute('aria-busy', 'true');
+        if (triggerBtn.classList && typeof triggerBtn.classList.add === 'function') triggerBtn.classList.add('diag-btn-working');
+      } else {
+        triggerBtn.disabled = false;
+        if (typeof triggerBtn.removeAttribute === 'function') triggerBtn.removeAttribute('aria-busy');
+        if (triggerBtn.classList && typeof triggerBtn.classList.remove === 'function') triggerBtn.classList.remove('diag-btn-working');
+      }
+    }
+  },
+
+  _yieldForPaint() {
+    if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+    return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  },
+
   async loadFromUploadedFile(file) {
     if (!file) return false;
     const name = file.name || 'Uploaded_Model';
     const ext = name.split('.').pop().toLowerCase();
+    this.setBusy(true, `Loading ${name}...`, 'Reading & parsing 3D geometry');
     try {
+      await this._yieldForPaint();
       if (ext === 'obj' && typeof parseObjGeometryData === 'function') {
         const txt = await file.text();
         const parsed = parseObjGeometryData(txt);
         if (!parsed || !parsed.positions) throw new Error('Invalid OBJ geometry.');
+        this.setBusy(true, 'Building 3D Print Mesh...', 'Decimating, solidifying & mapping 4 filament colors');
+        await this._yieldForPaint();
         this._rawMesh = this.extractMeshData({ positions: parsed.positions, colors: parsed.colors || null });
         this._sourceLabel = name;
         this._resetInteractiveEdits();
@@ -135006,6 +135135,8 @@ const Print3mfExporter = {
         const buf = await file.arrayBuffer();
         const glb = DigitalTwin.parseGlbBinary(buf);
         if (!glb || !glb.group) throw new Error('Invalid GLB mesh.');
+        this.setBusy(true, 'Building 3D Print Mesh...', 'Decimating, solidifying & mapping 4 filament colors');
+        await this._yieldForPaint();
         this._rawMesh = this.extractMeshData(glb.group);
         this._sourceLabel = name;
         this._resetInteractiveEdits();
@@ -135016,6 +135147,8 @@ const Print3mfExporter = {
     } catch (err) {
       if (typeof showToast === 'function') showToast(`3D Print load failed: ${err.message}`, 'error');
       return false;
+    } finally {
+      this.setBusy(false);
     }
   },
 
@@ -135831,7 +135964,12 @@ const Print3mfExporter = {
       if (typeof showToast === 'function') showToast('Load or reconstruct a 3D mesh first.', 'warning');
       return;
     }
+    const btn = (typeof document !== 'undefined') ? document.getElementById('btn-print-3mf-export') : null;
+    const origHtml = btn ? btn.innerHTML : null;
+    this.setBusy(true, 'Packaging 4-Color .3MF...', 'Writing triangle paint groups & compressing archive', btn);
+    if (btn) btn.innerHTML = '⏳ Packaging .3MF...';
     try {
+      await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
       const blob = await this.exportTo3mfArchive(this._solidMesh, this._solidMesh.slotIds, this._palette, {
         modelName: safeName,
@@ -135844,6 +135982,9 @@ const Print3mfExporter = {
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast(`3MF export failed: ${err.message}`, 'error');
+    } finally {
+      if (btn && origHtml !== null) btn.innerHTML = origHtml;
+      this.setBusy(false, '', '', btn);
     }
   },
 
@@ -135852,7 +135993,12 @@ const Print3mfExporter = {
       if (typeof showToast === 'function') showToast('Load or reconstruct a 3D mesh first.', 'warning');
       return;
     }
+    const btn = (typeof document !== 'undefined') ? document.getElementById('btn-print-3mf-export-stl') : null;
+    const origHtml = btn ? btn.innerHTML : null;
+    this.setBusy(true, 'Packaging 4-Part Multi-STL ZIP...', 'Generating aligned STL parts & compressing archive', btn);
+    if (btn) btn.innerHTML = '⏳ Packaging ZIP...';
     try {
+      await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
       const blob = await this.exportToMultiStlZip(this._solidMesh, this._solidMesh.slotIds, this._palette, {
         modelName: safeName,
@@ -135865,6 +136011,9 @@ const Print3mfExporter = {
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast(`Multi-STL export failed: ${err.message}`, 'error');
+    } finally {
+      if (btn && origHtml !== null) btn.innerHTML = origHtml;
+      this.setBusy(false, '', '', btn);
     }
   },
 

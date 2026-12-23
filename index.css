@@ -5574,6 +5574,13 @@ body.modal-drag-active {
   -webkit-appearance: none;
   background: transparent;
 }
+.loading-spinner::-webkit-progress-bar,
+.loading-spinner::-webkit-progress-value {
+  background: transparent;
+}
+.loading-spinner::-moz-progress-bar {
+  background: transparent;
+}
 
 @keyframes diag-spin {
   to { transform: rotate(360deg); }

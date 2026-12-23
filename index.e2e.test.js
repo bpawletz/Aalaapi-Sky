@@ -17893,6 +17893,13 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         );
         const blobSize = blob ? blob.size : 0;
 
+        // Verify 3D Print Studio busy spinner overlay exists & toggles cleanly (Issue #425)
+        const p3mfOverlay = document.getElementById('print-3mf-loading-overlay');
+        Print3mfExporter.setBusy(true, 'Packaging 4-Color .3MF...', 'Test spinner');
+        const p3mfOverlayActive = Boolean(p3mfOverlay && p3mfOverlay.classList.contains('is-active'));
+        Print3mfExporter.setBusy(false);
+        const p3mfOverlayCleared = Boolean(p3mfOverlay && !p3mfOverlay.classList.contains('is-active'));
+
         Print3mfExporter.closeModal();
         const modalClosed = document.getElementById('print-3mf-modal').classList.contains('hidden');
         const buffersReleased = Print3mfExporter._rawMesh === null && Print3mfExporter._solidMesh === null;
@@ -17901,7 +17908,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel, winRectDefaultChecked,
           keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
           elevPalette, maxMmVal, noShrinkDrift, topDownActive, postCutWatertight, radiusPreserved,
-          defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased
+          defaultMaxTris, updatedMaxTris, blobSize, p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
 
@@ -17925,6 +17932,8 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.defaultMaxTris, '150000', 'Mesh Detail budget must default to 150000');
       assert.strictEqual(result.updatedMaxTris, '60000', 'Mesh Detail budget must update cleanly');
       assert.ok(result.blobSize > 500, `Generated .3mf blob must be non-empty, got ${result.blobSize} bytes`);
+      assert.strictEqual(result.p3mfOverlayActive, true, 'Print3mfExporter.setBusy(true) must activate #print-3mf-loading-overlay');
+      assert.strictEqual(result.p3mfOverlayCleared, true, 'Print3mfExporter.setBusy(false) must hide #print-3mf-loading-overlay');
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');
       assert.strictEqual(result.buffersReleased, true, 'closeModal must release retained mesh buffers');
     });

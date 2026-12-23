@@ -1,3 +1,20 @@
+## [1.309.0] - 2026-12-23
+
+Adds on-screen busy spinner overlays and button working indicators across **Load .GLB in 3D** (RealityScan & NodeODM), **DSM/DTM GeoTIFF** elevation imports, **3DGS `.SPLAT`** overlays, and **4-Color 3D Print Studio** uploads, heavy repairs, and `.3MF`/Multi-STL exports.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **On-Screen Busy Spinners for 3D `.GLB` Loading & Heavy Asset Operations (Closes #425)**:
+  - **RealityScan `🧊 Load .GLB in 3D` & NodeODM `🧊 View 3D .GLB`**: Now display the accessible 3D viewport loading spinner (`#diag-loading-overlay`) with live stage progress (*Optimizing textures → Downloading .GLB → Parsing 3D geometry*) and button working state (`disabled`, `aria-busy`, `⏳ Loading .GLB...`).
+  - **DSM / DTM GeoTIFF & 3DGS `.SPLAT` Loaders**: Wired `#diag-loading-overlay` and button busy states to RealityScan/NodeODM elevation imports and 3D Gaussian Splatting overlay loads.
+  - **4-Color 3D Print Studio Busy Overlay**: Added `#print-3mf-loading-overlay` directly over the 3D print preview canvas for `.GLB`/`.OBJ` uploads, heavy mesh repair rebuilds (>30K tris), `Export 4-Color .3MF`, and `Export 4-Part Multi-STL ZIP` packaging.
+
+#### Under the Hood & Technical Details
+- **`src/3d/DigitalTwin.js`**: Added `_yieldForPaint()` 1-frame paint yield before synchronous binary parsers (`parseGlbBinary`, `parseSplatBinaryBuffer`) and wired `setWorkingState()` + `triggerBtn` across `loadNodeOdmGlbInto3dViewer()`, `loadRealityScanGlbInto3d()`, `importNodeOdmDemToTerrainEngine()`, `importRealityScanDsmToTerrain()`, and `loadSplatOverlayInto3dViewer()`.
+- **`index_template.html` & `src/3d/Print3mfExporter.js`**: Added `.print-3mf-canvas-wrap` + `#print-3mf-loading-overlay` reusing `.diag-loading-overlay` / `.loading-spinner`, plus `Print3mfExporter.setBusy()` and `_yieldForPaint()` across upload, heavy rebuild, and `.3mf`/ZIP export paths.
+- **`index.test.js` & `index.e2e.test.js`**: Added Issue #425 unit and Playwright E2E regression tests verifying busy overlay activation and cleanup on both success and error.
+
 ## [1.308.2] - 2026-12-22
 
 ### 🐛 Fixed
