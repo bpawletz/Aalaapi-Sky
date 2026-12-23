@@ -51689,6 +51689,201 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(solidChained.isWatertight, true, 'Chained Cut Outside + Cut Inside must remain 100% Watertight Manifold');
   });
 
+  test('Issue #428: Scan-to-Architectural CAD Rebuild (LoD2/LoD3), 3D-recessed Windows/Doors, Blender .GLB & OGC CityJSON 2.0 export', () => {
+    assert.strictEqual(typeof Print3mfExporter.reconstructArchitecturalCadModel, 'function', 'reconstructArchitecturalCadModel must exist');
+    assert.strictEqual(typeof Print3mfExporter.exportToSemanticGlb, 'function', 'exportToSemanticGlb must exist');
+    assert.strictEqual(typeof Print3mfExporter.exportToCityJson, 'function', 'exportToCityJson must exist');
+
+    // Synthesize a bumpy, 23-deg rotated photogrammetry house scan (60x40x36 mm) with:
+    // - 2 symmetric gable roof slopes (dark slate gray)
+    // - 4 vertical light-gray stucco walls with +/-0.8 mm photogrammetry bump noise
+    // - 2 dark upper windows + 1 dark ground-level front door on the south wall
+    const yawDeg = 23;
+    const yawRad = (yawDeg * Math.PI) / 180;
+    const cosY = Math.cos(yawRad), sinY = Math.sin(yawRad);
+    const pos = [];
+    const idx = [];
+    const col = [];
+    const addQuad = (pts, rgb) => {
+      const base = pos.length / 3;
+      for (let i = 0; i < 4; i++) {
+        const [u, v, z] = pts[i];
+        pos.push(u * cosY - v * sinY, u * sinY + v * cosY, z);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      col.push(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
+    };
+
+    const U0 = -30, U1 = 30, V0 = -20, V1 = 20, ZEave = 24, ZRidge = 38;
+    const nu = 24, nv = 16, nz = 12;
+    const du = (U1 - U0) / nu, dv = (V1 - V0) / nv, dz = ZEave / nz;
+    const noise = (a, b) => Math.sin(a * 1.7 + b * 2.3) * 0.65;
+
+    // 1. Two bumpy gable roof slopes (south slope V=[-20..0], north slope V=[0..20])
+    const roofZ = (v) => ZRidge - (Math.abs(v) / 20) * (ZRidge - ZEave);
+    for (let j = 0; j < nv; j++) {
+      const va = V0 + j * dv, vb = va + dv;
+      for (let i = 0; i < nu; i++) {
+        const ua = U0 + i * du, ub = ua + du;
+        addQuad([
+          [ua, va, roofZ(va) + noise(i, j)],
+          [ub, va, roofZ(va) + noise(i + 1, j)],
+          [ub, vb, roofZ(vb) + noise(i + 1, j + 1)],
+          [ua, vb, roofZ(vb) + noise(i, j + 1)]
+        ], [0.22, 0.26, 0.34]);
+      }
+    }
+
+    // 2. South front wall (V = V0, normal -V) with 2 dark windows (U=[-22..-12], U=[12..22], Z=[11..19])
+    //    and 1 ground-level front door (U=[-4..4], Z=[0..16])
+    for (let k = 0; k < nz; k++) {
+      const za = k * dz, zb = za + dz;
+      const zm = 0.5 * (za + zb);
+      for (let i = 0; i < nu; i++) {
+        const ua = U0 + i * du, ub = ua + du;
+        const um = 0.5 * (ua + ub);
+        const isWin = (zm >= 11 && zm <= 19) && ((um >= -22 && um <= -12) || (um >= 12 && um <= 22));
+        const isDoor = (zm >= 0 && zm <= 16) && (um >= -4 && um <= 4);
+        const rgb = isDoor ? [0.14, 0.09, 0.06] : (isWin ? [0.10, 0.12, 0.16] : [0.88, 0.88, 0.86]);
+        addQuad([
+          [ua, V0 + noise(i, k), za],
+          [ub, V0 + noise(i + 1, k), za],
+          [ub, V0 + noise(i + 1, k + 1), zb],
+          [ua, V0 + noise(i, k + 1), zb]
+        ], rgb);
+      }
+    }
+    // 3. North, East, West walls (clean light-gray stucco with minor jitter)
+    for (let k = 0; k < nz; k++) {
+      const za = k * dz, zb = za + dz;
+      for (let i = 0; i < nu; i++) {
+        const ua = U0 + i * du, ub = ua + du;
+        addQuad([
+          [ub, V1 + noise(i + 1, k), za],
+          [ua, V1 + noise(i, k), za],
+          [ua, V1 + noise(i, k + 1), zb],
+          [ub, V1 + noise(i + 1, k + 1), zb]
+        ], [0.86, 0.86, 0.84]);
+      }
+      for (let j = 0; j < nv; j++) {
+        const va = V0 + j * dv, vb = va + dv;
+        addQuad([
+          [U1 + noise(j, k), va, za],
+          [U1 + noise(j + 1, k), vb, za],
+          [U1 + noise(j + 1, k + 1), vb, zb],
+          [U1 + noise(j, k + 1), va, zb]
+        ], [0.85, 0.85, 0.83]);
+        addQuad([
+          [U0 + noise(j + 1, k), vb, za],
+          [U0 + noise(j, k), va, za],
+          [U0 + noise(j, k + 1), va, zb],
+          [U0 + noise(j + 1, k + 1), vb, zb]
+        ], [0.85, 0.85, 0.83]);
+      }
+    }
+
+    const noisyScan = {
+      positions: new Float32Array(pos),
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(col)
+    };
+
+    // A. LoD3 CAD Reconstruction (Walls + Planar Roofs + 3D-Recessed Windows & Doors)
+    const cadLod3 = Print3mfExporter.reconstructArchitecturalCadModel(noisyScan, {
+      archMode: 'cad_lod3',
+      archCellMm: 1.4,
+      archRecessMm: 1.5,
+      baseThicknessMm: 4.0,
+      windowSensitivity: 'med'
+    });
+    assert.strictEqual(cadLod3.isWatertight, true, 'LoD3 CAD model must be 100% Watertight Manifold');
+    assert.strictEqual(cadLod3.openEdgeCount, 0, `LoD3 CAD model must have 0 open edges, got ${cadLod3.openEdgeCount}`);
+    assert.ok(cadLod3.archMeta && cadLod3.archMeta.lod === '3.0', 'archMeta.lod must be 3.0');
+    assert.ok(Math.abs(cadLod3.archMeta.yawDeg - yawDeg) <= 3.5, `Manhattan yaw must recover ~${yawDeg} deg, got ${cadLod3.archMeta.yawDeg}`);
+    assert.ok(cadLod3.archMeta.roofPlaneCount >= 2, `Gable roof must extract >= 2 planar roof slopes, got ${cadLod3.archMeta.roofPlaneCount}`);
+    assert.ok(cadLod3.archMeta.windowCount >= 2, `LoD3 CAD must detect >= 2 windows, got ${cadLod3.archMeta.windowCount}`);
+    assert.ok(cadLod3.archMeta.doorCount >= 1, `LoD3 CAD must detect >= 1 ground-level door, got ${cadLod3.archMeta.doorCount}`);
+
+    // Verify solidification preserves triArchRole, archMeta, and 0 open edges
+    const solidCad = Print3mfExporter.solidifyHeightfieldMesh(cadLod3, { baseThicknessMm: 4.0, solidify: true });
+    assert.strictEqual(solidCad.isWatertight, true, 'Solidified CAD model must stay 100% Watertight Manifold');
+    assert.strictEqual(solidCad.openEdgeCount, 0);
+    assert.ok(solidCad.triArchRole && solidCad.triArchRole.length === Math.floor(solidCad.indices.length / 3), 'solidifyHeightfieldMesh must preserve triArchRole');
+
+    // Verify Surface Angle Rules maps Walls=Slot0, Roofs=Slot1, Windows=Slot2, Doors=Slot3 cleanly
+    const q = Print3mfExporter.quantizeTrianglesTo4Colors(solidCad, {
+      colorMode: 'surface_angle',
+      surfaceSlots: { vertical: 0, horizontal: 1, slanted: 1, highFlat: -1 },
+      windowSlot: 2,
+      doorSlot: 3,
+      customPalette: ['#E5E7EB', '#334155', '#1E293B', '#7C2D12'],
+      preservePalette: true
+    });
+    let wallOk = 0, roofOk = 0, winOk = 0, doorOk = 0;
+    for (let t = 0; t < solidCad.topTriCount; t++) {
+      const r = solidCad.triArchRole[t];
+      if (r === 1 && q.slotIds[t] === 0) wallOk++;
+      if (r === 2 && q.slotIds[t] === 1) roofOk++;
+      if (r === 3 && q.slotIds[t] === 2) winOk++;
+      if (r === 4 && q.slotIds[t] === 3) doorOk++;
+    }
+    assert.ok(wallOk > 20 && roofOk > 20 && winOk > 0 && doorOk > 0, `4-slot semantic CAD mapping must color walls(${wallOk}), roofs(${roofOk}), windows(${winOk}), and doors(${doorOk})`);
+
+    // B. LoD2 Massing-Only Mode (0 Windows/Doors, 100% Watertight)
+    const cadLod2 = Print3mfExporter.reconstructArchitecturalCadModel(noisyScan, {
+      archMode: 'cad_lod2',
+      archCellMm: 2.0,
+      baseThicknessMm: 4.0
+    });
+    assert.strictEqual(cadLod2.isWatertight, true, 'LoD2 CAD massing must be 100% Watertight Manifold');
+    assert.strictEqual(cadLod2.openEdgeCount, 0);
+    assert.strictEqual(cadLod2.archMeta.lod, '2.0');
+    assert.strictEqual(cadLod2.archMeta.windowCount, 0);
+    assert.strictEqual(cadLod2.archMeta.doorCount, 0);
+
+    // C. Blender-Ready Semantic CAD .GLB Export (valid glTF 2.0 binary with 5 named nodes & materials)
+    const glbBytes = Print3mfExporter.exportToSemanticGlb(solidCad, q.slotIds, q.palette, {
+      modelName: 'Synthetic_Test_House',
+      outputType: 'uint8array'
+    });
+    assert.ok(glbBytes instanceof Uint8Array && glbBytes.byteLength > 256, 'Semantic GLB must be non-empty binary');
+    const glbDv = new DataView(glbBytes.buffer, glbBytes.byteOffset, glbBytes.byteLength);
+    assert.strictEqual(glbDv.getUint32(0, true), 0x46546C67, 'GLB magic must be glTF');
+    assert.strictEqual(glbDv.getUint32(4, true), 2, 'GLB version must be 2');
+    assert.strictEqual(glbDv.getUint32(8, true), glbBytes.byteLength, 'GLB header length must match byteLength');
+    const jsonChunkLen = glbDv.getUint32(12, true);
+    assert.strictEqual(glbDv.getUint32(16, true), 0x4E4F534A, 'Chunk 0 must be JSON');
+    const gltfJson = JSON.parse(Buffer.from(glbBytes.subarray(20, 20 + jsonChunkLen)).toString('utf8').trim());
+    const nodeNames = (gltfJson.nodes || []).map(n => n.name);
+    assert.ok(nodeNames.includes('Building_Walls'), `GLB must contain Building_Walls node, got ${nodeNames}`);
+    assert.ok(nodeNames.includes('Building_Roofs'), `GLB must contain Building_Roofs node, got ${nodeNames}`);
+    assert.ok(nodeNames.includes('Building_Windows'), `GLB must contain Building_Windows node, got ${nodeNames}`);
+    assert.ok(nodeNames.includes('Building_Doors'), `GLB must contain Building_Doors node, got ${nodeNames}`);
+    assert.ok(nodeNames.includes('Building_Base'), `GLB must contain Building_Base node, got ${nodeNames}`);
+    assert.strictEqual(gltfJson.materials.length, nodeNames.length, 'Each semantic Blender object must have its own PBR material');
+
+    // D. OGC CityJSON 2.0 Export (valid Solid + LoD3 semantic surfaces)
+    const cityDoc = Print3mfExporter.exportToCityJson(solidCad, {
+      modelName: 'Synthetic_Test_House',
+      outputType: 'json'
+    });
+    assert.strictEqual(cityDoc.type, 'CityJSON');
+    assert.strictEqual(cityDoc.version, '2.0');
+    assert.ok(Array.isArray(cityDoc.vertices) && cityDoc.vertices.length > 20, 'CityJSON must contain quantized vertices');
+    const bldg = cityDoc.CityObjects && cityDoc.CityObjects.building_1;
+    assert.ok(bldg && bldg.type === 'Building', 'CityJSON must contain Building CityObject');
+    const geom0 = bldg.geometry && bldg.geometry[0];
+    assert.strictEqual(geom0.type, 'Solid');
+    assert.strictEqual(geom0.lod, '3.0');
+    assert.strictEqual(geom0.boundaries[0].length, geom0.semantics.values[0].length, 'Solid boundary face count must match semantic values count');
+    const surfTypes = geom0.semantics.surfaces.map(s => s.type);
+    assert.ok(surfTypes.includes('GroundSurface'), 'CityJSON must include GroundSurface');
+    assert.ok(surfTypes.includes('WallSurface'), 'CityJSON must include WallSurface');
+    assert.ok(surfTypes.includes('RoofSurface'), 'CityJSON must include RoofSurface');
+    assert.ok(surfTypes.includes('Window'), 'CityJSON must include Window');
+    assert.ok(surfTypes.includes('Door'), 'CityJSON must include Door');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

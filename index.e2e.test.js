@@ -17899,6 +17899,46 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         );
         const blobSize = blob ? blob.size : 0;
 
+        // Verify Scan-to-Architectural CAD Rebuild (LoD3) + Blender .GLB + CityJSON 2.0 export (Issue #428)
+        const archSel = document.getElementById('print-3mf-arch-mode');
+        const archOpts = document.getElementById('print-3mf-arch-options');
+        const surfDoorsSel = document.getElementById('print-3mf-surf-doors');
+        let archOptsVisible = false, archCadWatertight = false, archGlbMagicOk = false, archCityJsonOk = false;
+        if (archSel) {
+          archSel.value = 'cad_lod3';
+          archSel.dispatchEvent(new Event('change', { bubbles: true }));
+          archOptsVisible = Boolean(archOpts && archOpts.style.display === 'grid');
+          archCadWatertight = Boolean(
+            Print3mfExporter._solidMesh &&
+            Print3mfExporter._solidMesh.isWatertight &&
+            Print3mfExporter._solidMesh.openEdgeCount === 0 &&
+            Print3mfExporter._solidMesh.archMeta &&
+            Print3mfExporter._solidMesh.archMeta.lod === '3.0'
+          );
+          const glbOut = Print3mfExporter.exportToSemanticGlb(
+            Print3mfExporter._solidMesh,
+            Print3mfExporter._solidMesh.slotIds,
+            Print3mfExporter._palette,
+            { modelName: 'Utica_Test_Building', outputType: 'uint8array' }
+          );
+          if (glbOut && glbOut.byteLength > 100) {
+            const dv = new DataView(glbOut.buffer, glbOut.byteOffset, glbOut.byteLength);
+            archGlbMagicOk = (dv.getUint32(0, true) === 0x46546C67 && dv.getUint32(4, true) === 2);
+          }
+          const cityObj = Print3mfExporter.exportToCityJson(Print3mfExporter._solidMesh, {
+            modelName: 'Utica_Test_Building',
+            outputType: 'json'
+          });
+          archCityJsonOk = Boolean(
+            cityObj && cityObj.type === 'CityJSON' && cityObj.version === '2.0' &&
+            cityObj.CityObjects && cityObj.CityObjects.building_1 &&
+            cityObj.CityObjects.building_1.geometry[0].type === 'Solid'
+          );
+          archSel.value = 'off';
+          archSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const surfDoorsExists = Boolean(surfDoorsSel);
+
         // Verify 3D Print Studio busy spinner overlay exists & toggles cleanly (Issue #425)
         const p3mfOverlay = document.getElementById('print-3mf-loading-overlay');
         Print3mfExporter.setBusy(true, 'Packaging 4-Color .3MF...', 'Test spinner');
@@ -17914,7 +17954,9 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel, winRectDefaultChecked,
           keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
           elevPalette, maxMmVal, noShrinkDrift, topDownActive, cutInsideEnabled, postCutWatertight, radiusPreserved,
-          defaultMaxTris, updatedMaxTris, blobSize, p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
+          defaultMaxTris, updatedMaxTris, blobSize,
+          archOptsVisible, archCadWatertight, archGlbMagicOk, archCityJsonOk, surfDoorsExists,
+          p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
 
@@ -17939,6 +17981,11 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.defaultMaxTris, '150000', 'Mesh Detail budget must default to 150000');
       assert.strictEqual(result.updatedMaxTris, '60000', 'Mesh Detail budget must update cleanly');
       assert.ok(result.blobSize > 500, `Generated .3mf blob must be non-empty, got ${result.blobSize} bytes`);
+      assert.strictEqual(result.archOptsVisible, true, 'CAD options subpanel must show when cad_lod3 is selected');
+      assert.strictEqual(result.archCadWatertight, true, 'Architectural CAD LoD3 rebuild must produce a 100% Watertight Manifold solid');
+      assert.strictEqual(result.archGlbMagicOk, true, 'exportToSemanticGlb must emit a valid glTF 2.0 binary header');
+      assert.strictEqual(result.archCityJsonOk, true, 'exportToCityJson must emit a valid OGC CityJSON 2.0 Building Solid');
+      assert.strictEqual(result.surfDoorsExists, true, 'Auto Doors filament slot selector must exist');
       assert.strictEqual(result.p3mfOverlayActive, true, 'Print3mfExporter.setBusy(true) must activate #print-3mf-loading-overlay');
       assert.strictEqual(result.p3mfOverlayCleared, true, 'Print3mfExporter.setBusy(false) must hide #print-3mf-loading-overlay');
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');

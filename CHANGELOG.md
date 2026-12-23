@@ -1,3 +1,22 @@
+## [1.311.0] - 2026-12-23
+
+Introduces a native **Scan-to-Architectural CAD Rebuild (LoD2 / LoD3)** engine in the 4-Color 3D Print Studio that transforms bumpy photogrammetry `.GLB`/`.OBJ` building scans into crisp, watertight rectangular walls, dead-flat planar roofs, and 3D-recessed windows and doors—exportable directly to **4-Color `.3MF` / Multi-STL**, **Blender-Ready Semantic CAD `.GLB`**, and **OGC CityJSON 2.0 (`.city.json`)**.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: Scan-to-Architectural CAD Rebuild (LoD2 Massing & LoD3 Fenestration) (Closes #428)**:
+  - Added **Model Reconstruction Style** (`#print-3mf-arch-mode`) at the top of Ground Cut & Mesh Repair with **Photogrammetry Scan**, **Architectural CAD LoD3 (Walls + Roofs + Windows & Doors)**, and **Architectural Massing LoD2 (Clean Walls & Roofs Only)**.
+  - Added **CAD Grid Detail** (`Clean Blocks 2.0mm` / `Balanced CAD 1.4mm` / `Fine Detail 1.0mm`) and **3D Recess (mm)** (`0–3.5 mm`, default `1.5 mm`) controls so windows and doors recess cleanly into flat architectural walls while staying 100% Watertight Manifold (`0` open edges).
+  - Added **Auto Doors (Walls)** (`#print-3mf-surf-doors`) inside Surface Angle Rules so Walls, Roofs, Windows, and Ground-Level Doors can each take their own filament slot.
+- **Blender-Ready Semantic CAD `.GLB` & OGC CityJSON 2.0 Exports**:
+  - Added **Blender CAD .GLB** (`#btn-print-3mf-export-glb`) exporting a glTF 2.0 binary split into 5 independently selectable Blender objects and PBR materials (`Building_Walls`, `Building_Roofs`, `Building_Windows`, `Building_Doors`, `Building_Base`) with flat-shaded architectural normals—zero Blender add-ons required.
+  - Added **CityJSON 2.0** (`#btn-print-3mf-export-cityjson`) exporting standards-compliant OGC CityJSON `2.0` (`Building` `Solid` at `lod: "3.0"` or `"2.0"`, quantized vertices, optional UTM CRS metadata, and `GroundSurface` / `WallSurface` / `RoofSurface` / `Window` / `Door` semantic surfaces) for QGIS, `ninja.cityjson.org`, Blender `Up3D`, and `citygml-tools`.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Implemented `_estimateManhattanYaw()` (2D Convex Hull MinAreaOBB + 4th-harmonic normal moment fusion), `_regularizeOrthogonalFootprint()`, `_fitArchitecturalRoofPlanes()` (deterministic RANSAC + cardinal/symmetric gable snap + 12-pass Potts MRF + ridge welding), `_extractWallWindowsAndDoors()` (facade projection, story sill/header alignment, door vs. window classification), `_synthesizeWatertightCadMesh()` (shared Z-station zero-T-junction solid synthesis with `triArchRole` semantic tags), `exportToSemanticGlb()`, and `exportToCityJson()`; updated `solidifyHeightfieldMesh()` and `quantizeTrianglesTo4Colors()` for exact semantic role preservation and 4-slot coloring.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#print-3mf-arch-mode`, `#print-3mf-arch-options`, `#print-3mf-surf-doors`, `#btn-print-3mf-export-glb`, and `#btn-print-3mf-export-cityjson`, plus unit and Playwright E2E regression tests covering rotated noisy house CAD LoD2/LoD3 reconstruction, watertight manifold verification, GLB v2 binary structure, and CityJSON 2.0 semantic Solid schema.
+
 ## [1.310.0] - 2026-12-23
 
 Adds **✂️ Cut Inside** (exact 2D polygon subtraction) right next to **✓ Cut Outside** in the 4-Color 3D Print Studio Top-Down Cut toolbar so users can trace and remove stray bushes, tree limbs, cars, or corner artifacts while keeping the building intact and 100% watertight.
