@@ -1,3 +1,22 @@
+## [1.316.0] - 2026-12-23
+
+Adds a privacy-safe, undo-aware **CAD Alignment & Edit Log** to **4-Color 3D Print Studio**, recording exact model-local geometry deltas (`mm`, `cells`, `degrees`) for every manual CAD adjustment, computing live **AI Tuning Insights**, persisting logs against the active flight log in the Companion SQLite database, and embedding a compact summary in exported **CityJSON 2.0** metadata.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: CAD Alignment & Edit Log (`📋 Log`) (Closes #434)**:
+  - **Automatic Delta Tracking**: Logs every manual `Align Wall` (exterior & dormer/step-wall), `Merge Roof` (with dihedral angle & area), `+Opening`, `Resize / Align`, `Auto-Align Wall`, `Delete Opening`, and `Delete Block` edit in strictly model-local units (zero GPS/PII).
+  - **AI Tuning Insights & 1-Click Copy**: Automatically summarizes recurring reconstruction gaps (e.g., bump-outs exceeding the configured flatten threshold, low-dihedral roof merges, window column/story shifts) with **Copy for AI** (Markdown + JSON) and **Download .JSON**.
+  - **Flight-Log DB Persistence**: Automatically saves alignment logs against the active flight log (`flight_id` / `mission_uuid`) in the Companion Bridge SQLite database (`cad_alignment_logs`), with an offline `localStorage` fallback.
+  - **CityJSON 2.0 Metadata Summary**: Embeds a compact `aalaapiCadAlignmentSummary` block inside exported CityJSON 2.0 `metadata` whenever active CAD edits exist.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `_initCadEditLog()`, `_recordCadEdit()`, `buildCadEditLogReport()`, `formatCadEditLogForAi()`, `persistCadEditLogToDb()`, `copyCadEditLogForAi()`, `downloadCadEditLogJson()`, `_syncCadLogUi()`, undo sequence synchronization (`cadLogSeq`), and CityJSON 2.0 `metadata.aalaapiCadAlignmentSummary`.
+- **`tools/companion/diagnostics_db.js` & `tools/companion/server.js`**: Added `cad_alignment_logs` SQLite table with `saveCadAlignmentLog()` / `getCadAlignmentLogs()` and `POST` / `GET /api/diagnostics/cad-alignments` endpoints.
+- **`index_template.html` & `index.css`**: Added `#btn-print-3mf-cad-log` toolbar button and collapsible `#print-3mf-cad-log-panel` drawer.
+- **`index.test.js` & `tools/companion/diagnostics_db.test.js`**: Added Issue #434 unit tests verifying CAD edit delta logging, undo synchronization, AI tuning hints, privacy compliance, CityJSON metadata embedding, and SQLite flight-log persistence.
+
 ## [1.315.0] - 2026-12-23
 
 Promotes **Dormer & Upper-Story Step-Walls** (interior vertical walls rising above a lower roof) to first-class CAD walls in **4-Color 3D Print Studio**, enabling **`🧱 Align Wall`**, automatic dormer cliff straightening, automatic LoD3 dormer window detection, and interactive **`🪟 +Opening` / `📐 Resize / Align` / `🗑️ Delete`** on dormers and 2nd-story setbacks.

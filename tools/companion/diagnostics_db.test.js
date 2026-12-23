@@ -72,3 +72,70 @@ test('DiagnosticsDatabase: saveDiagnostic, getHistory, and getByIdOrArchiveIdOrU
     try { if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH); } catch (_) {}
   }
 });
+
+test('DiagnosticsDatabase: saveCadAlignmentLog & getCadAlignmentLogs linked to flight_id / mission_uuid (Issue #434)', () => {
+  const CAD_DB_PATH = path.resolve(__dirname, '../../scratch/test_cad_align_diagnostics.db');
+  try { if (fs.existsSync(CAD_DB_PATH)) fs.unlinkSync(CAD_DB_PATH); } catch (_) {}
+
+  const db = new DiagnosticsDatabase(CAD_DB_PATH);
+  try {
+    const report = {
+      schemaVersion: 1,
+      logId: 'cadlog_test_001',
+      createdAt: new Date().toISOString(),
+      flightId: 'FlightRecord_2026-08-20_[19-42-28].txt',
+      missionUuid: 'mission-uuid-cad-001',
+      sourceKind: 'odm_glb',
+      opts: { archMode: 'cad_lod3', archGridMm: 1.4, archBumpOutMm: 4.5, archRecessMm: 1.5 },
+      summary: {
+        activeEdits: 3,
+        undoneCount: 1,
+        counts: {
+          wallAligns: 2,
+          stepWallAligns: 1,
+          roofMerges: 1,
+          openingsAdded: 0,
+          openingsEdited: 0,
+          openingsAligned: 0,
+          openingsDeleted: 0,
+          blocksDeleted: 0
+        }
+      },
+      aiHints: ['1 exterior wall bump-out alignment(s) exceeded the 4.5mm auto-flatten limit'],
+      entries: [{ seq: 1, action: 'wall_align', deltaMm: 5.6 }]
+    };
+
+    const saved = db.saveCadAlignmentLog({ report });
+    assert.strictEqual(saved.success, true);
+    assert.strictEqual(saved.logId, 'cadlog_test_001');
+    assert.strictEqual(saved.totalEdits, 3);
+
+    // Upsert same logId with updated edit count
+    report.summary.activeEdits = 4;
+    report.summary.counts.openingsAdded = 1;
+    const updated = db.saveCadAlignmentLog({ report });
+    assert.strictEqual(updated.success, true);
+    assert.strictEqual(updated.totalEdits, 4);
+
+    // Query by flightId
+    const byFlight = db.getCadAlignmentLogs({ flightId: 'FlightRecord_2026-08-20_[19-42-28].txt' });
+    assert.strictEqual(byFlight.length, 1);
+    assert.strictEqual(byFlight[0].logId, 'cadlog_test_001');
+    assert.strictEqual(byFlight[0].totalEdits, 4);
+    assert.strictEqual(byFlight[0].counts.wallAligns, 2);
+    assert.strictEqual(byFlight[0].counts.stepWallAligns, 1);
+    assert.strictEqual(byFlight[0].counts.openingsAdded, 1);
+    assert.strictEqual(byFlight[0].aiHints.length, 1);
+
+    // Query by missionUuid
+    const byMission = db.getCadAlignmentLogs({ missionUuid: 'mission-uuid-cad-001' });
+    assert.strictEqual(byMission.length, 1);
+
+    // Verify getStats includes cadAlignmentLogs
+    const stats = db.getStats();
+    assert.strictEqual(stats.counts.cadAlignmentLogs, 1);
+  } finally {
+    db.close();
+    try { if (fs.existsSync(CAD_DB_PATH)) fs.unlinkSync(CAD_DB_PATH); } catch (_) {}
+  }
+});

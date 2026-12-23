@@ -18125,5 +18125,62 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         `All Section 4 action buttons must fit inside sidebar [${result.sbLeft}, ${result.sbRight}], got: ${JSON.stringify(result.rects)}`
       );
     });
+
+    test('Issue #434: 3D Print Studio CAD Alignment Log button & panel display live edits and AI Tuning Insights', async () => {
+      const result = await page.evaluate(() => {
+        if (typeof Print3mfExporter === 'undefined') return { ok: false, reason: 'Print3mfExporter missing' };
+        Print3mfExporter.initUi();
+        const modal = document.getElementById('print-3mf-modal');
+        const archSel = document.getElementById('print-3mf-arch-mode');
+        if (!modal || !archSel) return { ok: false, reason: '3MF modal or arch selector missing' };
+        modal.classList.remove('hidden');
+        modal.style.display = 'flex';
+        archSel.value = 'cad_lod3';
+        // Create lightweight mock CAD state so log panel can open & record edits
+        Print3mfExporter._cadState = {
+          grid: { W: 30, H: 20, cellMm: 1.4, occ: new Uint8Array(600).fill(1) },
+          roofData: { label: new Int16Array(600).fill(0), planes: [{ a: 0, b: 0.4, c: 30 }] },
+          facadeData: { walls: [{ dirCode: 0, isStepWall: false, nCols: 20, openings: [] }], totalWindows: 0, totalDoors: 0 },
+          opts: { archMode: 'cad_lod3', archGridMm: 1.4, archBumpOutMm: 4.5, archRecessMm: 1.5 }
+        };
+        Print3mfExporter._syncArchOptionsVisibility();
+        Print3mfExporter._initCadEditLog(Print3mfExporter._cadState);
+        Print3mfExporter._recordCadEdit('wall_align', {
+          trigger: 'manual', dir: 'S', isStepWall: false, refIsStepWall: false,
+          deltaMm: 6.2, deltaCells: 4, direction: 'trim_bump_out', wallSpanMm: 18, refSpanMm: 40, wallHeightMm: 24
+        });
+        Print3mfExporter._recordCadEdit('roof_merge', {
+          trigger: 'auto_heal', cellsMoved: 22, areaMm2: 43.1, refSlopeDeg: 22.0, tgtSlopeDeg: 25.5, dihedralAngleDeg: 3.5, zOffsetAtCentroidMm: 0.6
+        });
+
+        const logBtn = document.getElementById('btn-print-3mf-cad-log');
+        const btnText = logBtn ? logBtn.textContent.trim() : '';
+        const btnVisible = Boolean(logBtn && logBtn.style.display !== 'none');
+        if (logBtn) logBtn.click();
+
+        const panel = document.getElementById('print-3mf-cad-log-panel');
+        const panelVisible = Boolean(panel && panel.style.display !== 'none');
+        const hintsText = (document.getElementById('print-3mf-cad-log-hints') || {}).textContent || '';
+        const listItems = document.querySelectorAll('#print-3mf-cad-log-list .print-3mf-cad-log-item').length;
+        const aiMarkdown = Print3mfExporter.formatCadEditLogForAi();
+
+        // Clean up modal state so subsequent tests stay unaffected
+        if (logBtn) logBtn.click();
+        Print3mfExporter._cadState = null;
+        Print3mfExporter._cadEditLog = null;
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+
+        return { ok: true, btnVisible, btnText, panelVisible, hintsText, listItems, hasJsonBlock: aiMarkdown.includes('```json') };
+      });
+
+      assert.strictEqual(result.ok, true, result.reason || 'CAD Alignment Log E2E setup failed');
+      assert.strictEqual(result.btnVisible, true, 'CAD Log button must be visible in CAD LoD3 mode');
+      assert.strictEqual(result.btnText, '📋 Log (2)', 'CAD Log button must show active edit count');
+      assert.strictEqual(result.panelVisible, true, 'Clicking CAD Log button must open log panel');
+      assert.ok(result.hintsText.includes('AI Tuning Insights'), 'Log panel must render AI Tuning Insights');
+      assert.strictEqual(result.listItems, 2, 'Log panel must render 2 recorded edit items');
+      assert.strictEqual(result.hasJsonBlock, true, 'AI format must include JSON payload');
+    });
   });
 });

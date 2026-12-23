@@ -10571,6 +10571,49 @@ body.map-grab-dragging {
   color: #38bdf8;
 }
 
+.print-3mf-cad-log-panel {
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border-top: 1px solid rgba(52, 211, 153, 0.35);
+  font-size: 0.64rem;
+  color: #e2e8f0;
+}
+
+.print-3mf-cad-log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.print-3mf-cad-log-hints {
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(52, 211, 153, 0.30);
+  border-radius: 4px;
+  padding: 4px 6px;
+  line-height: 1.4;
+}
+
+.print-3mf-cad-log-list {
+  max-height: 110px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.61rem;
+}
+
+.print-3mf-cad-log-item {
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(30, 41, 59, 0.65);
+  color: #cbd5e1;
+}
+
 .print-3mf-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

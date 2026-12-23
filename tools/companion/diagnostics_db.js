@@ -190,6 +190,32 @@ class DiagnosticsDatabase {
         );
 
         CREATE INDEX IF NOT EXISTS idx_env_replay_uuid ON environmental_replay (mission_uuid);
+
+        CREATE TABLE IF NOT EXISTS cad_alignment_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          log_id TEXT UNIQUE NOT NULL,
+          flight_id TEXT NOT NULL,
+          mission_uuid TEXT,
+          source_kind TEXT,
+          arch_mode TEXT,
+          total_edits INTEGER DEFAULT 0,
+          wall_aligns INTEGER DEFAULT 0,
+          step_wall_aligns INTEGER DEFAULT 0,
+          roof_merges INTEGER DEFAULT 0,
+          openings_added INTEGER DEFAULT 0,
+          openings_edited INTEGER DEFAULT 0,
+          openings_aligned INTEGER DEFAULT 0,
+          openings_deleted INTEGER DEFAULT 0,
+          blocks_deleted INTEGER DEFAULT 0,
+          report_json TEXT NOT NULL,
+          ai_hints_json TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          origin_node_id TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_cad_align_flight ON cad_alignment_logs (flight_id, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_cad_align_mission ON cad_alignment_logs (mission_uuid, updated_at DESC);
       `);
 
       // Safe table migration if uuid was UNIQUE or archive_id is missing
@@ -1212,12 +1238,14 @@ class DiagnosticsDatabase {
       missions: 0,
       photos: 0,
       environmentalReplays: 0,
+      cadAlignmentLogs: 0,
       syncPeers: 0
     };
     if (this.db) {
       try { counts.missions = this.db.prepare('SELECT COUNT(*) AS c FROM mission_diagnostics WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
       try { counts.photos = this.db.prepare('SELECT COUNT(*) AS c FROM photo_records WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
       try { counts.environmentalReplays = this.db.prepare('SELECT COUNT(*) AS c FROM environmental_replay WHERE deleted_at IS NULL').get()?.c || 0; } catch (_) {}
+      try { counts.cadAlignmentLogs = this.db.prepare('SELECT COUNT(*) AS c FROM cad_alignment_logs').get()?.c || 0; } catch (_) {}
       try { counts.syncPeers = this.db.prepare('SELECT COUNT(*) AS c FROM sync_cursors').get()?.c || 0; } catch (_) {}
     }
     return {
@@ -1269,6 +1297,131 @@ class DiagnosticsDatabase {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  saveCadAlignmentLog(payload = {}) {
+    this.ensureDb();
+    if (!this.db) return { success: false, error: 'Database not initialized' };
+    const report = (payload && typeof payload.report === 'object' && payload.report) ? payload.report : payload;
+    const logId = String(payload.logId || report.logId || `cadlog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).trim();
+    const flightId = String(payload.flightId || report.flightId || 'active-mission').trim() || 'active-mission';
+    const missionUuid = payload.missionUuid || report.missionUuid || null;
+    const sourceKind = String(payload.sourceKind || report.sourceKind || 'cad_mesh').slice(0, 64);
+    const archMode = String((report.opts && report.opts.archMode) || payload.archMode || 'cad_lod3').slice(0, 32);
+    const counts = (report.summary && report.summary.counts) ? report.summary.counts : {};
+    const totalEdits = Number(report.summary && report.summary.activeEdits) || 0;
+    const nowIso = new Date().toISOString();
+    const createdAt = String(report.createdAt || nowIso);
+    const aiHints = Array.isArray(report.aiHints) ? report.aiHints : [];
+
+    try {
+      this.db.prepare(`
+        INSERT INTO cad_alignment_logs (
+          log_id, flight_id, mission_uuid, source_kind, arch_mode,
+          total_edits, wall_aligns, step_wall_aligns, roof_merges,
+          openings_added, openings_edited, openings_aligned, openings_deleted, blocks_deleted,
+          report_json, ai_hints_json, created_at, updated_at, origin_node_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(log_id) DO UPDATE SET
+          flight_id = excluded.flight_id,
+          mission_uuid = COALESCE(excluded.mission_uuid, cad_alignment_logs.mission_uuid),
+          source_kind = excluded.source_kind,
+          arch_mode = excluded.arch_mode,
+          total_edits = excluded.total_edits,
+          wall_aligns = excluded.wall_aligns,
+          step_wall_aligns = excluded.step_wall_aligns,
+          roof_merges = excluded.roof_merges,
+          openings_added = excluded.openings_added,
+          openings_edited = excluded.openings_edited,
+          openings_aligned = excluded.openings_aligned,
+          openings_deleted = excluded.openings_deleted,
+          blocks_deleted = excluded.blocks_deleted,
+          report_json = excluded.report_json,
+          ai_hints_json = excluded.ai_hints_json,
+          updated_at = excluded.updated_at,
+          origin_node_id = excluded.origin_node_id
+      `).run(
+        logId,
+        flightId,
+        missionUuid,
+        sourceKind,
+        archMode,
+        totalEdits,
+        Number(counts.wallAligns) || 0,
+        Number(counts.stepWallAligns) || 0,
+        Number(counts.roofMerges) || 0,
+        Number(counts.openingsAdded) || 0,
+        Number(counts.openingsEdited) || 0,
+        Number(counts.openingsAligned) || 0,
+        Number(counts.openingsDeleted) || 0,
+        Number(counts.blocksDeleted) || 0,
+        JSON.stringify(report),
+        JSON.stringify(aiHints),
+        createdAt,
+        nowIso,
+        this.nodeId || null
+      );
+      return { success: true, logId, flightId, missionUuid, totalEdits, updatedAt: nowIso };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+
+  getCadAlignmentLogs(options = {}) {
+    this.ensureDb();
+    if (!this.db) return [];
+    const limit = Math.max(1, Math.min(200, Number(options.limit) || 25));
+    const offset = Math.max(0, Number(options.offset) || 0);
+    const clauses = [];
+    const params = [];
+    if (options.flightId) {
+      clauses.push('flight_id = ?');
+      params.push(String(options.flightId));
+    }
+    if (options.missionUuid) {
+      clauses.push('mission_uuid = ?');
+      params.push(String(options.missionUuid));
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    try {
+      const rows = this.db.prepare(`
+        SELECT * FROM cad_alignment_logs
+        ${whereSql}
+        ORDER BY updated_at DESC
+        LIMIT ? OFFSET ?
+      `).all(...params, limit, offset);
+      return rows.map(r => {
+        let report = null;
+        let aiHints = [];
+        try { report = r.report_json ? JSON.parse(r.report_json) : null; } catch (_) {}
+        try { aiHints = r.ai_hints_json ? JSON.parse(r.ai_hints_json) : []; } catch (_) {}
+        return {
+          id: r.id,
+          logId: r.log_id,
+          flightId: r.flight_id,
+          missionUuid: r.mission_uuid,
+          sourceKind: r.source_kind,
+          archMode: r.arch_mode,
+          totalEdits: r.total_edits,
+          counts: {
+            wallAligns: r.wall_aligns,
+            stepWallAligns: r.step_wall_aligns,
+            roofMerges: r.roof_merges,
+            openingsAdded: r.openings_added,
+            openingsEdited: r.openings_edited,
+            openingsAligned: r.openings_aligned,
+            openingsDeleted: r.openings_deleted,
+            blocksDeleted: r.blocks_deleted
+          },
+          aiHints,
+          report,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        };
+      });
+    } catch (_) {
+      return [];
     }
   }
 

@@ -52393,6 +52393,112 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.ok(lastOp.z0 >= wDorm.minZ + 0.5, `Dormer window sill (${lastOp.z0}) must stay strictly above lower roof (${wDorm.minZ})`);
   });
 
+  test('Issue #434: CAD Alignment & Edit Log captures deltas, AI tuning insights, undo sync, privacy guard & CityJSON metadata', () => {
+    assert.ok(Print3mfExporter && typeof Print3mfExporter.buildCadEditLogReport === 'function', 'buildCadEditLogReport must exist');
+    assert.ok(typeof Print3mfExporter.formatCadEditLogForAi === 'function', 'formatCadEditLogForAi must exist');
+
+    // Build synthetic 2-story gable house with a protruding 6mm bump-out on the South wall
+    const pos = [];
+    const idx = [];
+    const col = [];
+    const addTri = (a, b, c, rgb) => {
+      const base = pos.length / 3;
+      pos.push(...a, ...b, ...c);
+      idx.push(base, base + 1, base + 2);
+      col.push(...rgb);
+    };
+    const addQuad = (a, b, c, d, rgb) => { addTri(a, b, c, rgb); addTri(a, c, d, rgb); };
+    const roofCol = [0.22, 0.30, 0.42];
+    const wallCol = [0.90, 0.90, 0.90];
+    const step = 1.5;
+    for (let x = -36; x < 36; x += step) {
+      for (let y = -24; y < 24; y += step) {
+        const x1 = Math.min(36, x + step);
+        const y1 = Math.min(24, y + step);
+        const zOf = (yy) => 42 - Math.abs(yy) * 0.45;
+        addQuad([x, y, zOf(y)], [x1, y, zOf(y)], [x1, y1, zOf(y1)], [x, y1, zOf(y1)], roofCol);
+      }
+    }
+    // 6mm bump-out along South wall (exceeds 4.5mm bump-out flatten limit)
+    for (let x = -12; x < 12; x += step) {
+      for (let y = -30; y < -24; y += step) {
+        const x1 = Math.min(12, x + step);
+        const y1 = Math.min(-24, y + step);
+        addQuad([x, y, 31], [x1, y, 31], [x1, y1, 31], [x, y1, 31], roofCol);
+      }
+    }
+    // Vertical South wall facade sample triangles
+    addQuad([-36, -24, 4], [36, -24, 4], [36, -24, 31], [-36, -24, 31], wallCol);
+
+    const rawGeom = {
+      positions: new Float32Array(pos),
+      indices: new Uint32Array(idx),
+      triColors: new Float32Array(col)
+    };
+    const cad = Print3mfExporter.reconstructArchitecturalCadModel(rawGeom, {
+      archMode: 'cad_lod3',
+      archGridMm: 2.0,
+      archBumpOutMm: 4.5,
+      archRecessMm: 1.5
+    });
+    assert.ok(cad && cad._cadState, 'CAD LoD3 state must be generated');
+    const cs = cad._cadState;
+
+    // 1. Align the South bump-out wall flush to the main South wall
+    const southWalls = cs.facadeData.walls
+      .map((w, wi) => ({ w, wi }))
+      .filter(x => !x.w.isStepWall && x.w.dirCode === 0);
+    assert.ok(southWalls.length >= 2, `Expected >=2 South walls with bump-out, got ${southWalls.length}`);
+    southWalls.sort((a, b) => b.w.nCols - a.w.nCols);
+    const refWi = southWalls[0].wi;
+    const tgtWi = southWalls.find(x => Math.abs(x.w.planeCoord - southWalls[0].w.planeCoord) > 1.0).wi;
+    Print3mfExporter.applyCadWallAlignment(refWi, tgtWi, cs);
+
+    // 2. Add two windows on the aligned South wall and align them by story
+    const mainSouthAfter = cs.facadeData.walls.findIndex(w => !w.isStepWall && w.dirCode === 0 && w.nCols >= 10);
+    assert.ok(mainSouthAfter >= 0, 'Aligned South wall must exist');
+    Print3mfExporter.addCadWallOpening(mainSouthAfter, { kind: 'window', cCenter: 6, zCenter: 16, widthMm: 8, heightMm: 10, snapStory: false }, cs);
+    Print3mfExporter.addCadWallOpening(mainSouthAfter, { kind: 'window', cCenter: 18, zCenter: 20, widthMm: 8, heightMm: 10, snapStory: false }, cs);
+    const opsCount = cs.facadeData.walls[mainSouthAfter].openings.length;
+    assert.ok(opsCount >= 2, 'Two windows must be placed');
+    Print3mfExporter.alignSelectedCadOpenings('story', [
+      { wallIdx: mainSouthAfter, openingIdx: opsCount - 2 },
+      { wallIdx: mainSouthAfter, openingIdx: opsCount - 1 }
+    ], cs);
+
+    // 3. Verify structured report, counts, and AI tuning hints
+    const report = Print3mfExporter.buildCadEditLogReport(cs._cadEditLog);
+    assert.ok(report, 'Report must be generated');
+    assert.strictEqual(report.summary.counts.wallAligns, 1, 'Should log 1 wall alignment');
+    assert.strictEqual(report.summary.counts.openingsAdded, 2, 'Should log 2 added openings');
+    assert.ok(report.summary.counts.openingsAligned >= 1, 'Should log story alignment');
+    assert.ok(report.summary.stats.wallAlignDeltaMm.max >= 4.0, `Expected wall delta >= 4mm, got ${report.summary.stats.wallAlignDeltaMm.max}`);
+    assert.ok(Array.isArray(report.aiHints) && report.aiHints.length >= 1, 'Should produce AI tuning insights');
+    assert.ok(report.aiHints.some(h => h.includes('auto-flatten limit')), 'Should flag bump-out exceeding 4.5mm limit');
+
+    // 4. Verify Undo synchronization marks undone entry & excludes it from active counts
+    const lastEntry = cs._cadEditLog.entries[cs._cadEditLog.entries.length - 1];
+    lastEntry.undone = true;
+    const reportAfterUndo = Print3mfExporter.buildCadEditLogReport(cs._cadEditLog);
+    assert.strictEqual(reportAfterUndo.summary.undoneCount, 1, 'Undone count must reflect undone entry');
+    assert.strictEqual(reportAfterUndo.summary.activeEdits, report.summary.activeEdits - 1, 'Active edits must drop by 1 after undo');
+    lastEntry.undone = false;
+
+    // 5. Verify AI Markdown+JSON format is privacy-safe (no GPS lat/lon or local paths)
+    const aiText = Print3mfExporter.formatCadEditLogForAi(cs._cadEditLog);
+    assert.ok(aiText.includes('AI Tuning Insights') && aiText.includes('```json'), 'Formatted AI report must include Insights and JSON block');
+    assert.ok(!/C:\\Users|\/Users\/|"lat"|"lon"/.test(aiText), 'AI log must never leak local paths or GPS coordinates');
+
+    // 6. Verify CityJSON 2.0 metadata embeds aalaapiCadAlignmentSummary
+    const solid = Print3mfExporter.solidifyHeightfieldMesh(cad, { baseThicknessMm: 4, solidify: true });
+    const cityJson = Print3mfExporter.exportToCityJson(solid, {
+      outputType: 'json',
+      cadEditLogReport: report
+    });
+    assert.ok(cityJson && cityJson.metadata && cityJson.metadata.aalaapiCadAlignmentSummary, 'CityJSON metadata must include aalaapiCadAlignmentSummary');
+    assert.strictEqual(cityJson.metadata.aalaapiCadAlignmentSummary.activeEdits, report.summary.activeEdits);
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');
