@@ -1,3 +1,16 @@
+## [1.312.1] - 2026-12-23
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **Companion Bridge: Fixed Uncaught Crash After Windows Sleep/Wake (`uv_interface_addresses` ERR_SYSTEM_ERROR) (Closes #430)**:
+  - Fixed a crash where resuming a Windows laptop from sleep/Modern Standby caused incoming Bonjour/mDNS queries or status checks to fail with `SystemError [ERR_SYSTEM_ERROR]: uv_interface_addresses returned Unknown system error 2`, terminating the Companion Bridge TUI and active BLE/Wi-Fi Remote ID & ADS-B scanners.
+  - Network interface enumeration and mDNS UDP socket errors now degrade gracefully to safe fallback values (`[]` / `127.0.0.1`) until Windows finishes re-initializing adapters.
+
+#### Under the Hood & Technical Details
+- **`tools/companion/mdns_service.js`, `tools/companion/server.js` & `tools/companion/video_service.js`**: Guarded `os.networkInterfaces()` calls in `getLocalIpv4Addresses()`, `getLanAddresses()`, and `VideoService.prototype.getRtmpStatus()` with `try/catch` and array checks; wrapped `MdnsService` UDP `'message'` handler in `try/catch`; attached `'error'` event listeners on `mdnsService` in `server.js` and standalone CLI mode.
+- **`tools/companion/mdns_service.test.js`, `tools/companion/server_discovery.test.js` & `tools/companion/video_service.test.js`**: Added regression unit tests mocking `os.networkInterfaces()` to throw `ERR_SYSTEM_ERROR` (`uv_interface_addresses`).
+
 ## [1.312.0] - 2026-12-23
 
 Upgrades **Architectural CAD LoD2/LoD3** reconstruction for complex multi-wing suburban houses—eliminating diagonal stair-step wall ribs, roof-valley step cliffs, and shadow-induced vertices—and adds a 1-click **Hybrid Architectural** coloring mode combining shadow-immune Surface Angle roofs/walls with Auto Photo RGB window detection.

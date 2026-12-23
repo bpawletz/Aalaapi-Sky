@@ -362,12 +362,19 @@ class VideoService {
     const firewallStatus = VideoService.checkFirewall('Aalaapi Sky RTMP Ingest', this.rtmpPort);
 
     const os = require('node:os');
-    const nets = os.networkInterfaces();
+    let nets = {};
+    try {
+      nets = os.networkInterfaces() || {};
+    } catch (_) {
+      nets = {};
+    }
     const lanUrls = [];
     const port = this.rtmpPort || 1935;
     for (const name of Object.keys(nets)) {
-      for (const net of nets[name]) {
-        if (net.family === 'IPv4' && !net.internal) {
+      const entries = nets[name];
+      if (!Array.isArray(entries)) continue;
+      for (const net of entries) {
+        if (net && net.family === 'IPv4' && !net.internal) {
           lanUrls.push(`rtmp://${net.address}:${port}/live/stream`);
         }
       }

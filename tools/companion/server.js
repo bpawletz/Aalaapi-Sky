@@ -624,6 +624,9 @@ if (!isNoMdns) {
       version: VERSION,
       nodeId: companionIdentity.nodeId
     });
+    mdnsService.on('error', (err) => {
+      logWarn('MDNS', `Bonjour mDNS socket warning: ${err && err.message ? err.message : String(err)}`);
+    });
   } catch (err) {
     logWarn('[MDNS INIT ERROR]', err.message);
   }
@@ -4546,11 +4549,19 @@ function loadOrRecoverManifest(archiveSubdirPath) {
 
 
 function getLanAddresses() {
-  const nets = os.networkInterfaces();
+  let nets;
+  try {
+    nets = os.networkInterfaces();
+  } catch (_) {
+    return [];
+  }
+  if (!nets || typeof nets !== 'object') return [];
   const lan = [];
   for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) {
+    const entries = nets[name];
+    if (!Array.isArray(entries)) continue;
+    for (const net of entries) {
+      if (net && net.family === 'IPv4' && !net.internal) {
         lan.push({
           name,
           address: net.address,

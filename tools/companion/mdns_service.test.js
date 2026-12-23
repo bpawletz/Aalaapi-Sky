@@ -266,3 +266,54 @@ test('MdnsService does NOT advertise _sbs/_dump1090 for remote adsbHost or when 
     'Disabled ADS-B service must not advertise _sbs or _dump1090 records'
   );
 });
+
+test('MdnsService & getLocalIpv4Addresses gracefully survive os.networkInterfaces() ERR_SYSTEM_ERROR after sleep/wake (Closes #430)', async () => {
+  const origNetworkInterfaces = os.networkInterfaces;
+  const sleepWakeErr = new Error('A system error occurred: uv_interface_addresses returned Unknown system error 2 (Unknown system error 2)');
+  sleepWakeErr.code = 'ERR_SYSTEM_ERROR';
+  sleepWakeErr.syscall = 'uv_interface_addresses';
+
+  os.networkInterfaces = () => {
+    throw sleepWakeErr;
+  };
+
+  try {
+    // 1. Direct helper returns empty array instead of throwing
+    assert.deepStrictEqual(getLocalIpv4Addresses(), []);
+
+    // 2. getAdvertisedRecords falls back to 127.0.0.1 instead of crashing
+    const service = new MdnsService({
+      hostname: 'aalaapi-sky',
+      port: 8765,
+      instanceName: 'Sleep Wake Bridge'
+    });
+    const records = service.getAdvertisedRecords(120);
+    const aRec = records.find(r => r.name === 'aalaapi-sky.local' && r.type === RR_TYPE.A);
+    assert.ok(aRec, 'Should still emit fallback A record');
+    assert.strictEqual(aRec.data, '127.0.0.1');
+
+    // 3. Incoming mDNS query handled cleanly without uncaught exception
+    const sentPackets = [];
+    service.socket = {
+      send: (buf, offset, len, port, address, cb) => {
+        sentPackets.push({ port, address });
+        if (cb) cb();
+      }
+    };
+    const query = new DnsPacket({
+      id: 4242,
+      flags: 0x0000,
+      questions: [{ name: '_aalaapi-sky._tcp.local', type: RR_TYPE.PTR, class: 1 }]
+    });
+    assert.doesNotThrow(() => {
+      service._handleMessage(query.encode(), { address: '127.0.0.1', port: 54321 });
+    });
+    assert.ok(sentPackets.length >= 1, 'Should still answer incoming mDNS query with fallback record');
+
+    // 4. Active discover resolves cleanly without throwing
+    const found = await MdnsService.discover({ serviceType: '_aalaapi-sky._tcp.local', timeoutMs: 40 });
+    assert.ok(Array.isArray(found));
+  } finally {
+    os.networkInterfaces = origNetworkInterfaces;
+  }
+});

@@ -304,11 +304,19 @@ function isLocalAdsbHost(host) {
  * Helper to discover all external IPv4 LAN IP addresses.
  */
 function getLocalIpv4Addresses() {
-  const nets = os.networkInterfaces();
+  let nets;
+  try {
+    nets = os.networkInterfaces();
+  } catch (_) {
+    return [];
+  }
+  if (!nets || typeof nets !== 'object') return [];
   const ips = [];
   for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal && net.address && net.address !== '127.0.0.1') {
+    const entries = nets[name];
+    if (!Array.isArray(entries)) continue;
+    for (const net of entries) {
+      if (net && net.family === 'IPv4' && !net.internal && net.address && net.address !== '127.0.0.1') {
         ips.push({ name, address: net.address });
       }
     }
@@ -562,7 +570,13 @@ class MdnsService extends EventEmitter {
       });
 
       this.socket.on('message', (msg, rinfo) => {
-        this._handleMessage(msg, rinfo);
+        try {
+          this._handleMessage(msg, rinfo);
+        } catch (err) {
+          if (this.listenerCount('error') > 0) {
+            this.emit('error', err);
+          }
+        }
       });
 
       this.socket.bind(MDNS_PORT, () => {
@@ -960,6 +974,9 @@ if (require.main === module) {
     });
 
     console.log(`🛰️  Starting Standalone Bonjour (mDNS) Beacon on ${hostname}.local...`);
+    service.on('error', (err) => {
+      console.warn(`⚠️  mDNS responder warning: ${err && err.message ? err.message : err}`);
+    });
     service.on('ready', (info) => {
       console.log(`✅ Advertising services for ${info.hostname} across interfaces:`);
       info.interfaces.forEach(i => console.log(`   • ${i.name}: ${i.address}`));

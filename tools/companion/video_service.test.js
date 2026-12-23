@@ -347,4 +347,25 @@ print(json.dumps({
     assert.strictEqual(out.trackOk, true);
     assert.ok(out.bbox2[0] > 205, `Expected tracked box to follow rightward motion (>205), got ${out.bbox2[0]}`);
   });
+
+  it('getRtmpStatus gracefully falls back to 127.0.0.1 if os.networkInterfaces() throws ERR_SYSTEM_ERROR (Closes #430)', () => {
+    const origNetworkInterfaces = os.networkInterfaces;
+    const sleepWakeErr = new Error('A system error occurred: uv_interface_addresses returned Unknown system error 2');
+    sleepWakeErr.code = 'ERR_SYSTEM_ERROR';
+    sleepWakeErr.syscall = 'uv_interface_addresses';
+
+    os.networkInterfaces = () => {
+      throw sleepWakeErr;
+    };
+
+    try {
+      const rtmpStatus = service.getRtmpStatus();
+      assert.ok(Array.isArray(rtmpStatus.lanUrls));
+      assert.strictEqual(rtmpStatus.lanUrls.length, 1);
+      assert.strictEqual(rtmpStatus.lanUrls[0], `rtmp://127.0.0.1:${service.rtmpPort || 1935}/live/stream`);
+      assert.strictEqual(rtmpStatus.primaryUrl, rtmpStatus.lanUrls[0]);
+    } finally {
+      os.networkInterfaces = origNetworkInterfaces;
+    }
+  });
 });
