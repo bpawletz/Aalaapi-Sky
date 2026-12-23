@@ -18003,6 +18003,27 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         Print3mfExporter.setBusy(false);
         const p3mfOverlayCleared = Boolean(p3mfOverlay && !p3mfOverlay.classList.contains('is-active'));
 
+        // Verify Exact Architectural Scale selector & Fit Clean Scale (Issue #435)
+        const scaleSel = document.getElementById('print-3mf-scale-preset');
+        const scaleDenom = document.getElementById('print-3mf-scale-denom');
+        const fitCleanBtn = document.getElementById('btn-print-3mf-fit-clean-scale');
+        const scaleReadout = document.getElementById('print-3mf-scale-readout');
+        let archScaleWorks = false;
+        if (scaleSel && scaleDenom && fitCleanBtn && scaleReadout) {
+          scaleSel.value = '100';
+          scaleSel.dispatchEvent(new Event('change', { bubbles: true }));
+          const readout100 = scaleReadout.textContent || '';
+          fitCleanBtn.click();
+          const readoutFit = scaleReadout.textContent || '';
+          archScaleWorks = Boolean(
+            readout100.includes('1:100') &&
+            readoutFit.includes('Real:') &&
+            Print3mfExporter._sizeDriver === 'scale'
+          );
+          scaleSel.value = 'auto';
+          scaleSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
         Print3mfExporter.closeModal();
         const modalClosed = document.getElementById('print-3mf-modal').classList.contains('hidden');
         const buffersReleased = Print3mfExporter._rawMesh === null && Print3mfExporter._solidMesh === null;
@@ -18014,6 +18035,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
           defaultMaxTris, updatedMaxTris, blobSize,
           archOptsVisible, archCadWatertight, archGlbMagicOk, archCityJsonOk, surfDoorsExists, hybridModeWorks,
           cadToolbarSwapped, cadAddWinWatertight, cadUndoRestored, cadEditAndDeleteToolsReady, cadGarageOptionReady,
+          archScaleWorks,
           p3mfOverlayActive, p3mfOverlayCleared, modalClosed, buffersReleased
         };
       });
@@ -18050,6 +18072,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.cadUndoRestored, true, 'CAD Undo must cleanly restore prior window count');
       assert.strictEqual(result.cadEditAndDeleteToolsReady, true, 'CAD Resize/Align & Delete buttons must appear in CAD mode');
       assert.strictEqual(result.cadGarageOptionReady, true, '1-Car & 2-Car Garage Door presets must exist in +Opening dropdown');
+      assert.strictEqual(result.archScaleWorks, true, 'Architectural Scale selector (1:100 + Fit Clean) must update live scale & real-world readout');
       assert.strictEqual(result.p3mfOverlayActive, true, 'Print3mfExporter.setBusy(true) must activate #print-3mf-loading-overlay');
       assert.strictEqual(result.p3mfOverlayCleared, true, 'Print3mfExporter.setBusy(false) must hide #print-3mf-loading-overlay');
       assert.strictEqual(result.modalClosed, true, 'Modal must close cleanly');

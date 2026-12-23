@@ -10879,7 +10879,7 @@ body.map-grab-dragging {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.316.0</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.317.0</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -16209,7 +16209,7 @@ body.map-grab-dragging {
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.316.0)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.317.0)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
               Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong>, <strong>4-Part Multi-STL ZIP</strong>, <strong>Blender-Ready Semantic CAD <code>.GLB</code></strong> (5 separate named objects &amp; PBR materials), or <strong>OGC CityJSON 2.0</strong> (<code>.city.json</code>). Includes multi-wing <strong>Scan-to-Architectural CAD Rebuild (LoD2 / LoD3)</strong> with zero-waterfall planar roofs, first-class <strong>Dormer &amp; Upper-Story Step-Walls</strong>, automatic bump-out flattening, interactive CAD tools (<strong>Align Wall</strong>, <strong>+Opening / Garage Doors</strong>, <strong>Resize &amp; Align</strong>, <strong>Merge Roof</strong>, <strong>Delete</strong>), an undo-aware <strong>CAD Alignment &amp; Edit Log</strong> (<code>📋 Log</code> with AI Tuning Insights &amp; flight-log DB persistence), and <strong>Hybrid Architectural</strong> coloring.
@@ -19506,7 +19506,7 @@ body.map-grab-dragging {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.316.0</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.317.0</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -19716,6 +19716,12 @@ body.map-grab-dragging {
 
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
+                                <li style="margin-bottom: 8px;">
+                                <strong style="color: var(--text-main);">Changelog (v1.317.0):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D Print Studio: Exact Architectural &amp; Hobby Scale System (Closes #435):</strong> Added standard &amp; custom <code>1:N</code> scaling (<code>1:16</code>, <code>1:32</code>, <code>1:48 O</code>, <code>1:64 S</code>, <code>1:87 HO</code>, <code>1:96</code>, <code>1:100</code>, <code>1:160 N</code>) directly from georeferenced <code>.GLB</code> meters, 1-click <strong>🎯 Fit Clean</strong> snap, live real-world <code>m/ft</code> &amp; build-plate fit readout, scale-locked cleanup, and automatic scale metadata in exported <code>.3MF</code> / Multi-STL / <code>.GLB</code> / <code>CityJSON</code> files.</li>
+                </ul>
+                </li>
                                 <li style="margin-bottom: 8px;">
                                 <strong style="color: var(--text-main);">Changelog (v1.316.0):</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
@@ -28709,6 +28715,44 @@ body.map-grab-dragging {
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="180">180mm Compact</button>
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="220">220mm K3/250</button>
               <button type="button" class="print-3mf-preset-btn" data-print-bed-mm="240">240mm Max</button>
+            </div>
+            <!-- Exact Architectural & Hobby Scale Selector (Issue #435) -->
+            <div style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; padding: 4px 5px; border-radius: 5px; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.24);">
+              <select id="print-3mf-scale-preset" style="flex: 1; min-width: 112px; background: rgba(0,0,0,0.45); border: 1px solid rgba(56,189,248,0.38); border-radius: 4px; color: #f8fafc; font-size: 0.65rem; padding: 2px 4px;" title="Set an exact real-world architectural or hobby scale from your georeferenced 3D scan">
+                <option value="auto" selected>📏 Scale: Auto (Fit Bed)</option>
+                <option value="16">1:16 (Large Scale)</option>
+                <option value="24">1:24 (1/2&quot;=1')</option>
+                <option value="32">1:32</option>
+                <option value="48">1:48 (O / 1/4&quot;=1')</option>
+                <option value="50">1:50 (Metric)</option>
+                <option value="64">1:64 (S Scale)</option>
+                <option value="72">1:72</option>
+                <option value="87">1:87 (HO Scale)</option>
+                <option value="96">1:96 (1/8&quot;=1')</option>
+                <option value="100">1:100 (Metric)</option>
+                <option value="120">1:120 (TT Scale)</option>
+                <option value="144">1:144</option>
+                <option value="160">1:160 (N Scale)</option>
+                <option value="200">1:200</option>
+                <option value="250">1:250</option>
+                <option value="500">1:500</option>
+                <option value="custom">Custom 1:N...</option>
+              </select>
+              <label style="display: inline-flex; align-items: center; gap: 2px; font-size: 0.64rem; color: #cbd5e1;" title="Exact scale denominator N (1:N)">
+                <span>1:</span>
+                <input id="print-3mf-scale-denom" type="number" min="1" max="5000" step="1" value="100" style="width: 48px; background: rgba(0,0,0,0.45); border: 1px solid var(--border-color); color: #38bdf8; font-weight: 700; border-radius: 3px; padding: 2px 4px; font-size: 0.65rem;" />
+              </label>
+              <button id="btn-print-3mf-fit-clean-scale" type="button" class="print-3mf-mini-btn" style="color: #34d399; border-color: rgba(52,211,153,0.4);" title="Snap to the largest standard architectural/hobby scale that fits your current build plate">🎯 Fit Clean</button>
+              <select id="print-3mf-source-units" style="background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 4px; color: #94a3b8; font-size: 0.61rem; padding: 2px 3px;" title="Real-world coordinate units of the source 3D scan (RealityScan &amp; ODM .GLB use Meters)">
+                <option value="m" selected>Src: m</option>
+                <option value="ft">Src: ft</option>
+                <option value="cm">Src: cm</option>
+                <option value="mm">Src: mm</option>
+              </select>
+              <div id="print-3mf-scale-readout" style="width: 100%; font-size: 0.62rem; color: #cbd5e1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; padding-top: 2px; border-top: 1px solid rgba(255,255,255,0.06);">
+                <span>📏 Scale: <strong>--</strong></span>
+                <span style="color: #94a3b8;">Load 3D mesh for real-world scale</span>
+              </div>
             </div>
             <div class="print-3mf-grid-4">
               <label>Width X (mm)<input id="print-3mf-max-mm" type="number" min="20" max="450" step="5" value="220" /></label>
@@ -130394,6 +130438,25 @@ const Print3mfExporter = {
   DEFAULT_MAX_TRIANGLES: 150000,
   MAX_UNDO_SNAPSHOTS: 8,
   MAX_UNDO_BYTES: 48 * 1024 * 1024,
+  STANDARD_SCALES: [
+    { denom: 16, label: '1:16', shortLabel: '1:16' },
+    { denom: 24, label: '1:24 (1/2"=1\')', shortLabel: '1:24' },
+    { denom: 32, label: '1:32', shortLabel: '1:32' },
+    { denom: 48, label: '1:48 (O / 1/4"=1\')', shortLabel: '1:48 O' },
+    { denom: 50, label: '1:50 Metric', shortLabel: '1:50' },
+    { denom: 64, label: '1:64 (S Scale)', shortLabel: '1:64 S' },
+    { denom: 72, label: '1:72', shortLabel: '1:72' },
+    { denom: 87, label: '1:87 (HO Scale)', shortLabel: '1:87 HO' },
+    { denom: 96, label: '1:96 (1/8"=1\')', shortLabel: '1:96' },
+    { denom: 100, label: '1:100 Metric', shortLabel: '1:100' },
+    { denom: 120, label: '1:120 (TT Scale)', shortLabel: '1:120 TT' },
+    { denom: 144, label: '1:144', shortLabel: '1:144' },
+    { denom: 160, label: '1:160 (N Scale)', shortLabel: '1:160 N' },
+    { denom: 200, label: '1:200', shortLabel: '1:200' },
+    { denom: 250, label: '1:250', shortLabel: '1:250' },
+    { denom: 500, label: '1:500', shortLabel: '1:500' }
+  ],
+  SOURCE_UNIT_METERS: { m: 1.0, ft: 0.3048, cm: 0.01, mm: 0.001 },
   FILAMENT_COLOR_DICTIONARY: [
     ['Pure White', '#FFFFFF'], ['Matte White', '#F8FAFC'], ['Warm White', '#FEFCE8'],
     ['Ivory / Bone', '#F5F0E1'], ['Light Gray', '#E5E7EB'], ['Silver Gray', '#CBD5E1'],
@@ -130444,8 +130507,10 @@ const Print3mfExporter = {
   _heightGridCache: null,
   _appliedCropPolysRaw: [],
   _lastScaleTransform: null,
-  _sizeDriver: 'max', // 'max' | 'width' | 'length'
+  _sizeDriver: 'max', // 'max' | 'width' | 'length' | 'scale'
   _maxTargetMm: 220,
+  _scaleDenominator: null,
+  _sourceUnit: 'm',
   _polyOverlayGroup: null,
   _brushCursorRing: null,
   _previewScene: null,
@@ -131555,7 +131620,13 @@ const Print3mfExporter = {
     const cy = (b.minY + b.maxY) * 0.5;
 
     let scaleX, scaleY;
-    if (!lockAspect && targetLengthMm) {
+    if (sizeDriver === 'scale' && Number(opts.scaleDenominator) > 0) {
+      // Exact Architectural / Hobby Scale mode (Issue #435): 1:N from real-world source units (default meters)
+      const unitMeters = this.SOURCE_UNIT_METERS[opts.sourceUnit || 'm'] || 1.0;
+      const denom = Math.max(1, Math.min(5000, Number(opts.scaleDenominator)));
+      const s = (1000 * unitMeters) / denom;
+      scaleX = s; scaleY = s;
+    } else if (!lockAspect && targetLengthMm) {
       scaleX = maxDimensionMm / spanX;
       scaleY = targetLengthMm / spanY;
     } else if (sizeDriver === 'length' && targetLengthMm) {
@@ -131830,7 +131901,11 @@ const Print3mfExporter = {
     const sizeDriver = opts.sizeDriver || 'max';
 
     let rScaleX, rScaleY;
-    if (!lockAspect && targetLengthMm) {
+    if (sizeDriver === 'scale') {
+      // Exact Architectural Scale mode (Issue #435): NEVER re-stretch after removing ground/debris; only re-center!
+      rScaleX = 1.0;
+      rScaleY = 1.0;
+    } else if (!lockAspect && targetLengthMm) {
       rScaleX = maxDimensionMm / spanX;
       rScaleY = targetLengthMm / spanY;
     } else if (sizeDriver === 'length' && targetLengthMm) {
@@ -139123,6 +139198,73 @@ const Print3mfExporter = {
       .replace(/'/g, '&apos;');
   },
 
+  /**
+   * Compute live architectural scale ratio (1:N), real-world dimensions (m & ft),
+   * nearest standard scale, and build-plate fit status (Issue #435).
+   */
+  getCurrentScaleInfo(solidMeshOverride = null, scaleTfOverride = null, optsOverride = null) {
+    const mesh = solidMeshOverride || this._solidMesh;
+    const tf = scaleTfOverride || this._lastScaleTransform;
+    if (!mesh || !mesh.dimensionsMm || !tf || !tf.scaleX || !tf.scaleY) return null;
+    const opts = optsOverride || this._readUiOptions();
+    const unitKey = opts.sourceUnit || this._sourceUnit || 'm';
+    const unitMeters = this.SOURCE_UNIT_METERS[unitKey] || 1.0;
+    const avgScale = (tf.scaleX + tf.scaleY) * 0.5;
+    if (!(avgScale > 1e-9)) return null;
+
+    const scaleDenom = (1000 * unitMeters) / avgScale;
+    const dims = mesh.dimensionsMm;
+    const baseMm = Number.isFinite(opts.baseThicknessMm) ? opts.baseThicknessMm : 4.0;
+    const realX = (dims.x / tf.scaleX) * unitMeters;
+    const realY = (dims.y / tf.scaleY) * unitMeters;
+    const realZ = (Math.max(0, dims.z - baseMm) / (tf.scaleZ || avgScale)) * unitMeters;
+
+    let nearestStandard = this.STANDARD_SCALES[0];
+    let bestRelErr = Infinity;
+    for (let i = 0; i < this.STANDARD_SCALES.length; i++) {
+      const st = this.STANDARD_SCALES[i];
+      const rel = Math.abs(scaleDenom - st.denom) / st.denom;
+      if (rel < bestRelErr) { bestRelErr = rel; nearestStandard = st; }
+    }
+    const isExactStandard = bestRelErr <= 0.015;
+    const nearInt = Math.abs(scaleDenom - Math.round(scaleDenom)) <= 0.08;
+    const scaleTag = nearInt ? `1:${Math.round(scaleDenom)}` : `1:${scaleDenom.toFixed(1)}`;
+    const fileSlug = `1to${Math.max(1, Math.round(scaleDenom))}`;
+    const maxPrintXY = Math.max(dims.x, dims.y);
+
+    return {
+      scaleDenom,
+      scaleTag,
+      fileSlug,
+      sourceUnit: unitKey,
+      unitMeters,
+      realDimensionsM: { x: realX, y: realY, z: realZ },
+      realDimensionsFt: { x: realX * 3.28084, y: realY * 3.28084, z: realZ * 3.28084 },
+      nearestStandard,
+      isExactStandard,
+      zExaggeration: Number(opts.zExaggeration) || 1.0,
+      lockAspect: opts.lockAspect !== false,
+      fitsBed250: dims.x <= 250.5 && dims.y <= 250.5,
+      maxPrintXY,
+      summaryText: `${scaleTag} Architectural Scale Model (Real: ${realX.toFixed(1)} x ${realY.toFixed(1)} x ${realZ.toFixed(1)} m / ${(realX * 3.28084).toFixed(1)} x ${(realY * 3.28084).toFixed(1)} ft) — Generated by Aalaapi Sky`
+    };
+  },
+
+  /**
+   * Pick the largest (most detailed) standard architectural/hobby scale that fits within bedMm (Issue #435).
+   */
+  pickBestFitStandardScale(bedMm = 220, solidMeshOverride = null, scaleTfOverride = null, optsOverride = null) {
+    const info = this.getCurrentScaleInfo(solidMeshOverride, scaleTfOverride, optsOverride);
+    if (!info) return 100;
+    const maxRealMm = Math.max(info.realDimensionsM.x, info.realDimensionsM.y) * 1000;
+    if (!(maxRealMm > 1)) return 100;
+    for (let i = 0; i < this.STANDARD_SCALES.length; i++) {
+      const denom = this.STANDARD_SCALES[i].denom;
+      if (maxRealMm / denom <= bedMm + 0.5) return denom;
+    }
+    return Math.ceil((maxRealMm / bedMm) / 50) * 50;
+  },
+
   build3mfModelXml(solidMesh, slotIds, palette, options = {}) {
     const modelName = this._escapeXml(options.modelName || 'Aalaapi_Sky_4Color_Model');
     const safePalette = (Array.isArray(palette) && palette.length === 4 ? palette : this.DEFAULT_PALETTE)
@@ -139151,6 +139293,9 @@ const Print3mfExporter = {
     batch.push('xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">\n');
     batch.push(`  <metadata name="Application">Aalaapi Sky 4-Color 3D Print Studio</metadata>\n`);
     batch.push(`  <metadata name="Title">${modelName}</metadata>\n`);
+    if (options.scaleSummary) {
+      batch.push(`  <metadata name="Description">${this._escapeXml(options.scaleSummary)}</metadata>\n`);
+    }
     batch.push('  <resources>\n');
     const safeNames = Array.isArray(options.slotNames) && options.slotNames.length === 4
       ? options.slotNames
@@ -139321,6 +139466,7 @@ const Print3mfExporter = {
     const zip = new ZipCtor();
     const legendLines = [
       'Aalaapi Sky - 4-Color Multi-STL Print Bundle',
+      ...(options.scaleSummary ? [options.scaleSummary] : []),
       'Import all 4 STL files together as a single multi-part object in your slicer:',
       ''
     ];
@@ -139788,14 +139934,85 @@ const Print3mfExporter = {
       btn.addEventListener('click', () => {
         const mm = parseFloat(btn.getAttribute('data-print-bed-mm'));
         const inp = document.getElementById('print-3mf-max-mm');
+        const scaleSel = document.getElementById('print-3mf-scale-preset');
         if (inp && Number.isFinite(mm)) {
           this._sizeDriver = 'max';
+      this._scaleDenominator = null;
+      const scSelOpen = document.getElementById('print-3mf-scale-preset');
+      if (scSelOpen) scSelOpen.value = 'auto';
           this._maxTargetMm = mm;
+          this._scaleDenominator = null;
           inp.value = String(mm);
+          if (scaleSel) scaleSel.value = 'auto';
           this.rebuildPipeline({ autoFrame: true });
         }
       });
     });
+
+    // Architectural & Hobby Scale controls (Issue #435)
+    const scalePresetSel = document.getElementById('print-3mf-scale-preset');
+    const scaleDenomInp = document.getElementById('print-3mf-scale-denom');
+    const fitCleanBtn = document.getElementById('btn-print-3mf-fit-clean-scale');
+    const srcUnitsSel = document.getElementById('print-3mf-source-units');
+    const applyExactScale = (denom) => {
+      if (!Number.isFinite(denom) || denom < 1) return;
+      this._sizeDriver = 'scale';
+      this._scaleDenominator = denom;
+      const lockChk = document.getElementById('print-3mf-lock-aspect');
+      if (lockChk) lockChk.checked = true;
+      if (scaleDenomInp) scaleDenomInp.value = String(denom);
+      if (scalePresetSel) {
+        const match = this.STANDARD_SCALES.some(s => s.denom === denom);
+        scalePresetSel.value = match ? String(denom) : 'custom';
+      }
+      this._resetInteractiveEdits();
+      this.rebuildPipeline({ autoFrame: true });
+    };
+    if (scalePresetSel) {
+      scalePresetSel.addEventListener('change', () => {
+        const v = scalePresetSel.value;
+        if (v === 'auto') {
+          this._sizeDriver = 'max';
+      this._scaleDenominator = null;
+      const scSelOpen = document.getElementById('print-3mf-scale-preset');
+      if (scSelOpen) scSelOpen.value = 'auto';
+          this._scaleDenominator = null;
+          this._resetInteractiveEdits();
+          this.rebuildPipeline({ autoFrame: true });
+        } else if (v === 'custom') {
+          const d = scaleDenomInp ? parseFloat(scaleDenomInp.value) : 100;
+          applyExactScale(Number.isFinite(d) && d >= 1 ? d : 100);
+          if (scaleDenomInp) scaleDenomInp.focus();
+        } else {
+          applyExactScale(parseFloat(v));
+        }
+      });
+    }
+    if (scaleDenomInp) {
+      scaleDenomInp.addEventListener('change', () => {
+        const d = parseFloat(scaleDenomInp.value);
+        if (Number.isFinite(d) && d >= 1) applyExactScale(d);
+      });
+    }
+    if (fitCleanBtn) {
+      fitCleanBtn.addEventListener('click', () => {
+        const bedMm = (Number.isFinite(this._maxTargetMm) && this._maxTargetMm >= 20 && this._maxTargetMm <= 450)
+          ? this._maxTargetMm : 220;
+        const bestDenom = this.pickBestFitStandardScale(bedMm);
+        applyExactScale(bestDenom);
+      });
+    }
+    if (srcUnitsSel) {
+      srcUnitsSel.addEventListener('change', () => {
+        this._sourceUnit = srcUnitsSel.value || 'm';
+        if (this._sizeDriver === 'scale') {
+          this._resetInteractiveEdits();
+          this.rebuildPipeline({ autoFrame: true });
+        } else {
+          this._updateStatsUi();
+        }
+      });
+    }
 
     // Pipeline parameter inputs
     const rebuildIds = [
@@ -139821,10 +140038,16 @@ const Print3mfExporter = {
       el.addEventListener('change', () => {
         if (id === 'print-3mf-max-mm') {
           this._sizeDriver = 'width';
+          this._scaleDenominator = null;
+          const scSel = document.getElementById('print-3mf-scale-preset');
+          if (scSel) scSel.value = 'auto';
           const v = parseFloat(el.value);
           if (Number.isFinite(v) && v >= 20) this._maxTargetMm = v;
         } else if (id === 'print-3mf-length-mm') {
           this._sizeDriver = 'length';
+          this._scaleDenominator = null;
+          const scSel = document.getElementById('print-3mf-scale-preset');
+          if (scSel) scSel.value = 'auto';
           const v = parseFloat(el.value);
           if (Number.isFinite(v) && v >= 20) this._maxTargetMm = v;
         }
@@ -140632,6 +140855,9 @@ const Print3mfExporter = {
       this._draftCropPoly = [];
       this._draftHoverPt = null;
       this._sizeDriver = 'max';
+      this._scaleDenominator = null;
+      const scSelOpen = document.getElementById('print-3mf-scale-preset');
+      if (scSelOpen) scSelOpen.value = 'auto';
       if (!Number.isFinite(this._maxTargetMm) || this._maxTargetMm < 20) {
         const wInp = document.getElementById('print-3mf-max-mm');
         const initW = wInp ? parseFloat(wInp.value) : 220;
@@ -140828,6 +141054,10 @@ const Print3mfExporter = {
       targetLengthMm: num('print-3mf-length-mm', NaN),
       lockAspect: chk('print-3mf-lock-aspect', true),
       sizeDriver,
+      scaleDenominator: sizeDriver === 'scale'
+        ? (Number.isFinite(this._scaleDenominator) && this._scaleDenominator >= 1 ? this._scaleDenominator : num('print-3mf-scale-denom', 100))
+        : null,
+      sourceUnit: val('print-3mf-source-units', this._sourceUnit || 'm'),
       baseThicknessMm: num('print-3mf-base-mm', 4.0),
       zExaggeration: num('print-3mf-z-exag', 1.0),
       maxTriangles: num('print-3mf-max-tris', this.DEFAULT_MAX_TRIANGLES),
@@ -141037,12 +141267,46 @@ const Print3mfExporter = {
     const cadNote = cadMeta
       ? ` <span style="color:#38bdf8;font-size:0.65rem;font-weight:600;">🏛️ CAD LoD${cadMeta.lod} (${cadMeta.roofPlaneCount} roof planes, ${cadMeta.windowCount}W/${cadMeta.doorCount}D)</span>`
       : '';
+    const scaleInfo = this.getCurrentScaleInfo();
+    const scalePill = scaleInfo
+      ? ` <span style="color:#a78bfa;font-size:0.66rem;font-weight:700;">📏 ${scaleInfo.scaleTag}</span>`
+      : '';
     statsEl.innerHTML =
       `<span><strong>${this._sourceLabel}</strong></span>` +
       `<span>📐 ${d.x.toFixed(1)} × ${d.y.toFixed(1)} × ${d.z.toFixed(1)} mm</span>` +
+      scalePill +
       `<span>🔺 ${tris.toLocaleString()} tris${decimatedNote}</span>` +
       cadNote +
       badge;
+    this._updateScaleReadoutUi(scaleInfo);
+  },
+
+  _updateScaleReadoutUi(scaleInfo) {
+    if (typeof document === 'undefined') return;
+    const readout = document.getElementById('print-3mf-scale-readout');
+    const denomInp = document.getElementById('print-3mf-scale-denom');
+    if (scaleInfo && denomInp && document.activeElement !== denomInp && this._sizeDriver !== 'scale') {
+      denomInp.value = String(Math.max(1, Math.round(scaleInfo.scaleDenom)));
+    }
+    if (!readout) return;
+    if (!scaleInfo) {
+      readout.innerHTML = '<span>📏 Scale: <strong>--</strong></span><span style="color:#94a3b8;">Load 3D mesh for real-world scale</span>';
+      return;
+    }
+    const stdNote = scaleInfo.isExactStandard
+      ? ` <span style="color:#34d399;">(${scaleInfo.nearestStandard.shortLabel})</span>`
+      : ` <span style="color:#94a3b8;">(≈${scaleInfo.nearestStandard.shortLabel})</span>`;
+    const bedBadge = scaleInfo.fitsBed250
+      ? '<span style="color:#34d399;font-weight:600;">✅ Fits 250mm Bed</span>'
+      : `<span style="color:#fbbf24;font-weight:600;" title="Exceeds standard 250×250mm bed — split into parts in your slicer to keep exact ${scaleInfo.scaleTag} scale">⚠️ ${Math.round(scaleInfo.maxPrintXY)}mm (Split in Slicer)</span>`;
+    const zWarn = Math.abs(scaleInfo.zExaggeration - 1.0) > 0.02
+      ? ` <span style="color:#fbbf24;">(Z×${scaleInfo.zExaggeration.toFixed(1)})</span>` : '';
+    const rm = scaleInfo.realDimensionsM;
+    const rf = scaleInfo.realDimensionsFt;
+    readout.innerHTML =
+      `<span>📏 <strong style="color:#38bdf8;">${scaleInfo.scaleTag}</strong>${stdNote}${zWarn}</span>` +
+      bedBadge +
+      `<span style="width:100%;color:#94a3b8;font-size:0.60rem;">Real: ${rm.x.toFixed(1)} × ${rm.y.toFixed(1)} × ${rm.z.toFixed(1)} m (${rf.x.toFixed(1)} × ${rf.y.toFixed(1)} × ${rf.z.toFixed(1)} ft)</span>`;
   },
 
   // ---------------------------------------------------------------------------
@@ -142075,12 +142339,15 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = await this.exportTo3mfArchive(this._solidMesh, this._solidMesh.slotIds, this._palette, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         slotNames: this._slotNames,
+        scaleSummary: scaleInfo ? scaleInfo.summaryText : '',
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_4color.3mf`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_4color.3mf`);
       if (typeof showToast === 'function') {
         showToast('🖨️ Exported 4-Color .3mf ready for Anycubic Slicer Next / Creality Print / OrcaSlicer / Bambu Studio!', 'success');
       }
@@ -142104,12 +142371,15 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = await this.exportToMultiStlZip(this._solidMesh, this._solidMesh.slotIds, this._palette, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         slotNames: this._slotNames,
+        scaleSummary: scaleInfo ? scaleInfo.summaryText : '',
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_4color_stls.zip`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_4color_stls.zip`);
       if (typeof showToast === 'function') {
         showToast('📦 Exported 4-Part Multi-STL ZIP with filament color legend!', 'success');
       }
@@ -142133,11 +142403,13 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = this.exportToSemanticGlb(this._solidMesh, this._solidMesh.slotIds, this._palette, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_architectural_cad.glb`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_architectural_cad.glb`);
       if (typeof showToast === 'function') {
         showToast('🧊 Exported Blender-ready Semantic CAD .GLB (separate Walls, Roofs, Windows, Doors & Base objects)!', 'success');
       }
@@ -142161,11 +142433,13 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = this.exportToCityJson(this._solidMesh, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_lod.city.json`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_lod.city.json`);
       if (typeof showToast === 'function') {
         showToast('🏛️ Exported OGC CityJSON 2.0 (.city.json) ready for QGIS, ninja.cityjson.org, Blender Up3D & citygml-tools!', 'success');
       }

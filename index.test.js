@@ -52499,6 +52499,79 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(cityJson.metadata.aalaapiCadAlignmentSummary.activeEdits, report.summary.activeEdits);
   });
 
+  test('Issue #435: Exact Architectural & Hobby Scale System (1:100, 1:32, 1:87 HO Fit Clean, scale-locked cleanup & .3MF metadata)', () => {
+    assert.ok(Print3mfExporter, 'Print3mfExporter must be defined');
+    assert.ok(Array.isArray(Print3mfExporter.STANDARD_SCALES) && Print3mfExporter.STANDARD_SCALES.length >= 12);
+
+    // Synthesize an exact 16.0m x 12.0m x 8.0m house mesh in real-world meters (Three.js Y-up)
+    const rawMesh = {
+      positions: new Float32Array([
+        0, 0, 0,   16, 0, 0,   16, 0, -12,  0, 0, -12,
+        0, 8, 0,   16, 8, 0,   16, 8, -12,  0, 8, -12
+      ]),
+      indices: new Uint32Array([
+        0, 1, 5, 0, 5, 4,   1, 2, 6, 1, 6, 5,
+        2, 3, 7, 2, 7, 6,   3, 0, 4, 3, 4, 7,
+        4, 5, 6, 4, 6, 7
+      ]),
+      triColors: new Float32Array(10 * 3).fill(0.8)
+    };
+
+    // 1. Exact 1:100 scale -> 160.0 x 120.0 x 80.0 mm
+    const g100 = Print3mfExporter.preparePrintGeometry(rawMesh, {
+      sizeDriver: 'scale',
+      scaleDenominator: 100,
+      sourceUnit: 'm',
+      baseThicknessMm: 4
+    });
+    const b100 = Print3mfExporter.computeBounds(g100.positions);
+    assert.ok(Math.abs(b100.sizeX - 160.0) < 0.2, `1:100 X must be 160mm, got ${b100.sizeX}`);
+    assert.ok(Math.abs(b100.sizeY - 120.0) < 0.2, `1:100 Y must be 120mm, got ${b100.sizeY}`);
+    assert.ok(Math.abs(b100.sizeZ - 80.0) < 0.2, `1:100 Z must be 80mm, got ${b100.sizeZ}`);
+
+    const solid100 = Print3mfExporter.solidifyHeightfieldMesh(g100, { baseThicknessMm: 4, solidify: true });
+    const info100 = Print3mfExporter.getCurrentScaleInfo(solid100, g100.scaleTransform, { sourceUnit: 'm', baseThicknessMm: 4 });
+    assert.ok(Math.abs(info100.scaleDenom - 100) < 0.2, `Expected scaleDenom ~100, got ${info100.scaleDenom}`);
+    assert.strictEqual(info100.scaleTag, '1:100');
+    assert.strictEqual(info100.fileSlug, '1to100');
+    assert.strictEqual(info100.fitsBed250, true);
+    assert.ok(Math.abs(info100.realDimensionsM.x - 16.0) < 0.15, `Real X must be 16.0m, got ${info100.realDimensionsM.x}`);
+    assert.ok(Math.abs(info100.realDimensionsM.y - 12.0) < 0.15, `Real Y must be 12.0m, got ${info100.realDimensionsM.y}`);
+    assert.ok(Math.abs(info100.realDimensionsM.z - 8.0) < 0.15, `Real Z must be 8.0m, got ${info100.realDimensionsM.z}`);
+
+    // 2. Large exact 1:32 scale -> 500.0 x 375.0 mm (unclamped, flags fitsBed250=false for slicer splitting)
+    const g32 = Print3mfExporter.preparePrintGeometry(rawMesh, {
+      sizeDriver: 'scale',
+      scaleDenominator: 32,
+      sourceUnit: 'm',
+      baseThicknessMm: 4
+    });
+    const b32 = Print3mfExporter.computeBounds(g32.positions);
+    assert.ok(Math.abs(b32.sizeX - 500.0) < 0.5, `1:32 X must be 500mm unclamped, got ${b32.sizeX}`);
+    assert.ok(Math.abs(b32.sizeY - 375.0) < 0.5, `1:32 Y must be 375mm unclamped, got ${b32.sizeY}`);
+    const solid32 = Print3mfExporter.solidifyHeightfieldMesh(g32, { baseThicknessMm: 4, solidify: true });
+    const info32 = Print3mfExporter.getCurrentScaleInfo(solid32, g32.scaleTransform, { sourceUnit: 'm', baseThicknessMm: 4 });
+    assert.strictEqual(info32.scaleTag, '1:32');
+    assert.strictEqual(info32.fitsBed250, false, '500mm 1:32 model must flag exceeds 250mm bed');
+
+    // 3. rescaleGeometryToTarget must NEVER re-stretch when sizeDriver === 'scale'
+    const rescaled = Print3mfExporter.rescaleGeometryToTarget(g100, { sizeDriver: 'scale', maxDimensionMm: 220 });
+    const bAfter = Print3mfExporter.computeBounds(rescaled.geom.positions);
+    assert.ok(Math.abs(bAfter.sizeX - 160.0) < 0.2, 'Exact scale mode must never re-stretch after cleanup');
+
+    // 4. pickBestFitStandardScale(220) on 16x12m house -> 1:87 (HO Scale = 183.9 x 137.9 mm)
+    const bestFit = Print3mfExporter.pickBestFitStandardScale(220, solid100, g100.scaleTransform, { sourceUnit: 'm', baseThicknessMm: 4 });
+    assert.strictEqual(bestFit, 87, `Largest standard scale fitting 220mm bed for 16m house must be 1:87 (HO), got 1:${bestFit}`);
+
+    // 5. build3mfModelXml embeds scaleSummary in <metadata name="Description">
+    const slotIds = new Uint8Array(Math.floor(solid100.indices.length / 3));
+    const xml = Print3mfExporter.build3mfModelXml(solid100, slotIds, Print3mfExporter.DEFAULT_PALETTE, {
+      modelName: 'House_1to100',
+      scaleSummary: info100.summaryText
+    });
+    assert.ok(xml.includes('<metadata name="Description">1:100 Architectural Scale Model'), '3MF XML must embed architectural scale metadata');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

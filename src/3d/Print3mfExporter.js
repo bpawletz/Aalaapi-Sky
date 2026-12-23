@@ -16,6 +16,25 @@ const Print3mfExporter = {
   DEFAULT_MAX_TRIANGLES: 150000,
   MAX_UNDO_SNAPSHOTS: 8,
   MAX_UNDO_BYTES: 48 * 1024 * 1024,
+  STANDARD_SCALES: [
+    { denom: 16, label: '1:16', shortLabel: '1:16' },
+    { denom: 24, label: '1:24 (1/2"=1\')', shortLabel: '1:24' },
+    { denom: 32, label: '1:32', shortLabel: '1:32' },
+    { denom: 48, label: '1:48 (O / 1/4"=1\')', shortLabel: '1:48 O' },
+    { denom: 50, label: '1:50 Metric', shortLabel: '1:50' },
+    { denom: 64, label: '1:64 (S Scale)', shortLabel: '1:64 S' },
+    { denom: 72, label: '1:72', shortLabel: '1:72' },
+    { denom: 87, label: '1:87 (HO Scale)', shortLabel: '1:87 HO' },
+    { denom: 96, label: '1:96 (1/8"=1\')', shortLabel: '1:96' },
+    { denom: 100, label: '1:100 Metric', shortLabel: '1:100' },
+    { denom: 120, label: '1:120 (TT Scale)', shortLabel: '1:120 TT' },
+    { denom: 144, label: '1:144', shortLabel: '1:144' },
+    { denom: 160, label: '1:160 (N Scale)', shortLabel: '1:160 N' },
+    { denom: 200, label: '1:200', shortLabel: '1:200' },
+    { denom: 250, label: '1:250', shortLabel: '1:250' },
+    { denom: 500, label: '1:500', shortLabel: '1:500' }
+  ],
+  SOURCE_UNIT_METERS: { m: 1.0, ft: 0.3048, cm: 0.01, mm: 0.001 },
   FILAMENT_COLOR_DICTIONARY: [
     ['Pure White', '#FFFFFF'], ['Matte White', '#F8FAFC'], ['Warm White', '#FEFCE8'],
     ['Ivory / Bone', '#F5F0E1'], ['Light Gray', '#E5E7EB'], ['Silver Gray', '#CBD5E1'],
@@ -66,8 +85,10 @@ const Print3mfExporter = {
   _heightGridCache: null,
   _appliedCropPolysRaw: [],
   _lastScaleTransform: null,
-  _sizeDriver: 'max', // 'max' | 'width' | 'length'
+  _sizeDriver: 'max', // 'max' | 'width' | 'length' | 'scale'
   _maxTargetMm: 220,
+  _scaleDenominator: null,
+  _sourceUnit: 'm',
   _polyOverlayGroup: null,
   _brushCursorRing: null,
   _previewScene: null,
@@ -1177,7 +1198,13 @@ const Print3mfExporter = {
     const cy = (b.minY + b.maxY) * 0.5;
 
     let scaleX, scaleY;
-    if (!lockAspect && targetLengthMm) {
+    if (sizeDriver === 'scale' && Number(opts.scaleDenominator) > 0) {
+      // Exact Architectural / Hobby Scale mode (Issue #435): 1:N from real-world source units (default meters)
+      const unitMeters = this.SOURCE_UNIT_METERS[opts.sourceUnit || 'm'] || 1.0;
+      const denom = Math.max(1, Math.min(5000, Number(opts.scaleDenominator)));
+      const s = (1000 * unitMeters) / denom;
+      scaleX = s; scaleY = s;
+    } else if (!lockAspect && targetLengthMm) {
       scaleX = maxDimensionMm / spanX;
       scaleY = targetLengthMm / spanY;
     } else if (sizeDriver === 'length' && targetLengthMm) {
@@ -1452,7 +1479,11 @@ const Print3mfExporter = {
     const sizeDriver = opts.sizeDriver || 'max';
 
     let rScaleX, rScaleY;
-    if (!lockAspect && targetLengthMm) {
+    if (sizeDriver === 'scale') {
+      // Exact Architectural Scale mode (Issue #435): NEVER re-stretch after removing ground/debris; only re-center!
+      rScaleX = 1.0;
+      rScaleY = 1.0;
+    } else if (!lockAspect && targetLengthMm) {
       rScaleX = maxDimensionMm / spanX;
       rScaleY = targetLengthMm / spanY;
     } else if (sizeDriver === 'length' && targetLengthMm) {
@@ -8745,6 +8776,73 @@ const Print3mfExporter = {
       .replace(/'/g, '&apos;');
   },
 
+  /**
+   * Compute live architectural scale ratio (1:N), real-world dimensions (m & ft),
+   * nearest standard scale, and build-plate fit status (Issue #435).
+   */
+  getCurrentScaleInfo(solidMeshOverride = null, scaleTfOverride = null, optsOverride = null) {
+    const mesh = solidMeshOverride || this._solidMesh;
+    const tf = scaleTfOverride || this._lastScaleTransform;
+    if (!mesh || !mesh.dimensionsMm || !tf || !tf.scaleX || !tf.scaleY) return null;
+    const opts = optsOverride || this._readUiOptions();
+    const unitKey = opts.sourceUnit || this._sourceUnit || 'm';
+    const unitMeters = this.SOURCE_UNIT_METERS[unitKey] || 1.0;
+    const avgScale = (tf.scaleX + tf.scaleY) * 0.5;
+    if (!(avgScale > 1e-9)) return null;
+
+    const scaleDenom = (1000 * unitMeters) / avgScale;
+    const dims = mesh.dimensionsMm;
+    const baseMm = Number.isFinite(opts.baseThicknessMm) ? opts.baseThicknessMm : 4.0;
+    const realX = (dims.x / tf.scaleX) * unitMeters;
+    const realY = (dims.y / tf.scaleY) * unitMeters;
+    const realZ = (Math.max(0, dims.z - baseMm) / (tf.scaleZ || avgScale)) * unitMeters;
+
+    let nearestStandard = this.STANDARD_SCALES[0];
+    let bestRelErr = Infinity;
+    for (let i = 0; i < this.STANDARD_SCALES.length; i++) {
+      const st = this.STANDARD_SCALES[i];
+      const rel = Math.abs(scaleDenom - st.denom) / st.denom;
+      if (rel < bestRelErr) { bestRelErr = rel; nearestStandard = st; }
+    }
+    const isExactStandard = bestRelErr <= 0.015;
+    const nearInt = Math.abs(scaleDenom - Math.round(scaleDenom)) <= 0.08;
+    const scaleTag = nearInt ? `1:${Math.round(scaleDenom)}` : `1:${scaleDenom.toFixed(1)}`;
+    const fileSlug = `1to${Math.max(1, Math.round(scaleDenom))}`;
+    const maxPrintXY = Math.max(dims.x, dims.y);
+
+    return {
+      scaleDenom,
+      scaleTag,
+      fileSlug,
+      sourceUnit: unitKey,
+      unitMeters,
+      realDimensionsM: { x: realX, y: realY, z: realZ },
+      realDimensionsFt: { x: realX * 3.28084, y: realY * 3.28084, z: realZ * 3.28084 },
+      nearestStandard,
+      isExactStandard,
+      zExaggeration: Number(opts.zExaggeration) || 1.0,
+      lockAspect: opts.lockAspect !== false,
+      fitsBed250: dims.x <= 250.5 && dims.y <= 250.5,
+      maxPrintXY,
+      summaryText: `${scaleTag} Architectural Scale Model (Real: ${realX.toFixed(1)} x ${realY.toFixed(1)} x ${realZ.toFixed(1)} m / ${(realX * 3.28084).toFixed(1)} x ${(realY * 3.28084).toFixed(1)} ft) — Generated by Aalaapi Sky`
+    };
+  },
+
+  /**
+   * Pick the largest (most detailed) standard architectural/hobby scale that fits within bedMm (Issue #435).
+   */
+  pickBestFitStandardScale(bedMm = 220, solidMeshOverride = null, scaleTfOverride = null, optsOverride = null) {
+    const info = this.getCurrentScaleInfo(solidMeshOverride, scaleTfOverride, optsOverride);
+    if (!info) return 100;
+    const maxRealMm = Math.max(info.realDimensionsM.x, info.realDimensionsM.y) * 1000;
+    if (!(maxRealMm > 1)) return 100;
+    for (let i = 0; i < this.STANDARD_SCALES.length; i++) {
+      const denom = this.STANDARD_SCALES[i].denom;
+      if (maxRealMm / denom <= bedMm + 0.5) return denom;
+    }
+    return Math.ceil((maxRealMm / bedMm) / 50) * 50;
+  },
+
   build3mfModelXml(solidMesh, slotIds, palette, options = {}) {
     const modelName = this._escapeXml(options.modelName || 'Aalaapi_Sky_4Color_Model');
     const safePalette = (Array.isArray(palette) && palette.length === 4 ? palette : this.DEFAULT_PALETTE)
@@ -8773,6 +8871,9 @@ const Print3mfExporter = {
     batch.push('xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">\n');
     batch.push(`  <metadata name="Application">Aalaapi Sky 4-Color 3D Print Studio</metadata>\n`);
     batch.push(`  <metadata name="Title">${modelName}</metadata>\n`);
+    if (options.scaleSummary) {
+      batch.push(`  <metadata name="Description">${this._escapeXml(options.scaleSummary)}</metadata>\n`);
+    }
     batch.push('  <resources>\n');
     const safeNames = Array.isArray(options.slotNames) && options.slotNames.length === 4
       ? options.slotNames
@@ -8943,6 +9044,7 @@ const Print3mfExporter = {
     const zip = new ZipCtor();
     const legendLines = [
       'Aalaapi Sky - 4-Color Multi-STL Print Bundle',
+      ...(options.scaleSummary ? [options.scaleSummary] : []),
       'Import all 4 STL files together as a single multi-part object in your slicer:',
       ''
     ];
@@ -9410,14 +9512,85 @@ const Print3mfExporter = {
       btn.addEventListener('click', () => {
         const mm = parseFloat(btn.getAttribute('data-print-bed-mm'));
         const inp = document.getElementById('print-3mf-max-mm');
+        const scaleSel = document.getElementById('print-3mf-scale-preset');
         if (inp && Number.isFinite(mm)) {
           this._sizeDriver = 'max';
+      this._scaleDenominator = null;
+      const scSelOpen = document.getElementById('print-3mf-scale-preset');
+      if (scSelOpen) scSelOpen.value = 'auto';
           this._maxTargetMm = mm;
+          this._scaleDenominator = null;
           inp.value = String(mm);
+          if (scaleSel) scaleSel.value = 'auto';
           this.rebuildPipeline({ autoFrame: true });
         }
       });
     });
+
+    // Architectural & Hobby Scale controls (Issue #435)
+    const scalePresetSel = document.getElementById('print-3mf-scale-preset');
+    const scaleDenomInp = document.getElementById('print-3mf-scale-denom');
+    const fitCleanBtn = document.getElementById('btn-print-3mf-fit-clean-scale');
+    const srcUnitsSel = document.getElementById('print-3mf-source-units');
+    const applyExactScale = (denom) => {
+      if (!Number.isFinite(denom) || denom < 1) return;
+      this._sizeDriver = 'scale';
+      this._scaleDenominator = denom;
+      const lockChk = document.getElementById('print-3mf-lock-aspect');
+      if (lockChk) lockChk.checked = true;
+      if (scaleDenomInp) scaleDenomInp.value = String(denom);
+      if (scalePresetSel) {
+        const match = this.STANDARD_SCALES.some(s => s.denom === denom);
+        scalePresetSel.value = match ? String(denom) : 'custom';
+      }
+      this._resetInteractiveEdits();
+      this.rebuildPipeline({ autoFrame: true });
+    };
+    if (scalePresetSel) {
+      scalePresetSel.addEventListener('change', () => {
+        const v = scalePresetSel.value;
+        if (v === 'auto') {
+          this._sizeDriver = 'max';
+      this._scaleDenominator = null;
+      const scSelOpen = document.getElementById('print-3mf-scale-preset');
+      if (scSelOpen) scSelOpen.value = 'auto';
+          this._scaleDenominator = null;
+          this._resetInteractiveEdits();
+          this.rebuildPipeline({ autoFrame: true });
+        } else if (v === 'custom') {
+          const d = scaleDenomInp ? parseFloat(scaleDenomInp.value) : 100;
+          applyExactScale(Number.isFinite(d) && d >= 1 ? d : 100);
+          if (scaleDenomInp) scaleDenomInp.focus();
+        } else {
+          applyExactScale(parseFloat(v));
+        }
+      });
+    }
+    if (scaleDenomInp) {
+      scaleDenomInp.addEventListener('change', () => {
+        const d = parseFloat(scaleDenomInp.value);
+        if (Number.isFinite(d) && d >= 1) applyExactScale(d);
+      });
+    }
+    if (fitCleanBtn) {
+      fitCleanBtn.addEventListener('click', () => {
+        const bedMm = (Number.isFinite(this._maxTargetMm) && this._maxTargetMm >= 20 && this._maxTargetMm <= 450)
+          ? this._maxTargetMm : 220;
+        const bestDenom = this.pickBestFitStandardScale(bedMm);
+        applyExactScale(bestDenom);
+      });
+    }
+    if (srcUnitsSel) {
+      srcUnitsSel.addEventListener('change', () => {
+        this._sourceUnit = srcUnitsSel.value || 'm';
+        if (this._sizeDriver === 'scale') {
+          this._resetInteractiveEdits();
+          this.rebuildPipeline({ autoFrame: true });
+        } else {
+          this._updateStatsUi();
+        }
+      });
+    }
 
     // Pipeline parameter inputs
     const rebuildIds = [
@@ -9443,10 +9616,16 @@ const Print3mfExporter = {
       el.addEventListener('change', () => {
         if (id === 'print-3mf-max-mm') {
           this._sizeDriver = 'width';
+          this._scaleDenominator = null;
+          const scSel = document.getElementById('print-3mf-scale-preset');
+          if (scSel) scSel.value = 'auto';
           const v = parseFloat(el.value);
           if (Number.isFinite(v) && v >= 20) this._maxTargetMm = v;
         } else if (id === 'print-3mf-length-mm') {
           this._sizeDriver = 'length';
+          this._scaleDenominator = null;
+          const scSel = document.getElementById('print-3mf-scale-preset');
+          if (scSel) scSel.value = 'auto';
           const v = parseFloat(el.value);
           if (Number.isFinite(v) && v >= 20) this._maxTargetMm = v;
         }
@@ -10254,6 +10433,9 @@ const Print3mfExporter = {
       this._draftCropPoly = [];
       this._draftHoverPt = null;
       this._sizeDriver = 'max';
+      this._scaleDenominator = null;
+      const scSelOpen = document.getElementById('print-3mf-scale-preset');
+      if (scSelOpen) scSelOpen.value = 'auto';
       if (!Number.isFinite(this._maxTargetMm) || this._maxTargetMm < 20) {
         const wInp = document.getElementById('print-3mf-max-mm');
         const initW = wInp ? parseFloat(wInp.value) : 220;
@@ -10450,6 +10632,10 @@ const Print3mfExporter = {
       targetLengthMm: num('print-3mf-length-mm', NaN),
       lockAspect: chk('print-3mf-lock-aspect', true),
       sizeDriver,
+      scaleDenominator: sizeDriver === 'scale'
+        ? (Number.isFinite(this._scaleDenominator) && this._scaleDenominator >= 1 ? this._scaleDenominator : num('print-3mf-scale-denom', 100))
+        : null,
+      sourceUnit: val('print-3mf-source-units', this._sourceUnit || 'm'),
       baseThicknessMm: num('print-3mf-base-mm', 4.0),
       zExaggeration: num('print-3mf-z-exag', 1.0),
       maxTriangles: num('print-3mf-max-tris', this.DEFAULT_MAX_TRIANGLES),
@@ -10659,12 +10845,46 @@ const Print3mfExporter = {
     const cadNote = cadMeta
       ? ` <span style="color:#38bdf8;font-size:0.65rem;font-weight:600;">🏛️ CAD LoD${cadMeta.lod} (${cadMeta.roofPlaneCount} roof planes, ${cadMeta.windowCount}W/${cadMeta.doorCount}D)</span>`
       : '';
+    const scaleInfo = this.getCurrentScaleInfo();
+    const scalePill = scaleInfo
+      ? ` <span style="color:#a78bfa;font-size:0.66rem;font-weight:700;">📏 ${scaleInfo.scaleTag}</span>`
+      : '';
     statsEl.innerHTML =
       `<span><strong>${this._sourceLabel}</strong></span>` +
       `<span>📐 ${d.x.toFixed(1)} × ${d.y.toFixed(1)} × ${d.z.toFixed(1)} mm</span>` +
+      scalePill +
       `<span>🔺 ${tris.toLocaleString()} tris${decimatedNote}</span>` +
       cadNote +
       badge;
+    this._updateScaleReadoutUi(scaleInfo);
+  },
+
+  _updateScaleReadoutUi(scaleInfo) {
+    if (typeof document === 'undefined') return;
+    const readout = document.getElementById('print-3mf-scale-readout');
+    const denomInp = document.getElementById('print-3mf-scale-denom');
+    if (scaleInfo && denomInp && document.activeElement !== denomInp && this._sizeDriver !== 'scale') {
+      denomInp.value = String(Math.max(1, Math.round(scaleInfo.scaleDenom)));
+    }
+    if (!readout) return;
+    if (!scaleInfo) {
+      readout.innerHTML = '<span>📏 Scale: <strong>--</strong></span><span style="color:#94a3b8;">Load 3D mesh for real-world scale</span>';
+      return;
+    }
+    const stdNote = scaleInfo.isExactStandard
+      ? ` <span style="color:#34d399;">(${scaleInfo.nearestStandard.shortLabel})</span>`
+      : ` <span style="color:#94a3b8;">(≈${scaleInfo.nearestStandard.shortLabel})</span>`;
+    const bedBadge = scaleInfo.fitsBed250
+      ? '<span style="color:#34d399;font-weight:600;">✅ Fits 250mm Bed</span>'
+      : `<span style="color:#fbbf24;font-weight:600;" title="Exceeds standard 250×250mm bed — split into parts in your slicer to keep exact ${scaleInfo.scaleTag} scale">⚠️ ${Math.round(scaleInfo.maxPrintXY)}mm (Split in Slicer)</span>`;
+    const zWarn = Math.abs(scaleInfo.zExaggeration - 1.0) > 0.02
+      ? ` <span style="color:#fbbf24;">(Z×${scaleInfo.zExaggeration.toFixed(1)})</span>` : '';
+    const rm = scaleInfo.realDimensionsM;
+    const rf = scaleInfo.realDimensionsFt;
+    readout.innerHTML =
+      `<span>📏 <strong style="color:#38bdf8;">${scaleInfo.scaleTag}</strong>${stdNote}${zWarn}</span>` +
+      bedBadge +
+      `<span style="width:100%;color:#94a3b8;font-size:0.60rem;">Real: ${rm.x.toFixed(1)} × ${rm.y.toFixed(1)} × ${rm.z.toFixed(1)} m (${rf.x.toFixed(1)} × ${rf.y.toFixed(1)} × ${rf.z.toFixed(1)} ft)</span>`;
   },
 
   // ---------------------------------------------------------------------------
@@ -11697,12 +11917,15 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = await this.exportTo3mfArchive(this._solidMesh, this._solidMesh.slotIds, this._palette, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         slotNames: this._slotNames,
+        scaleSummary: scaleInfo ? scaleInfo.summaryText : '',
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_4color.3mf`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_4color.3mf`);
       if (typeof showToast === 'function') {
         showToast('🖨️ Exported 4-Color .3mf ready for Anycubic Slicer Next / Creality Print / OrcaSlicer / Bambu Studio!', 'success');
       }
@@ -11726,12 +11949,15 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = await this.exportToMultiStlZip(this._solidMesh, this._solidMesh.slotIds, this._palette, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         slotNames: this._slotNames,
+        scaleSummary: scaleInfo ? scaleInfo.summaryText : '',
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_4color_stls.zip`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_4color_stls.zip`);
       if (typeof showToast === 'function') {
         showToast('📦 Exported 4-Part Multi-STL ZIP with filament color legend!', 'success');
       }
@@ -11755,11 +11981,13 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = this.exportToSemanticGlb(this._solidMesh, this._solidMesh.slotIds, this._palette, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_architectural_cad.glb`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_architectural_cad.glb`);
       if (typeof showToast === 'function') {
         showToast('🧊 Exported Blender-ready Semantic CAD .GLB (separate Walls, Roofs, Windows, Doors & Base objects)!', 'success');
       }
@@ -11783,11 +12011,13 @@ const Print3mfExporter = {
     try {
       await this._yieldForPaint();
       const safeName = this._sourceLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const scaleInfo = this.getCurrentScaleInfo();
+      const scaleSuffix = scaleInfo ? `_${scaleInfo.fileSlug}` : '';
       const blob = this.exportToCityJson(this._solidMesh, {
-        modelName: safeName,
+        modelName: `${safeName}${scaleSuffix}`,
         outputType: 'blob'
       });
-      this._triggerDownload(blob, `${safeName}_lod.city.json`);
+      this._triggerDownload(blob, `${safeName}${scaleSuffix}_lod.city.json`);
       if (typeof showToast === 'function') {
         showToast('🏛️ Exported OGC CityJSON 2.0 (.city.json) ready for QGIS, ninja.cityjson.org, Blender Up3D & citygml-tools!', 'success');
       }

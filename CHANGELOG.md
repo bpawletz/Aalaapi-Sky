@@ -1,3 +1,20 @@
+## [1.317.0] - 2026-12-23
+
+Adds an **Exact Architectural & Hobby Scale System** (`1:16`, `1:24`, `1:32`, `1:48`, `1:64 S`, `1:87 HO`, `1:96`, `1:100`, `1:160 N`, and Custom `1:N`) to **4-Color 3D Print Studio**, computing live real-world building dimensions (`m` & `ft`) from georeferenced `.GLB` scans, locking exact scale across ground/debris cleanup, and embedding scale tags into `.3MF`, Multi-STL, `.GLB`, and `CityJSON 2.0` exports.
+
+### 🚀 Added
+
+#### Pilot & Operational Features
+- **3D Print Studio: Exact Architectural & Hobby Scale System (Closes #435)**:
+  - **Standard & Custom Scale Selector** (`#print-3mf-scale-preset`, `#print-3mf-scale-denom`): Choose any standard architectural or hobby scale (`1:16` through `1:500`, including `1:48 O`, `1:64 S`, `1:87 HO`, `1:96`, `1:100`, `1:160 N`) or enter any custom `1:N` ratio directly from georeferenced RealityScan / ODM / AI 3D Mesh `.GLB` scans (with optional `m` / `ft` / `cm` / `mm` source unit selector).
+  - **1-Click Fit Clean Scale** (`#btn-print-3mf-fit-clean-scale`): Automatically snaps your model to the largest standard architectural/hobby scale that fits your current build plate.
+  - **Live Real-World & Build-Plate Fit Readout** (`#print-3mf-scale-readout`): Displays the live `1:N` scale, real-world building dimensions in meters and feet, and a `✅ Fits 250mm Bed` or `⚠️ Split in Slicer` indicator so large scales like `1:32` or `1:48` remain mathematically exact without silent clamping.
+  - **Scale-Locked Cleanup & Export Metadata**: Ground and debris removal re-center without re-stretching when an exact scale is locked, and exported `.3MF`, Multi-STL ZIP, `.GLB`, and `CityJSON 2.0` filenames and metadata automatically embed the exact scale (e.g. `_1to100`).
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added `STANDARD_SCALES`, `SOURCE_UNIT_METERS`, `getCurrentScaleInfo()`, `pickBestFitStandardScale()`, `_updateScaleReadoutUi()`, `sizeDriver: 'scale'` handling in `preparePrintGeometry()` and `rescaleGeometryToTarget()`, and `<metadata name="Description">` scale embedding in `build3mfModelXml()` and `exportToMultiStlZip()`.
+- **`index_template.html`, `index.test.js` & `index.e2e.test.js`**: Added `#print-3mf-scale-preset`, `#print-3mf-scale-denom`, `#btn-print-3mf-fit-clean-scale`, `#print-3mf-source-units`, `#print-3mf-scale-readout`, and Issue #435 unit & Playwright E2E regression tests.
+
 ## [1.316.0] - 2026-12-23
 
 Adds a privacy-safe, undo-aware **CAD Alignment & Edit Log** to **4-Color 3D Print Studio**, recording exact model-local geometry deltas (`mm`, `cells`, `degrees`) for every manual CAD adjustment, computing live **AI Tuning Insights**, persisting logs against the active flight log in the Companion SQLite database, and embedding a compact summary in exported **CityJSON 2.0** metadata.
