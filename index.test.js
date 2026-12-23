@@ -51507,6 +51507,116 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     }
   });
 
+  test('Issue #426: detectWallWindows preserves recessed photogrammetry windows with concave jambs, fillSmallHoles seals >24-edge porch holes without waterfall skirts, and removeGroundApron preserves covered porch floors', () => {
+    // 1. Recessed 3x3 dark window (recessed 5mm inward -> 90-deg concave jambs all around!) on wavy photogrammetry wall
+    const cols = 14, rows = 12;
+    const wPos = new Float32Array((cols + 1) * (rows + 1) * 3);
+    for (let rz = 0; rz <= rows; rz++) {
+      for (let cx = 0; cx <= cols; cx++) {
+        const i3 = (rz * (cols + 1) + cx) * 3;
+        const inRecess = cx >= 5 && cx <= 8 && rz >= 4 && rz <= 7;
+        const ripple = ((cx + rz) % 2 === 0) ? 0 : 0.6;
+        wPos[i3] = cx * 8;
+        wPos[i3 + 1] = inRecess ? -5.0 : ripple; // recessed inward -5mm -> creates concave jamb creases!
+        wPos[i3 + 2] = rz * 8;
+      }
+    }
+    const wIdx = new Uint32Array(cols * rows * 6);
+    const wCol = new Float32Array(cols * rows * 6);
+    let wp = 0, wt = 0;
+    for (let rz = 0; rz < rows; rz++) {
+      for (let cx = 0; cx < cols; cx++) {
+        const a = rz * (cols + 1) + cx, b = a + 1, c = a + (cols + 1), d = c + 1;
+        const isGlass = cx >= 5 && cx <= 7 && rz >= 4 && rz <= 6;
+        const col = isGlass ? [0.08, 0.10, 0.14] : [0.88, 0.88, 0.86];
+        wIdx[wp++] = a; wIdx[wp++] = b; wIdx[wp++] = d;
+        wCol[wt * 3] = col[0]; wCol[wt * 3 + 1] = col[1]; wCol[wt * 3 + 2] = col[2]; wt++;
+        wIdx[wp++] = a; wIdx[wp++] = d; wIdx[wp++] = c;
+        wCol[wt * 3] = col[0]; wCol[wt * 3 + 1] = col[1]; wCol[wt * 3 + 2] = col[2]; wt++;
+      }
+    }
+    const recMask = Print3mfExporter.detectWallWindows({ positions: wPos, indices: wIdx, triColors: wCol, topTriCount: wt }, { wallMinDeg: 45, sensitivity: 'med', rectWindows: true });
+    let recGlassHits = 0;
+    for (let rz = 4; rz <= 6; rz++) {
+      for (let cx = 5; cx <= 7; cx++) {
+        for (let h = 0; h < 2; h++) {
+          if (recMask[(rz * cols + cx) * 2 + h] === 1) recGlassHits++;
+        }
+      }
+    }
+    assert.strictEqual(recGlassHits, 18, `Recessed 3x3 window (18 tris) with concave jambs must NOT be wiped out by corner filter, got ${recGlassHits}`);
+
+    // 2. Large 48-edge interior porch hole (12x12 cutout in a 24x24 mesh -> 48 boundary edges!) sealed by fillSmallHoles(400)
+    const hN = 24;
+    const hPos = new Float32Array((hN + 1) * (hN + 1) * 3);
+    for (let iy = 0; iy <= hN; iy++) {
+      for (let ix = 0; ix <= hN; ix++) {
+        const i3 = (iy * (hN + 1) + ix) * 3;
+        hPos[i3] = ix * 5;
+        hPos[i3 + 1] = iy * 5;
+        hPos[i3 + 2] = 30; // elevated porch roof/wall plane
+      }
+    }
+    const hIdxArr = [];
+    const hColArr = [];
+    for (let iy = 0; iy < hN; iy++) {
+      for (let ix = 0; ix < hN; ix++) {
+        // 12x12 interior hole -> 48 boundary edges (> old 24-edge limit!)
+        if (ix >= 6 && ix < 18 && iy >= 6 && iy < 18) continue;
+        const a = iy * (hN + 1) + ix, b = a + 1, c = a + (hN + 1), d = c + 1;
+        hIdxArr.push(a, b, d, a, d, c);
+        hColArr.push(0.85, 0.85, 0.86, 0.85, 0.85, 0.86);
+      }
+    }
+    const patched = Print3mfExporter.fillSmallHoles({
+      positions: hPos,
+      indices: new Uint32Array(hIdxArr),
+      triColors: new Float32Array(hColArr)
+    }, 400);
+    assert.ok(patched.indices.length > hIdxArr.length, 'fillSmallHoles(400) must seal the 48-edge interior porch hole');
+    const solidPatched = Print3mfExporter.solidifyHeightfieldMesh(patched, { baseThicknessMm: 4, solidify: true });
+    assert.strictEqual(solidPatched.isWatertight, true, 'Sealed porch mesh must remain 100% watertight');
+    // Verify no skirt quad was dropped inside the interior hole (all skirt triangles must lie on the outer perimeter x=0/120 or y=0/120)
+    let interiorWaterfallTris = 0;
+    for (let t = solidPatched.topTriCount; t < solidPatched.triRole.length; t++) {
+      if (solidPatched.triRole[t] !== 1) continue;
+      const ia = solidPatched.indices[t * 3] * 3;
+      const x = solidPatched.positions[ia], y = solidPatched.positions[ia + 1];
+      if (x > 10 && x < 110 && y > 10 && y < 110) interiorWaterfallTris++;
+    }
+    assert.strictEqual(interiorWaterfallTris, 0, `Sealed 48-edge porch hole must produce 0 interior waterfall skirt triangles, got ${interiorWaterfallTris}`);
+
+    // 3. Covered porch floor directly underneath a porch roof overhang must be preserved by removeGroundApron()
+    // Build outdoor flat lawn (x=0..40, z=0) + covered porch floor (x=40..80, z=0) + porch roof directly above (x=40..80, z=30)
+    const pPos = new Float32Array([
+      // Outdoor lawn quad (z=0): verts 0..3
+      0, 0, 0,   40, 0, 0,   40, 40, 0,   0, 40, 0,
+      // Covered porch floor quad (z=0, connected to lawn): verts 4..5
+      80, 0, 0,  80, 40, 0,
+      // Porch roof directly above covered porch floor (z=30): verts 6..9
+      40, 0, 30, 80, 0, 30,  80, 40, 30,  40, 40, 30,
+      // Back wall connecting porch floor (x=80, z=0) to porch roof (x=80, z=30)
+    ]);
+    const pIdx = new Uint32Array([
+      0, 1, 2,  0, 2, 3,   // outdoor lawn (should be peeled)
+      1, 4, 5,  1, 5, 2,   // covered porch floor under roof (MUST be kept!)
+      6, 7, 8,  6, 8, 9,   // porch roof (z=30)
+      4, 7, 8,  4, 8, 5    // vertical back wall
+    ]);
+    const pCol = new Float32Array((pIdx.length / 3) * 3).fill(0.75);
+    const afterApron = Print3mfExporter.removeGroundApron({ positions: pPos, indices: pIdx, triColors: pCol }, { zMinPct: 0 });
+    let hasOutdoorLawn = false, hasCoveredFloor = false;
+    for (let t = 0; t < afterApron.indices.length / 3; t++) {
+      const ia = afterApron.indices[t * 3] * 3, ib = afterApron.indices[t * 3 + 1] * 3, ic = afterApron.indices[t * 3 + 2] * 3;
+      const mx = (afterApron.positions[ia] + afterApron.positions[ib] + afterApron.positions[ic]) / 3;
+      const mz = (afterApron.positions[ia + 2] + afterApron.positions[ib + 2] + afterApron.positions[ic + 2]) / 3;
+      if (mz < 1 && mx < 35) hasOutdoorLawn = true;
+      if (mz < 1 && mx > 45 && mx < 79) hasCoveredFloor = true;
+    }
+    assert.strictEqual(hasOutdoorLawn, false, 'Outdoor flat lawn apron must be peeled');
+    assert.strictEqual(hasCoveredFloor, true, 'Covered porch floor underneath porch roof must be preserved');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

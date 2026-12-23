@@ -1310,6 +1310,30 @@ const Print3mfExporter = {
     const zHist = new Float32Array(HIST_BINS);
     const lowSpan = Math.max(1e-6, lowGroundMaxZ - b.minZ);
 
+    // Build a fast 64x64 XY max-Z envelope grid by stamping elevated triangle footprints
+    // so covered porch floors sitting directly underneath a roof/porch overhang are NEVER peeled as outdoor lawn (Issue #426)
+    const covGridN = 64;
+    const covMaxZ = new Float32Array(covGridN * covGridN);
+    covMaxZ.fill(-Infinity);
+    const invSpanX = b.sizeX > 1e-6 ? (covGridN - 1) / b.sizeX : 0;
+    const invSpanY = b.sizeY > 1e-6 ? (covGridN - 1) / b.sizeY : 0;
+    const roofOverhangClearZ = b.sizeZ * 0.12;
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3, ib = idx[t * 3 + 1] * 3, ic = idx[t * 3 + 2] * 3;
+      const triMaxZ = Math.max(pos[ia + 2], pos[ib + 2], pos[ic + 2]);
+      if (triMaxZ <= b.minZ + roofOverhangClearZ) continue;
+      const x0 = Math.max(0, Math.min(covGridN - 1, Math.floor((Math.min(pos[ia], pos[ib], pos[ic]) - b.minX) * invSpanX)));
+      const x1 = Math.max(0, Math.min(covGridN - 1, Math.ceil((Math.max(pos[ia], pos[ib], pos[ic]) - b.minX) * invSpanX)));
+      const y0 = Math.max(0, Math.min(covGridN - 1, Math.floor((Math.min(pos[ia + 1], pos[ib + 1], pos[ic + 1]) - b.minY) * invSpanY)));
+      const y1 = Math.max(0, Math.min(covGridN - 1, Math.ceil((Math.max(pos[ia + 1], pos[ib + 1], pos[ic + 1]) - b.minY) * invSpanY)));
+      for (let gy = y0; gy <= y1; gy++) {
+        const rowOff = gy * covGridN;
+        for (let gx = x0; gx <= x1; gx++) {
+          if (triMaxZ > covMaxZ[rowOff + gx]) covMaxZ[rowOff + gx] = triMaxZ;
+        }
+      }
+    }
+
     for (let t = 0; t < triCount; t++) {
       const ia = idx[t * 3] * 3, ib = idx[t * 3 + 1] * 3, ic = idx[t * 3 + 2] * 3;
       const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
@@ -1328,10 +1352,17 @@ const Print3mfExporter = {
       totalAreaXY += areaXY;
 
       if (unz >= 0.68 && meanZ <= lowGroundMaxZ) {
-        isLowFlat[t] = 1;
-        lowFlatArea += areaXY;
-        const bin = Math.max(0, Math.min(HIST_BINS - 1, Math.floor(((meanZ - b.minZ) / lowSpan) * HIST_BINS)));
-        zHist[bin] += areaXY;
+        const mx = (ax + bx + cx) / 3;
+        const my = (ay + by + cy) / 3;
+        const gx = Math.max(0, Math.min(covGridN - 1, Math.round((mx - b.minX) * invSpanX)));
+        const gy = Math.max(0, Math.min(covGridN - 1, Math.round((my - b.minY) * invSpanY)));
+        const isCoveredPorchFloor = covMaxZ[gy * covGridN + gx] > (meanZ + roofOverhangClearZ);
+        if (!isCoveredPorchFloor) {
+          isLowFlat[t] = 1;
+          lowFlatArea += areaXY;
+          const bin = Math.max(0, Math.min(HIST_BINS - 1, Math.floor(((meanZ - b.minZ) / lowSpan) * HIST_BINS)));
+          zHist[bin] += areaXY;
+        }
       }
     }
 
@@ -2757,6 +2788,7 @@ const Print3mfExporter = {
       if (loops[i].perim > loops[maxPerimIdx].perim) maxPerimIdx = i;
     }
 
+    const outerPerim = loops[maxPerimIdx].perim;
     const baseVCount = Math.floor(geom.positions.length / 3);
     const addedPos = [];
     const addedIdx = [];
@@ -2767,6 +2799,8 @@ const Print3mfExporter = {
       if (li === maxPerimIdx) continue;
       const loop = loops[li].verts;
       if (loop.length < 3 || loop.length > maxLoopEdges) continue;
+      // Guard against patching a secondary outer perimeter shell while allowing large interior porch/wall holes
+      if (outerPerim > 1e-4 && loops[li].perim >= outerPerim * 0.55) continue;
 
       let cx = 0, cy = 0, cz = 0;
       let cr = 0, cg = 0, cb = 0, cCount = 0;
@@ -3304,14 +3338,16 @@ const Print3mfExporter = {
       regNy.push(sumNy / fLen);
       regArea.push(sumA);
       regCount.push(tail);
-      const isMajor = (tail >= 6 && sumA >= totalWallArea * 0.015) ? 1 : 0;
+      const isMajor = (tail >= 6 && sumA >= totalWallArea * 0.06) ? 1 : 0;
       regIsMajor.push(isMajor);
 
-      if (isMajor) {
+      if (isMajor && sumA >= totalWallArea * 0.12) {
         const lBuf = new Float32Array(tail);
         for (let q = 0; q < tail; q++) lBuf[q] = wallL[queue[q]];
         lBuf.sort();
-        regMedianL.push(lBuf[Math.floor(tail * 0.5)]);
+        const med = lBuf[Math.floor(tail * 0.5)];
+        // Never let a dark recessed window pocket overwrite the wall brightness baseline
+        regMedianL.push(med >= 38 ? med : -1);
       } else {
         regMedianL.push(-1);
       }
@@ -3326,20 +3362,25 @@ const Print3mfExporter = {
     const cosCorner = Math.cos((35 * Math.PI) / 180);
     const isCornerSeam = new Uint8Array(topCount);
 
-    // 2a. Sharp dihedral corners between adjacent vertical wall triangles
+    // 2a. Direct sharp building corners ONLY between two distinct Major Wall Regions
+    //     (never flags 1-mm photogrammetry ripples or recessed window jambs as wall-to-wall corners!)
     for (let t0 = 0; t0 < topCount; t0++) {
       if (!isWall[t0]) continue;
+      const r0 = wallRegId[t0];
+      if (r0 <= 0 || !regIsMajor[r0]) continue;
       const base = t0 * 3;
       const len = adjLen[t0];
       for (let k = 0; k < len; k++) {
         const t1 = adj[base + k];
         if (t1 <= t0 || !isWall[t1]) continue;
-        const dotH = triHnx[t0] * triHnx[t1] + triHny[t0] * triHny[t1];
-        if (dotH < cosCorner) {
+        const r1 = wallRegId[t1];
+        if (r1 <= 0 || r1 === r0 || !regIsMajor[r1]) continue;
+        const dotReg = regNx[r0] * regNx[r1] + regNy[r0] * regNy[r1];
+        if (dotReg < cosCorner) {
           const dx = triCx[t1] - triCx[t0];
           const dy = triCy[t1] - triCy[t0];
-          // Positive when adjacent wall lies in front of outward normal (concave / inside corner)
-          const concaveScore = dx * (triHnx[t0] - triHnx[t1]) + dy * (triHny[t0] - triHny[t1]);
+          // Positive when adjacent major wall lies in front of outward normal (concave / inside corner)
+          const concaveScore = dx * (regNx[r0] - regNx[r1]) + dy * (regNy[r0] - regNy[r1]);
           const mark = concaveScore > 1e-4 ? 2 : 1;
           if (mark > isCornerSeam[t0]) isCornerSeam[t0] = mark;
           if (mark > isCornerSeam[t1]) isCornerSeam[t1] = mark;
@@ -3476,11 +3517,11 @@ const Print3mfExporter = {
     let patchStamp = 0;
     const minPatchTris = topCount < 2000 ? 2 : 3;
     const maxPatchArea = totalWallArea * 0.32;
-    const cosCandStep = Math.cos((32 * Math.PI) / 180);
-    const cosCandPatch = Math.cos((35 * Math.PI) / 180);
-    const minRectFill = sens === 'low' ? 0.52 : (sens === 'high' ? 0.36 : 0.44);
-    const maxAspect = sens === 'low' ? 3.5 : (sens === 'high' ? 5.0 : 4.2);
-    const minAspect = sens === 'low' ? 0.28 : (sens === 'high' ? 0.18 : 0.22);
+    const cosCandStep = Math.cos((45 * Math.PI) / 180);
+    const cosCandPatch = Math.cos((45 * Math.PI) / 180);
+    const minRectFill = sens === 'low' ? 0.45 : (sens === 'high' ? 0.28 : 0.36);
+    const maxAspect = sens === 'low' ? 3.5 : (sens === 'high' ? 5.2 : 4.2);
+    const minAspect = sens === 'low' ? 0.26 : (sens === 'high' ? 0.16 : 0.20);
 
     const HIST_BINS = 16;
     const histU = new Float32Array(HIST_BINS);
@@ -3523,14 +3564,15 @@ const Print3mfExporter = {
 
       if (tail < minPatchTris || patchArea > maxPatchArea || patchArea < 1e-8) continue;
 
-      // 4a. Normal coherence check: reject patches wrapping around curved/multi-wall corners
+      // 4a. Normal coherence check: reject patches wrapping around 90-deg two-wall corners (~0.707)
       const rLen = Math.hypot(sumHnx, sumHny);
       const coherence = rLen / patchArea;
-      if (coherence < 0.88 || rLen < 1e-8) continue;
+      if (coherence < 0.78 || rLen < 1e-8) continue;
       const pnx = sumHnx / rLen;
       const pny = sumHny / rLen;
 
-      // 4b. Corner-hugging boundary check: reject shadow bands abutting wall-to-wall corners
+      // 4b. Corner-hugging boundary check: reject shadow bands abutting Major-Wall-to-Major-Wall corners
+      //     (never rejects recessed window jambs, which are small non-major regions!)
       let totalBndEdges = 0;
       let cornerBndEdges = 0;
       let concaveBndEdges = 0;
@@ -3542,10 +3584,11 @@ const Print3mfExporter = {
           const nb = adj[base + k];
           if (inPatchStamp[nb] === patchStamp) continue;
           totalBndEdges++;
+          const rNb = wallRegId[nb];
           if (isCornerSeam[nb] === 2 || isConcaveZone[nb]) {
             concaveBndEdges++;
             cornerBndEdges++;
-          } else if (isCornerSeam[nb] === 1 || (isWall[nb] && (triHnx[nb] * pnx + triHny[nb] * pny) < cosCorner)) {
+          } else if (isCornerSeam[nb] === 1 || (rNb > 0 && regIsMajor[rNb] && (regNx[rNb] * pnx + regNy[rNb] * pny) < cosCorner)) {
             cornerBndEdges++;
           }
         }
@@ -3636,21 +3679,22 @@ const Print3mfExporter = {
           if (a > domArea) { domArea = a; domReg = r; }
         }
 
+        // Always mark patch's own triangles inside the fitted rectangle (covers recessed glass regions),
+        // then fill any inner glare/mullion gaps on the dominant coplanar wall region
+        for (let q = 0; q < tail; q++) {
+          const t = queue[q];
+          const cu = triCx[t] * ux + triCy[t] * uy;
+          const cz = triCz[t];
+          if (cu >= u0 && cu <= u1 && cz >= z0 && cz <= z1) {
+            out[t] = 1;
+          }
+        }
         if (domReg > 0 && regCount[domReg] >= tail) {
           const rStart = regTriStart[domReg];
           const rEnd = regTriStart[domReg + 1];
           for (let ri = rStart; ri < rEnd; ri++) {
             const t = regTris[ri];
             if (isCornerSeam[t] > 0 || isConcaveZone[t]) continue;
-            const cu = triCx[t] * ux + triCy[t] * uy;
-            const cz = triCz[t];
-            if (cu >= u0 && cu <= u1 && cz >= z0 && cz <= z1) {
-              out[t] = 1;
-            }
-          }
-        } else {
-          for (let q = 0; q < tail; q++) {
-            const t = queue[q];
             const cu = triCx[t] * ux + triCy[t] * uy;
             const cz = triCz[t];
             if (cu >= u0 && cu <= u1 && cz >= z0 && cz <= z1) {
@@ -5075,7 +5119,7 @@ const Print3mfExporter = {
       geom = this.cleanupOverhangs(geom, { mode: opts.overhangMode });
     }
     if (opts.fillHoles) {
-      geom = this.fillSmallHoles(geom, 24);
+      geom = this.fillSmallHoles(geom, 400);
     }
     if (opts.flattenStrength > 0) {
       geom = this.flattenWallsAndRoofs(geom, { strength: opts.flattenStrength });

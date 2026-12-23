@@ -1,3 +1,19 @@
+## [1.309.1] - 2026-12-23
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3D Print Studio: Fixed Surface Angle Rules Auto Windows Clearing Real Recessed Windows (Closes #426)**:
+  - Fixed **Surface Angle Rules → Auto Windows (Walls)** wiping out real photogrammetry windows that showed up clearly in **Auto Photo RGB** — recessed window jambs and 1-mm wall ripples were previously misclassified as concave building wall corners and dilated into the window glass.
+  - True two-wall inside building corners remain excluded while recessed facade and dormer windows are cleanly detected and snapped to rectangles.
+- **3D Print Studio: Fixed Vertical "Waterfall" Skirt Across Recessed Front Porches**:
+  - Expanded **Auto-Patch Small Roof & Wall Holes** from `24` to `400` interior boundary edges (strictly preserving the outer perimeter) so large dark recessed porch openings are sealed cleanly before solidification instead of extruding a vertical Graphite waterfall skirt straight down to the build plate.
+  - Protected covered porch floors sitting directly underneath porch roof overhangs from being peeled away by **Remove Ground / Lawn Apron**.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Restricted `isCornerSeam` and `cornerBndEdges` in `detectWallWindows()` to junctions between distinct Major Wall Regions, relaxed photogrammetry BFS/coherence/fill tolerances, and ensured recessed window triangles inside fitted rectangles are filled; added `64×64` XY `maxZGrid` overhang protection in `removeGroundApron()`; raised `fillSmallHoles()` limit to `400` edges in `rebuildPipeline()` with a `< 0.55 × outerPerim` guard.
+- **`index.test.js`**: Added Issue #426 unit regression tests covering recessed photogrammetry windows with concave jambs, 48-edge interior porch hole sealing (0 waterfall skirt triangles), and covered porch floor preservation.
+
 ## [1.309.0] - 2026-12-23
 
 Adds on-screen busy spinner overlays and button working indicators across **Load .GLB in 3D** (RealityScan & NodeODM), **DSM/DTM GeoTIFF** elevation imports, **3DGS `.SPLAT`** overlays, and **4-Color 3D Print Studio** uploads, heavy repairs, and `.3MF`/Multi-STL exports.
