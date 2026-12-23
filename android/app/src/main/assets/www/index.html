@@ -10829,7 +10829,7 @@ body.map-grab-dragging {
             <polygon points="12,9.5 14.5,12 12,14.5 9.5,12" fill="#06b6d4" />
             <circle cx="12" cy="12" r="1" fill="#f5f0e8" />
           </svg>
-          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.308.1</span></h1>
+          <h1 style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 1.05rem; white-space: nowrap;">Aalaapi Sky <span class="header-version-badge" style="font-size: 0.65rem; font-weight: 700; color: #a78bfa; background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.3); padding: 1px 6px; border-radius: 9999px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.03em;">v1.308.2</span></h1>
         </div>
         <button id="topbar-scroll-cue-left" class="topbar-scroll-cue cue-left" type="button" aria-label="Scroll menu left" title="Click or swipe to scroll menu left">‹</button>
       </div>
@@ -16159,7 +16159,7 @@ body.map-grab-dragging {
           <div style="background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 8px; padding: 12px;">
             <strong style="color: #34d399; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
               <span>🖨️</span>
-              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.308.1)
+              4-Color 3D Print Studio &amp; Watertight .3MF Exporter (v1.304.0 – v1.308.2)
             </strong>
             <p style="font-size: 0.76rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45;">
               Turn reconstructed <strong>AI 3D Meshes</strong>, <strong>ODM / RealityScan .GLB</strong> models, or uploaded <code>.glb</code>/<code>.obj</code> scans directly into watertight, build-plate-scaled <strong>4-color <code>.3mf</code> prints</strong> (plus 4-part Multi-STL ZIP) for Anycubic Kobra 3 (ACE Pro), Creality CFS, OrcaSlicer, Bambu Studio, and PrusaSlicer. Includes <strong>1-Click Keep Object</strong> smart building isolation &amp; Top-Down Polygon Cut, <strong>Remove Ground / Lawn Apron</strong> with <code>0–30 mm</code> base sizing, <strong>House-Hugging Bush Removal</strong>, <strong>Overhang Cleanup</strong> (Clean Jagged Eaves &amp; Support-Free Solid), <strong>Planar Wall &amp; Roof Flattening</strong>, auto-named filament slots, and <strong>Surface Angle Coloring + Auto Windows</strong>.
@@ -19456,7 +19456,7 @@ body.map-grab-dragging {
           <div style="display: flex; flex-direction: column; gap: 4px;">
             <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0; background: var(--primary-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Aalaapi Sky</h3>
             <div>
-              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.308.1</span>
+              <span class="version-tag" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">Version 1.308.2</span>
               <button id="about-open-debug-console-btn" type="button" class="btn-secondary" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 8px; border-radius: 999px; vertical-align: middle;" title="Open Mobile Debug Console">🛠️ Console</button>
             </div>
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
@@ -19667,7 +19667,13 @@ body.map-grab-dragging {
         <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 0.8rem; line-height: 1.4; margin-top: 8px; max-height: 180px; min-height: 100px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
                                 <div>
                                 <li style="margin-bottom: 8px;">
-                                <strong style="color: var(--text-main);">Changelog (v1.308.1):</strong>
+                                <strong style="color: var(--text-main);">Changelog (v1.308.2):</strong>
+                <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
+                  <li><strong>3D Print Studio: Fixed Ground Removal House Shrinking &amp; Foliage "Melting" Effect (Closes #424):</strong> Fixed the <code>Length Y &gt; Width X</code> exponential print-size shrink loop on checkbox toggles, upgraded <strong>✂️ Remove Ground / Lawn Apron</strong> to peel outer flat lawn aprons without chopping first-floor walls, and upgraded <strong>🌿 Remove House-Hugging Bushes / Foliage</strong> to strict green-vegetation clusters with 3D harmonic fairing so shaded walls never melt into vertical streaks.</li>
+                </ul>
+                </li>
+                <li style="margin-bottom: 8px;">
+                <strong style="color: var(--text-main);">v1.308.1:</strong>
                 <ul style="margin: 6px 0 0 16px; padding: 0; line-height: 1.5; color: var(--text-muted);">
                   <li><strong>3D Print Auto Windows: Wall-Corner Exclusion &amp; Rectangular Snapping (Closes #423):</strong> Fixed <strong>Auto Windows (Walls)</strong> falsely selecting dark inside (concave) wall-to-wall corners as windows, added per-wall local brightness contrast, and added <strong>▭ Rectangular Windows (Filter &amp; Snap)</strong> to reject irregular shadow blobs and snap detected windows to clean wall-aligned rectangles.</li>
                 </ul>
@@ -130153,6 +130159,7 @@ const Print3mfExporter = {
   _appliedCropPolysRaw: [],
   _lastScaleTransform: null,
   _sizeDriver: 'max', // 'max' | 'width' | 'length'
+  _maxTargetMm: 220,
   _polyOverlayGroup: null,
   _brushCursorRing: null,
   _previewScene: null,
@@ -131301,37 +131308,223 @@ const Print3mfExporter = {
     return welded;
   },
 
+  /**
+   * Re-centers and rescales a trimmed geometry back to the user's target print size
+   * while preserving exact 1:1 XYZ proportions (when lockAspect is on), returning
+   * the affine delta so _lastScaleTransform stays exact for Cut / Keep Object.
+   */
+  rescaleGeometryToTarget(geom, opts = {}) {
+    if (!geom || !geom.positions || !geom.indices) return { geom, delta: null };
+    const b = this.computeBounds(geom.positions);
+    const spanX = b.sizeX;
+    const spanY = b.sizeY;
+    if (spanX < 1e-4 || spanY < 1e-4) return { geom, delta: null };
+
+    const maxDimensionMm = Math.max(20, Math.min(500, Number(opts.maxDimensionMm) || 220));
+    const targetLengthMm = Number.isFinite(Number(opts.targetLengthMm)) && Number(opts.targetLengthMm) >= 20
+      ? Math.max(20, Math.min(500, Number(opts.targetLengthMm)))
+      : null;
+    const lockAspect = opts.lockAspect !== false;
+    const sizeDriver = opts.sizeDriver || 'max';
+
+    let rScaleX, rScaleY;
+    if (!lockAspect && targetLengthMm) {
+      rScaleX = maxDimensionMm / spanX;
+      rScaleY = targetLengthMm / spanY;
+    } else if (sizeDriver === 'length' && targetLengthMm) {
+      const s = targetLengthMm / spanY;
+      rScaleX = s; rScaleY = s;
+    } else if (sizeDriver === 'width') {
+      const s = maxDimensionMm / spanX;
+      rScaleX = s; rScaleY = s;
+    } else {
+      const s = maxDimensionMm / Math.max(spanX, spanY);
+      rScaleX = s; rScaleY = s;
+    }
+    const rScaleZ = (rScaleX + rScaleY) * 0.5;
+    const midX = (b.minX + b.maxX) * 0.5;
+    const midY = (b.minY + b.maxY) * 0.5;
+
+    if (Math.abs(rScaleX - 1) < 1e-4 && Math.abs(rScaleY - 1) < 1e-4 && Math.abs(midX) < 1e-3 && Math.abs(midY) < 1e-3 && Math.abs(b.minZ) < 1e-3) {
+      return { geom, delta: null };
+    }
+
+    const src = geom.positions;
+    const outPos = new Float32Array(src.length);
+    for (let i = 0; i < src.length; i += 3) {
+      outPos[i] = (src[i] - midX) * rScaleX;
+      outPos[i + 1] = (src[i + 1] - midY) * rScaleY;
+      outPos[i + 2] = (src[i + 2] - b.minZ) * rScaleZ;
+    }
+    return {
+      geom: {
+        positions: outPos,
+        indices: geom.indices,
+        triColors: geom.triColors
+      },
+      delta: { midX, midY, minZ: b.minZ, rScaleX, rScaleY, rScaleZ }
+    };
+  },
+
   removeGroundApron(geom, opts = {}) {
     if (!geom || !geom.positions || !geom.indices) return geom;
     const b = this.computeBounds(geom.positions);
     if (b.sizeZ < 1.0) return geom;
     const zMinPct = Math.max(0, Math.min(60, Number(opts.zMinPct ?? 0)));
 
-    let cutZ;
+    // Explicit user Ground Cut Z %: clean horizontal Z-plane slice
     if (zMinPct > 0) {
-      cutZ = b.minZ + b.sizeZ * (zMinPct / 100);
-    } else {
-      // Auto-detect flat ground apron plane using 20th-percentile vertex Z + small clearance
-      const vCount = Math.floor(geom.positions.length / 3);
-      const stride = Math.max(1, Math.floor(vCount / 4096));
-      const zs = [];
-      for (let i = 0; i < vCount; i += stride) zs.push(geom.positions[i * 3 + 2]);
-      zs.sort((a, c) => a - c);
-      const groundZ = zs.length > 0 ? zs[Math.floor(zs.length * 0.2)] : b.minZ;
-      cutZ = groundZ + Math.max(0.6, b.sizeZ * 0.04);
+      const cutZ = b.minZ + b.sizeZ * (zMinPct / 100);
+      let sliced = this.clipMeshAboveZ(geom, cutZ, 0.01);
+      if (sliced && sliced.indices.length >= 9) {
+        sliced = this.removeFloatingIslands(sliced, 0.05);
+      }
+      return sliced || geom;
     }
 
-    let sliced = this.clipMeshAboveZ(geom, cutZ, 0.01);
-    if (sliced && sliced.indices.length >= 9) {
-      sliced = this.removeFloatingIslands(sliced, 0.05);
+    // Auto mode (zMinPct === 0, Issue #424):
+    // Peel contiguous outer near-horizontal ground/lawn apron triangles right up to
+    // steep building walls (|nz| < 0.68) instead of slicing 20th-percentile vertex Z,
+    // so cropped houses keep 100% of their first-floor walls while wide lawns are removed.
+    const pos = geom.positions;
+    const idx = geom.indices;
+    const cols = geom.triColors;
+    const triCount = Math.floor(idx.length / 3);
+    if (triCount < 8) return geom;
+
+    const lowGroundMaxZ = b.minZ + b.sizeZ * 0.18;
+    const isLowFlat = new Uint8Array(triCount);
+    const triCz = new Float32Array(triCount);
+    const triAreaXY = new Float32Array(triCount);
+    let totalAreaXY = 0;
+    let lowFlatArea = 0;
+    const HIST_BINS = 48;
+    const zHist = new Float32Array(HIST_BINS);
+    const lowSpan = Math.max(1e-6, lowGroundMaxZ - b.minZ);
+
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx[t * 3] * 3, ib = idx[t * 3 + 1] * 3, ic = idx[t * 3 + 2] * 3;
+      const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+      const bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+      const cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const len = Math.hypot(nx, ny, nz);
+      if (len < 1e-10) continue;
+      const unz = nz / len;
+      const areaXY = Math.abs(nz) * 0.5;
+      const meanZ = (az + bz + cz) / 3;
+      triCz[t] = meanZ;
+      triAreaXY[t] = areaXY;
+      totalAreaXY += areaXY;
+
+      if (unz >= 0.68 && meanZ <= lowGroundMaxZ) {
+        isLowFlat[t] = 1;
+        lowFlatArea += areaXY;
+        const bin = Math.max(0, Math.min(HIST_BINS - 1, Math.floor(((meanZ - b.minZ) / lowSpan) * HIST_BINS)));
+        zHist[bin] += areaXY;
+      }
     }
-    return sliced || geom;
+
+    const edgeTable = this._buildUndirectedEdgeTable(idx, triCount);
+    const adj = new Int32Array(triCount * 3);
+    adj.fill(-1);
+    const adjLen = new Uint8Array(triCount);
+    const isBndTri = new Uint8Array(triCount);
+    for (let s = 0; s < edgeTable.cap; s++) {
+      if (edgeTable.keyU[s] === -1) continue;
+      const t0 = edgeTable.tri0[s];
+      const t1 = edgeTable.tri1[s];
+      if (edgeTable.count[s] === 1 && t0 !== -1) {
+        isBndTri[t0] = 1;
+      } else if (edgeTable.count[s] >= 2 && t0 !== -1 && t1 !== -1) {
+        if (adjLen[t0] < 3) adj[t0 * 3 + adjLen[t0]++] = t1;
+        if (adjLen[t1] < 3) adj[t1 * 3 + adjLen[t1]++] = t0;
+      }
+    }
+
+    // Dominant flat-ground elevation mode (only used when significant flat ground exists)
+    let peakBin = 0, peakVal = 0;
+    for (let k = 0; k < HIST_BINS; k++) {
+      if (zHist[k] > peakVal) { peakVal = zHist[k]; peakBin = k; }
+    }
+    const groundModeZ = b.minZ + ((peakBin + 0.5) / HIST_BINS) * lowSpan;
+    const hasWideLawn = totalAreaXY > 1e-6 && (lowFlatArea / totalAreaXY) >= 0.04;
+    const modeTol = Math.max(0.5, b.sizeZ * 0.025);
+
+    // Flood-fill peel outer low flat ground triangles (stops immediately at vertical walls)
+    const isPeeled = new Uint8Array(triCount);
+    const queue = new Int32Array(triCount);
+    let head = 0, tail = 0;
+    for (let t = 0; t < triCount; t++) {
+      if (!isLowFlat[t]) continue;
+      if (isBndTri[t] || (hasWideLawn && Math.abs(triCz[t] - groundModeZ) <= modeTol)) {
+        isPeeled[t] = 1;
+        queue[tail++] = t;
+      }
+    }
+    while (head < tail) {
+      const cur = queue[head++];
+      const base = cur * 3;
+      const len = adjLen[cur];
+      for (let k = 0; k < len; k++) {
+        const nb = adj[base + k];
+        if (isLowFlat[nb] && !isPeeled[nb]) {
+          isPeeled[nb] = 1;
+          queue[tail++] = nb;
+        }
+      }
+    }
+
+    let working = geom;
+    if (tail > 0 && triCount - tail >= 4) {
+      const keepCount = triCount - tail;
+      const keepIdx = new Uint32Array(keepCount * 3);
+      const keepCol = new Float32Array(keepCount * 3);
+      let kp = 0;
+      for (let t = 0; t < triCount; t++) {
+        if (isPeeled[t]) continue;
+        keepIdx[kp * 3] = idx[t * 3];
+        keepIdx[kp * 3 + 1] = idx[t * 3 + 1];
+        keepIdx[kp * 3 + 2] = idx[t * 3 + 2];
+        keepCol[kp * 3] = cols[t * 3];
+        keepCol[kp * 3 + 1] = cols[t * 3 + 1];
+        keepCol[kp * 3 + 2] = cols[t * 3 + 2];
+        kp++;
+      }
+      working = this._compactMesh(pos, keepIdx, keepCol);
+      if (working && working.indices.length >= 9) {
+        working = this.removeFloatingIslands(working, 0.05);
+      }
+      if (working && working.positions) {
+        const nb = this.computeBounds(working.positions);
+        if (Math.abs(nb.minZ) > 1e-5) {
+          const zPos = new Float32Array(working.positions);
+          for (let i = 2; i < zPos.length; i += 3) zPos[i] -= nb.minZ;
+          working = { positions: zPos, indices: working.indices, triColors: working.triColors };
+        }
+      }
+      return working || geom;
+    }
+
+    // Fallback when no outer flat apron exists: minimal bottom skim (<= 1.2% height) to clear ragged low clutter
+    const gentleCutZ = b.minZ + Math.max(0.3, Math.min(1.2, b.sizeZ * 0.012));
+    let skimmed = this.clipMeshAboveZ(geom, gentleCutZ, 0.01);
+    if (skimmed && skimmed.indices.length >= 9) {
+      skimmed = this.removeFloatingIslands(skimmed, 0.05);
+    }
+    return skimmed || geom;
   },
 
   /**
-   * Removes house-hugging bushes & foliage by detecting green/olive vegetation
-   * (ExG excess-green index) and low lumpy organic clumps in the lower zone,
-   * smoothly collapsing foliage vertices down to minZ without ripping holes in walls.
+   * Removes house-hugging bushes & foliage (Issues #422, #424):
+   * 1. Detects ONLY genuinely green vegetation clusters (strict green dominance + chroma,
+   *    never flagging dark/shaded gray walls or porch recesses).
+   * 2. Keeps all non-foliage house wall, roof, and ground boundary vertices 100% pinned.
+   * 3. Retracts bush interiors smoothly via O(V) multi-source BFS boundary interpolation
+   *    followed by 30-pass Gauss-Seidel SOR (w = 1.45) 3D harmonic fairing — eliminating
+   *    vertical "melting" curtains and working across any triangle density.
    */
   removeHuggingFoliage(geom, opts = {}) {
     if (!geom || !geom.positions || !geom.indices || !geom.triColors) return geom;
@@ -131343,80 +131536,262 @@ const Print3mfExporter = {
     const idx = geom.indices;
     const cols = geom.triColors;
     const b = this.computeBounds(srcPos);
-    const foliageMaxZ = b.minZ + b.sizeZ * Number(opts.maxHeightRatio ?? 0.52);
-    const lowBlobMaxZ = b.minZ + b.sizeZ * 0.24;
+    const foliageMaxZ = b.minZ + b.sizeZ * Number(opts.maxHeightRatio ?? 0.55);
 
-    // Precompute triangle normals for local roughness detection
-    const triNormals = new Float32Array(triCount * 3);
-    for (let t = 0; t < triCount; t++) {
-      const a = idx[t * 3] * 3, b3 = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
-      const nx = (srcPos[b3 + 1] - srcPos[a + 1]) * (srcPos[c + 2] - srcPos[a + 2]) - (srcPos[b3 + 2] - srcPos[a + 2]) * (srcPos[c + 1] - srcPos[a + 1]);
-      const ny = (srcPos[b3 + 2] - srcPos[a + 2]) * (srcPos[c] - srcPos[a]) - (srcPos[b3] - srcPos[a]) * (srcPos[c + 2] - srcPos[a + 2]);
-      const nz = (srcPos[b3] - srcPos[a]) * (srcPos[c + 1] - srcPos[a + 1]) - (srcPos[b3 + 1] - srcPos[a + 1]) * (srcPos[c] - srcPos[a]);
-      const len = Math.hypot(nx, ny, nz) || 1;
-      triNormals[t * 3] = nx / len;
-      triNormals[t * 3 + 1] = ny / len;
-      triNormals[t * 3 + 2] = nz / len;
-    }
-
-    const edgeTable = this._buildUndirectedEdgeTable(idx, triCount);
-    const roughSum = new Float32Array(triCount);
-    const roughCnt = new Uint8Array(triCount);
-    for (let s = 0; s < edgeTable.cap; s++) {
-      if (edgeTable.keyU[s] === -1 || edgeTable.count[s] < 2) continue;
-      const t0 = edgeTable.tri0[s], t1 = edgeTable.tri1[s];
-      if (t0 === -1 || t1 === -1) continue;
-      const dot = triNormals[t0 * 3] * triNormals[t1 * 3] + triNormals[t0 * 3 + 1] * triNormals[t1 * 3 + 1] + triNormals[t0 * 3 + 2] * triNormals[t1 * 3 + 2];
-      roughSum[t0] += dot; roughCnt[t0]++;
-      roughSum[t1] += dot; roughCnt[t1]++;
-    }
-
-    const vFoliageVotes = new Uint16Array(vCount);
-    const vTotalVotes = new Uint16Array(vCount);
-
+    // 1. Strict green-vegetation triangle classification (zero false triggers on dark/gray walls)
+    const isVegRaw = new Uint8Array(triCount);
+    let vegRawCount = 0;
     for (let t = 0; t < triCount; t++) {
       const a = idx[t * 3], bIdx = idx[t * 3 + 1], c = idx[t * 3 + 2];
-      vTotalVotes[a]++; vTotalVotes[bIdx]++; vTotalVotes[c]++;
       const meanZ = (srcPos[a * 3 + 2] + srcPos[bIdx * 3 + 2] + srcPos[c * 3 + 2]) / 3;
-      if (meanZ > foliageMaxZ || meanZ <= b.minZ + 0.15) continue;
+      if (meanZ > foliageMaxZ || meanZ <= b.minZ + 0.05) continue;
 
       const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
       const exg = 2 * g - r - bl;
       const maxC = Math.max(r, g, bl);
       const minC = Math.min(r, g, bl);
       const sat = maxC > 1e-4 ? (maxC - minC) / maxC : 0;
-      const isGreenVeg = exg > 0.05 || (g > r * 1.06 && g > bl * 1.06 && sat > 0.14);
-
-      const meanDot = roughCnt[t] > 0 ? roughSum[t] / roughCnt[t] : 1;
       const luma = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-      const isLowLumpyBlob = meanZ <= lowBlobMaxZ && luma < 0.58 && meanDot < 0.70;
-
-      if (isGreenVeg || isLowLumpyBlob) {
-        vFoliageVotes[a]++; vFoliageVotes[bIdx]++; vFoliageVotes[c]++;
+      if (g > r * 1.12 && g > bl * 1.10 && exg > 0.08 && sat > 0.16 && luma > 0.05 && luma < 0.78) {
+        isVegRaw[t] = 1;
+        vegRawCount++;
       }
+    }
+    if (vegRawCount === 0) return geom;
+
+    // 2. Build edge table + triangle adjacency and keep only connected vegetation clusters
+    const edgeTable = this._buildUndirectedEdgeTable(idx, triCount);
+    const tAdj = new Int32Array(triCount * 3);
+    tAdj.fill(-1);
+    const tAdjLen = new Uint8Array(triCount);
+    const vDeg = new Uint32Array(vCount);
+
+    for (let s = 0; s < edgeTable.cap; s++) {
+      const u = edgeTable.keyU[s];
+      if (u === -1) continue;
+      const v = edgeTable.keyV[s];
+      vDeg[u]++;
+      vDeg[v]++;
+      if (edgeTable.count[s] >= 2) {
+        const t0 = edgeTable.tri0[s], t1 = edgeTable.tri1[s];
+        if (t0 !== -1 && t1 !== -1) {
+          if (tAdjLen[t0] < 3) tAdj[t0 * 3 + tAdjLen[t0]++] = t1;
+          if (tAdjLen[t1] < 3) tAdj[t1 * 3 + tAdjLen[t1]++] = t0;
+        }
+      }
+    }
+
+    const isVeg = new Uint8Array(triCount);
+    const tVisited = new Uint8Array(triCount);
+    const tQueue = new Int32Array(triCount);
+    const minClusterTris = triCount < 2000 ? 2 : 4;
+    let acceptedVegTris = 0;
+
+    for (let start = 0; start < triCount; start++) {
+      if (!isVegRaw[start] || tVisited[start]) continue;
+      let head = 0, tail = 0;
+      tVisited[start] = 1;
+      tQueue[tail++] = start;
+      while (head < tail) {
+        const cur = tQueue[head++];
+        const base = cur * 3;
+        const len = tAdjLen[cur];
+        for (let k = 0; k < len; k++) {
+          const nb = tAdj[base + k];
+          if (isVegRaw[nb] && !tVisited[nb]) {
+            tVisited[nb] = 1;
+            tQueue[tail++] = nb;
+          }
+        }
+      }
+      if (tail >= minClusterTris) {
+        for (let q = 0; q < tail; q++) isVeg[tQueue[q]] = 1;
+        acceptedVegTris += tail;
+      }
+    }
+    if (acceptedVegTris === 0) return geom;
+
+    // 3. Identify strictly interior foliage vertices (keep all house wall & ground boundary vertices pinned)
+    const vFoliageVotes = new Uint16Array(vCount);
+    const vTotalVotes = new Uint16Array(vCount);
+    const vBgColSum = new Float32Array(vCount * 3);
+    const vBgColCnt = new Uint16Array(vCount);
+
+    for (let t = 0; t < triCount; t++) {
+      const a = idx[t * 3], bIdx = idx[t * 3 + 1], c = idx[t * 3 + 2];
+      vTotalVotes[a]++; vTotalVotes[bIdx]++; vTotalVotes[c]++;
+      if (isVeg[t]) {
+        vFoliageVotes[a]++; vFoliageVotes[bIdx]++; vFoliageVotes[c]++;
+      } else {
+        const r = cols[t * 3], g = cols[t * 3 + 1], bl = cols[t * 3 + 2];
+        vBgColSum[a * 3] += r; vBgColSum[a * 3 + 1] += g; vBgColSum[a * 3 + 2] += bl; vBgColCnt[a]++;
+        vBgColSum[bIdx * 3] += r; vBgColSum[bIdx * 3 + 1] += g; vBgColSum[bIdx * 3 + 2] += bl; vBgColCnt[bIdx]++;
+        vBgColSum[c * 3] += r; vBgColSum[c * 3 + 1] += g; vBgColSum[c * 3 + 2] += bl; vBgColCnt[c]++;
+      }
+    }
+
+    const vMovable = new Uint8Array(vCount);
+    const movableList = [];
+    for (let i = 0; i < vCount; i++) {
+      if (vTotalVotes[i] === 0 || vFoliageVotes[i] === 0) continue;
+      if ((vFoliageVotes[i] / vTotalVotes[i]) >= 0.60) {
+        vMovable[i] = 1;
+        movableList.push(i);
+      }
+    }
+    if (movableList.length === 0) return geom;
+
+    // 4. Build CSR vertex adjacency for fast O(V) BFS initialization & SOR harmonic fairing
+    const vAdjStart = new Int32Array(vCount + 1);
+    for (let i = 0; i < vCount; i++) vAdjStart[i + 1] = vAdjStart[i] + vDeg[i];
+    const vAdj = new Int32Array(vAdjStart[vCount]);
+    const vCur = new Int32Array(vAdjStart);
+    for (let s = 0; s < edgeTable.cap; s++) {
+      const u = edgeTable.keyU[s];
+      if (u === -1) continue;
+      const v = edgeTable.keyV[s];
+      vAdj[vCur[u]++] = v;
+      vAdj[vCur[v]++] = u;
     }
 
     const outPos = new Float32Array(srcPos);
-    let collapsed = 0;
-    for (let i = 0; i < vCount; i++) {
-      if (vTotalVotes[i] === 0 || vFoliageVotes[i] === 0) continue;
-      const ratio = vFoliageVotes[i] / vTotalVotes[i];
-      if (ratio >= 0.6) {
-        // Interior bush vertex: collapse cleanly down to ground plane
-        outPos[i * 3 + 2] = b.minZ;
-        collapsed++;
-      } else if (ratio >= 0.34) {
-        // Wall-bush transition vertex: blend gently downward without tearing wall siding
-        outPos[i * 3 + 2] = b.minZ + (srcPos[i * 3 + 2] - b.minZ) * 0.45;
-        collapsed++;
+    const outCol = new Float32Array(cols);
+
+    // 5. Multi-source BFS from pinned boundary vertices to initialize bush interiors across any density
+    const vDist = new Int32Array(vCount);
+    vDist.fill(-1);
+    const vQueue = new Int32Array(movableList.length);
+    const vAnchorCol = new Float32Array(vCount * 3);
+    const vAnchorColValid = new Uint8Array(vCount);
+    let qHead = 0, qTail = 0;
+
+    for (let mi = 0; mi < movableList.length; mi++) {
+      const v = movableList[mi];
+      const s = vAdjStart[v], e = vAdjStart[v + 1];
+      let px = 0, py = 0, pz = 0, pCnt = 0;
+      let cr = 0, cg = 0, cb = 0, cCnt = 0;
+      for (let j = s; j < e; j++) {
+        const nb = vAdj[j];
+        if (!vMovable[nb]) {
+          px += srcPos[nb * 3];
+          py += srcPos[nb * 3 + 1];
+          pz += srcPos[nb * 3 + 2];
+          pCnt++;
+          if (vBgColCnt[nb] > 0) {
+            const invC = 1 / vBgColCnt[nb];
+            cr += vBgColSum[nb * 3] * invC;
+            cg += vBgColSum[nb * 3 + 1] * invC;
+            cb += vBgColSum[nb * 3 + 2] * invC;
+            cCnt++;
+          }
+        }
+      }
+      if (pCnt > 0) {
+        vDist[v] = 1;
+        outPos[v * 3] = px / pCnt;
+        outPos[v * 3 + 1] = py / pCnt;
+        outPos[v * 3 + 2] = Math.max(b.minZ, pz / pCnt);
+        if (cCnt > 0) {
+          vAnchorCol[v * 3] = cr / cCnt;
+          vAnchorCol[v * 3 + 1] = cg / cCnt;
+          vAnchorCol[v * 3 + 2] = cb / cCnt;
+          vAnchorColValid[v] = 1;
+        }
+        vQueue[qTail++] = v;
       }
     }
 
-    if (collapsed === 0) return geom;
+    while (qHead < qTail) {
+      const cur = vQueue[qHead++];
+      const nextD = vDist[cur] + 1;
+      const s = vAdjStart[cur], e = vAdjStart[cur + 1];
+      for (let j = s; j < e; j++) {
+        const nb = vAdj[j];
+        if (!vMovable[nb] || vDist[nb] !== -1) continue;
+        // Average all already-initialized neighbors so interior chords interpolate smoothly
+        const ns = vAdjStart[nb], ne = vAdjStart[nb + 1];
+        let px = 0, py = 0, pz = 0, pCnt = 0;
+        let cr = 0, cg = 0, cb = 0, cCnt = 0;
+        for (let k = ns; k < ne; k++) {
+          const pnb = vAdj[k];
+          if (!vMovable[pnb] || (vDist[pnb] !== -1 && vDist[pnb] < nextD)) {
+            px += outPos[pnb * 3];
+            py += outPos[pnb * 3 + 1];
+            pz += outPos[pnb * 3 + 2];
+            pCnt++;
+            if (vAnchorColValid[pnb]) {
+              cr += vAnchorCol[pnb * 3];
+              cg += vAnchorCol[pnb * 3 + 1];
+              cb += vAnchorCol[pnb * 3 + 2];
+              cCnt++;
+            }
+          }
+        }
+        vDist[nb] = nextD;
+        if (pCnt > 0) {
+          outPos[nb * 3] = px / pCnt;
+          outPos[nb * 3 + 1] = py / pCnt;
+          outPos[nb * 3 + 2] = Math.max(b.minZ, pz / pCnt);
+        }
+        if (cCnt > 0) {
+          vAnchorCol[nb * 3] = cr / cCnt;
+          vAnchorCol[nb * 3 + 1] = cg / cCnt;
+          vAnchorCol[nb * 3 + 2] = cb / cCnt;
+          vAnchorColValid[nb] = 1;
+        }
+        vQueue[qTail++] = nb;
+      }
+    }
+
+    // 6. 30-pass Gauss-Seidel SOR (omega = 1.45) 3D harmonic fairing on movable vertices
+    const omega = 1.45;
+    for (let iter = 0; iter < 30; iter++) {
+      for (let mi = 0; mi < movableList.length; mi++) {
+        const v = movableList[mi];
+        if (vDist[v] === -1) continue; // detached green-only island handled by removeFloatingIslands
+        const s = vAdjStart[v], e = vAdjStart[v + 1];
+        const deg = e - s;
+        if (deg === 0) continue;
+        let ax = 0, ay = 0, az = 0;
+        for (let j = s; j < e; j++) {
+          const nb = vAdj[j];
+          ax += outPos[nb * 3];
+          ay += outPos[nb * 3 + 1];
+          az += outPos[nb * 3 + 2];
+        }
+        const inv = 1 / deg;
+        outPos[v * 3] += omega * (ax * inv - outPos[v * 3]);
+        outPos[v * 3 + 1] += omega * (ay * inv - outPos[v * 3 + 1]);
+        outPos[v * 3 + 2] = Math.max(b.minZ, outPos[v * 3 + 2] + omega * (az * inv - outPos[v * 3 + 2]));
+      }
+    }
+
+    // 7. Blend retracted foliage triangle colors toward nearest non-foliage wall/ground boundary color
+    for (let t = 0; t < triCount; t++) {
+      if (!isVeg[t]) continue;
+      const a = idx[t * 3], bIdx = idx[t * 3 + 1], c = idx[t * 3 + 2];
+      let cr = 0, cg = 0, cb = 0, cnt = 0;
+      const vs = [a, bIdx, c];
+      for (let k = 0; k < 3; k++) {
+        const vi = vs[k];
+        if (vAnchorColValid[vi]) {
+          cr += vAnchorCol[vi * 3]; cg += vAnchorCol[vi * 3 + 1]; cb += vAnchorCol[vi * 3 + 2]; cnt++;
+        } else if (vBgColCnt[vi] > 0) {
+          const invC = 1 / vBgColCnt[vi];
+          cr += vBgColSum[vi * 3] * invC; cg += vBgColSum[vi * 3 + 1] * invC; cb += vBgColSum[vi * 3 + 2] * invC; cnt++;
+        }
+      }
+      if (cnt > 0) {
+        outCol[t * 3] = cr / cnt;
+        outCol[t * 3 + 1] = cg / cnt;
+        outCol[t * 3 + 2] = cb / cnt;
+      }
+    }
+
     return {
       positions: outPos,
       indices: new Uint32Array(idx),
-      triColors: new Float32Array(cols)
+      triColors: outCol
     };
   },
 
@@ -134002,6 +134377,7 @@ const Print3mfExporter = {
         const inp = document.getElementById('print-3mf-max-mm');
         if (inp && Number.isFinite(mm)) {
           this._sizeDriver = 'max';
+          this._maxTargetMm = mm;
           inp.value = String(mm);
           this.rebuildPipeline({ autoFrame: true });
         }
@@ -134029,8 +134405,15 @@ const Print3mfExporter = {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener('change', () => {
-        if (id === 'print-3mf-max-mm') this._sizeDriver = 'width';
-        else if (id === 'print-3mf-length-mm') this._sizeDriver = 'length';
+        if (id === 'print-3mf-max-mm') {
+          this._sizeDriver = 'width';
+          const v = parseFloat(el.value);
+          if (Number.isFinite(v) && v >= 20) this._maxTargetMm = v;
+        } else if (id === 'print-3mf-length-mm') {
+          this._sizeDriver = 'length';
+          const v = parseFloat(el.value);
+          if (Number.isFinite(v) && v >= 20) this._maxTargetMm = v;
+        }
 
         if (id === 'print-3mf-color-mode') {
           this._customPaletteActive = (el.value === 'custom' || el.value === 'surface_angle');
@@ -134520,6 +134903,11 @@ const Print3mfExporter = {
       this._draftCropPoly = [];
       this._draftHoverPt = null;
       this._sizeDriver = 'max';
+      if (!Number.isFinite(this._maxTargetMm) || this._maxTargetMm < 20) {
+        const wInp = document.getElementById('print-3mf-max-mm');
+        const initW = wInp ? parseFloat(wInp.value) : 220;
+        this._maxTargetMm = (Number.isFinite(initW) && initW >= 20) ? initW : 220;
+      }
       this._customSlotNames = [false, false, false, false];
       this._setTopDownView(false);
       this._setActiveTool('orbit');
@@ -134645,11 +135033,15 @@ const Print3mfExporter = {
       const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
       return el ? el.value : def;
     };
+    const sizeDriver = this._sizeDriver || 'max';
+    const maxDimensionMm = sizeDriver === 'max'
+      ? (Number.isFinite(this._maxTargetMm) && this._maxTargetMm >= 20 ? this._maxTargetMm : num('print-3mf-max-mm', 220))
+      : num('print-3mf-max-mm', 220);
     return {
-      maxDimensionMm: num('print-3mf-max-mm', 220),
+      maxDimensionMm,
       targetLengthMm: num('print-3mf-length-mm', NaN),
       lockAspect: chk('print-3mf-lock-aspect', true),
-      sizeDriver: this._sizeDriver || 'max',
+      sizeDriver,
       baseThicknessMm: num('print-3mf-base-mm', 4.0),
       zExaggeration: num('print-3mf-z-exag', 1.0),
       maxTriangles: num('print-3mf-max-tris', this.DEFAULT_MAX_TRIANGLES),
@@ -134704,6 +135096,23 @@ const Print3mfExporter = {
     }
     if (opts.removeDebris) {
       geom = this.removeFloatingIslands(geom, 0.05);
+    }
+    if (opts.removeGround || opts.removeDebris) {
+      const rescaled = this.rescaleGeometryToTarget(geom, opts);
+      if (rescaled && rescaled.geom) {
+        geom = rescaled.geom;
+        if (this._lastScaleTransform && rescaled.delta) {
+          const d = rescaled.delta;
+          this._lastScaleTransform = {
+            cx: this._lastScaleTransform.cx + d.midX / this._lastScaleTransform.scaleX,
+            cy: this._lastScaleTransform.cy + d.midY / this._lastScaleTransform.scaleY,
+            minZ: this._lastScaleTransform.minZ + d.minZ / this._lastScaleTransform.scaleZ,
+            scaleX: this._lastScaleTransform.scaleX * d.rScaleX,
+            scaleY: this._lastScaleTransform.scaleY * d.rScaleY,
+            scaleZ: this._lastScaleTransform.scaleZ * d.rScaleZ
+          };
+        }
+      }
     }
     if (opts.overhangMode && opts.overhangMode !== 'off') {
       geom = this.cleanupOverhangs(geom, { mode: opts.overhangMode });

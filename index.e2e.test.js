@@ -17848,10 +17848,19 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         modeSel.dispatchEvent(new Event('change', { bubbles: true }));
         const elevPalette = Print3mfExporter._palette.slice();
 
-        // Click 180mm bed preset
+        // Click 180mm bed preset and verify toggling checkboxes never triggers an exponential shrink loop (Issue #424)
         const preset180 = document.querySelector('[data-print-bed-mm="180"]');
         preset180.click();
         const maxMmVal = document.getElementById('print-3mf-max-mm').value;
+        const dimBeforeToggle = Math.max(Print3mfExporter._solidMesh.dimensionsMm.x, Print3mfExporter._solidMesh.dimensionsMm.y);
+        if (remFoliageChk) {
+          remFoliageChk.checked = true;
+          remFoliageChk.dispatchEvent(new Event('change', { bubbles: true }));
+          remFoliageChk.checked = false;
+          remFoliageChk.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const dimAfterToggle = Math.max(Print3mfExporter._solidMesh.dimensionsMm.x, Print3mfExporter._solidMesh.dimensionsMm.y);
+        const noShrinkDrift = Math.abs(dimAfterToggle - dimBeforeToggle) < 1.0;
 
         // Test Top-Down Polygon Cut (Issue #419): activate Cut -> Top View engages -> drop W×L Box -> Cut Outside
         document.getElementById('btn-print-3mf-tool-polycut').click();
@@ -17891,7 +17900,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
         return {
           modalVisible, statsText, slot0Hex, slot0Name, surfPanelVisible, surfVertLabel, winRectDefaultChecked,
           keepBtnExists, keepFoundObj, keepWatertight, cleanupWatertight,
-          elevPalette, maxMmVal, topDownActive, postCutWatertight, radiusPreserved,
+          elevPalette, maxMmVal, noShrinkDrift, topDownActive, postCutWatertight, radiusPreserved,
           defaultMaxTris, updatedMaxTris, blobSize, modalClosed, buffersReleased
         };
       });
@@ -17909,6 +17918,7 @@ describe('Aalaapi-Sky Playwright E2E UI Tests', () => {
       assert.strictEqual(result.cleanupWatertight, true, 'Remove Ground + Foliage + Support-Free + Base=0mm must stay Watertight Manifold');
       assert.strictEqual(result.elevPalette.length, 4, 'Elevation Bands mode must produce 4 filament slots');
       assert.strictEqual(result.maxMmVal, '180', 'Bed preset button must update Width X (mm)');
+      assert.strictEqual(result.noShrinkDrift, true, 'Toggling repair checkboxes must not shrink print dimensions');
       assert.strictEqual(result.topDownActive, true, 'Activating Cut tool must engage Orthographic Top-Down view');
       assert.strictEqual(result.postCutWatertight, true, 'Polygon-cut mesh must remain 100% Watertight Manifold');
       assert.strictEqual(result.radiusPreserved, 55, 'Zoomed-in camera radius must stay 55mm on non-autoFrame updates');

@@ -51313,6 +51313,116 @@ describe('4-Color 3D Print Studio & Watertight .3mf Exporter (Issue #415)', () =
     assert.strictEqual(solidSf.openEdgeCount, 0);
   });
 
+  test('Issue #424: removeGroundApron preserves cropped house height, rescaleGeometryToTarget prevents shrink loops, and removeHuggingFoliage never melts shaded walls while flattening dense bushes', () => {
+    // 1. Already-cropped house (narrow 1-cell border, tall vertical walls 0..100mm) -> removeGroundApron must preserve >= 96% height
+    const cNx = 16, cNy = 16;
+    const cPos = new Float32Array(cNx * cNy * 3);
+    const cCol = new Float32Array(cNx * cNy * 3);
+    for (let iy = 0; iy < cNy; iy++) {
+      for (let ix = 0; ix < cNx; ix++) {
+        const i3 = (iy * cNx + ix) * 3;
+        const onHouse = ix >= 2 && ix <= 13 && iy >= 2 && iy <= 13;
+        cPos[i3] = ix * 10;
+        cPos[i3 + 1] = iy * 10;
+        cPos[i3 + 2] = onHouse ? 100 : 0;
+        cCol[i3] = 0.85; cCol[i3 + 1] = 0.85; cCol[i3 + 2] = 0.86;
+      }
+    }
+    const cIdx = new Uint32Array((cNx - 1) * (cNy - 1) * 6);
+    let cp = 0;
+    for (let iy = 0; iy < cNy - 1; iy++) {
+      for (let ix = 0; ix < cNx - 1; ix++) {
+        const a = iy * cNx + ix, b = a + 1, c = a + cNx, d = c + 1;
+        cIdx[cp++] = a; cIdx[cp++] = b; cIdx[cp++] = d;
+        cIdx[cp++] = a; cIdx[cp++] = d; cIdx[cp++] = c;
+      }
+    }
+    const cTriCol = new Float32Array((cIdx.length / 3) * 3).fill(0.85);
+    const croppedRemoved = Print3mfExporter.removeGroundApron({ positions: cPos, indices: cIdx, triColors: cTriCol }, { zMinPct: 0 });
+    const crBounds = Print3mfExporter.computeBounds(croppedRemoved.positions);
+    assert.ok(crBounds.sizeZ >= 96, `Cropped house must keep >= 96% of 100mm height after removeGroundApron, got ${crBounds.sizeZ.toFixed(1)}mm`);
+
+    // 2. rescaleGeometryToTarget restores exact 220mm target size on Y>X building and preserves affine round-trip
+    const tallPos = new Float32Array([0, 0, 0,  100, 0, 0,  100, 120, 0,  0, 120, 0,  50, 60, 50]);
+    const tallIdx = new Uint32Array([0, 1, 4,  1, 2, 4,  2, 3, 4,  3, 0, 4]);
+    const tallCol = new Float32Array(12).fill(0.7);
+    const prepTall = Print3mfExporter.preparePrintGeometry({ positions: tallPos, indices: tallIdx, triColors: tallCol, alreadyZUp: true }, { maxDimensionMm: 220, sizeDriver: 'max' });
+    const rescaled = Print3mfExporter.rescaleGeometryToTarget(prepTall, { maxDimensionMm: 220, sizeDriver: 'max', lockAspect: true });
+    const rBounds = Print3mfExporter.computeBounds(rescaled.geom.positions);
+    assert.ok(Math.abs(Math.max(rBounds.sizeX, rBounds.sizeY) - 220) < 0.2, `Rescaled max(X,Y) must stay 220mm, got ${Math.max(rBounds.sizeX, rBounds.sizeY).toFixed(2)}`);
+
+    // 3. Dark shaded rough vertical wall (luma < 0.58, wavy normals) -> removeHuggingFoliage must displace 0.0mm (zero melting!)
+    const wCols = 14, wRows = 12;
+    const wPos = new Float32Array((wCols + 1) * (wRows + 1) * 3);
+    for (let rz = 0; rz <= wRows; rz++) {
+      for (let cx = 0; cx <= wCols; cx++) {
+        const i3 = (rz * (wCols + 1) + cx) * 3;
+        wPos[i3] = cx * 5;
+        // Photogrammetry wave on wall so adjacent triangle dot < 0.70
+        wPos[i3 + 1] = ((cx + rz) % 2 === 0) ? 0 : 2.2;
+        wPos[i3 + 2] = rz * 5;
+      }
+    }
+    const wIdx = new Uint32Array(wCols * wRows * 6);
+    const wTriCol = new Float32Array(wCols * wRows * 6);
+    let wp = 0, wt = 0;
+    for (let rz = 0; rz < wRows; rz++) {
+      for (let cx = 0; cx < wCols; cx++) {
+        const a = rz * (wCols + 1) + cx, b = a + 1, c = a + (wCols + 1), d = c + 1;
+        wIdx[wp++] = a; wIdx[wp++] = b; wIdx[wp++] = d;
+        wTriCol[wt * 3] = 0.22; wTriCol[wt * 3 + 1] = 0.24; wTriCol[wt * 3 + 2] = 0.27; wt++;
+        wIdx[wp++] = a; wIdx[wp++] = d; wIdx[wp++] = c;
+        wTriCol[wt * 3] = 0.22; wTriCol[wt * 3 + 1] = 0.24; wTriCol[wt * 3 + 2] = 0.27; wt++;
+      }
+    }
+    const shadedOut = Print3mfExporter.removeHuggingFoliage({ positions: wPos, indices: wIdx, triColors: wTriCol });
+    let maxDrift = 0;
+    for (let i = 0; i < wPos.length; i++) {
+      const d = Math.abs(shadedOut.positions[i] - wPos[i]);
+      if (d > maxDrift) maxDrift = d;
+    }
+    assert.strictEqual(maxDrift, 0, `Dark shaded rough wall must suffer 0.0mm displacement from removeHuggingFoliage (no melting!), got ${maxDrift}`);
+
+    // 4. Dense multi-ring green bush bulging 15mm out of a vertical wall -> retracts >= 80% flush while wall vertices stay 100% pinned
+    const bCols = 24, bRows = 24;
+    const bPos = new Float32Array((bCols + 1) * (bRows + 1) * 3);
+    for (let rz = 0; rz <= bRows; rz++) {
+      for (let cx = 0; cx <= bCols; cx++) {
+        const i3 = (rz * (bCols + 1) + cx) * 3;
+        const dx = (cx - 12) / 6;
+        const dz = (rz - 6) / 5;
+        const r2 = dx * dx + dz * dz;
+        const bulge = r2 < 1 ? 15 * (1 - r2) : 0;
+        bPos[i3] = cx * 2;
+        bPos[i3 + 1] = bulge; // wall is at y=0, bush bulges to y=+15mm
+        bPos[i3 + 2] = rz * 2;
+      }
+    }
+    const bIdx = new Uint32Array(bCols * bRows * 6);
+    const bTriCol = new Float32Array(bCols * bRows * 6);
+    let bp = 0, bt = 0;
+    for (let rz = 0; rz < bRows; rz++) {
+      for (let cx = 0; cx < bCols; cx++) {
+        const a = rz * (bCols + 1) + cx, b = a + 1, c = a + (bCols + 1), d = c + 1;
+        const dx = (cx + 0.5 - 12) / 6;
+        const dz = (rz + 0.5 - 6) / 5;
+        const isBush = (dx * dx + dz * dz) < 1;
+        const col = isBush ? [0.12, 0.55, 0.10] : [0.88, 0.88, 0.86];
+        bIdx[bp++] = a; bIdx[bp++] = b; bIdx[bp++] = d;
+        bTriCol[bt * 3] = col[0]; bTriCol[bt * 3 + 1] = col[1]; bTriCol[bt * 3 + 2] = col[2]; bt++;
+        bIdx[bp++] = a; bIdx[bp++] = d; bIdx[bp++] = c;
+        bTriCol[bt * 3] = col[0]; bTriCol[bt * 3 + 1] = col[1]; bTriCol[bt * 3 + 2] = col[2]; bt++;
+      }
+    }
+    const bushOut = Print3mfExporter.removeHuggingFoliage({ positions: bPos, indices: bIdx, triColors: bTriCol });
+    const centerIdx = (6 * (bCols + 1) + 12) * 3;
+    const retractedBulge = bushOut.positions[centerIdx + 1];
+    assert.ok(retractedBulge < 3.0, `Dense multi-ring green bush (15mm bulge) must retract >= 80% flush to wall plane, got ${retractedBulge.toFixed(2)}mm`);
+    // Wall vertex above bush must remain 100% pinned at its exact Z
+    const topWallIdx = (18 * (bCols + 1) + 12) * 3;
+    assert.strictEqual(bushOut.positions[topWallIdx + 2], bPos[topWallIdx + 2], 'Wall vertices above bush must remain 100% pinned');
+  });
+
   test('Issue #416: ODM 3D Mesh (.GLB) georeferenced two-node anchor & decoupled Yaw/Pitch/Roll/Shift trim', async () => {
     const dt = window.DigitalTwin || window.FlightDiagnostics;
     assert.ok(dt && typeof dt.applyNodeOdmGlbTransform === 'function', 'applyNodeOdmGlbTransform must exist');

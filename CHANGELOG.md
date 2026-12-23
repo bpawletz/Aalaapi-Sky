@@ -1,3 +1,20 @@
+## [1.308.2] - 2026-12-22
+
+### 🐛 Fixed
+
+#### Pilot & Operational Features
+- **3D Print Studio: Fixed House Shrinking on Ground Removal & Exponential Size Decay Loop (Closes #424)**:
+  - Fixed a feedback loop where models longer in `Y` than `X` (`Length Y > Width X`) shrank by `Width / Length` (~0.91×) on every checkbox toggle because the display-synced `Width X` input was fed back into `_sizeDriver = 'max'`.
+  - Fixed **✂️ Remove Ground / Lawn Apron (Building Only)** chopping ~24% off first-floor walls on already-cropped houses by peeling contiguous outer near-horizontal ground apron triangles right up to vertical walls (`|nz| < 0.68`) instead of slicing at the 20th percentile of all vertices.
+  - Re-scaled isolated buildings cleanly back to the requested target print size after ground/debris removal while preserving exact 1:1 proportions and Cut/Keep Object coordinate alignment.
+- **3D Print Studio: Fixed Foliage Removal "Melting" Effect on Walls**:
+  - Fixed **🌿 Remove House-Hugging Bushes / Foliage** falsely flagging dark/shaded photogrammetry walls and porches and dragging them straight down to `minZ` into vertical "melting" streaks.
+  - Replaced naive Z-collapse with strict green-vegetation connected-cluster filtering plus O(V) multi-source BFS geodesic boundary interpolation and 30-pass SOR (`ω = 1.45`) 3D harmonic fairing with pinned wall/ground boundaries, retracting dense multi-ring bushes cleanly flush without stretching walls.
+
+#### Under the Hood & Technical Details
+- **`src/3d/Print3mfExporter.js`**: Added decoupled `_maxTargetMm` state and `rescaleGeometryToTarget()` with composed `_lastScaleTransform` affine updates; upgraded `removeGroundApron()` to outer flat-ground peeling + gentle base skim; upgraded `removeHuggingFoliage()` to strict green-chroma BFS clusters + multi-source BFS init + SOR 3D harmonic relaxation + boundary color blending.
+- **`index.test.js` & `index.e2e.test.js`**: Added Issue #424 unit & Playwright E2E regression tests covering cropped house height preservation, `Y > X` no-shrink stability, dark rough wall non-melting, and dense 24×24 green bush retraction.
+
 ## [1.308.1] - 2026-12-22
 
 ### 🐛 Fixed
